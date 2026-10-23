@@ -1,0 +1,123 @@
+---
+layout: null
+permalink: /apps/language-hell/
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Language Hell · RJCA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&family=Noto+Sans+JP:wght@400;600&family=Noto+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/main.css">
+  <link rel="stylesheet" href="/assets/css/apps.css">
+  <link rel="stylesheet" href="/assets/css/language-hell.css">
+</head>
+<body class="page-app page-hell" data-title-key="hellTitle">
+  <div class="aurora" aria-hidden="true"></div>
+  <div class="wrap">
+    {% include site-nav.html %}
+
+    <main id="language-hell">
+      <p class="hero-badge" data-i18n="appBadge">Apps</p>
+      <h1><span data-i18n="navLanguageHell">Language Hell</span> <span class="hell-trial">[Trial]</span></h1>
+      <p class="lead app-lead" data-i18n="hellLead">A typing trial in a cursed cathedral. Write English to fight. Warrior only. Two floors.</p>
+
+      <section class="hell-stage" id="hell-stage" aria-label="Language Hell">
+        <canvas id="hell-canvas" width="960" height="540"></canvas>
+
+        <div class="hell-hud" id="hell-hud" hidden>
+          <div class="hell-top">
+            <p class="hell-place" id="hell-place"></p>
+            <div class="hell-xp" id="hell-xp" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="hell-xp-bar" id="hell-xp-bar"></div>
+            </div>
+            <p class="hell-xp-text" id="hell-xp-text"></p>
+          </div>
+          <div class="hell-bottom">
+            <div class="hell-orbs">
+              <div class="hell-orb hell-orb-life" id="hell-life" title="Life">
+                <span id="hell-life-text"></span>
+              </div>
+              <div class="hell-orb hell-orb-mana" id="hell-mana" title="Mana">
+                <span id="hell-mana-text"></span>
+              </div>
+            </div>
+            <div class="hell-belt" id="hell-belt"></div>
+            <div class="hell-spell-wrap">
+              <button type="button" class="hell-spell" id="hell-spell-btn"></button>
+              <button type="button" class="quiz-btn hell-char-btn" id="hell-char-btn">Character</button>
+            </div>
+          </div>
+          <p class="hell-toast" id="hell-toast" hidden></p>
+        </div>
+
+        <div class="hell-overlay" id="overlay-title">
+          <div class="hell-card">
+            <h2 data-i18n="navLanguageHell">Language Hell</h2>
+            <p class="hell-card-lead" data-i18n="hellLead">A typing trial in a cursed cathedral. Write English to fight. Warrior only. Two floors.</p>
+            <div class="quiz-actions">
+              <button type="button" class="quiz-btn primary" id="btn-continue" hidden>Continue</button>
+              <button type="button" class="quiz-btn primary" id="btn-new">New hero</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hell-overlay" id="overlay-create" hidden>
+          <div class="hell-card">
+            <h2>Warrior</h2>
+            <p class="hell-card-lead">Strength deals more damage per sentence. This trial has no Rogue or Sorcerer.</p>
+            <dl class="hell-stat-list" id="create-stats"></dl>
+            <label class="hell-name">
+              <span>Name</span>
+              <input id="hero-name" type="text" maxlength="16" autocomplete="off" spellcheck="false" value="Hero">
+            </label>
+            <div class="quiz-actions">
+              <button type="button" class="quiz-btn" id="btn-create-back">Back</button>
+              <button type="button" class="quiz-btn primary" id="btn-create">Enter town</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hell-overlay" id="overlay-char" hidden>
+          <div class="hell-card hell-card-wide">
+            <h2 id="char-title">Character</h2>
+            <p class="hell-card-lead" id="char-points"></p>
+            <dl class="hell-stat-list" id="char-stats"></dl>
+            <div class="quiz-actions">
+              <button type="button" class="quiz-btn primary" id="btn-char-close">Close</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hell-overlay" id="overlay-dead" hidden>
+          <div class="hell-card">
+            <h2>You have died</h2>
+            <p class="hell-card-lead">Experience is kept. You return to town.</p>
+            <div class="quiz-actions">
+              <button type="button" class="quiz-btn primary" id="btn-town">Return to town</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-ref">
+      <p>
+        Ported and modified from
+        <a href="https://github.com/diasurgical/devilutionX" target="_blank" rel="noopener noreferrer">DevilutionX</a>
+        ·
+        <a href="/assets/js/LICENSE-devilutionx.md">Sustainable Use License 1.0</a>
+      </p>
+    </footer>
+  </div>
+
+  <script src="/assets/js/main.js" defer></script>
+  <script src="/assets/js/language-hell-data.js" defer></script>
+  <script src="/assets/js/language-hell-gen.js" defer></script>
+  <script src="/assets/js/language-hell.js" defer></script>
+</body>
+</html>
