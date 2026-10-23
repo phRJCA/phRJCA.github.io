@@ -11,7 +11,9 @@
     stairsUp: 4,
     stairsDown: 5,
     pillar: 6,
-    building: 7
+    building: 7,
+    grate: 8,
+    grass: 9
   };
 
   const Tile = { VWall: 1, HWall: 2, Corner: 3, DWall: 4, Floor: 13, Dirt: 22, HArch: 12, VArch: 11, HDoor: 26, VDoor: 25, Pillar: 15 };
@@ -241,37 +243,114 @@
   }
 
   function megaKind(tile) {
-    if (tile === Tile.Floor || tile === Tile.HArch || tile === Tile.VArch || tile === Tile.HDoor || tile === Tile.VDoor) return KIND.floor;
+    if (tile === Tile.HDoor || tile === Tile.VDoor) return KIND.door;
+    if (tile === Tile.Floor || tile === Tile.HArch || tile === Tile.VArch) return KIND.floor;
     if (tile === Tile.Pillar) return KIND.pillar;
     if (tile === Tile.Dirt) return KIND.dirt;
     return KIND.wall;
   }
 
   function walkableKind(k) {
-    return k === KIND.floor || k === KIND.door || k === KIND.stairsUp || k === KIND.stairsDown;
+    return k === KIND.floor || k === KIND.door || k === KIND.stairsUp || k === KIND.stairsDown || k === KIND.grass;
   }
 
   function expand(dungeon) {
     const kind = grid(WALK, KIND.dirt);
     for (let j = 0; j < DMAX; j += 1) {
       for (let i = 0; i < DMAX; i += 1) {
-        const k = megaKind(dungeon[j][i]);
-        kind[j * 2][i * 2] = k;
-        kind[j * 2][i * 2 + 1] = k === KIND.pillar ? KIND.floor : k;
-        kind[j * 2 + 1][i * 2] = k === KIND.pillar ? KIND.floor : k;
-        kind[j * 2 + 1][i * 2 + 1] = k === KIND.pillar ? KIND.floor : k;
-        if (k === KIND.pillar) kind[j * 2][i * 2] = KIND.pillar;
+        const tile = dungeon[j][i];
+        const dx = i * 2;
+        const dy = j * 2;
+        if (tile === Tile.HDoor || tile === Tile.VDoor) {
+          kind[dy][dx] = KIND.wall;
+          kind[dy][dx + 1] = KIND.wall;
+          kind[dy + 1][dx] = KIND.wall;
+          kind[dy + 1][dx + 1] = KIND.wall;
+          kind[dy][dx] = KIND.door;
+          if (tile === Tile.HDoor) kind[dy + 1][dx] = KIND.floor;
+          else kind[dy][dx + 1] = KIND.floor;
+          continue;
+        }
+        const k = megaKind(tile);
+        kind[dy][dx] = k;
+        kind[dy][dx + 1] = k === KIND.pillar ? KIND.floor : k;
+        kind[dy + 1][dx] = k === KIND.pillar ? KIND.floor : k;
+        kind[dy + 1][dx + 1] = k === KIND.pillar ? KIND.floor : k;
+        if (k === KIND.pillar) kind[dy][dx] = KIND.pillar;
       }
     }
     return kind;
+  }
+
+  function sealWalls(kind) {
+    const h = kind.length;
+    const w = kind[0].length;
+    const extra = [];
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        if (kind[y][x] !== KIND.dirt) continue;
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            if (!dx && !dy) continue;
+            const ny = y + dy;
+            const nx = x + dx;
+            if (ny < 0 || nx < 0 || ny >= h || nx >= w) continue;
+            if (walkableKind(kind[ny][nx])) { near = true; break; }
+          }
+        }
+        if (near) extra.push({ x: x, y: y });
+      }
+    }
+    extra.forEach(function (p) { kind[p.y][p.x] = KIND.wall; });
+  }
+
+  function wallish(k) {
+    return k === KIND.wall || k === KIND.grate || k === KIND.door || k === KIND.building || k === KIND.pillar;
+  }
+
+  function placeGrates(kind, rng) {
+    const h = kind.length;
+    const w = kind[0].length;
+    for (let y = 1; y < h - 1; y += 1) {
+      for (let x = 1; x < w - 1; x += 1) {
+        if (kind[y][x] !== KIND.wall) continue;
+        const ns = walkableKind(kind[y - 1][x]) && walkableKind(kind[y + 1][x]);
+        const ew = walkableKind(kind[y][x - 1]) && walkableKind(kind[y][x + 1]);
+        if (!ns && !ew) continue;
+        if (rng.rnd(5) > 1) continue;
+        kind[y][x] = KIND.grate;
+      }
+    }
+  }
+
+  function collectDoors(kind, open) {
+    const h = kind.length;
+    const w = kind[0].length;
+    const doors = [];
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        if (kind[y][x] !== KIND.door) continue;
+        const horiz = (x > 0 && wallish(kind[y][x - 1])) || (x < w - 1 && wallish(kind[y][x + 1]));
+        doors.push({ x: x, y: y, open: !!open, horiz: horiz });
+      }
+    }
+    return doors;
   }
 
   function neighbors(x, y) {
     return [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
   }
 
-  function bfs(kind, sx, sy) {
-    const dist = grid(WALK, -1);
+  function bfs(kind, sx, sy, blocked) {
+    const h = kind.length;
+    const w = kind[0] ? kind[0].length : 0;
+    const dist = [];
+    for (let y = 0; y < h; y += 1) {
+      dist[y] = new Array(w);
+      for (let x = 0; x < w; x += 1) dist[y][x] = -1;
+    }
+    if (sy < 0 || sx < 0 || sy >= h || sx >= w) return dist;
     if (!walkableKind(kind[sy][sx])) return dist;
     const q = [[sx, sy]];
     dist[sy][sx] = 0;
@@ -283,9 +362,10 @@
       for (let n = 0; n < 4; n += 1) {
         const nx = nbs[n][0];
         const ny = nbs[n][1];
-        if (nx < 0 || ny < 0 || nx >= WALK || ny >= WALK) continue;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         if (dist[ny][nx] !== -1) continue;
         if (!walkableKind(kind[ny][nx])) continue;
+        if (blocked && blocked(nx, ny)) continue;
         dist[ny][nx] = d;
         q.push([nx, ny]);
       }
@@ -395,6 +475,63 @@
     return placed;
   }
 
+  function placeObjects(rng, kind, stairs, monsters, dlvl) {
+    const used = {};
+    function key(x, y) { return x + "," + y; }
+    function take(x, y) { used[key(x, y)] = true; }
+    function busy(x, y) { return !!used[key(x, y)]; }
+    monsters.forEach(function (m) { take(m.x, m.y); });
+    take(stairs.up.x, stairs.up.y);
+    take(stairs.down.x, stairs.down.y);
+    const dist = bfs(kind, stairs.up.x, stairs.up.y);
+    const spots = [];
+    for (let y = 2; y < WALK - 2; y += 1) {
+      for (let x = 2; x < WALK - 2; x += 1) {
+        if (kind[y][x] !== KIND.floor) continue;
+        if (dist[y][x] < 6) continue;
+        spots.push({ x: x, y: y });
+      }
+    }
+    const objs = [];
+    function grab() {
+      if (!spots.length) return null;
+      const start = rng.rnd(spots.length);
+      for (let t = 0; t < spots.length; t += 1) {
+        const p = spots[(start + t) % spots.length];
+        if (busy(p.x, p.y)) continue;
+        take(p.x, p.y);
+        return p;
+      }
+      return null;
+    }
+    const nChest = dlvl === 1 ? 3 + rng.rnd(3) : 5 + rng.rnd(4);
+    for (let c = 0; c < nChest; c += 1) {
+      const p = grab();
+      if (p) objs.push({ kind: "chest", x: p.x, y: p.y });
+    }
+    const nBarrel = dlvl === 1 ? 6 + rng.rnd(4) : 9 + rng.rnd(5);
+    let barrels = 0;
+    while (barrels < nBarrel) {
+      const p = grab();
+      if (!p) break;
+      objs.push({ kind: "barrel", x: p.x, y: p.y });
+      barrels += 1;
+      const nbs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const extra = rng.rnd(3);
+      for (let e = 0; e < extra && barrels < nBarrel; e += 1) {
+        const d = nbs[rng.rnd(4)];
+        const x = p.x + d[0];
+        const y = p.y + d[1];
+        if (y < 1 || x < 1 || y >= WALK - 1 || x >= WALK - 1) continue;
+        if (kind[y][x] !== KIND.floor || busy(x, y)) continue;
+        take(x, y);
+        objs.push({ kind: "barrel", x: x, y: y });
+        barrels += 1;
+      }
+    }
+    return objs;
+  }
+
   function createLevel(dlvl, seed, data) {
     const tuning = data.tuning;
     const minArea = dlvl === 1 ? 533 : 693;
@@ -407,10 +544,13 @@
       fillChambers(dungeon, layout);
       addWalls(rng, dungeon);
       const kind = expand(dungeon);
+      sealWalls(kind);
+      placeGrates(kind, rng);
       const stairs = placeStairs(kind, rng, tuning.stairMinDist);
       if (!stairs) continue;
       const types = pickTypes(rng, dlvl, data);
       const monsters = placeMonsters(rng, kind, stairs, types, dlvl, tuning);
+      const objects = placeObjects(rng, kind, stairs, monsters, dlvl);
       return {
         w: WALK,
         h: WALK,
@@ -418,6 +558,8 @@
         up: stairs.up,
         down: stairs.down,
         monsters: monsters,
+        objects: objects,
+        doors: collectDoors(kind, false),
         dlvl: dlvl,
         seed: seed,
         types: types.map(function (t) { return t.id; })
@@ -427,22 +569,27 @@
   }
 
   function fallbackLevel(dlvl, seed, data) {
+    const rng = new Rng((seed || 1) >>> 0);
     const kind = grid(WALK, KIND.dirt);
     rect(kind, 8, 8, 64, 64, KIND.floor);
+    sealWalls(kind);
+    placeGrates(kind, rng);
     const up = { x: 16, y: 16 };
     const down = { x: 60, y: 60 };
     kind[up.y][up.x] = KIND.stairsUp;
     kind[down.y][down.x] = KIND.stairsDown;
-    const rng = new Rng((seed || 1) >>> 0);
     const types = pickTypes(rng, dlvl, data);
     const stairs = { up: up, down: down };
+    const monsters = placeMonsters(rng, kind, stairs, types, dlvl, data.tuning);
     return {
       w: WALK,
       h: WALK,
       kind: kind,
       up: up,
       down: down,
-      monsters: placeMonsters(rng, kind, stairs, types, dlvl, data.tuning),
+      monsters: monsters,
+      objects: placeObjects(rng, kind, stairs, monsters, dlvl),
+      doors: collectDoors(kind, false),
       dlvl: dlvl,
       seed: seed,
       types: types.map(function (t) { return t.id; })
@@ -459,17 +606,35 @@
     const w = 40;
     const h = 40;
     const kind = grid(w, KIND.dirt);
-    rect(kind, 6, 8, 28, 24, KIND.floor);
-    rect(kind, 16, 3, 8, 8, KIND.floor);
-    rect(kind, 4, 14, 6, 8, KIND.building);
-    rect(kind, 30, 12, 6, 8, KIND.building);
-    rect(kind, 14, 26, 8, 6, KIND.building);
-    rect(kind, 17, 2, 6, 5, KIND.building);
-    kind[7][19] = KIND.stairsDown;
-    kind[7][20] = KIND.floor;
-    kind[18][7] = KIND.floor;
-    kind[16][33] = KIND.floor;
-    kind[18][16] = KIND.floor;
+    function mark(x, y, k) {
+      if (y < 0 || x < 0 || y >= h || x >= w) return;
+      kind[y][x] = k;
+    }
+    rect(kind, 4, 4, 32, 32, KIND.grass);
+    rect(kind, 18, 6, 3, 23, KIND.floor);
+    rect(kind, 7, 15, 26, 3, KIND.floor);
+    rect(kind, 21, 8, 8, 3, KIND.floor);
+    rect(kind, 17, 16, 6, 5, KIND.floor);
+    rect(kind, 16, 1, 8, 5, KIND.building);
+    rect(kind, 2, 13, 5, 8, KIND.building);
+    rect(kind, 33, 12, 5, 8, KIND.building);
+    rect(kind, 14, 29, 10, 6, KIND.building);
+    rect(kind, 26, 4, 5, 5, KIND.building);
+    mark(19, 5, KIND.door);
+    mark(6, 16, KIND.door);
+    mark(33, 16, KIND.door);
+    mark(19, 29, KIND.door);
+    mark(28, 8, KIND.door);
+    mark(19, 7, KIND.stairsDown);
+    mark(20, 7, KIND.floor);
+    mark(19, 17, KIND.pillar);
+    mark(20, 17, KIND.pillar);
+    mark(19, 18, KIND.pillar);
+    mark(20, 18, KIND.pillar);
+    const trees = [
+      [8, 7], [12, 5], [24, 3], [31, 7], [36, 10], [37, 22],
+      [35, 28], [8, 23], [5, 28], [11, 33], [24, 35], [30, 33], [4, 18]
+    ];
     return {
       w: w,
       h: h,
@@ -477,14 +642,24 @@
       up: null,
       down: { x: 19, y: 7 },
       start: { x: 20, y: 20 },
-      npcs: [{ id: "healer", x: 33, y: 16, title: "Healer" }],
-      buildings: [
-        { x: 4, y: 14, w: 6, h: 8, label: "Smith" },
-        { x: 30, y: 12, w: 6, h: 8, label: "Healer" },
-        { x: 14, y: 26, w: 8, h: 6, label: "Inn" },
-        { x: 17, y: 2, w: 6, h: 5, label: "Cathedral" }
+      npcs: [
+        { id: "smith", x: 9, y: 16, color: "#c4a070" },
+        { id: "healer", x: 31, y: 16, color: "#7dcea0" },
+        { id: "inn", x: 18, y: 27, color: "#d4a017" },
+        { id: "chronicler", x: 21, y: 8, color: "#c4b49a" },
+        { id: "herbalist", x: 28, y: 10, color: "#9a7ab8" }
       ],
+      buildings: [
+        { x: 2, y: 13, w: 5, h: 8, label: "smithSign" },
+        { x: 33, y: 12, w: 5, h: 8, label: "healerSign" },
+        { x: 14, y: 29, w: 10, h: 6, label: "innSign" },
+        { x: 16, y: 1, w: 8, h: 5, label: "cathedral" },
+        { x: 26, y: 4, w: 5, h: 5, label: "herbalistSign" },
+        { x: 19, y: 17, w: 2, h: 2, label: "well" }
+      ],
+      trees: trees,
       monsters: [],
+      doors: collectDoors(kind, true),
       dlvl: 0,
       seed: 0
     };
