@@ -459,11 +459,19 @@
     houseCat.style.bottom = next.lift + "%";
     houseCat.style.transform = "scale(" + scale.toFixed(3) + ")";
     houseCat.style.zIndex = String(3 + Math.round(next.depth * 5));
+    placeSpeech(next.x, next.lift, scale);
     catX = next.x;
     catLift = next.lift;
     catDepth = next.depth;
     state.room = next.id;
     if (sceneEl) sceneEl.textContent = t(sceneKey());
+  }
+
+  function placeSpeech(x, lift, scale) {
+    speechEl.style.left = x + "%";
+    speechEl.style.bottom = Math.min(70, lift + scale * 20.5) + "%";
+    speechEl.classList.toggle("is-left", x < 28);
+    speechEl.classList.toggle("is-right", x > 72);
   }
 
   function wander() {
@@ -598,11 +606,16 @@
 
   if (!roomOpen(state.room)) state.room = "living";
   houseCat.classList.add("no-move");
+  speechEl.classList.add("no-move");
   houseCat.style.left = catX + "%";
   houseCat.style.bottom = "16%";
   houseCat.style.transform = "scale(" + (0.26 + catDepth * 1.64).toFixed(3) + ")";
+  placeSpeech(catX, 16, 0.26 + catDepth * 1.64);
   speechEl.textContent = speak(knownWords(), null);
   renderStats();
-  window.requestAnimationFrame(() => houseCat.classList.remove("no-move"));
+  window.requestAnimationFrame(() => {
+    houseCat.classList.remove("no-move");
+    speechEl.classList.remove("no-move");
+  });
   scheduleWander(1400);
 })();

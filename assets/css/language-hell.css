@@ -1,0 +1,308 @@
+@media (min-width: 800px) {
+  .page-hell #language-hell {
+    width: min(64rem, 100%);
+    margin-inline: auto;
+  }
+}
+
+.hell-trial {
+  color: var(--muted);
+  font-size: 0.62em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.hell-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  background: #070605;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  min-height: 28rem;
+}
+
+.hell-stage canvas {
+  display: block;
+  width: 100%;
+  height: min(70vh, 36rem);
+  cursor: crosshair;
+  background: #070605;
+}
+
+.hell-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.7rem 0.85rem 0.8rem;
+}
+
+.hell-top,
+.hell-bottom,
+.hell-spell-wrap,
+.hell-belt {
+  pointer-events: auto;
+}
+
+.hell-top {
+  max-width: 22rem;
+}
+
+.hell-place {
+  margin: 0 0 0.3rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  text-shadow: 0 1px 6px #000;
+}
+
+.hell-xp {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.hell-xp-bar {
+  height: 100%;
+  width: 0;
+  background: #d4a017;
+}
+
+.hell-xp-text {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hell-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.hell-orbs {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.hell-orb {
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+  box-shadow: inset 0 -10px 16px rgba(0, 0, 0, 0.35), 0 6px 14px rgba(0, 0, 0, 0.4);
+}
+
+.hell-orb-life {
+  background: radial-gradient(circle at 35% 30%, #f87171, #7f1d1d 70%);
+  border: 2px solid #fca5a5;
+}
+
+.hell-orb-mana {
+  background: radial-gradient(circle at 35% 30%, #7dd3fc, #1e3a8a 70%);
+  border: 2px solid #93c5fd;
+}
+
+.hell-belt {
+  display: flex;
+  gap: 0.28rem;
+}
+
+.hell-slot {
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 8, 12, 0.82);
+  color: var(--text);
+  font-size: 0.62rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hell-slot:hover {
+  border-color: var(--accent);
+}
+
+.hell-slot kbd {
+  display: block;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.55rem;
+}
+
+.hell-spell-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: flex-end;
+}
+
+.hell-spell {
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #dbeafe;
+  background: rgba(30, 58, 138, 0.72);
+  border: 1px solid #93c5fd;
+  border-radius: 10px;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+}
+
+.hell-spell.is-ready {
+  background: #1d4ed8;
+  color: #fff;
+}
+
+.hell-char-btn {
+  min-width: 7rem;
+}
+
+.hell-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 5.6rem;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: min(28rem, 90%);
+  padding: 0.55rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(12, 10, 8, 0.92);
+  border: 1px solid rgba(212, 160, 23, 0.45);
+  color: #fde68a;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
+.hell-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(4, 4, 8, 0.62);
+  backdrop-filter: blur(8px);
+}
+
+.hell-overlay[hidden] {
+  display: none;
+}
+
+.hell-card {
+  width: min(26rem, 100%);
+  padding: 1.3rem 1.35rem 1.2rem;
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.hell-card-wide {
+  width: min(32rem, 100%);
+}
+
+.hell-card h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.25rem;
+}
+
+.hell-card-lead {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.hell-stat-list {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 0.8rem;
+  margin: 0 0 1rem;
+  font-size: 0.92rem;
+}
+
+.hell-stat-list dt {
+  color: var(--muted);
+}
+
+.hell-stat-list dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hell-stat-row {
+  display: contents;
+}
+
+.hell-plus {
+  margin-left: 0.35rem;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hell-plus:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.hell-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.hell-name input {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 0.4rem 0.65rem;
+}
+
+.hell-name input:focus {
+  outline: 2px solid rgba(110, 231, 197, 0.55);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+
+.page-hell .app-ref {
+  max-width: 64rem;
+  margin-inline: auto;
+}
