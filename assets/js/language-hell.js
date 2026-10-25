@@ -44,6 +44,7 @@
       inventory: "Inventory",
       gold: "gold",
       got: "Picked up {name}.",
+      dropped: "Dropped {name}.",
       full: "Inventory is full.",
       equipped: "Equipped",
       needStr: "Not enough Strength.",
@@ -51,6 +52,7 @@
       manaPot: "Potion of Mana",
       soundOn: "Sound",
       soundOff: "Muted",
+      vol: "Vol",
       map: "Map",
       armor: "Armor",
       helm: "Helmet",
@@ -68,34 +70,50 @@
       fists: "Fists",
       paused: "Paused",
       pauseLead: "Press Esc to resume.",
+      howTo: "Click to walk. Type the English over enemies, doors, chests, and shrines.",
+      keysHelp: "C Character · I Inventory · B Spellbook · L Bestiary · Tab Map · Z Zoom · Esc Pause",
+      dungeonHint: "Type the English over the enemy to strike.",
+      levelUp: "Level {n}. Press C to train.",
+      shrine: "Shrine",
+      shrineDrink: "Cool Water",
+      shrinePray: "Quiet Font",
+      shrineLife: "The water restores you.",
+      shrineMana: "The font steadies your mind.",
+      floorsOf: "Cathedral {a}–{b}",
       smithName: "Smith",
       healerName: "Healer",
       innName: "Innkeeper",
       chroniclerName: "Chronicler",
       herbalistName: "Herbalist",
-      smithSign: "Smith",
-      healerSign: "Healer",
+      smithSign: "Blacksmith",
+      healerSign: "Chapel",
       innSign: "Inn",
-      herbalistSign: "Herbs",
+      herbalistSign: "Herbalist Hut",
       cathedral: "Cathedral",
       well: "Well",
       talkHint: "Talk",
-      smithTalk: "Plain steel is cheap. Named steel costs what the name is worth.",
+      smithTalk: "What can I do for ya!",
       basic: "Basic",
       premium: "Premium",
-      healerTalk: "Rest. Healing draughts are extra.",
-      innTalk: "Stay as long as you like. The rooms are quiet. The stairs are not.",
-      chroniclerTalk: "This town remembers more than two floors. Bring an unnamed thing and a hundred gold, and I will give it back its name.",
+      healerTalk: "Good day!",
+      innTalk: "Come and stay for a while!",
+      chroniclerTalk: "Hello my friend!",
       identify: "Identify",
       identified: "Identified {name}.",
       notId: "Not Identified",
       noUnid: "Nothing here needs a name.",
-      herbalistTalk: "Drink. The blue bottles are extra.",
+      herbalistTalk: "Have some herbs!",
       buy: "Buy",
       sell: "Sell",
       buyBasic: "Buy basic items",
       buyPremium: "Buy premium items",
       sellItems: "Sell items",
+      repairItems: "Repair items",
+      repair: "Repair",
+      repaired: "Repaired {name}.",
+      broken: "Your {name} is broken.",
+      durability: "Durability",
+      nothingToRepair: "Nothing needs repair.",
       leave: "Leave",
       nothingToSell: "Nothing to sell.",
       emptyShop: "Nothing in stock.",
@@ -164,6 +182,7 @@
       inventory: "持ち物",
       gold: "金貨",
       got: "{name} を手に入れた。",
+      dropped: "{name} を落とした。",
       full: "持ち物がいっぱいだ。",
       equipped: "装備",
       needStr: "力が足りない。",
@@ -171,6 +190,7 @@
       manaPot: "マナ薬",
       soundOn: "音",
       soundOff: "消音",
+      vol: "音量",
       map: "地図",
       armor: "防御",
       helm: "兜",
@@ -188,34 +208,50 @@
       fists: "素手",
       paused: "一時停止",
       pauseLead: "Esc で再開します。",
+      howTo: "クリックで歩く。敵・扉・箱・祠の上の英語をタイプする。",
+      keysHelp: "C ステータス · I 持ち物 · B 魔導書 · L 図鑑 · Tab 地図 · Z 拡大 · Esc 一時停止",
+      dungeonHint: "敵の上の英語をタイプすると攻撃できる。",
+      levelUp: "レベル {n}。C で成長させる。",
+      shrine: "祠",
+      shrineDrink: "冷たい水",
+      shrinePray: "静かな泉",
+      shrineLife: "水が傷を癒す。",
+      shrineMana: "泉が心を整える。",
+      floorsOf: "大聖堂 {a}–{b}",
       smithName: "鍛冶屋",
       healerName: "治療師",
       innName: "宿屋",
       chroniclerName: "記録者",
       herbalistName: "薬草師",
-      smithSign: "鍛冶",
-      healerSign: "治療",
+      smithSign: "鍛冶屋",
+      healerSign: "礼拝堂",
       innSign: "宿屋",
-      herbalistSign: "薬草",
+      herbalistSign: "薬草小屋",
       cathedral: "聖堂",
       well: "井戸",
       talkHint: "話す",
-      smithTalk: "並の鋼は安い。名のある鋼は、その名の値だ。",
+      smithTalk: "何の用かな！",
       basic: "一般",
       premium: "高級",
-      healerTalk: "休みなさい。回復薬は別だ。",
-      innTalk: "好きなだけ泊まってよい。部屋は静かだ。階段はそうではない。",
-      chroniclerTalk: "この町は二層より先を覚えている。名のない品と金貨百枚を持て。名を返そう。",
+      healerTalk: "良い一日を！",
+      innTalk: "しばらく泊まっていくがよい！",
+      chroniclerTalk: "こんにちは、友よ！",
       identify: "鑑定",
       identified: "{name} を鑑定した。",
       notId: "未鑑定",
       noUnid: "名のいらない品はない。",
-      herbalistTalk: "飲みなさい。青い瓶は別だ。",
+      herbalistTalk: "薬草はいかが！",
       buy: "買う",
       sell: "売る",
       buyBasic: "一般の品を買う",
       buyPremium: "高級品を買う",
       sellItems: "品を売る",
+      repairItems: "修理する",
+      repair: "修理",
+      repaired: "{name} を修理した。",
+      broken: "{name} が壊れた。",
+      durability: "耐久",
+      nothingToRepair: "修理するものがない。",
       leave: "立ち去る",
       nothingToSell: "売れるものはない。",
       emptyShop: "在庫がない。",
@@ -284,6 +320,7 @@
       inventory: "소지품",
       gold: "금화",
       got: "{name}을(를) 얻었다.",
+      dropped: "{name}을(를) 버렸다.",
       full: "소지품이 가득합니다.",
       equipped: "장비",
       needStr: "힘이 부족합니다.",
@@ -291,6 +328,7 @@
       manaPot: "마나 물약",
       soundOn: "소리",
       soundOff: "음소거",
+      vol: "볼륨",
       map: "지도",
       armor: "방어",
       helm: "투구",
@@ -308,34 +346,50 @@
       fists: "맨손",
       paused: "일시정지",
       pauseLead: "Esc로 계속합니다.",
+      howTo: "클릭해서 걷고, 적·문·상자·제단 위의 영어를 입력하세요.",
+      keysHelp: "C 능력치 · I 소지품 · B 마법서 · L 도감 · Tab 지도 · Z 확대 · Esc 일시정지",
+      dungeonHint: "적 위의 영어를 입력하면 공격합니다.",
+      levelUp: "레벨 {n}. C로 성장하세요.",
+      shrine: "제단",
+      shrineDrink: "차가운 물",
+      shrinePray: "고요한 샘",
+      shrineLife: "물이 체력을 회복합니다.",
+      shrineMana: "샘이 마음을 가라앉힙니다.",
+      floorsOf: "대성당 {a}–{b}",
       smithName: "대장장이",
       healerName: "치유사",
       innName: "여관주인",
       chroniclerName: "기록가",
       herbalistName: "약초상",
       smithSign: "대장간",
-      healerSign: "치유",
+      healerSign: "예배당",
       innSign: "여관",
-      herbalistSign: "약초",
+      herbalistSign: "약초 오두막",
       cathedral: "대성당",
       well: "우물",
       talkHint: "대화",
-      smithTalk: "평범한 강철은 싸다. 이름 있는 강철은 그 값이다.",
+      smithTalk: "뭘 도와드리면 되겠소!",
       basic: "일반",
       premium: "고급",
-      healerTalk: "쉬어라. 치유 물약은 따로다.",
-      innTalk: "원하는 만큼 머물러라. 방은 조용하다. 계단은 아니다.",
-      chroniclerTalk: "이 마을은 두 층보다 더 아래를 기억한다. 이름 없는 물건과 금화 백 닢이면 이름을 되돌려 주마.",
+      healerTalk: "좋은 날이오!",
+      innTalk: "잠시 묵어가게나!",
+      chroniclerTalk: "안녕하시오, 친구여!",
       identify: "감정",
       identified: "{name}을(를) 감정했다.",
       notId: "미감정",
       noUnid: "이름이 필요한 물건이 없다.",
-      herbalistTalk: "마셔라. 푸른 병은 따로다.",
+      herbalistTalk: "약초 좀 받아가게!",
       buy: "구입",
       sell: "판매",
       buyBasic: "일반 물건 구입",
       buyPremium: "고급 물건 구입",
       sellItems: "물건 판매",
+      repairItems: "수리하기",
+      repair: "수리",
+      repaired: "{name}을(를) 수리했다.",
+      broken: "{name}이(가) 부서졌다.",
+      durability: "내구도",
+      nothingToRepair: "수리할 것이 없다.",
       leave: "떠나기",
       nothingToSell: "팔 물건이 없다.",
       emptyShop: "재고가 없다.",
@@ -407,9 +461,12 @@
     bestiaryBtn: document.getElementById("hell-bestiary-btn"),
     gold: document.getElementById("hell-gold"),
     mute: document.getElementById("hell-mute"),
+    vol: document.getElementById("hell-vol"),
+    volLabel: document.getElementById("hell-vol-label"),
     zoomOut: document.getElementById("hell-zoom-out"),
     zoomIn: document.getElementById("hell-zoom-in"),
     mapBtn: document.getElementById("hell-map-btn"),
+    restart: document.getElementById("hell-restart"),
     toast: document.getElementById("hell-toast"),
     title: document.getElementById("overlay-title"),
     create: document.getElementById("overlay-create"),
@@ -451,9 +508,12 @@
   let level = null;
   let monsters = [];
   let mode = "title";
+  let leftPanel = null;
+  let rightPanel = null;
   let bestiarySel = null;
   let path = [];
   let pendingTalk = null;
+  let pendingLoot = null;
   let shopNpc = null;
   let shopView = "menu";
   let drag = null;
@@ -477,6 +537,9 @@
   let dungeonMem = {};
   let nextUid = 1;
   const MUTE_KEY = "rjca-language-hell-mute";
+  const VOL_KEY = "rjca-language-hell-vol";
+  // Peak headroom for the vol slider; default mid (~0.5) lands near the old fixed loudness.
+  const MASTER_GAIN = 0.48;
   const ZOOM_KEY = "rjca-language-hell-zoom";
   function zoomForTiles(n) {
     const h = canvas && canvas.height ? canvas.height : 540 * Math.min(2, window.devicePixelRatio || 1);
@@ -524,24 +587,171 @@
   let audioCtx = null;
   let master = null;
   let voiceGain = null;
+  let ambGain = null;
   let muted = false;
+  let soundVol = 0.5;
   let walkCool = 0;
+  const AMBIENT_BASE = "/assets/audio/language-hell/ambience/";
+  const AMBIENT_VOL = 0.34;
+  const ambCache = {};
+  let ambSrc = null;
+  let ambZone = null;
+  let ambWant = null;
   try { muted = localStorage.getItem(MUTE_KEY) === "1"; } catch (err) { /* ignore */ }
+  try {
+    const stored = parseFloat(localStorage.getItem(VOL_KEY));
+    if (!isNaN(stored)) soundVol = Math.max(0, Math.min(1, stored));
+  } catch (err) { /* ignore */ }
 
-  function unlockAudio() {
+  function applyMasterGain() {
+    if (!master) return;
+    master.gain.value = muted ? 0 : MASTER_GAIN * soundVol;
+  }
+
+  function setSoundVol(v) {
+    soundVol = Math.max(0, Math.min(1, v));
+    try { localStorage.setItem(VOL_KEY, String(soundVol)); } catch (err) { /* ignore */ }
+    applyMasterGain();
+    if (els.vol) {
+      const pct = Math.round(soundVol * 100);
+      els.vol.value = String(pct);
+      els.vol.setAttribute("aria-valuenow", String(pct));
+    }
+    if (!muted && soundVol > 0.001) syncAmbient();
+    else if (soundVol <= 0.001) stopAmbient(0.2);
+  }
+
+  function ensureGraph() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     if (!audioCtx) {
       audioCtx = new Ctx();
       master = audioCtx.createGain();
-      master.gain.value = 0.24;
+      master.gain.value = muted ? 0 : MASTER_GAIN * soundVol;
       master.connect(audioCtx.destination);
       voiceGain = audioCtx.createGain();
-      voiceGain.gain.value = 0.2;
+      voiceGain.gain.value = 0.36;
       voiceGain.connect(master);
+      ambGain = audioCtx.createGain();
+      ambGain.gain.value = 0;
+      ambGain.connect(master);
     }
     if (audioCtx.state === "suspended") audioCtx.resume();
+    applyMasterGain();
     return audioCtx;
+  }
+
+  function unlockAudio() {
+    const ctx = ensureGraph();
+    if (ctx && !muted && ambWant && !ambSrc) {
+      window.setTimeout(function () {
+        if (muted || !ambWant || ambSrc) return;
+        const z = ambWant;
+        loadAmbient(z).then(function (buf) {
+          if (!muted && ambWant === z && !ambSrc) startAmbientBuf(z, buf);
+        });
+      }, 0);
+    }
+    return ctx;
+  }
+
+  function stopAmbient(fadeSec) {
+    ambWant = null;
+    if (!audioCtx || !ambGain) {
+      if (ambSrc) {
+        try { ambSrc.stop(); } catch (err) { /* ignore */ }
+        ambSrc = null;
+      }
+      ambZone = null;
+      return;
+    }
+    const t0 = audioCtx.currentTime;
+    const fade = fadeSec == null ? 1.2 : Math.max(0.05, fadeSec);
+    try {
+      ambGain.gain.cancelScheduledValues(t0);
+      ambGain.gain.setValueAtTime(Math.max(0.0001, ambGain.gain.value || 0.0001), t0);
+      ambGain.gain.exponentialRampToValueAtTime(0.0001, t0 + fade);
+    } catch (err) { /* ignore */ }
+    const dying = ambSrc;
+    ambSrc = null;
+    ambZone = null;
+    window.setTimeout(function () {
+      if (dying) {
+        try { dying.stop(); } catch (err) { /* ignore */ }
+      }
+    }, fade * 1000 + 40);
+  }
+
+  function startAmbientBuf(zone, buf) {
+    if (!buf || muted || ambWant !== zone || !audioCtx || !ambGain) return;
+    if (ambSrc) {
+      try { ambSrc.stop(); } catch (err) { /* ignore */ }
+      ambSrc = null;
+    }
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(ambGain);
+    const t0 = audioCtx.currentTime;
+    try {
+      ambGain.gain.cancelScheduledValues(t0);
+      ambGain.gain.setValueAtTime(0.0001, t0);
+      ambGain.gain.exponentialRampToValueAtTime(AMBIENT_VOL, t0 + 1.1);
+    } catch (err) { /* ignore */ }
+    src.start(0);
+    ambSrc = src;
+    ambZone = zone;
+  }
+
+  function loadAmbient(zone) {
+    if (ambCache[zone]) return Promise.resolve(ambCache[zone]);
+    return fetch(AMBIENT_BASE + zone + ".mp3")
+      .then(function (res) { return res.ok ? res.arrayBuffer() : null; })
+      .then(function (raw) {
+        if (!raw || !ensureGraph()) return null;
+        return audioCtx.decodeAudioData(raw.slice(0));
+      })
+      .then(function (buf) {
+        if (buf) ambCache[zone] = buf;
+        return buf || null;
+      })
+      .catch(function () { return null; });
+  }
+
+  function setAmbient(zone) {
+    if (!zone || muted) {
+      stopAmbient(0.4);
+      return;
+    }
+    ambWant = zone;
+    if (ambZone === zone && ambSrc) return;
+    loadAmbient(zone).then(function (buf) {
+      if (ambWant !== zone || muted) return;
+      startAmbientBuf(zone, buf);
+    });
+  }
+
+  function ambientZoneFor(dlvl) {
+    if (dlvl === 0) return "town";
+    if (dlvl >= 1 && dlvl <= 4) return "cathedral";
+    if (dlvl >= 5 && dlvl <= 8) return "catacombs";
+    if (dlvl >= 9 && dlvl <= 12) return "caves";
+    if (dlvl >= 13) return "hell";
+    return null;
+  }
+
+  function syncAmbient() {
+    if (!hero || muted || soundVol <= 0.001) {
+      stopAmbient(0.35);
+      return;
+    }
+    const zone = ambientZoneFor(hero.dlvl);
+    if (!zone) {
+      stopAmbient(1.2);
+      return;
+    }
+    if (ambZone === "town" && zone !== "town") sfx.enterDungeon();
+    setAmbient(zone);
   }
 
   function envGain(dur, vol, t0) {
@@ -708,6 +918,37 @@
     stairs: function () { noiseBurst(0.2, 0.32, 240); osc(108, 0.18, "triangle", 0.07, 68); },
     blocked: function () { osc(92, 0.16, "square", 0.07); },
     noMana: function () { osc(170, 0.1, "square", 0.05, 110); },
+    talkOpen: function () {
+      osc(392, 0.07, "triangle", 0.06);
+      later(function () { osc(523, 0.09, "sine", 0.05); }, 55);
+      noiseBurst(0.05, 0.12, 1800);
+    },
+    buy: function () {
+      osc(880, 0.06, "triangle", 0.08);
+      later(function () { osc(1175, 0.08, "sine", 0.06); }, 50);
+      later(function () { osc(1568, 0.1, "triangle", 0.045); }, 110);
+      noiseBurst(0.04, 0.14, 2400);
+    },
+    sell: function () {
+      osc(660, 0.07, "triangle", 0.07);
+      later(function () { osc(440, 0.1, "sine", 0.055, 330); }, 60);
+      noiseBurst(0.05, 0.12, 1200);
+    },
+    identify: function () {
+      osc(740, 0.12, "sine", 0.07);
+      later(function () { osc(1110, 0.14, "triangle", 0.055); }, 80);
+      later(function () { osc(1480, 0.18, "sine", 0.04); noiseBurst(0.08, 0.1, 3200); }, 160);
+    },
+    shrine: function () {
+      osc(523, 0.14, "sine", 0.07);
+      later(function () { osc(659, 0.16, "triangle", 0.06); }, 90);
+      later(function () { osc(784, 0.22, "sine", 0.05); noiseBurst(0.12, 0.12, 2800); }, 180);
+    },
+    enterDungeon: function () {
+      noiseBurst(0.28, 0.22, 180);
+      osc(96, 0.35, "triangle", 0.08, 52);
+      later(function () { osc(64, 0.4, "sine", 0.06, 40); noiseBurst(0.2, 0.14, 320); }, 120);
+    },
     heal: function () {
       if (muted || !unlockAudio()) return;
       const t0 = audioCtx.currentTime;
@@ -774,11 +1015,16 @@
   function setMute(on) {
     muted = !!on;
     try { localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); } catch (err) { /* ignore */ }
+    applyMasterGain();
     if (muted) {
       window.clearTimeout(speakTimer);
       stopGrowl();
       stopPhononPlay();
+      stopClipPlay();
+      stopAmbient(0.25);
       if (window.speechSynthesis) speechSynthesis.cancel();
+    } else if (soundVol > 0.001) {
+      syncAmbient();
     }
     if (!els.mute) return;
     els.mute.textContent = muted ? t("soundOff") : t("soundOn");
@@ -797,11 +1043,11 @@
     scavenger: { rate: 1.12, pitch: 1.35, monster: true, growl: 95, phonon: "grub", names: ["junior", "kathy", "samantha"] },
     captain: { rate: 0.6, pitch: 0.15, monster: true, growl: 42, phonon: "silas", names: ["bad news", "grandpa", "gordon", "albert"] },
     fiend: { rate: 1.15, pitch: 1.45, monster: true, growl: 88, phonon: "azgorath", names: ["whisper", "junior", "samantha"] },
-    smith: { rate: 0.86, pitch: 0.76, want: "deep" },
-    healer: { rate: 0.9, pitch: 0.96, want: "male" },
-    inn: { rate: 0.93, pitch: 0.9, want: "male" },
-    chronicler: { rate: 0.8, pitch: 0.84, want: "thin" },
-    herbalist: { rate: 0.88, pitch: 0.86, want: "high" }
+    smith: { rate: 0.82, pitch: 0.62, want: "deep", vol: 0.52 },
+    healer: { rate: 0.9, pitch: 0.96, want: "male", vol: 0.52 },
+    inn: { rate: 0.93, pitch: 0.9, want: "male", vol: 0.52 },
+    chronicler: { rate: 0.88, pitch: 0.92, want: "male", vol: 0.5, names: ["reed", "oliver", "daniel", "arthur"] },
+    herbalist: { rate: 0.96, pitch: 1.08, want: "high", vol: 0.52 }
   };
   const VOICE_SKIP = /zarvox|trinoids|boing|bells|cellos|organ|superstar|fred|jester|compact|dummy|novelty/;
   const VOICE_CREEPY = /whisper|bad news|albert|grandpa|grandad|rocko|gordon/;
@@ -943,6 +1189,68 @@
   let phononLoad = null;
   let phononCtrl = null;
   let phononSources = [];
+  const CLIP_BASE = "/assets/audio/language-hell/voice-lines/";
+  let clipTok = 0;
+  let clipSources = [];
+  const clipCache = {};
+  const clipMiss = {};
+
+  function clipSlug(text) {
+    return String(text || "")
+      .replace(/\{name\}/g, (hero && hero.name) || "Hero")
+      .toLowerCase()
+      .replace(/[^a-z'\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/\s+/g, "-");
+  }
+
+  function clipUrl(who, text) {
+    const slug = clipSlug(text);
+    if (!who || !slug) return "";
+    return CLIP_BASE + who + "/" + slug + ".mp3";
+  }
+
+  function stopClipPlay() {
+    clipTok += 1;
+    clipSources.forEach(function (src) {
+      try { src.stop(); } catch (err) { /* ignore */ }
+    });
+    clipSources = [];
+  }
+
+  function playClipBuf(buf, vol) {
+    if (!buf || muted || !unlockAudio()) return false;
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const g = audioCtx.createGain();
+    g.gain.value = vol == null ? 1 : Math.max(0.05, vol);
+    src.connect(g);
+    g.connect(voiceGain || master);
+    src.start();
+    clipSources.push(src);
+    return true;
+  }
+
+  function loadClip(who, text) {
+    const url = clipUrl(who, text);
+    if (!url || clipMiss[url]) return Promise.resolve(null);
+    if (clipCache[url]) return Promise.resolve(clipCache[url]);
+    return fetch(url).then(function (res) {
+      if (!res.ok) throw new Error("miss");
+      return res.arrayBuffer();
+    }).then(function (raw) {
+      if (!unlockAudio()) return null;
+      return audioCtx.decodeAudioData(raw.slice(0));
+    }).then(function (buf) {
+      if (!buf) return null;
+      clipCache[url] = buf;
+      return buf;
+    }).catch(function () {
+      clipMiss[url] = true;
+      return null;
+    });
+  }
 
   function stopPhononPlay() {
     if (phononCtrl) {
@@ -1020,7 +1328,7 @@
     u.lang = (voice && voice.lang) || "en-US";
     u.rate = conf.rate;
     u.pitch = conf.pitch;
-    u.volume = conf.monster ? 0.34 : 0.38;
+    u.volume = (conf.monster ? 0.34 : 0.38) * (conf.vol == null ? 1 : conf.vol) * soundVol;
     u.onstart = function () { if (conf.monster) startGrowl(conf); };
     u.onend = stopGrowl;
     u.onerror = stopGrowl;
@@ -1036,12 +1344,21 @@
     window.clearTimeout(speakTimer);
     stopGrowl();
     stopPhononPlay();
+    stopClipPlay();
     if (window.speechSynthesis) speechSynthesis.cancel();
-    if (conf.monster) {
-      if (phonon && speakPhonon(text, who)) return;
-      ensurePhonon();
-    }
-    speakBrowser(text, who);
+    const tok = clipTok;
+    const clipVol = conf.vol == null ? 1 : conf.vol;
+    const cached = clipCache[clipUrl(who, text)];
+    if (cached && playClipBuf(cached, clipVol)) return;
+    loadClip(who, text).then(function (buf) {
+      if (tok !== clipTok || muted) return;
+      if (buf && playClipBuf(buf, clipVol)) return;
+      if (conf.monster) {
+        if (phonon && speakPhonon(text, who)) return;
+        ensurePhonon();
+      }
+      speakBrowser(text, who);
+    });
   }
   function speakMon(mon) {
     if (!mon) return;
@@ -1115,6 +1432,10 @@
       it.min = b.min;
       it.max = b.max;
     } else it.ac = b.ac || 0;
+    if (b.dur) {
+      it.durMax = b.dur;
+      it.dur = b.dur;
+    }
     return it;
   }
   function starterWeapon() {
@@ -1123,15 +1444,72 @@
   function starterShield() {
     return fromBase(DATA.shield, "shield");
   }
+  function hasDurKind(it) {
+    return !!(it && (it.kind === "weapon" || it.kind === "shield" || it.kind === "helm" || it.kind === "armor"));
+  }
+  function baseDurOf(it) {
+    if (!it || !it.id) return 20;
+    const bags = [DATA.weapons, DATA.shields, DATA.helms, DATA.armors];
+    if (DATA.weapon && DATA.weapon.id === it.id) return DATA.weapon.dur || 20;
+    if (DATA.shield && DATA.shield.id === it.id) return DATA.shield.dur || 16;
+    for (let b = 0; b < bags.length; b += 1) {
+      const list = bags[b] || [];
+      for (let i = 0; i < list.length; i += 1) {
+        if (list[i].id === it.id) return list[i].dur || 20;
+      }
+    }
+    return 20;
+  }
+  function ensureDur(it) {
+    if (!hasDurKind(it)) return it;
+    if (!it.durMax || it.durMax < 1) it.durMax = baseDurOf(it);
+    if (typeof it.dur !== "number") it.dur = it.durMax;
+    it.dur = Math.max(0, Math.min(it.durMax, it.dur));
+    return it;
+  }
+  function isBroken(it) {
+    return !!(hasDurKind(it) && ensureDur(it) && it.dur <= 0);
+  }
+  function needsRepair(it) {
+    return !!(hasDurKind(it) && ensureDur(it) && it.dur < it.durMax);
+  }
+  function wearItem(it) {
+    if (!hasDurKind(it) || it.indestruct) return false;
+    ensureDur(it);
+    if (it.dur <= 0) return false;
+    it.dur -= 1;
+    if (it.dur <= 0) {
+      it.dur = 0;
+      toast(t("broken", { name: labelOf(it) }));
+      sfx.blocked();
+      return true;
+    }
+    return false;
+  }
+  function wearWeapon() {
+    if (!hero || !hero.weapon || isBroken(hero.weapon)) return;
+    if (Math.random() < 0.35) wearItem(hero.weapon);
+  }
+  function wearArmorHit() {
+    if (!hero) return;
+    const pieces = [];
+    if (hero.helm && !isBroken(hero.helm)) pieces.push(hero.helm);
+    if (hero.armor && !isBroken(hero.armor)) pieces.push(hero.armor);
+    if (hero.shield && !isTwoHand(hero.weapon) && !isBroken(hero.shield)) pieces.push(hero.shield);
+    if (!pieces.length) return;
+    pieces.forEach(function (it) {
+      if (Math.random() < 0.28) wearItem(it);
+    });
+  }
   function weaponOf(h) {
-    if (h && h.weapon) return h.weapon;
+    if (h && h.weapon && !isBroken(h.weapon)) return h.weapon;
     return { id: "fists", name: t("fists"), kind: "weapon", wkind: "hand", hands: 1, reach: 1, min: 1, max: 1, damp: 0 };
   }
   function isTwoHand(it) {
     return !!(it && it.hands === 2);
   }
   function itemAc(it) {
-    if (!it) return 0;
+    if (!it || isBroken(it)) return 0;
     let ac = it.ac || 0;
     if (it.acp) {
       let bonus = Math.trunc(ac * it.acp / 100);
@@ -1167,6 +1545,10 @@
     const bits = [];
     if (it.kind === "weapon") bits.push(wpnDmg(it, "min") + "-" + wpnDmg(it, "max"));
     if (it.kind === "shield" || it.kind === "helm" || it.kind === "armor") bits.push(t("armor") + " " + itemAc(it));
+    if (hasDurKind(it)) {
+      ensureDur(it);
+      bits.push(t("durability") + " " + it.dur + "/" + it.durMax);
+    }
     if (it.magical && it.identified) {
       if (it.toHit) bits.push(t("toHit") + " " + signed(it.toHit));
       if (it.affStr) bits.push(t("str") + " " + signed(it.affStr));
@@ -1477,6 +1859,7 @@
       premiumLevel: 0,
       spells: { simplify: 1 },
       bestiary: {},
+      sawHint: false,
       dlvl: 0,
       seed: (Math.random() * 0xffffffff) >>> 0,
       x: 20,
@@ -1505,7 +1888,7 @@
         helm: hero.helm, armor: hero.armor,
         ring1: hero.ring1, ring2: hero.ring2, amulet: hero.amulet,
         premium: hero.premium, premiumLevel: hero.premiumLevel,
-        spells: hero.spells, bestiary: hero.bestiary,
+        spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
         dlvl: hero.dlvl, seed: hero.seed,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       }));
@@ -1549,8 +1932,12 @@
         while (h.premium.length < PREM_COUNT) h.premium.push(null);
         h.premium.forEach(bumpUid);
       }
+      [h.weapon, h.shield, h.helm, h.armor].forEach(ensureDur);
+      h.inv.forEach(ensureDur);
+      h.premium.forEach(ensureDur);
       if (typeof raw.premiumLevel === "number") h.premiumLevel = raw.premiumLevel;
       if (raw.spells) h.spells = raw.spells;
+      if (raw.sawHint) h.sawHint = true;
       if (raw.bestiary && typeof raw.bestiary === "object") {
         const out = {};
         Object.keys(raw.bestiary).forEach(function (talk) {
@@ -1569,12 +1956,48 @@
     }
   }
 
+  function invIsOpen() {
+    return rightPanel === "inv";
+  }
+
+  function sheetsOpen() {
+    return !!(leftPanel || rightPanel);
+  }
+
+  function syncSheets() {
+    if (els.char) els.char.hidden = leftPanel !== "char";
+    if (els.bestiary) els.bestiary.hidden = leftPanel !== "bestiary";
+    if (els.inv) els.inv.hidden = rightPanel !== "inv";
+    if (els.book) els.book.hidden = rightPanel !== "book";
+  }
+
+  function clearSheets() {
+    if (rightPanel === "inv" && !parkHeld()) return false;
+    leftPanel = null;
+    rightPanel = null;
+    syncSheets();
+    return true;
+  }
+
   function showOverlay(id) {
-    ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead"].forEach(function (k) {
-      els[k].hidden = k !== id;
-    });
-    els.hud.hidden = id !== null && id !== "char" && id !== "inv" && id !== "book" && id !== "bestiary" && id !== "pause" && id !== "talk";
-    if (id === "char" || id === "inv" || id === "book" || id === "bestiary" || id === "pause" || id === "talk") els.hud.hidden = false;
+    const modals = ["title", "create", "talk", "pause", "dead"];
+    if (id && modals.indexOf(id) >= 0) {
+      if (rightPanel === "inv") parkHeld();
+      leftPanel = null;
+      rightPanel = null;
+      drag = null;
+      hideDragGhost();
+      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead"].forEach(function (k) {
+        if (els[k]) els[k].hidden = k !== id;
+      });
+    } else {
+      modals.forEach(function (k) {
+        if (els[k]) els[k].hidden = true;
+      });
+      syncSheets();
+    }
+    if (mode === "title" || mode === "create" || mode === "dead") els.hud.hidden = true;
+    else els.hud.hidden = false;
     hideTip();
   }
 
@@ -1677,9 +2100,12 @@
   function spawnMonsters(list) {
     monsters = list.map(function (m, i) {
       const type = byId(m.type);
-      const hp = Math.max(1, Math.floor((type.hpMin + Math.random() * (type.hpMax - type.hpMin + 1)) / 2)) * T.hpMul;
+      const roll = type.hpMin + Math.random() * (type.hpMax - type.hpMin + 1);
+      const hp = Math.max(1, Math.floor(type.unique || type.boss ? roll : roll / 2)) * T.hpMul;
       const script = talkScript(type);
-      const n = Math.max(1, Math.min(script.length, Math.ceil(hp / Math.max(1, avgHit(hero)))));
+      const n = type.boss
+        ? script.length
+        : Math.max(1, Math.min(script.length, Math.ceil(hp / Math.max(1, avgHit(hero)))));
       const lines = script.slice(0, n);
       return {
         id: i,
@@ -1828,6 +2254,7 @@
       hero.moving = false;
       path = [];
       pendingTalk = null;
+      pendingLoot = null;
       casting = false;
       chant = "";
       spellGoal = "";
@@ -1841,6 +2268,7 @@
       mode = "play";
       showOverlay(null);
       refreshHud();
+      syncAmbient();
       return;
     }
     const used = seed != null ? seed : hero.seed + dlvl * 104729;
@@ -1871,6 +2299,7 @@
     hero.moving = false;
     path = [];
     pendingTalk = null;
+    pendingLoot = null;
     typed = "";
     target = null;
     objTarget = null;
@@ -1880,7 +2309,34 @@
     mode = "play";
     showOverlay(null);
     refreshHud();
+    syncAmbient();
     ensurePhonon();
+    if (!hero.sawHint) {
+      hero.sawHint = true;
+      toast(t("dungeonHint"));
+      save();
+    }
+  }
+
+  function restartMap() {
+    if (!hero) return;
+    if (invIsOpen() && !parkHeld()) return;
+    dungeonMem = {};
+    hero.seed = (Math.random() * 0xffffffff) >>> 0;
+    hero.premium = [];
+    for (let i = 0; i < PREM_COUNT; i += 1) hero.premium.push(null);
+    hero.premiumLevel = 0;
+    restockPremium();
+    save();
+    const dlvl = hero.dlvl;
+    mode = "play";
+    clearSheets();
+    showOverlay(null);
+    if (dlvl === 0) {
+      enterLevel(0, { x: hero.townX || hero.x, y: hero.townY || hero.y });
+      return;
+    }
+    enterLevel(dlvl, "up", hero.seed);
   }
 
   function chebyshev(ax, ay, bx, by) {
@@ -1899,12 +2355,30 @@
     return chebyshev(hero.x, hero.y, o.x, o.y) <= 1;
   }
 
+  function shrineOf(id) {
+    const list = DATA.shrines || [];
+    for (let i = 0; i < list.length; i += 1) {
+      if (list[i].id === id) return list[i];
+    }
+    return { id: "drink", word: "Drink" };
+  }
+
+  function shrineName(o) {
+    if (!o || o.kind !== "shrine") return t("shrine");
+    if (o.shrine === "pray") return t("shrinePray");
+    if (o.shrine === "drink") return t("shrineDrink");
+    return t("shrine");
+  }
+
   function spawnObjects(list) {
     const lines = DATA.containers || { chest: "Open", barrel: "Smash" };
     objects = (list || []).map(function (o) {
-      const raw = o.kind === "chest" ? lines.chest : lines.barrel;
+      let raw = lines.barrel;
+      if (o.kind === "chest") raw = lines.chest;
+      else if (o.kind === "shrine") raw = shrineOf(o.shrine).word;
       return {
         kind: o.kind,
+        shrine: o.shrine,
         x: o.x,
         y: o.y,
         opened: false,
@@ -2037,6 +2511,27 @@
         toast(t("doorOpen"));
       }
       addFx("spark", o.x, o.y, "!");
+      save();
+      refreshHud();
+      return;
+    }
+    if (o.kind === "shrine") {
+      if (o.opened) return;
+      o.opened = true;
+      o.typed = "";
+      objTarget = null;
+      typed = "";
+      addFx("spark", o.x, o.y, "!");
+      if (o.shrine === "pray") {
+        hero.mana = hero.maxMana;
+        toast(t("shrineMana"));
+        sfx.shrine();
+      } else {
+        const extra = hero.maxLife * (0.35 + Math.random() * 0.2);
+        hero.life = Math.min(hero.maxLife, hero.life + extra);
+        toast(t("shrineLife"));
+        sfx.shrine();
+      }
       save();
       refreshHud();
       return;
@@ -2226,6 +2721,14 @@
     drops.push(it);
   }
 
+  function isPot(it) {
+    return !!(it && (it.kind === "heal" || it.kind === "mana" || it.id === "heal" || it.id === "mana"));
+  }
+
+  function potId(it) {
+    return it && (it.kind === "mana" || it.id === "mana") ? "mana" : "heal";
+  }
+
   function firstEmptyBelt() {
     for (let i = 0; i < hero.belt.length; i += 1) {
       if (!hero.belt[i]) return i;
@@ -2284,8 +2787,7 @@
     fx.push(f);
   }
 
-  function kill(mon) {
-    const gained = Math.round(mon.type.exp * (1 + (mon.type.level - hero.level) / 10));
+  function grantXp(gained) {
     const before = hero.level;
     hero.xp += Math.max(1, gained);
     while (hero.level < DATA.xp.length && hero.xp >= xpNeed(hero.level)) {
@@ -2295,10 +2797,19 @@
       fillHero(hero);
       hero.life = hero.maxLife;
       hero.mana = hero.maxMana;
-      toast(t("level") + " " + hero.level);
     }
+    if (hero.level > before) {
+      toast(t("levelUp", { n: hero.level }));
+      sfx.level();
+      return true;
+    }
+    return false;
+  }
+
+  function kill(mon) {
+    const gained = Math.round(mon.type.exp * (1 + (mon.type.level - hero.level) / 10));
+    grantXp(gained);
     sfx.kill();
-    if (hero.level > before) sfx.level();
     addFx("dead", mon.px, mon.py, "+" + gained);
     dropAt(mon.x, mon.y, mon);
     fallenFear(mon.x, mon.y);
@@ -2315,6 +2826,7 @@
     const last = !mon.lines || mon.lineIndex >= mon.lines.length - 1;
     mon.hurt = 0.18;
     addFx("dmg", mon.px, mon.py, String(hit.dmg));
+    wearWeapon();
     if (last) {
       mon.hp = 0;
       kill(mon);
@@ -2492,7 +3004,48 @@
   }
 
   function sellPrice(it) {
-    return Math.max(1, shopPrice(it) >> 2);
+    let p = Math.max(1, shopPrice(it) >> 2);
+    if (hasDurKind(it)) {
+      ensureDur(it);
+      if (it.durMax > 0) p = Math.max(1, Math.floor(p * it.dur / it.durMax));
+    }
+    return p;
+  }
+
+  function repairCost(it) {
+    if (!needsRepair(it)) return 0;
+    ensureDur(it);
+    return Math.max(1, Math.floor(shopPrice(it) * (it.durMax - it.dur) / it.durMax));
+  }
+
+  function repairList() {
+    const out = [];
+    function add(it, from, slot) {
+      if (needsRepair(it)) out.push({ it: it, from: from, slot: slot });
+    }
+    add(hero.weapon, "slot", "weapon");
+    add(hero.shield, "slot", "shield");
+    add(hero.helm, "slot", "helm");
+    add(hero.armor, "slot", "armor");
+    (hero.inv || []).forEach(function (it) { add(it, "inv"); });
+    return out;
+  }
+
+  function repairItem(entry) {
+    const it = entry && entry.it;
+    if (!needsRepair(it)) return;
+    const price = repairCost(it);
+    if ((hero.gold || 0) < price) {
+      toast(t("noGold"));
+      return;
+    }
+    hero.gold -= price;
+    it.dur = it.durMax;
+    sfx.equip();
+    toast(t("repaired", { name: labelOf(it) }));
+    save();
+    fillTalk();
+    refreshHud();
   }
 
   function npcBuys(npc, it) {
@@ -2579,7 +3132,7 @@
       hero.premium[premIndex] = spawnOnePremium(hero.level + PREM_ADD[premIndex]);
     }
     toast(t("bought", { name: labelOf(copy) }));
-    sfx.gold();
+    sfx.buy();
     save();
     refreshHud();
     fillTalk();
@@ -2592,7 +3145,7 @@
     else takeFromInv(it);
     hero.gold = (hero.gold || 0) + price;
     toast(t("sold", { name: labelOf(it) }));
-    sfx.gold();
+    sfx.sell();
     save();
     refreshHud();
     fillTalk();
@@ -2620,7 +3173,7 @@
     it.identified = true;
     it.name = magicName(it);
     toast(t("identified", { name: it.name }));
-    sfx.item();
+    sfx.identify();
     save();
     refreshHud();
     fillTalk();
@@ -2657,6 +3210,7 @@
         restockPremium();
         els.talkShop.appendChild(shopNav(t("buyBasic"), "basic"));
         els.talkShop.appendChild(shopNav(t("buyPremium"), "premium"));
+        els.talkShop.appendChild(shopNav(t("repairItems"), "repair"));
         els.talkShop.appendChild(shopNav(t("sellItems"), "sell"));
       } else if (npc.id === "chronicler") {
         els.talkShop.appendChild(shopNav(t("identify"), "identify"));
@@ -2705,6 +3259,23 @@
       });
       return;
     }
+    if (shopView === "repair") {
+      const list = repairList();
+      if (!list.length) {
+        const empty = document.createElement("p");
+        empty.className = "hell-shop-s";
+        empty.textContent = t("nothingToRepair");
+        els.talkShop.appendChild(empty);
+        return;
+      }
+      list.forEach(function (entry) {
+        const price = repairCost(entry.it);
+        const row = shopRow(entry.it, price, t("repair"), function () { repairItem(entry); });
+        row.querySelector("button").disabled = (hero.gold || 0) < price;
+        els.talkShop.appendChild(row);
+      });
+      return;
+    }
     if (shopView === "identify") {
       const list = unidList();
       if (!list.length) {
@@ -2735,6 +3306,7 @@
     els.talkName.textContent = t(npc.id + "Name");
     els.talkBody.hidden = false;
     els.talkBody.textContent = t(npc.id + "Talk");
+    sfx.talkOpen();
     speakLine((UI.en && UI.en[npc.id + "Talk"]) || t(npc.id + "Talk"), npc.id);
     fillTalk();
   }
@@ -2767,8 +3339,9 @@
 
   function useStairs(kind) {
     if (level.dlvl === 0 && kind === KIND.stairsDown) {
+      // Return to the plaza tile south of the cathedral door, not on the entrance.
       hero.townX = hero.x;
-      hero.townY = hero.y;
+      hero.townY = hero.y + 1;
       sfx.stairs();
       enterLevel(1, "up", hero.seed);
       return;
@@ -2935,6 +3508,19 @@
     const n = npcAt(tx, ty);
     if (n && goToNpc(n)) return;
     pendingTalk = null;
+    const drop = groundAt(tx, ty);
+    if (drop && (level.dlvl === 0 || (lit[ty] && lit[ty][tx]))) {
+      pendingLoot = drop;
+      if (drop.x === hero.x && drop.y === hero.y) {
+        tryPickup();
+        pendingLoot = null;
+        return;
+      }
+      path = pathTo(drop.x, drop.y);
+      hero.moving = path.length > 0;
+      return;
+    }
+    pendingLoot = null;
     path = pathTo(tx, ty);
     hero.moving = path.length > 0;
   }
@@ -3042,14 +3628,6 @@
 
   function toggleMap() {
     showMap = !showMap;
-    if (showMap && (mode === "char" || mode === "inv" || mode === "book" || mode === "bestiary")) {
-      if (mode === "inv" && !parkHeld()) {
-        showMap = false;
-        return;
-      }
-      mode = "play";
-      showOverlay(null);
-    }
     if (hero) refreshHud();
   }
 
@@ -3088,15 +3666,28 @@
     return true;
   }
 
+  function closeLeftPanel() {
+    leftPanel = null;
+    syncSheets();
+    refreshHud();
+  }
+
+  function closeRightPanel() {
+    if (rightPanel === "inv" && !parkHeld()) return false;
+    rightPanel = null;
+    syncSheets();
+    refreshHud();
+    return true;
+  }
+
   function closePanels() {
     if (showMap) {
       showMap = false;
       return true;
     }
     if (mode === "talk") return talkBack();
-    if (mode === "char" || mode === "inv" || mode === "book" || mode === "bestiary") {
-      if (mode === "inv" && !parkHeld()) return true;
-      mode = "play";
+    if (sheetsOpen()) {
+      if (!clearSheets()) return true;
       showOverlay(null);
       refreshHud();
       return true;
@@ -3127,23 +3718,6 @@
     if (e.key === "Tab") {
       e.preventDefault();
       toggleMap();
-      return;
-    }
-    if (mode === "char" || mode === "inv" || mode === "book" || mode === "bestiary") {
-      const k = e.key.toLowerCase();
-      if (k === "c") {
-        if (mode === "char") closePanels();
-        else openChar();
-      } else if (k === "i") {
-        if (mode === "inv") closePanels();
-        else openInv();
-      } else if (k === "b") {
-        if (mode === "book") closePanels();
-        else openBook();
-      } else if (k === "l") {
-        if (mode === "bestiary") closePanels();
-        else openBestiary();
-      } else if (k === "m") toggleMap();
       return;
     }
     if (e.key === "Tab" || e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter") e.preventDefault();
@@ -3260,6 +3834,7 @@
         if (k === KIND.stairsUp || k === KIND.stairsDown) useStairs(k);
         else {
           tryPickup();
+          if (pendingLoot && pendingLoot.x === hero.x && pendingLoot.y === hero.y) pendingLoot = null;
           maybeTalk();
         }
       }
@@ -3401,6 +3976,7 @@
     let dmg = mon.type.dmgMin + Math.floor(Math.random() * (mon.type.dmgMax - mon.type.dmgMin + 1));
     dmg += gearSum(hero, "getHit");
     hurtHero(Math.max(1, dmg));
+    wearArmorHit();
     if (usingBow(hero)) interruptTyped();
   }
 
@@ -3607,14 +4183,23 @@
     return k === KIND.wall || k === KIND.building || k === KIND.pillar || k === KIND.grate || k === KIND.door;
   }
 
+  function townWallH(label) {
+    if (label === "cathedral") return 78;
+    if (label === "healerSign") return 38;
+    if (label === "innSign") return 54;
+    if (label === "smithSign") return 26;
+    if (label === "herbalistSign") return 18;
+    return 30;
+  }
+
   function wallPalette(x, y) {
     const b = buildingAt(x, y);
     if (level && level.dlvl === 0) {
-      if (b && b.label === "cathedral") return { top: "#7a808c", left: "#4a5060", right: "#2c303c", mortar: "#161820", courses: 3, wood: false };
-      if (b && b.label === "healerSign") return { top: "#8a9a84", left: "#5a6a54", right: "#384438", mortar: "#243028", courses: 3, wood: true };
-      if (b && b.label === "smithSign") return { top: "#b08a62", left: "#7a5a3a", right: "#4a3420", mortar: "#2a1c10", courses: 3, wood: true };
-      if (b && b.label === "innSign") return { top: "#c48a6a", left: "#8a4a38", right: "#5c2c22", mortar: "#2a1410", courses: 3, wood: true };
-      if (b && b.label === "herbalistSign") return { top: "#8a6a88", left: "#5c4460", right: "#3a2a40", mortar: "#221828", courses: 3, wood: true };
+      if (b && b.label === "cathedral") return { top: "#7a808c", left: "#4a5060", right: "#2c303c", mortar: "#161820", courses: 5, wood: false, stories: 2 };
+      if (b && b.label === "healerSign") return { top: "#9aa4ae", left: "#5a646e", right: "#3a444c", mortar: "#1c242c", courses: 4, wood: false };
+      if (b && b.label === "smithSign") return { top: "#6a5a4a", left: "#4a3a2c", right: "#2e2418", mortar: "#14100c", courses: 2, wood: false };
+      if (b && b.label === "innSign") return { top: "#b88860", left: "#9a6848", right: "#6a4430", mortar: "#3a2818", courses: 3, wood: true, stories: 2, inn: true };
+      if (b && b.label === "herbalistSign") return { top: "#5a4a30", left: "#3a2c18", right: "#241810", mortar: "#100c08", courses: 5, wood: true, hut: true };
       return { top: "#c4a882", left: "#8a6a48", right: "#5c4630", mortar: "#3a2c1c", courses: 3, wood: true };
     }
     return { top: "#8a8490", left: "#524c5c", right: "#322e3a", mortar: "#1a1620", courses: 3, wood: false };
@@ -3647,14 +4232,35 @@
       ctx.closePath();
       ctx.fillStyle = leftC;
       ctx.fill();
-      ctx.strokeStyle = mortar;
-      ctx.lineWidth = pal.wood ? 0.9 : 0.7;
-      for (let c = 1; c <= pal.courses; c += 1) {
-        const t = c / (pal.courses + 1);
-        ctx.beginPath();
-        ctx.moveTo(wg.x, wg.y - h * t);
-        ctx.lineTo(sg.x, sg.y - h * t);
-        ctx.stroke();
+      if (pal.hut) {
+        // Vertical weathered boards + warm light leaking through gaps (Adria hut).
+        for (let c = 1; c <= pal.courses; c += 1) {
+          const t = c / (pal.courses + 1);
+          ctx.strokeStyle = mortar;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(wg.x + (sg.x - wg.x) * t, wg.y + (sg.y - wg.y) * t);
+          ctx.lineTo(w.x + (spt.x - w.x) * t, w.y + (spt.y - w.y) * t);
+          ctx.stroke();
+          if (c % 2 === 0) {
+            ctx.strokeStyle = "rgba(255, 170, 60, 0.22)";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(wg.x + (sg.x - wg.x) * (t + 0.02), wg.y + (sg.y - wg.y) * (t + 0.02) - h * 0.15);
+            ctx.lineTo(w.x + (spt.x - w.x) * (t + 0.02), w.y + (spt.y - w.y) * (t + 0.02) - h * 0.15);
+            ctx.stroke();
+          }
+        }
+      } else {
+        ctx.strokeStyle = mortar;
+        ctx.lineWidth = pal.wood ? 0.9 : 0.7;
+        for (let c = 1; c <= pal.courses; c += 1) {
+          const t = c / (pal.courses + 1);
+          ctx.beginPath();
+          ctx.moveTo(wg.x, wg.y - h * t);
+          ctx.lineTo(sg.x, sg.y - h * t);
+          ctx.stroke();
+        }
       }
     }
     if (!isSolid(x + 1, y)) {
@@ -3666,27 +4272,183 @@
       ctx.closePath();
       ctx.fillStyle = rightC;
       ctx.fill();
-      ctx.strokeStyle = mortar;
-      ctx.lineWidth = pal.wood ? 0.9 : 0.7;
-      for (let c = 1; c <= pal.courses; c += 1) {
-        const t = c / (pal.courses + 1);
-        ctx.beginPath();
-        ctx.moveTo(eg.x, eg.y - h * t);
-        ctx.lineTo(sg.x, sg.y - h * t);
-        ctx.stroke();
+      if (pal.hut) {
+        for (let c = 1; c <= pal.courses; c += 1) {
+          const t = c / (pal.courses + 1);
+          ctx.strokeStyle = mortar;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(eg.x + (sg.x - eg.x) * t, eg.y + (sg.y - eg.y) * t);
+          ctx.lineTo(e.x + (spt.x - e.x) * t, e.y + (spt.y - e.y) * t);
+          ctx.stroke();
+          if (c % 2 === 1) {
+            ctx.strokeStyle = "rgba(255, 170, 60, 0.2)";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(eg.x + (sg.x - eg.x) * (t + 0.02), eg.y + (sg.y - eg.y) * (t + 0.02) - h * 0.2);
+            ctx.lineTo(e.x + (spt.x - e.x) * (t + 0.02), e.y + (spt.y - e.y) * (t + 0.02) - h * 0.2);
+            ctx.stroke();
+          }
+        }
+      } else {
+        ctx.strokeStyle = mortar;
+        ctx.lineWidth = pal.wood ? 0.9 : 0.7;
+        for (let c = 1; c <= pal.courses; c += 1) {
+          const t = c / (pal.courses + 1);
+          ctx.beginPath();
+          ctx.moveTo(eg.x, eg.y - h * t);
+          ctx.lineTo(sg.x, sg.y - h * t);
+          ctx.stroke();
+        }
       }
     }
+    // Town building roofs cover the top; skip the top diamond so wall caps don't poke through.
+    const townB = level && level.dlvl === 0 ? buildingAt(x, y) : null;
+    if (!(townB && townB.label && townB.label !== "well")) {
+      ctx.beginPath();
+      ctx.moveTo(n.x, n.y);
+      ctx.lineTo(e.x, e.y);
+      ctx.lineTo(spt.x, spt.y);
+      ctx.lineTo(w.x, w.y);
+      ctx.closePath();
+      ctx.fillStyle = topC;
+      ctx.fill();
+      ctx.strokeStyle = mortar;
+      ctx.lineWidth = 0.55;
+      ctx.stroke();
+    }
+    // Two-story ledge / upper cladding.
+    if (pal.stories === 2) {
+      const mid = pal.inn ? 0.52 : 0.48;
+      const ledge = shadeHex(pal.inn ? "#5c3a18" : "#9aa4b0", k);
+      ctx.strokeStyle = ledge;
+      ctx.lineWidth = pal.inn ? 2.6 : 2.2;
+      if (!isSolid(x, y + 1)) {
+        ctx.beginPath();
+        ctx.moveTo(wg.x, wg.y - h * mid);
+        ctx.lineTo(sg.x, sg.y - h * mid);
+        ctx.stroke();
+      }
+      if (!isSolid(x + 1, y)) {
+        ctx.beginPath();
+        ctx.moveTo(eg.x, eg.y - h * mid);
+        ctx.lineTo(sg.x, sg.y - h * mid);
+        ctx.stroke();
+      }
+      // Inn: warmer upper timber (mid-tone, not shabby-dark).
+      if (pal.inn && !isSolid(x, y + 1)) {
+        ctx.fillStyle = shadeHex("#5c3a24", k);
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(wg.x, wg.y - h * mid);
+        ctx.lineTo(sg.x, sg.y - h * mid);
+        ctx.lineTo(spt.x, spt.y);
+        ctx.lineTo(w.x, w.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = shadeHex("#3a2414", k);
+        ctx.lineWidth = 1.1;
+        for (let i = 1; i <= 4; i += 1) {
+          const t = i / 5;
+          ctx.beginPath();
+          ctx.moveTo(wg.x + (sg.x - wg.x) * t, wg.y + (sg.y - wg.y) * t - h * mid);
+          ctx.lineTo(w.x + (spt.x - w.x) * t, w.y + (spt.y - w.y) * t);
+          ctx.stroke();
+        }
+      }
+      if (pal.inn && !isSolid(x + 1, y)) {
+        ctx.fillStyle = shadeHex("#4a2c1a", k);
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(eg.x, eg.y - h * mid);
+        ctx.lineTo(sg.x, sg.y - h * mid);
+        ctx.lineTo(spt.x, spt.y);
+        ctx.lineTo(e.x, e.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      // Cathedral: renaissance lancets on the long south face (skip portal tile).
+      if (!pal.inn && townB && townB.label === "cathedral" && !isSolid(x, y + 1)) {
+        const portal = level.down && x === level.down.x && y === level.down.y;
+        if (!portal && x > townB.x && x < townB.x + townB.w - 1) {
+          drawCathedralWindowOnFace(wg, sg, h, 0.18, k); // aisle / ground
+          drawCathedralWindowOnFace(wg, sg, h, 0.58, k); // clerestory
+        }
+      }
+    }
+    // Inn: dim tavern windows on south face (ground + loft).
+    if (townB && townB.label === "innSign" && !isSolid(x, y + 1) && x > townB.x && x < townB.x + townB.w - 1) {
+      drawInnWindowOnFace(wg, sg, h, 0.2);
+      drawInnWindowOnFace(wg, sg, h, 0.64);
+    }
+  }
+
+  function drawCathedralWindowOnFace(wg, sg, wallH, heightFrac, lightK) {
+    // Renaissance cathedral lancet: stone frame, pointed arch, mullion, stained glass.
+    const midX = (wg.x + sg.x) / 2;
+    const midY = (wg.y + sg.y) / 2;
+    const ax = sg.x - wg.x;
+    const ay = sg.y - wg.y;
+    const base = { x: midX, y: midY - wallH * heightFrac };
+    const hw = 0.18;
+    const left = { x: base.x - ax * hw, y: base.y - ay * hw };
+    const right = { x: base.x + ax * hw, y: base.y + ay * hw };
+    const wh = 18;
+    const leftT = { x: left.x, y: left.y - wh };
+    const rightT = { x: right.x, y: right.y - wh };
+    const tip = { x: base.x, y: base.y - wh - 10 };
+    const stone = shadeHex("#9aa4b0", lightK || 0.7);
+    const stoneDark = shadeHex("#4a5060", lightK || 0.7);
+    // Outer stone surround
+    fillPoly([
+      { x: left.x - 3, y: left.y + 2 },
+      { x: right.x + 3, y: right.y + 2 },
+      { x: rightT.x + 3, y: rightT.y },
+      tip,
+      { x: leftT.x - 3, y: leftT.y }
+    ], stoneDark);
+    // Inner reveal
+    fillPoly([left, right, rightT, tip, leftT], stone);
+    // Stained glass (cool jewel tones, not flat black)
     ctx.beginPath();
-    ctx.moveTo(n.x, n.y);
-    ctx.lineTo(e.x, e.y);
-    ctx.lineTo(spt.x, spt.y);
-    ctx.lineTo(w.x, w.y);
+    ctx.moveTo(left.x + ax * 0.02, left.y - 1);
+    ctx.lineTo(right.x - ax * 0.02, right.y - 1);
+    ctx.lineTo(rightT.x - ax * 0.02, rightT.y + 2);
+    ctx.quadraticCurveTo(base.x, tip.y + 4, leftT.x + ax * 0.02, leftT.y + 2);
     ctx.closePath();
-    ctx.fillStyle = topC;
+    const glass = ctx.createLinearGradient(base.x, tip.y, base.x, base.y);
+    glass.addColorStop(0, "rgba(60, 90, 160, 0.85)");
+    glass.addColorStop(0.35, "rgba(40, 120, 100, 0.8)");
+    glass.addColorStop(0.65, "rgba(120, 60, 140, 0.75)");
+    glass.addColorStop(1, "rgba(30, 50, 90, 0.9)");
+    ctx.fillStyle = glass;
     ctx.fill();
-    ctx.strokeStyle = mortar;
-    ctx.lineWidth = 0.55;
+    // Central mullion + transom (tracery)
+    ctx.strokeStyle = shadeHex("#c4ccd4", lightK || 0.8);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(base.x, base.y - 1);
+    ctx.lineTo(tip.x, tip.y + 6);
+    ctx.moveTo(left.x + ax * 0.02, left.y - wh * 0.45);
+    ctx.lineTo(right.x - ax * 0.02, right.y - wh * 0.45);
     ctx.stroke();
+    // Arch hood molding
+    ctx.strokeStyle = stone;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(leftT.x - 2, leftT.y + 2);
+    ctx.quadraticCurveTo(tip.x, tip.y - 2, rightT.x + 2, rightT.y + 2);
+    ctx.stroke();
+    // Soft inner glow
+    ctx.fillStyle = "rgba(180, 210, 255, 0.18)";
+    ctx.beginPath();
+    ctx.moveTo(left.x + ax * 0.04, left.y - wh * 0.15);
+    ctx.lineTo(base.x - 1, left.y - wh * 0.55);
+    ctx.lineTo(base.x - 1, left.y - wh * 0.2);
+    ctx.closePath();
+    ctx.fill();
   }
 
   function buildingAt(x, y) {
@@ -3709,64 +4471,86 @@
   }
 
   function drawWell() {
-    const c = screenOf(19.5, 17.5);
+    let wx0 = 19.5;
+    let wy0 = 22.5;
+    if (level && level.buildings) {
+      for (let i = 0; i < level.buildings.length; i += 1) {
+        const wb = level.buildings[i];
+        if (wb.label === "well") {
+          wx0 = wb.x + wb.w / 2;
+          wy0 = wb.y + wb.h / 2;
+          break;
+        }
+      }
+    }
+    const c = screenOf(wx0, wy0);
     const wx = c.x;
-    const wy = c.y + 4;
+    // Sit on the north half of the 2×2 so the drum doesn't spill onto open plaza tiles.
+    const wy = c.y - 14;
+    const s = 1.45;
     ctx.beginPath();
-    ctx.ellipse(wx, wy + 20, 24, 11, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.32)";
+    ctx.ellipse(wx, wy + 16 * s, 22 * s, 11 * s, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.fill();
+    // Stone drum
     ctx.fillStyle = "#4a3c30";
     ctx.beginPath();
-    ctx.moveTo(wx - 20, wy + 2);
-    ctx.lineTo(wx + 20, wy + 2);
-    ctx.lineTo(wx + 20, wy + 16);
-    ctx.lineTo(wx - 20, wy + 16);
+    ctx.moveTo(wx - 20 * s, wy + 2);
+    ctx.lineTo(wx + 20 * s, wy + 2);
+    ctx.lineTo(wx + 20 * s, wy + 16 * s);
+    ctx.lineTo(wx - 20 * s, wy + 16 * s);
     ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(wx, wy + 16, 20, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(wx, wy + 16 * s, 20 * s, 9 * s, 0, 0, Math.PI * 2);
     ctx.fillStyle = "#5c4a3a";
     ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(wx, wy + 2, 20, 9, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#8a7a62";
+    ctx.ellipse(wx, wy + 2, 20 * s, 9 * s, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#9a8a70";
     ctx.fill();
     ctx.strokeStyle = "#3a2c22";
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.6;
     ctx.stroke();
+    // Rim stones
+    ctx.strokeStyle = "#6a5a48";
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(wx, wy + 3, 12, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(wx, wy + 2, 20 * s, 9 * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Water
+    ctx.beginPath();
+    ctx.ellipse(wx, wy + 3, 12 * s, 5.5 * s, 0, 0, Math.PI * 2);
     ctx.fillStyle = "#163848";
     ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(wx - 3, wy + 2, 4, 2, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(150,210,230,0.4)";
+    ctx.ellipse(wx - 2 * s, wy + 1.5, 5 * s, 2.2 * s, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(120, 180, 200, 0.35)";
     ctx.fill();
+    // Posts + crossbeam + roof
     ctx.fillStyle = "#6a4a24";
-    ctx.fillRect(wx - 16, wy - 26, 5, 28);
-    ctx.fillRect(wx + 11, wy - 26, 5, 28);
+    ctx.fillRect(wx - 16 * s, wy - 28 * s, 5 * s, 28 * s);
+    ctx.fillRect(wx + 11 * s, wy - 28 * s, 5 * s, 28 * s);
     ctx.fillStyle = "#5c3a18";
-    ctx.fillRect(wx - 18, wy - 29, 36, 5);
+    ctx.fillRect(wx - 18 * s, wy - 30 * s, 36 * s, 5 * s);
     fillPoly([
-      { x: wx, y: wy - 46 },
-      { x: wx + 22, y: wy - 27 },
-      { x: wx - 22, y: wy - 27 }
+      { x: wx, y: wy - 48 * s },
+      { x: wx + 20 * s, y: wy - 28 * s },
+      { x: wx - 20 * s, y: wy - 28 * s }
     ], "#7a3030");
     fillPoly([
-      { x: wx, y: wy - 46 },
-      { x: wx + 22, y: wy - 27 },
-      { x: wx, y: wy - 24 }
-    ], "#5c2020");
-    ctx.strokeStyle = "#c4b49a";
-    ctx.lineWidth = 1.2;
+      { x: wx, y: wy - 48 * s },
+      { x: wx + 20 * s, y: wy - 28 * s },
+      { x: wx, y: wy - 26 * s }
+    ], "#5c2018");
+    // Bucket rope
+    ctx.strokeStyle = "#c4a070";
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(wx, wy - 27);
-    ctx.lineTo(wx, wy - 16);
+    ctx.moveTo(wx, wy - 28 * s);
+    ctx.lineTo(wx, wy - 4 * s);
     ctx.stroke();
-    ctx.fillStyle = "#6a4a24";
-    ctx.fillRect(wx - 4, wy - 16, 8, 8);
-    ctx.strokeStyle = "#3a2410";
-    ctx.strokeRect(wx - 4, wy - 16, 8, 8);
+    ctx.fillStyle = "#8a5a28";
+    ctx.fillRect(wx - 4 * s, wy - 6 * s, 8 * s, 6 * s);
   }
 
   function isTownInside(x, y) {
@@ -3885,101 +4669,642 @@
     }
   }
 
+  function roofCorner(gx, gy, lift) {
+    const p = screenOf(gx, gy);
+    return { x: p.x, y: p.y - lift };
+  }
+
   function drawGableRoof(b, wallH, rise, colA, colB) {
-    const n = screenOf(b.x, b.y);
-    const e = screenOf(b.x + b.w, b.y);
-    const s = screenOf(b.x + b.w, b.y + b.h);
-    const w = screenOf(b.x, b.y + b.h);
-    n.y -= wallH;
-    e.y -= wallH;
-    s.y -= wallH;
-    w.y -= wallH;
+    // Modest eaves + fascia thickness + sealed deck/gable ends (no hollow gaps).
+    const eave = 0.22;
+    const thick = 6;
+    const x0 = b.x - eave;
+    const y0 = b.y - eave;
+    const x1 = b.x + b.w + eave;
+    const y1 = b.y + b.h + eave;
+    const nu = roofCorner(x0, y0, wallH);
+    const eu = roofCorner(x1, y0, wallH);
+    const su = roofCorner(x1, y1, wallH);
+    const wu = roofCorner(x0, y1, wallH);
+    const n = roofCorner(x0, y0, wallH + thick);
+    const e = roofCorner(x1, y0, wallH + thick);
+    const s = roofCorner(x1, y1, wallH + thick);
+    const w = roofCorner(x0, y1, wallH + thick);
+    const fasciaA = shadeHex(colA, 0.55);
+    const fasciaB = shadeHex(colB, 0.55);
+    const deck = shadeHex(colB, 0.35);
+    // Solid deck over wall tops so nothing reads hollow underneath.
+    fillPoly([nu, eu, su, wu], deck);
+    // Full eave fascia ring.
+    fillPoly([nu, n, e, eu], fasciaB);
+    fillPoly([eu, e, s, su], fasciaB);
+    fillPoly([su, s, w, wu], fasciaA);
+    fillPoly([wu, w, n, nu], fasciaA);
     let r1;
     let r2;
+    let r1u;
+    let r2u;
     if (b.w >= b.h) {
       r1 = { x: (n.x + e.x) / 2, y: (n.y + e.y) / 2 - rise };
       r2 = { x: (w.x + s.x) / 2, y: (w.y + s.y) / 2 - rise };
+      r1u = { x: (nu.x + eu.x) / 2, y: (nu.y + eu.y) / 2 - rise * 0.15 };
+      r2u = { x: (wu.x + su.x) / 2, y: (wu.y + su.y) / 2 - rise * 0.15 };
+      // Gable-end caps (these were the hollow triangles).
+      fillPoly([nu, eu, r1u], fasciaB);
+      fillPoly([n, e, r1], shadeHex(colB, 0.75));
+      fillPoly([wu, su, r2u], fasciaA);
+      fillPoly([w, s, r2], shadeHex(colA, 0.75));
       fillPoly([n, w, r2, r1], colA);
       fillPoly([e, s, r2, r1], colB);
     } else {
       r1 = { x: (n.x + w.x) / 2, y: (n.y + w.y) / 2 - rise };
       r2 = { x: (e.x + s.x) / 2, y: (e.y + s.y) / 2 - rise };
+      r1u = { x: (nu.x + wu.x) / 2, y: (nu.y + wu.y) / 2 - rise * 0.15 };
+      r2u = { x: (eu.x + su.x) / 2, y: (eu.y + su.y) / 2 - rise * 0.15 };
+      fillPoly([nu, wu, r1u], fasciaA);
+      fillPoly([n, w, r1], shadeHex(colA, 0.75));
+      fillPoly([eu, su, r2u], fasciaB);
+      fillPoly([e, s, r2], shadeHex(colB, 0.75));
       fillPoly([n, e, r2, r1], colA);
       fillPoly([w, s, r2, r1], colB);
     }
     ctx.beginPath();
     ctx.moveTo(r1.x, r1.y);
     ctx.lineTo(r2.x, r2.y);
-    ctx.strokeStyle = "rgba(0,0,0,0.35)";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(0,0,0,0.4)";
+    ctx.lineWidth = 1.4;
     ctx.stroke();
     return { r1: r1, r2: r2, n: n, e: e, s: s, w: w };
+  }
+
+  function drawCathedralRoof(b) {
+    // Basilica: thick slate nave, crossing tower + spire, facade pinnacles.
+    const wallH = townWallH("cathedral");
+    const eave = 0.25;
+    const thick = 8;
+    const x0 = b.x - eave;
+    const y0 = b.y - eave;
+    const x1 = b.x + b.w + eave;
+    const y1 = b.y + b.h + eave;
+    const nwU = roofCorner(x0, y0, wallH);
+    const neU = roofCorner(x1, y0, wallH);
+    const swU = roofCorner(x0, y1, wallH);
+    const seU = roofCorner(x1, y1, wallH);
+    const nw = roofCorner(x0, y0, wallH + thick);
+    const ne = roofCorner(x1, y0, wallH + thick);
+    const sw = roofCorner(x0, y1, wallH + thick);
+    const se = roofCorner(x1, y1, wallH + thick);
+    const nMid = roofCorner(b.x + b.w / 2, y0, wallH + thick);
+    const sMid = roofCorner(b.x + b.w / 2, y1, wallH + thick);
+    const nMidU = roofCorner(b.x + b.w / 2, y0, wallH);
+    const sMidU = roofCorner(b.x + b.w / 2, y1, wallH);
+    const cMid = roofCorner(b.x + b.w / 2, b.y + b.h / 2, wallH + thick);
+    const slateL = "#4a5560";
+    const slateR = "#2e3640";
+    const ridge = "#1a2028";
+    const stone = "#6a727c";
+    // Solid deck + full fascia so nave doesn't read hollow.
+    fillPoly([nwU, neU, seU, swU], shadeHex(slateR, 0.35));
+    fillPoly([nwU, nw, ne, neU], shadeHex(slateR, 0.5));
+    fillPoly([neU, ne, se, seU], shadeHex(slateR, 0.5));
+    fillPoly([seU, se, sw, swU], shadeHex(slateL, 0.5));
+    fillPoly([swU, sw, nw, nwU], shadeHex(slateL, 0.5));
+    // Long nave ridge (runs the depth of the church).
+    const rise = 38;
+    const ridgeN = { x: nMid.x, y: nMid.y - rise };
+    const ridgeS = { x: sMid.x, y: sMid.y - rise * 0.72 };
+    const ridgeNU = { x: nMidU.x, y: nMidU.y - rise * 0.2 };
+    const ridgeSU = { x: sMidU.x, y: sMidU.y - rise * 0.15 };
+    // Gable-end caps (north & south) — closes the hollow triangles.
+    fillPoly([nwU, neU, ridgeNU], shadeHex(slateR, 0.55));
+    fillPoly([nw, ne, ridgeN], shadeHex(slateR, 0.8));
+    fillPoly([swU, seU, ridgeSU], shadeHex(slateL, 0.55));
+    fillPoly([sw, se, ridgeS], shadeHex(slateL, 0.8));
+    fillPoly([nw, sw, ridgeS, ridgeN], slateL);
+    fillPoly([ne, se, ridgeS, ridgeN], slateR);
+    ctx.beginPath();
+    ctx.moveTo(ridgeN.x, ridgeN.y);
+    ctx.lineTo(ridgeS.x, ridgeS.y);
+    ctx.strokeStyle = ridge;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    // Ridge crest ticks (nave spine).
+    for (let t = 0.12; t < 0.95; t += 0.14) {
+      const x = ridgeN.x + (ridgeS.x - ridgeN.x) * t;
+      const y = ridgeN.y + (ridgeS.y - ridgeN.y) * t;
+      ctx.fillStyle = "#c9a227";
+      ctx.fillRect(x - 1, y - 3, 2, 5);
+    }
+    // Crossing tower (square lantern) at mid-nave.
+    const tw = 16;
+    const th = 22;
+    const towerTop = { x: cMid.x, y: cMid.y - rise * 0.55 - th };
+    fillPoly([
+      { x: cMid.x - tw, y: cMid.y - rise * 0.35 },
+      { x: cMid.x, y: cMid.y - rise * 0.35 + 8 },
+      { x: cMid.x, y: towerTop.y + 10 },
+      { x: cMid.x - tw * 0.7, y: towerTop.y }
+    ], stone);
+    fillPoly([
+      { x: cMid.x + tw, y: cMid.y - rise * 0.35 },
+      { x: cMid.x, y: cMid.y - rise * 0.35 + 8 },
+      { x: cMid.x, y: towerTop.y + 10 },
+      { x: cMid.x + tw * 0.7, y: towerTop.y }
+    ], "#4a525c");
+    // Central spire on the crossing.
+    const spireTip = { x: towerTop.x, y: towerTop.y - 48 };
+    fillPoly([
+      spireTip,
+      { x: towerTop.x + 11, y: towerTop.y + 6 },
+      { x: towerTop.x - 11, y: towerTop.y + 6 }
+    ], "#2a3038");
+    fillPoly([
+      spireTip,
+      { x: towerTop.x + 11, y: towerTop.y + 6 },
+      { x: towerTop.x, y: towerTop.y + 10 }
+    ], "#1a2028");
+    // Golden cross atop the spire.
+    ctx.fillStyle = "#c9a227";
+    ctx.fillRect(spireTip.x - 1.5, spireTip.y - 16, 3, 20);
+    ctx.fillRect(spireTip.x - 8, spireTip.y - 8, 16, 3);
+    // South facade: twin pointed pinnacles flanking the entrance end.
+    function pinnacle(base, h) {
+      fillPoly([
+        { x: base.x, y: base.y - h },
+        { x: base.x + 7, y: base.y + 2 },
+        { x: base.x - 7, y: base.y + 2 }
+      ], "#3a424c");
+      fillPoly([
+        { x: base.x, y: base.y - h },
+        { x: base.x + 7, y: base.y + 2 },
+        { x: base.x, y: base.y + 4 }
+      ], "#242a32");
+    }
+    const facL = roofCorner(b.x + 0.8, b.y + b.h - 0.2, wallH + thick);
+    const facR = roofCorner(b.x + b.w - 0.8, b.y + b.h - 0.2, wallH + thick);
+    pinnacle({ x: facL.x, y: facL.y - 6 }, 26);
+    pinnacle({ x: facR.x, y: facR.y - 6 }, 26);
   }
 
   function drawTownRoof(b) {
     if (!b || b.label === "well") return;
     const cathedral = b.label === "cathedral";
-      const wallH = cathedral ? 44 : 30;
-      const rise = cathedral ? 26 : 14;
-      let a = "#6a3030";
-      let c = "#4a1818";
-      if (b.label === "smithSign") { a = "#5c4a3a"; c = "#3a2c22"; }
-      if (b.label === "healerSign") { a = "#3d5c48"; c = "#244030"; }
-      if (b.label === "innSign") { a = "#8a3a28"; c = "#5c2018"; }
-      if (b.label === "herbalistSign") { a = "#5c3d5c"; c = "#3a243a"; }
-      if (cathedral) { a = "#4a4e58"; c = "#2e323c"; }
+    const wallH = townWallH(b.label);
+    let rise = 14;
+    if (b.label === "healerSign") rise = 22;
+    else if (b.label === "herbalistSign") rise = 5;
+    else if (b.label === "smithSign") rise = 10;
+    else if (b.label === "innSign") rise = 20;
+    let a = "#6a3030";
+    let c = "#4a1818";
+    if (b.label === "smithSign") { a = "#4a3a2c"; c = "#2a1c14"; }
+    if (b.label === "healerSign") { a = "#5a6878"; c = "#343e4a"; }
+    if (b.label === "innSign") { a = "#8a3a28"; c = "#5c2018"; }
+    if (b.label === "herbalistSign") { a = "#4a3a24"; c = "#2a1c10"; }
+    if (cathedral) {
+      drawCathedralRoof(b);
+    } else {
       const roof = drawGableRoof(b, wallH, rise, a, c);
-      if (cathedral) {
-        const sp = roof.r1;
-        fillPoly([
-          { x: sp.x, y: sp.y - 38 },
-          { x: sp.x + 10, y: sp.y + 4 },
-          { x: sp.x - 10, y: sp.y + 4 }
-        ], "#3a3e48");
-        fillPoly([
-          { x: sp.x, y: sp.y - 38 },
-          { x: sp.x + 10, y: sp.y + 4 },
-          { x: sp.x, y: sp.y + 6 }
-        ], "#2a2e38");
-        ctx.fillStyle = "#c9a227";
+      if ((b.label === "smithSign" || b.label === "innSign") && !b.nosign) {
+        const tall = b.label === "innSign";
+        const ch = { x: roof.r1.x - (tall ? 10 : 6), y: roof.r1.y + (tall ? 8 : 2) };
+        const chH = tall ? 36 : 28;
+        ctx.fillStyle = tall ? "#6a5a4a" : "#2a1c14";
+        ctx.fillRect(ch.x, ch.y - chH, tall ? 10 : 8, chH);
+        ctx.fillStyle = tall ? "#8a7a62" : "#4a3a2c";
+        ctx.fillRect(ch.x - 2, ch.y - chH - 6, tall ? 14 : 12, tall ? 8 : 7);
+        ctx.fillStyle = "rgba(80,80,90,0.4)";
         ctx.beginPath();
-        ctx.moveTo(sp.x, sp.y - 48);
-        ctx.lineTo(sp.x + 3, sp.y - 36);
-        ctx.lineTo(sp.x - 3, sp.y - 36);
+        ctx.ellipse(ch.x + (tall ? 5 : 4), ch.y - chH - 12, 6, 4, 0, 0, Math.PI * 2);
         ctx.fill();
-        for (let x = b.x + 2; x < b.x + b.w - 1; x += 2) {
-          const p = screenOf(x + 0.5, b.y + b.h - 0.15);
-          ctx.fillStyle = "rgba(18, 36, 64, 0.88)";
+      }
+      if (b.label === "healerSign" && !b.nosign) {
+        const mid = { x: (roof.r1.x + roof.r2.x) / 2, y: (roof.r1.y + roof.r2.y) / 2 };
+        fillPoly([
+          { x: mid.x, y: mid.y - 28 },
+          { x: mid.x + 8, y: mid.y - 2 },
+          { x: mid.x - 8, y: mid.y - 2 }
+        ], "#4a5460");
+        fillPoly([
+          { x: mid.x, y: mid.y - 28 },
+          { x: mid.x + 8, y: mid.y - 2 },
+          { x: mid.x, y: mid.y }
+        ], "#343e4a");
+        ctx.fillStyle = "#e8dcc0";
+        ctx.fillRect(mid.x - 1.5, mid.y - 40, 3, 14);
+        ctx.fillRect(mid.x - 5, mid.y - 35, 10, 3);
+        for (let x = b.x + 1; x < b.x + b.w - 1; x += 2) {
+          const p = screenOf(x + 0.5, b.y + b.h - 0.2);
+          const wy = p.y - wallH * 0.35;
+          ctx.fillStyle = "rgba(24, 48, 72, 0.75)";
           ctx.beginPath();
-          ctx.moveTo(p.x - 5, p.y + 6);
-          ctx.lineTo(p.x - 5, p.y + 6 - 14);
-          ctx.quadraticCurveTo(p.x, p.y + 6 - 22, p.x + 5, p.y + 6 - 14);
-          ctx.lineTo(p.x + 5, p.y + 6);
+          ctx.moveTo(p.x - 4, wy);
+          ctx.lineTo(p.x - 4, wy - 10);
+          ctx.quadraticCurveTo(p.x, wy - 16, p.x + 4, wy - 10);
+          ctx.lineTo(p.x + 4, wy);
           ctx.fill();
         }
       }
-      if (b.label === "smithSign") {
-        const ch = { x: roof.r2.x - 8, y: roof.r2.y + 4 };
-        ctx.fillStyle = "#3a2c22";
-        ctx.fillRect(ch.x, ch.y - 16, 7, 16);
-        ctx.fillStyle = "#5c4a3a";
-        ctx.fillRect(ch.x - 1, ch.y - 20, 9, 5);
+      if (b.label === "herbalistSign" && !b.nosign) {
+        // Flat weathered plank roof (Adria-style) + cauldron beside the hut.
+        ctx.strokeStyle = "rgba(20, 12, 6, 0.55)";
+        ctx.lineWidth = 1.1;
+        for (let i = 0; i < 6; i += 1) {
+          const t = 0.08 + i * 0.14;
+          ctx.beginPath();
+          ctx.moveTo(
+            roof.n.x + (roof.w.x - roof.n.x) * t,
+            roof.n.y + (roof.w.y - roof.n.y) * t
+          );
+          ctx.lineTo(
+            roof.e.x + (roof.s.x - roof.e.x) * t,
+            roof.e.y + (roof.s.y - roof.e.y) * t
+          );
+          ctx.stroke();
+        }
+        drawHerbalistCauldron(b);
       }
-      if (b.label === "healerSign") {
-        const cx = (roof.r1.x + roof.r2.x) / 2;
-        const cy = (roof.r1.y + roof.r2.y) / 2 - 8;
-        ctx.fillStyle = "#e8dcc0";
-        ctx.fillRect(cx - 1.5, cy - 8, 3, 12);
-        ctx.fillRect(cx - 5, cy - 3, 10, 3);
-      }
-      const p = screenOf(b.x + b.w / 2, b.y + b.h / 2);
-      ctx.font = "600 11px DM Sans, sans-serif";
-      ctx.textAlign = "center";
+    }
+  }
+
+  function drawHerbalistCauldron(b) {
+    const c = screenOf(b.x + b.w + 0.35, b.y + b.h * 0.55);
+    const cx = c.x;
+    const cy = c.y + 6;
+    // Gallows frame
+    ctx.strokeStyle = "#3a2c18";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy + 8);
+    ctx.lineTo(cx - 10, cy - 18);
+    ctx.lineTo(cx + 8, cy - 18);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + 2, cy - 18);
+    ctx.lineTo(cx + 2, cy - 6);
+    ctx.stroke();
+    // Pot
+    ctx.fillStyle = "#1a1814";
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, cy, 9, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2a2820";
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, cy - 4, 8, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(60, 140, 50, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, cy - 4, 5, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawHerbalistHutEntrance(x, y) {
+    // Open front like Adria's hut — irregular opening, warm glow, potion shelves.
+    const h = townWallH("herbalistSign");
+    const p = iso(x, y);
+    const sx = p.x - cam.x + canvas.width / 2;
+    const sy = p.y - cam.y + canvas.height / 2;
+    const eg = { x: sx + TW / 2, y: sy + TH / 2 };
+    const sg = { x: sx, y: sy + TH };
+    const ax = sg.x - eg.x;
+    const ay = sg.y - eg.y;
+    const mid = { x: (eg.x + sg.x) / 2, y: (eg.y + sg.y) / 2 };
+    const half = 0.28;
+    const left = { x: mid.x - ax * half, y: mid.y - ay * half };
+    const right = { x: mid.x + ax * half * 0.35, y: mid.y + ay * half * 0.35 };
+    const openH = h * 0.82;
+    const leftT = { x: left.x, y: left.y - openH };
+    const rightT = { x: right.x, y: right.y - openH * 0.92 };
+    // Rough timber surround
+    fillPoly([
+      { x: left.x - 3, y: left.y + 1 },
+      { x: right.x + 4, y: right.y + 1 },
+      { x: rightT.x + 4, y: rightT.y - 2 },
+      { x: leftT.x - 3, y: leftT.y - 2 }
+    ], "#2a1c10");
+    // Warm interior void
+    fillPoly([left, right, rightT, leftT], "rgba(40, 18, 6, 0.95)");
+    const glow = ctx.createLinearGradient(mid.x, leftT.y, mid.x + ax * 0.2, mid.y + 8);
+    glow.addColorStop(0, "rgba(255, 160, 50, 0.2)");
+    glow.addColorStop(0.55, "rgba(255, 140, 40, 0.6)");
+    glow.addColorStop(1, "rgba(255, 190, 80, 0.4)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.moveTo(left.x + ax * 0.05, left.y - 1);
+    ctx.lineTo(right.x - ax * 0.02, right.y - 1);
+    ctx.lineTo(rightT.x - ax * 0.02, rightT.y + 3);
+    ctx.lineTo(leftT.x + ax * 0.05, leftT.y + 3);
+    ctx.closePath();
+    ctx.fill();
+    // Light spill on ground
+    ctx.fillStyle = "rgba(255, 150, 40, 0.22)";
+    ctx.beginPath();
+    ctx.ellipse(mid.x + ax * 0.15, mid.y + 6, 14, 6, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    // Potion shelves on the right of the opening
+    const shelfX = mid.x + ax * 0.42;
+    const shelfY = mid.y + ay * 0.42;
+    for (let i = 0; i < 3; i += 1) {
+      const sy0 = shelfY - 6 - i * 7;
+      ctx.fillStyle = "#3a2c18";
+      ctx.fillRect(shelfX - 1, sy0, 12, 2);
+      const colors = ["#c9a227", "#4a8a40", "#7dcea0"];
+      ctx.fillStyle = colors[i];
+      ctx.beginPath();
+      ctx.ellipse(shelfX + 3 + (i % 2) * 4, sy0 - 3, 2.2, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#e8dcc0";
+      ctx.fillRect(shelfX + 2 + (i % 2) * 4, sy0 - 7, 2, 3);
+    }
+  }
+
+  function drawInnWindowOnFace(g1, g2, wallH, heightFrac) {
+    // Warm 4-pane window on a wall edge (g1→g2).
+    const midX = (g1.x + g2.x) / 2;
+    const midY = (g1.y + g2.y) / 2;
+    const ax = g2.x - g1.x;
+    const ay = g2.y - g1.y;
+    const base = { x: midX, y: midY - wallH * heightFrac };
+    const hw = 0.11;
+    const left = { x: base.x - ax * hw, y: base.y - ay * hw };
+    const right = { x: base.x + ax * hw, y: base.y + ay * hw };
+    const wh = 10;
+    const leftT = { x: left.x, y: left.y - wh };
+    const rightT = { x: right.x, y: right.y - wh };
+    fillPoly([
+      { x: left.x - 2, y: left.y + 2 },
+      { x: right.x + 2, y: right.y + 2 },
+      { x: rightT.x + 2, y: rightT.y - 2 },
+      { x: leftT.x - 2, y: leftT.y - 2 }
+    ], "#3a2414");
+    fillPoly([left, right, rightT, leftT], "rgba(220, 150, 55, 0.85)");
+    ctx.strokeStyle = "#5c3a18";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(base.x, base.y);
+    ctx.lineTo(base.x, base.y - wh);
+    ctx.moveTo(left.x, left.y - wh * 0.5);
+    ctx.lineTo(right.x, right.y - wh * 0.5);
+    ctx.stroke();
+    fillPoly([
+      { x: left.x - 1, y: left.y },
+      { x: right.x + 1, y: right.y },
+      { x: right.x + 1, y: right.y + 2 },
+      { x: left.x - 1, y: left.y + 2 }
+    ], "#2a1810");
+  }
+
+  function drawInnDoorColumn(x, y) {
+    // Door tile is walkable void — rebuild upper story + loft window, door only on 1F.
+    const h = townWallH("innSign");
+    const mid = 0.52;
+    const light = lit[y] ? lit[y][x] : 0;
+    const k = light || 0.22;
+    const p = iso(x, y);
+    const sx = p.x - cam.x + canvas.width / 2;
+    const sy = p.y - cam.y + canvas.height / 2;
+    const eg = { x: sx + TW / 2, y: sy + TH / 2 };
+    const sg = { x: sx, y: sy + TH };
+    const e = { x: sx + TW / 2, y: sy + TH / 2 - h };
+    const spt = { x: sx, y: sy + TH - h };
+    const egM = { x: eg.x, y: eg.y - h * mid };
+    const sgM = { x: sg.x, y: sg.y - h * mid };
+    // 2F timber fill on the east (SE) face — closes the void above the door.
+    fillPoly([egM, sgM, spt, e], shadeHex("#4a2c1a", k));
+    ctx.strokeStyle = shadeHex("#3a2414", k);
+    ctx.lineWidth = 1.1;
+    for (let i = 1; i <= 4; i += 1) {
+      const t = i / 5;
+      ctx.beginPath();
+      ctx.moveTo(eg.x + (sg.x - eg.x) * t, eg.y + (sg.y - eg.y) * t - h * mid);
+      ctx.lineTo(e.x + (spt.x - e.x) * t, e.y + (spt.y - e.y) * t);
+      ctx.stroke();
+    }
+    // Story ledge / lintel above the door
+    ctx.strokeStyle = shadeHex("#5c3a18", k);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(egM.x, egM.y);
+    ctx.lineTo(sgM.x, sgM.y);
+    ctx.stroke();
+    // 2F window (not a void)
+    drawInnWindowOnFace(eg, sg, h, 0.68);
+    // 1F door under the ledge
+    drawInnEntrance(x, y, h * mid);
+  }
+
+  function drawInnEntrance(x, y, maxH) {
+    // East-facing 1F door only (SE face), capped under the 2F ledge.
+    const p = iso(x, y);
+    const sx = p.x - cam.x + canvas.width / 2;
+    const sy = p.y - cam.y + canvas.height / 2;
+    const eg = { x: sx + TW / 2, y: sy + TH / 2 };
+    const sg = { x: sx, y: sy + TH };
+    const ax = sg.x - eg.x;
+    const ay = sg.y - eg.y;
+    const mid = { x: (eg.x + sg.x) / 2, y: (eg.y + sg.y) / 2 };
+    const half = 0.18;
+    const left = { x: mid.x - ax * half, y: mid.y - ay * half };
+    const right = { x: mid.x + ax * half, y: mid.y + ay * half };
+    const doorH = Math.min(maxH || 26, 26) - 4;
+    const leftT = { x: left.x, y: left.y - doorH };
+    const rightT = { x: right.x, y: right.y - doorH };
+    // Frame + lintel
+    fillPoly([
+      { x: left.x - 3, y: left.y + 1 },
+      { x: right.x + 3, y: right.y + 1 },
+      { x: rightT.x + 3, y: rightT.y - 2 },
+      { x: leftT.x - 3, y: leftT.y - 2 }
+    ], "#3a2414");
+    fillPoly([
+      { x: leftT.x - 4, y: leftT.y - 2 },
+      { x: rightT.x + 4, y: rightT.y - 2 },
+      { x: rightT.x + 4, y: rightT.y + 2 },
+      { x: leftT.x - 4, y: leftT.y + 2 }
+    ], "#5c3a18");
+    // Warm interior
+    fillPoly([left, right, rightT, leftT], "rgba(140, 60, 22, 0.95)");
+    fillPoly([
+      { x: left.x + ax * 0.04, y: left.y - 1 },
+      { x: right.x - ax * 0.04, y: right.y - 1 },
+      { x: rightT.x - ax * 0.04, y: rightT.y + 3 },
+      { x: leftT.x + ax * 0.04, y: leftT.y + 3 }
+    ], "rgba(255, 170, 70, 0.45)");
+    // Oak door leaf ajar
+    fillPoly([
+      right,
+      { x: right.x + ax * 0.22 + 4, y: right.y - 2 },
+      { x: rightT.x + ax * 0.22 + 4, y: rightT.y },
+      rightT
+    ], "#7a4a28");
+    ctx.strokeStyle = "#4a2c18";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(right.x + ax * 0.1 + 2, right.y - 1);
+    ctx.lineTo(rightT.x + ax * 0.1 + 2, rightT.y + 1);
+    ctx.stroke();
+    // Lanterns on the jambs (1F only)
+    function lantern(side) {
+      const lx = mid.x + ax * side * 0.38;
+      const ly = mid.y + ay * side * 0.38 - doorH * 0.55;
+      ctx.strokeStyle = "#6a5340";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(lx, ly - 6);
+      ctx.lineTo(lx, ly - 1);
+      ctx.stroke();
+      fillPoly([
+        { x: lx - 2.5, y: ly - 1 },
+        { x: lx + 2.5, y: ly - 1 },
+        { x: lx + 2, y: ly + 3.5 },
+        { x: lx - 2, y: ly + 3.5 }
+      ], "#5c4a38");
+      ctx.fillStyle = "rgba(255, 190, 80, 0.85)";
+      ctx.beginPath();
+      ctx.arc(lx, ly + 1, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    lantern(-1);
+    lantern(1);
+  }
+
+  function drawTownBuildingLabel(b) {
+    if (!b || b.nosign || b.label === "well") return;
+    const wallH = townWallH(b.label);
+    const p = screenOf(b.x + b.w / 2, b.y + b.h / 2);
+    ctx.font = "600 11px DM Sans, sans-serif";
+    ctx.textAlign = "center";
     ctx.fillStyle = "#f5e6c8";
-    ctx.fillText(t(b.label), p.x, p.y - (cathedral ? 78 : 48));
+    ctx.fillText(t(b.label), p.x, p.y - (b.label === "cathedral" ? 130 : wallH + 18));
+  }
+
+  function drawNpcLabel(n) {
+    const s = screenOf(n.x, n.y);
+    ctx.font = "600 11px DM Sans, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f5e6c8";
+    ctx.fillText(t(n.id + "Name"), s.x, s.y - 8);
+    if (chebyshev(hero.x, hero.y, n.x, n.y) <= 2) {
+      ctx.fillStyle = "#6ee7c5";
+      ctx.fillText(t("talkHint"), s.x, s.y - 20);
+    }
+  }
+
+  function drawWorldLabels() {
+    if (!level) return;
+    if (level.dlvl === 0 && level.buildings) {
+      level.buildings.forEach(drawTownBuildingLabel);
+    }
+    if (level.npcs) {
+      level.npcs.forEach(drawNpcLabel);
+    }
+  }
+
+  function drawCathedralEntrance(x, y) {
+    const light = lit[y] ? lit[y][x] : 0;
+    const k = light || 0.22;
+    // Draw on this walkable portal tile's SW face (225°), set back ~½ tile into the nave.
+    const base = screenOf(x, y - 0.5);
+    const wg = { x: base.x - TW / 2, y: base.y + TH / 2 };
+    const sg = { x: base.x, y: base.y + TH };
+    const ax = sg.x - wg.x;
+    const ay = sg.y - wg.y;
+    const ox = -Math.cos(Math.PI / 4) * 10;
+    const oy = Math.sin(Math.PI / 4) * 10;
+    const mid = {
+      x: (wg.x + sg.x) / 2 + ox * 0.25,
+      y: (wg.y + sg.y) / 2 + oy * 0.25
+    };
+    const half = 0.36;
+    const leftG = { x: mid.x - ax * half, y: mid.y - ay * half };
+    const rightG = { x: mid.x + ax * half, y: mid.y + ay * half };
+    const archH = 48;
+    const leftT = { x: leftG.x, y: leftG.y - archH };
+    const rightT = { x: rightG.x, y: rightG.y - archH };
+    const tip = { x: mid.x, y: mid.y - archH - 14 };
+    const sill = { x: mid.x + ox * 0.35, y: mid.y + oy * 0.35 };
+    const spill = { x: mid.x + ox * 2.0, y: mid.y + oy * 2.1 };
+    const stone = shadeHex("#6a707c", k);
+    const stoneDark = shadeHex("#3a4048", k);
+    const stoneLite = shadeHex("#9aa4b0", k);
+    function jamb(a, b, inset) {
+      const ix = ax * inset;
+      const iy = ay * inset;
+      fillPoly([
+        { x: a.x - ix, y: a.y - iy },
+        { x: b.x - ix, y: b.y - iy },
+        { x: b.x + ix * 0.4, y: b.y + iy * 0.4 },
+        { x: a.x + ix * 0.4, y: a.y + iy * 0.4 }
+      ], stoneDark);
+      fillPoly([a, b, { x: b.x + 3, y: b.y - 1 }, { x: a.x + 3, y: a.y - 1 }], stone);
+    }
+    jamb(leftG, leftT, 0.08);
+    jamb(rightG, rightT, -0.08);
+    ctx.beginPath();
+    ctx.moveTo(leftG.x, leftG.y - 2);
+    ctx.lineTo(leftT.x, leftT.y + 10);
+    ctx.quadraticCurveTo(leftT.x, tip.y + 8, tip.x, tip.y);
+    ctx.quadraticCurveTo(rightT.x, tip.y + 8, rightT.x, rightT.y + 10);
+    ctx.lineTo(rightG.x, rightG.y - 2);
+    ctx.strokeStyle = stoneLite;
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+    // Inner void — bright at the sill so light reads as pouring out.
+    ctx.beginPath();
+    ctx.moveTo(leftG.x + ax * 0.06, leftG.y - 2);
+    ctx.lineTo(leftT.x + ax * 0.06, leftT.y + 12);
+    ctx.quadraticCurveTo(leftT.x + ax * 0.06, tip.y + 12, tip.x, tip.y + 6);
+    ctx.quadraticCurveTo(rightT.x - ax * 0.06, tip.y + 12, rightT.x - ax * 0.06, rightT.y + 12);
+    ctx.lineTo(rightG.x - ax * 0.06, rightG.y - 2);
+    ctx.closePath();
+    const portal = ctx.createLinearGradient(tip.x, tip.y, sill.x, sill.y);
+    portal.addColorStop(0, "#120808");
+    portal.addColorStop(0.35, "#3a1408");
+    portal.addColorStop(0.65, "#d46820");
+    portal.addColorStop(0.85, "#ffb040");
+    portal.addColorStop(1, "#ffe090");
+    ctx.fillStyle = portal;
+    ctx.fill();
+    // Beam continues the same emission onto the threshold / forecourt.
+    const beam = ctx.createRadialGradient(sill.x, sill.y - 4, 1, spill.x, spill.y, 38);
+    beam.addColorStop(0, "rgba(255, 224, 144, 0.8)");
+    beam.addColorStop(0.3, "rgba(255, 176, 64, 0.4)");
+    beam.addColorStop(0.65, "rgba(212, 104, 32, 0.18)");
+    beam.addColorStop(1, "rgba(255, 80, 20, 0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(leftG.x + ax * 0.1, leftG.y - 2);
+    ctx.lineTo(tip.x, tip.y + 16);
+    ctx.lineTo(rightG.x - ax * 0.1, rightG.y - 2);
+    ctx.lineTo(spill.x + ax * 0.15, spill.y);
+    ctx.lineTo(spill.x - ax * 0.15, spill.y);
+    ctx.closePath();
+    ctx.fill();
+    // Lit threshold step — glow matches portal amber.
+    fillPoly([
+      { x: leftG.x - ax * 0.05, y: leftG.y },
+      { x: rightG.x + ax * 0.05, y: rightG.y },
+      { x: rightG.x + ax * 0.05 + ox * 0.85, y: rightG.y + oy * 0.85 },
+      { x: leftG.x - ax * 0.05 + ox * 0.85, y: leftG.y + oy * 0.85 }
+    ], shadeHex("#5c5058", k));
+    fillPoly([
+      { x: leftG.x + ax * 0.08 + ox * 0.15, y: leftG.y + oy * 0.15 },
+      { x: rightG.x - ax * 0.08 + ox * 0.15, y: rightG.y + oy * 0.15 },
+      { x: rightG.x - ax * 0.08 + ox * 0.65, y: rightG.y + oy * 0.65 },
+      { x: leftG.x + ax * 0.08 + ox * 0.65, y: leftG.y + oy * 0.65 }
+    ], "rgba(255, 176, 64, 0.4)");
   }
 
   function drawDoor(x, y) {
+    const b = buildingAt(x, y) || buildingAt(x, y - 1) || buildingAt(x - 1, y);
+    if (b && b.label === "innSign") {
+      drawInnDoorColumn(x, y);
+      return;
+    }
+    if (b && b.label === "herbalistSign") {
+      drawHerbalistHutEntrance(x, y);
+      return;
+    }
     const p = iso(x, y);
     const sx = p.x - cam.x + canvas.width / 2;
     const sy = p.y - cam.y + canvas.height / 2;
@@ -4470,14 +5795,6 @@
       herbalist: { body: "#5c3d6a", pants: "#3a243a", hood: "#4a2d58", staff: "#7dcea0", face: -1 }
     }[n.id] || { body: n.color || "#c4b49a", face: -1 };
     drawPerson(s.x, s.y, looks);
-    ctx.font = "600 11px DM Sans, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#f5e6c8";
-    ctx.fillText(t(n.id + "Name"), s.x, s.y - 8);
-    if (chebyshev(hero.x, hero.y, n.x, n.y) <= 2) {
-      ctx.fillStyle = "#6ee7c5";
-      ctx.fillText(t("talkHint"), s.x, s.y - 20);
-    }
   }
 
   function drawMonster(m) {
@@ -4505,17 +5822,25 @@
       ctx.lineTo(sx - 11, sy + 14);
       ctx.closePath();
       ctx.fill();
-    } else if (m.type.ai === "zombie" || id.indexOf("ghoul") >= 0) {
+    } else if (m.type.ai === "zombie" || id.indexOf("ghoul") >= 0 || id === "bob") {
+      const big = !!(m.type.boss || m.type.unique);
+      const sc = big ? 1.55 : 1;
       ctx.beginPath();
-      ctx.moveTo(sx - 2, sy + 3);
-      ctx.lineTo(sx + 11, sy + 18);
-      ctx.lineTo(sx - 12, sy + 18);
+      ctx.moveTo(sx - 2 * sc, sy + 3);
+      ctx.lineTo(sx + 11 * sc, sy + 18);
+      ctx.lineTo(sx - 12 * sc, sy + 18);
       ctx.closePath();
       ctx.fill();
-      ctx.fillRect(sx + 6, sy + 8, 3, 11);
+      ctx.fillRect(sx + 6 * sc, sy + 8, 3 * sc, 11 * sc);
       ctx.beginPath();
-      ctx.arc(sx - 1, sy + 2, 5.5, 0, Math.PI * 2);
+      ctx.arc(sx - 1 * sc, sy + 2, 5.5 * sc, 0, Math.PI * 2);
       ctx.fill();
+      if (big && light) {
+        ctx.fillStyle = "#f5e6c8";
+        ctx.font = "700 10px DM Sans, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Bob", sx, sy - 10);
+      }
     } else if (id.indexOf("fiend") >= 0) {
       ctx.beginPath();
       ctx.moveTo(sx, sy + 4);
@@ -4786,6 +6111,29 @@
     }
   }
 
+  function drawShrine(sx, sy, opened, k, shrine) {
+    const stone = shadeHex(opened ? "#5a5248" : "#8a8490", k);
+    const rim = shadeHex(opened ? "#3a3630" : "#c4b49a", k);
+    const glow = shrine === "pray" ? "#93c5fd" : "#6ee7c5";
+    ctx.fillStyle = shadeHex("#3a3638", k);
+    ctx.fillRect(sx - 7, sy + 11, 14, 7);
+    ctx.fillStyle = stone;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 11, 11, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 8, 8, 3.4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = opened ? shadeHex("#1a1814", k) : glow;
+    ctx.globalAlpha = opened ? 1 : 0.72;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = rim;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 8, 8, 3.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   function drawProp(o) {
     if (o.kind === "door") return;
     const s = screenOf(o.x, o.y);
@@ -4798,6 +6146,7 @@
     ctx.fillStyle = "rgba(0,0,0,0.3)";
     ctx.fill();
     if (o.kind === "chest") drawChest(sx, sy, !!o.opened, k);
+    else if (o.kind === "shrine") drawShrine(sx, sy, !!o.opened, k, o.shrine);
     else drawBarrel(sx, sy, !!o.opened, k);
   }
 
@@ -4910,7 +6259,9 @@
     const drop = groundAt(tx, ty);
     if (drop && lit[ty] && lit[ty][tx]) return { name: labelOf(drop), kind: "drop", pointer: true, magical: isMagic(drop) };
     const obj = objectAt(tx, ty);
-    if (obj && lit[ty] && lit[ty][tx]) return { name: t(obj.kind), kind: "obj", pointer: true };
+    if (obj && lit[ty] && lit[ty][tx]) {
+      return { name: obj.kind === "shrine" ? shrineName(obj) : t(obj.kind), kind: "obj", pointer: true };
+    }
     const k = level.kind[ty][tx];
     if (k === KIND.stairsDown) return { name: level.dlvl === 0 ? t("cathedral") : t("stairsDown"), kind: "stair", pointer: true };
     if (k === KIND.stairsUp) return { name: level.dlvl === 1 ? t("town") : t("stairsUp"), kind: "stair", pointer: true };
@@ -5022,7 +6373,8 @@
     addActor(hero.px + hero.py, 3, drawHeroFigure);
     if (level.npcs) {
       level.npcs.forEach(function (n) {
-        addActor(n.x + n.y, 3, function () { drawNpcFigure(n); });
+        // Chronicler sits on the well's south tile but renders above the well.
+        addActor(n.x + n.y, n.id === "chronicler" ? 6 : 3, function () { drawNpcFigure(n); });
       });
     }
     if (level.trees) {
@@ -5058,14 +6410,31 @@
       if (k === KIND.grate) return;
       drawGround(t.x, t.y, k);
     });
+    // Portal depth: after west (left) facade wall, before east (right) facade wall.
     order.forEach(function (t) {
       flushActors(t.s - 1e-6);
       const k = level.kind[t.y][t.x];
-      if (k === KIND.stairsUp || k === KIND.stairsDown) drawStairs(t.x, t.y, k === KIND.stairsDown);
-      else if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
+      if (k === KIND.stairsUp || k === KIND.stairsDown) {
+        if (level.dlvl === 0 && k === KIND.stairsDown) {
+          // Left jamb under portal, right jamb over portal.
+          const ch = townWallH("cathedral");
+          if (buildingAt(t.x - 1, t.y) && buildingAt(t.x - 1, t.y).label === "cathedral") {
+            drawWall(t.x - 1, t.y, ch);
+          }
+          drawCathedralEntrance(t.x, t.y);
+          if (buildingAt(t.x + 1, t.y) && buildingAt(t.x + 1, t.y).label === "cathedral") {
+            drawWall(t.x + 1, t.y, ch);
+          }
+        } else {
+          drawStairs(t.x, t.y, k === KIND.stairsDown);
+        }
+      } else if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
         const b = buildingAt(t.x, t.y);
         if (!(b && b.label === "well")) {
-          const h = b && b.label === "cathedral" ? 44 : k === KIND.building ? 30 : k === KIND.pillar ? 26 : (level.dlvl === 0 ? 24 : 28);
+          const h = b && level.dlvl === 0 ? townWallH(b.label)
+            : k === KIND.building ? 30
+              : k === KIND.pillar ? 26
+                : (level.dlvl === 0 ? 24 : 28);
           drawWall(t.x, t.y, h);
         }
       } else if (k === KIND.door) drawDoor(t.x, t.y);
@@ -5077,6 +6446,7 @@
       flushActors(t.s);
     });
     flushActors(1e9);
+    drawWorldLabels();
     drawHoverWorld();
     const heroP = screenOf(hero.px, hero.py);
     const hsx = heroP.x;
@@ -5265,7 +6635,7 @@
     objects.forEach(function (o) {
       if (o.kind === "door") return;
       if (level.dlvl !== 0 && (!explored[o.y] || !explored[o.y][o.x])) return;
-      ctx.fillStyle = o.opened ? "#3a2a18" : o.kind === "chest" ? "#c48a3a" : "#6a3a18";
+      ctx.fillStyle = o.opened ? "#3a2a18" : o.kind === "chest" ? "#c48a3a" : o.kind === "shrine" ? "#6ee7c5" : "#6a3a18";
       ctx.fillRect(m.ox + o.x * m.cell, m.oy + o.y * m.cell, m.cell, m.cell);
     });
     drops.forEach(function (d) {
@@ -5333,7 +6703,7 @@
       if (o.kind === "door") return;
       if (!inMini(o.x, o.y)) return;
       if (level.dlvl !== 0 && (!explored[o.y] || !explored[o.y][o.x])) return;
-      ctx.fillStyle = o.opened ? "#3a2a18" : o.kind === "chest" ? "#c48a3a" : "#6a3a18";
+      ctx.fillStyle = o.opened ? "#3a2a18" : o.kind === "chest" ? "#c48a3a" : o.kind === "shrine" ? "#6ee7c5" : "#6a3a18";
       ctx.fillRect(x0 + (o.x - ox) * cell, y0 + (o.y - oy) * cell, cell, cell);
     });
     drops.forEach(function (d) {
@@ -5366,7 +6736,8 @@
 
   function refreshHud() {
     if (!hero) return;
-    els.hud.hidden = mode !== "play" && mode !== "char" && mode !== "inv" && mode !== "book" && mode !== "bestiary" && mode !== "pause" && mode !== "talk";
+    els.hud.hidden = mode !== "play" && mode !== "pause" && mode !== "talk" && !sheetsOpen();
+    if (leftPanel === "char") fillCharSheet();
     const theme = DATA.themes[hero.dlvl];
     els.place.textContent = hero.dlvl === 0 ? t("town") : t("floor", { n: hero.dlvl, theme: theme ? theme.name : "" });
     const need = xpNeed(hero.level);
@@ -5377,6 +6748,12 @@
     els.xpText.textContent = t("level") + " " + hero.level + "  " + hero.xp + " / " + need;
     els.gold.textContent = (hero.gold || 0) + " " + t("gold");
     setMute(muted);
+    if (els.volLabel) els.volLabel.textContent = t("vol");
+    if (els.vol) {
+      const pct = Math.round(soundVol * 100);
+      els.vol.value = String(pct);
+      els.vol.setAttribute("aria-valuenow", String(pct));
+    }
     els.life.textContent = Math.max(0, Math.ceil(hero.life)) + "/" + hero.maxLife;
     els.mana.textContent = Math.max(0, Math.ceil(hero.mana)) + "/" + hero.maxMana;
     const lifePct = hero.maxLife ? Math.max(0, Math.min(100, (hero.life / hero.maxLife) * 100)) : 0;
@@ -5410,6 +6787,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "hell-slot";
+      btn.dataset.belt = String(i);
       const kbd = document.createElement("kbd");
       kbd.textContent = String(i + 1);
       btn.appendChild(kbd);
@@ -5417,8 +6795,12 @@
         const ico = document.createElement("span");
         ico.innerHTML = iconSvg(item.id);
         btn.appendChild(ico);
+        bindDrag(btn, { from: "belt", index: i, it: { uid: uid(), kind: item.id } });
       }
-      btn.addEventListener("click", function () { drink(i); });
+      btn.addEventListener("click", function () {
+        if (drag) return;
+        drink(i);
+      });
       els.belt.appendChild(btn);
     });
     document.getElementById("btn-continue").textContent = t("continue");
@@ -5433,8 +6815,14 @@
     document.getElementById("btn-town").textContent = t("returnTown");
     const pauseTitle = document.getElementById("pause-title");
     const pauseLead = document.getElementById("pause-lead");
+    const pauseHow = document.getElementById("pause-how");
+    const pauseKeys = document.getElementById("pause-keys");
+    const titleHow = document.getElementById("title-how");
     if (pauseTitle) pauseTitle.textContent = t("paused");
     if (pauseLead) pauseLead.textContent = t("pauseLead");
+    if (pauseHow) pauseHow.textContent = t("howTo");
+    if (pauseKeys) pauseKeys.textContent = t("keysHelp");
+    if (titleHow) titleHow.textContent = t("howTo");
     els.create.querySelector("h2").textContent = DATA.warrior.name;
     els.create.querySelector(".hell-card-lead").textContent = t("warriorLead");
     els.dead.querySelector("h2").textContent = t("died");
@@ -5472,7 +6860,7 @@
           hero.mana += hero.maxMana - oldMaxM;
           save();
           refreshHud();
-          openChar();
+          if (leftPanel === "char") fillCharSheet();
         });
         dd.appendChild(btn);
       }
@@ -5518,7 +6906,7 @@
         hero.mana += hero.maxMana - oldMaxM;
         save();
         refreshHud();
-        openChar();
+        if (leftPanel === "char") fillCharSheet();
       });
       dd.appendChild(btn);
     }
@@ -5555,11 +6943,15 @@
   }
 
   function openChar() {
-    if (!hero) return;
-    showMap = false;
-    mode = "char";
-    showOverlay("char");
+    if (!hero || mode !== "play") return;
+    if (leftPanel === "char") {
+      closeLeftPanel();
+      return;
+    }
+    leftPanel = "char";
+    syncSheets();
     fillCharSheet();
+    refreshHud();
   }
 
   function fillBook() {
@@ -5609,11 +7001,16 @@
   }
 
   function openBook() {
-    if (!hero) return;
-    showMap = false;
-    mode = "book";
-    showOverlay("book");
+    if (!hero || mode !== "play") return;
+    if (rightPanel === "book") {
+      closeRightPanel();
+      return;
+    }
+    if (rightPanel === "inv" && !parkHeld()) return;
+    rightPanel = "book";
+    syncSheets();
     fillBook();
+    refreshHud();
   }
 
   function talkTypes() {
@@ -5702,6 +7099,15 @@
     const title = document.createElement("h3");
     title.textContent = bestiaryName(type);
     els.bestiaryBody.appendChild(title);
+    const meta = document.createElement("p");
+    meta.className = "hell-bestiary-meta";
+    const bits = [t("level") + " " + type.level];
+    const lo = type.minDun || 1;
+    const hi = Math.min(type.maxDun || T.maxDlvl, T.maxDlvl);
+    bits.push(t("floorsOf", { a: lo, b: hi }));
+    if (type.resist && type.resist.magic === "immune") bits.push(t("resMagic"));
+    meta.textContent = bits.join(" · ");
+    els.bestiaryBody.appendChild(meta);
     const floors = Object.keys(pack).map(Number).filter(function (n) { return n > 0; }).sort(function (a, b) { return a - b; });
     floors.forEach(function (floor) {
       const lines = pack[floor] || [];
@@ -5728,11 +7134,15 @@
   }
 
   function openBestiary() {
-    if (!hero) return;
-    showMap = false;
-    mode = "bestiary";
-    showOverlay("bestiary");
+    if (!hero || mode !== "play") return;
+    if (leftPanel === "bestiary") {
+      closeLeftPanel();
+      return;
+    }
+    leftPanel = "bestiary";
+    syncSheets();
     fillBestiary();
+    refreshHud();
   }
 
   function hideTip() {
@@ -5766,6 +7176,20 @@
       s.textContent = stats;
       els.tip.appendChild(s);
     }
+    if (isBroken(it)) {
+      const d = document.createElement("span");
+      d.className = "hell-tip-s is-need";
+      d.textContent = t("broken", { name: labelOf(it) });
+      els.tip.appendChild(d);
+    } else if (hasDurKind(it)) {
+      ensureDur(it);
+      if (it.dur * 4 <= it.durMax) {
+        const d = document.createElement("span");
+        d.className = "hell-tip-s is-need";
+        d.textContent = t("durability") + " " + it.dur + "/" + it.durMax;
+        els.tip.appendChild(d);
+      }
+    }
     const rs = reqEl(it, "str");
     const rd = reqEl(it, "dex");
     if (rs) els.tip.appendChild(rs);
@@ -5784,7 +7208,7 @@
     const ghost = !item && slot === "shield" && hero && isTwoHand(hero.weapon);
     const shown = item || (ghost ? hero.weapon : null);
     const box = document.createElement("div");
-    box.className = "hell-equip-slot" + (item ? "" : ghost ? " is-ghost" : " is-empty") + (isMagic(item) ? " is-magic" : "");
+    box.className = "hell-equip-slot" + (item ? "" : ghost ? " is-ghost" : " is-empty") + (isMagic(item) ? " is-magic" : "") + (isBroken(item) ? " is-broken" : "");
     box.dataset.slot = slot;
     const k = document.createElement("span");
     k.className = "hell-equip-k";
@@ -5904,6 +7328,11 @@
       hero[src.slot] = null;
       syncHeroVitals();
     }
+    if (src.from === "belt") {
+      hero.belt[src.index] = null;
+      it.uid = it.uid || uid();
+      it.kind = it.kind || it.id;
+    }
     if (hero.inv.indexOf(it) < 0) hero.inv.push(it);
     it.gx = gx;
     it.gy = gy;
@@ -5942,11 +7371,53 @@
     return true;
   }
 
+  function tryBelt(it, index, src) {
+    if (!isPot(it) || index == null || index < 0 || index >= hero.belt.length) return false;
+    if (src.from === "slot") return false;
+    if (src.from === "belt" && src.index === index) return true;
+    const old = hero.belt[index];
+    if (src.from === "inv") takeFromInv(it);
+    else if (src.from === "belt") hero.belt[src.index] = null;
+    hero.belt[index] = { id: potId(it) };
+    sfx.item();
+    if (old && old.id) return { grabbed: { uid: uid(), kind: old.id } };
+    return true;
+  }
+
+  function overInvPanel(cx, cy) {
+    const n = document.elementFromPoint(cx, cy);
+    return !!(n && n.closest && n.closest(".hell-inv"));
+  }
+
+  function tryDropFloor(it, src) {
+    if (!hero || !it || !level) return false;
+    let ground = it;
+    if (src.from === "inv") takeFromInv(it);
+    else if (src.from === "slot") {
+      hero[src.slot] = null;
+      syncHeroVitals();
+    } else if (src.from === "belt") {
+      hero.belt[src.index] = null;
+      ground = { uid: uid(), kind: potId(it) };
+    } else if (src.from === "held" && isPot(it)) {
+      ground = { uid: it.uid || uid(), kind: potId(it) };
+    }
+    if (hero.inv.indexOf(ground) >= 0) takeFromInv(ground);
+    delete ground.gx;
+    delete ground.gy;
+    ground.x = hero.x;
+    ground.y = hero.y;
+    drops.push(ground);
+    sfx.item();
+    toast(t("dropped", { name: labelOf(ground) }));
+    return true;
+  }
+
   function drinkInv(it) {
     applyPotion(it.kind);
     takeFromInv(it);
     save();
-    openInv();
+    if (invIsOpen()) fillInvSheet();
     refreshHud();
   }
 
@@ -5995,6 +7466,16 @@
     if (!n || !n.closest) return null;
     const box = n.closest("[data-slot]");
     return box && els.invEq.contains(box) ? box.dataset.slot : null;
+  }
+
+  function beltAtPoint(cx, cy) {
+    if (!els.belt) return null;
+    const n = document.elementFromPoint(cx, cy);
+    if (!n || !n.closest) return null;
+    const box = n.closest("[data-belt]");
+    if (!box || !els.belt.contains(box)) return null;
+    const i = Number(box.dataset.belt);
+    return i >= 0 ? i : null;
   }
 
   function bindDrag(el, src) {
@@ -6058,6 +7539,12 @@
         const sh = els.invEq.querySelector('[data-slot="shield"]');
         if (sh) sh.classList.add("is-drop");
       }
+      return;
+    }
+    const belt = beltAtPoint(cx, cy);
+    if (belt != null) {
+      const box = els.belt.querySelector('[data-belt="' + belt + '"]');
+      if (box) box.classList.add(isPot(drag.it) ? "is-drop" : "is-bad");
     }
   }
 
@@ -6122,19 +7609,24 @@
     if (!moved && !holding) {
       hideDragGhost();
       drag = null;
-      if (src.from === "inv" && (src.it.kind === "heal" || src.it.kind === "mana")) drinkInv(src.it);
+      if (src.from === "inv" && isPot(src.it)) drinkInv(src.it);
+      else if (src.from === "belt") drink(src.index);
       return;
     }
     const cell = cellAtPoint(e.clientX, e.clientY);
     const slot = cell ? null : slotAtPoint(e.clientX, e.clientY);
+    const belt = cell || slot != null ? null : beltAtPoint(e.clientX, e.clientY);
+    const onPanel = !cell && slot == null && belt == null && overInvPanel(e.clientX, e.clientY);
     drag = null;
     hideDragGhost();
     let ok = false;
     if (cell) ok = tryPlace(src.it, cell.gx, cell.gy, src);
     else if (slot) ok = tryEquip(src.it, slot, src);
+    else if (belt != null) ok = tryBelt(src.it, belt, src);
+    else if (!onPanel) ok = tryDropFloor(src.it, src);
     const grabbed = ok && ok.grabbed;
     if (!ok && holding) {
-      if (mode === "inv") openInv();
+      if (invIsOpen()) fillInvSheet();
       beginHold(src.it, e);
       return;
     }
@@ -6142,15 +7634,12 @@
       save();
       refreshHud();
     }
-    if (mode === "inv") openInv();
+    if (invIsOpen()) fillInvSheet();
     if (grabbed) beginHold(grabbed, e);
   }
 
-  function openInv() {
-    if (!hero) return;
-    showMap = false;
-    mode = "inv";
-    showOverlay("inv");
+  function fillInvSheet() {
+    if (!hero || !els.invTitle) return;
     els.invTitle.textContent = t("inventory");
     els.invGold.textContent = t("gold") + "  " + (hero.gold || 0);
     fillGear(els.invEq, true);
@@ -6177,6 +7666,18 @@
       bindDrag(tile, { from: "inv", it: it });
       (els.invItems || els.invGrid).appendChild(tile);
     });
+  }
+
+  function openInv() {
+    if (!hero || mode !== "play") return;
+    if (rightPanel === "inv") {
+      closeRightPanel();
+      return;
+    }
+    rightPanel = "inv";
+    syncSheets();
+    fillInvSheet();
+    refreshHud();
   }
 
   function applyStaticUi() {
@@ -6309,36 +7810,35 @@
     unlockAudio();
     setMute(!muted);
   });
+  if (els.vol) {
+    els.vol.addEventListener("input", function () {
+      unlockAudio();
+      setSoundVol(parseInt(els.vol.value, 10) / 100);
+      if (muted && soundVol > 0.001) setMute(false);
+    });
+  }
   els.zoomOut.addEventListener("click", function () { cycleZoom(1); });
   els.zoomIn.addEventListener("click", function () { cycleZoom(-1); });
   els.mapBtn.addEventListener("click", toggleMap);
+  if (els.restart) els.restart.addEventListener("click", restartMap);
   els.charBtn.addEventListener("click", openChar);
   els.invBtn.addEventListener("click", openInv);
   if (els.bookBtn) els.bookBtn.addEventListener("click", openBook);
   if (els.bestiaryBtn) els.bestiaryBtn.addEventListener("click", openBestiary);
   const btnBookClose = document.getElementById("btn-book-close");
   if (btnBookClose) btnBookClose.addEventListener("click", function () {
-    mode = "play";
-    showOverlay(null);
-    refreshHud();
+    closeRightPanel();
   });
   const btnBestiaryClose = document.getElementById("btn-bestiary-close");
   if (btnBestiaryClose) btnBestiaryClose.addEventListener("click", function () {
-    mode = "play";
-    showOverlay(null);
-    refreshHud();
+    closeLeftPanel();
   });
   els.spell.addEventListener("click", readySpell);
   document.getElementById("btn-char-close").addEventListener("click", function () {
-    mode = "play";
-    showOverlay(null);
-    refreshHud();
+    closeLeftPanel();
   });
   document.getElementById("btn-inv-close").addEventListener("click", function () {
-    if (!parkHeld()) return;
-    mode = "play";
-    showOverlay(null);
-    refreshHud();
+    closeRightPanel();
   });
   document.getElementById("btn-talk-close").addEventListener("click", function () {
     mode = "play";
@@ -6362,6 +7862,7 @@
   resize();
   applyStaticUi();
   setMute(muted);
+  setSoundVol(soundVol);
   window.requestAnimationFrame(function (ts) {
     last = ts;
     window.requestAnimationFrame(loop);
