@@ -32,6 +32,7 @@ permalink: /apps/language-hell/
 
         <div class="hell-hud" id="hell-hud" hidden>
           <div class="hell-top">
+            <button type="button" class="hell-mute hell-restart" id="hell-restart">Restart</button>
             <p class="hell-place" id="hell-place"></p>
             <div class="hell-xp" id="hell-xp" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <div class="hell-xp-bar" id="hell-xp-bar"></div>
@@ -40,6 +41,10 @@ permalink: /apps/language-hell/
             <p class="hell-gold" id="hell-gold"></p>
           </div>
           <div class="hell-view">
+            <label class="hell-vol" title="Sound volume">
+              <span class="hell-vol-label" id="hell-vol-label">Vol</span>
+              <input type="range" id="hell-vol" min="0" max="100" value="50" step="1" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-label="Sound volume">
+            </label>
             <button type="button" class="hell-mute" id="hell-mute" aria-pressed="true">Sound</button>
             <button type="button" class="hell-mute" id="hell-zoom-out" aria-label="Zoom out">−</button>
             <button type="button" class="hell-mute" id="hell-zoom-in" aria-label="Zoom in">+</button>
@@ -78,6 +83,7 @@ permalink: /apps/language-hell/
           <div class="hell-card">
             <h2 data-i18n="navLanguageHell">Language Hell</h2>
             <p class="hell-card-lead" data-i18n="hellLead">A typing trial in a cursed cathedral. Write English to fight. Warrior only. Two floors.</p>
+            <p class="hell-how" id="title-how"></p>
             <div class="quiz-actions">
               <button type="button" class="quiz-btn primary" id="btn-continue" hidden>Continue</button>
               <button type="button" class="quiz-btn primary" id="btn-new">New hero</button>
@@ -102,7 +108,7 @@ permalink: /apps/language-hell/
           </div>
         </div>
 
-        <div class="hell-overlay" id="overlay-char" hidden>
+        <div class="hell-overlay is-sheet" id="overlay-char" hidden>
           <div class="hell-d1 hell-chr">
             <button type="button" class="hell-d1-x" id="btn-char-close" aria-label="Close">×</button>
             <h2 class="hell-d1-name" id="char-title">Character</h2>
@@ -115,7 +121,7 @@ permalink: /apps/language-hell/
           </div>
         </div>
 
-        <div class="hell-overlay" id="overlay-inv" hidden>
+        <div class="hell-overlay is-sheet" id="overlay-inv" hidden>
           <div class="hell-d1 hell-inv">
             <button type="button" class="hell-d1-x" id="btn-inv-close" aria-label="Close">×</button>
             <h2 class="hell-d1-name" id="inv-title">Inventory</h2>
@@ -130,7 +136,7 @@ permalink: /apps/language-hell/
           </div>
         </div>
 
-        <div class="hell-overlay" id="overlay-book" hidden>
+        <div class="hell-overlay is-sheet" id="overlay-book" hidden>
           <div class="hell-d1 hell-book">
             <button type="button" class="hell-d1-x" id="btn-book-close" aria-label="Close">×</button>
             <h2 class="hell-d1-name" id="book-title">Spellbook</h2>
@@ -143,7 +149,7 @@ permalink: /apps/language-hell/
           </div>
         </div>
 
-        <div class="hell-overlay" id="overlay-bestiary" hidden>
+        <div class="hell-overlay is-sheet" id="overlay-bestiary" hidden>
           <div class="hell-d1 hell-bestiary">
             <button type="button" class="hell-d1-x" id="btn-bestiary-close" aria-label="Close">×</button>
             <h2 class="hell-d1-name" id="bestiary-title">Bestiary</h2>
@@ -170,6 +176,8 @@ permalink: /apps/language-hell/
           <div class="hell-card">
             <h2 id="pause-title">Paused</h2>
             <p class="hell-card-lead" id="pause-lead">Press Esc to resume.</p>
+            <p class="hell-how" id="pause-how"></p>
+            <p class="hell-keys" id="pause-keys"></p>
           </div>
         </div>
 

@@ -421,7 +421,7 @@
 
   function pickTypes(rng, dlvl, data) {
     const pool = data.monsters.filter(function (m) {
-      return m.minDun <= dlvl && m.maxDun >= dlvl;
+      return m.minDun <= dlvl && m.maxDun >= dlvl && !m.unique;
     });
     const chosen = [];
     let images = 0;
@@ -436,6 +436,53 @@
     }
     if (!chosen.length && pool.length) chosen.push(pool[0]);
     return chosen;
+  }
+
+  function placeBobChamber(kind, rng, stairs) {
+    const dist = bfs(kind, stairs.up.x, stairs.up.y);
+    const size = 9;
+    const spots = [];
+    for (let y = 4; y < WALK - size - 4; y += 1) {
+      for (let x = 4; x < WALK - size - 4; x += 1) {
+        if (dist[y][x] < 16) continue;
+        let ok = true;
+        for (let j = 0; j < size && ok; j += 1) {
+          for (let i = 0; i < size; i += 1) {
+            if (kind[y + j][x + i] !== KIND.floor) {
+              ok = false;
+              break;
+            }
+          }
+        }
+        if (ok) spots.push({ x: x, y: y });
+      }
+    }
+    if (!spots.length) return null;
+    const o = spots[rng.rnd(spots.length)];
+    for (let j = 0; j < size; j += 1) {
+      for (let i = 0; i < size; i += 1) {
+        const edge = i === 0 || j === 0 || i === size - 1 || j === size - 1;
+        kind[o.y + j][o.x + i] = edge ? KIND.wall : KIND.floor;
+      }
+    }
+    const doorX = o.x + Math.floor(size / 2);
+    const doorY = o.y + size - 1;
+    kind[doorY][doorX] = KIND.door;
+    if (doorY + 1 < WALK) kind[doorY + 1][doorX] = KIND.floor;
+    if (doorY + 2 < WALK && kind[doorY + 2][doorX] === KIND.dirt) kind[doorY + 2][doorX] = KIND.floor;
+    return {
+      x: o.x + Math.floor(size / 2),
+      y: o.y + Math.floor(size / 2),
+      x0: o.x,
+      y0: o.y,
+      w: size,
+      h: size
+    };
+  }
+
+  function inBobRoom(room, x, y) {
+    if (!room) return false;
+    return x >= room.x0 && x < room.x0 + room.w && y >= room.y0 && y < room.y0 + room.h;
   }
 
   function placeMonsters(rng, kind, stairs, types, dlvl, tuning) {
@@ -548,9 +595,22 @@
       placeGrates(kind, rng);
       const stairs = placeStairs(kind, rng, tuning.stairMinDist);
       if (!stairs) continue;
+      let bobRoom = null;
+      if (dlvl === 2) {
+        bobRoom = placeBobChamber(kind, rng, stairs);
+        if (!bobRoom) continue;
+      }
       const types = pickTypes(rng, dlvl, data);
-      const monsters = placeMonsters(rng, kind, stairs, types, dlvl, tuning);
-      const objects = placeObjects(rng, kind, stairs, monsters, dlvl);
+      let monsters = placeMonsters(rng, kind, stairs, types, dlvl, tuning);
+      if (bobRoom) {
+        monsters = monsters.filter(function (m) {
+          return !inBobRoom(bobRoom, m.x, m.y);
+        });
+        monsters.push({ type: "bob", x: bobRoom.x, y: bobRoom.y });
+      }
+      const objects = placeObjects(rng, kind, stairs, monsters, dlvl).filter(function (o) {
+        return !bobRoom || !inBobRoom(bobRoom, o.x, o.y);
+      });
       return {
         w: WALK,
         h: WALK,
@@ -562,6 +622,7 @@
         doors: collectDoors(kind, false),
         dlvl: dlvl,
         seed: seed,
+        bobRoom: bobRoom,
         types: types.map(function (t) { return t.id; })
       };
     }
@@ -610,52 +671,76 @@
       if (y < 0 || x < 0 || y >= h || x >= w) return;
       kind[y][x] = k;
     }
-    rect(kind, 4, 4, 32, 32, KIND.grass);
-    rect(kind, 18, 6, 3, 23, KIND.floor);
-    rect(kind, 7, 15, 26, 3, KIND.floor);
-    rect(kind, 21, 8, 8, 3, KIND.floor);
-    rect(kind, 17, 16, 6, 5, KIND.floor);
-    rect(kind, 16, 1, 8, 5, KIND.building);
-    rect(kind, 2, 13, 5, 8, KIND.building);
-    rect(kind, 33, 12, 5, 8, KIND.building);
-    rect(kind, 14, 29, 10, 6, KIND.building);
-    rect(kind, 26, 4, 5, 5, KIND.building);
-    mark(19, 5, KIND.door);
-    mark(6, 16, KIND.door);
-    mark(33, 16, KIND.door);
-    mark(19, 29, KIND.door);
-    mark(28, 8, KIND.door);
-    mark(19, 7, KIND.stairsDown);
-    mark(20, 7, KIND.floor);
-    mark(19, 17, KIND.pillar);
-    mark(20, 17, KIND.pillar);
-    mark(19, 18, KIND.pillar);
-    mark(20, 18, KIND.pillar);
+    // Cathedral stays north; town sits 5 tiles farther south on a longer 2-wide road.
+    // Doors face south or east so NPCs stay visible in iso (higher x+y).
+    rect(kind, 2, 2, 36, 36, KIND.grass);
+
+    // 6×6 plaza (town shifted +5 y).
+    rect(kind, 17, 20, 6, 6, KIND.floor);
+    // Long 2-wide road: cathedral portal → plaza; spur east to healer.
+    rect(kind, 8, 8, 4, 2, KIND.floor);
+    rect(kind, 9, 9, 2, 12, KIND.floor);
+    rect(kind, 9, 20, 8, 2, KIND.floor);
+    // 2-wide spur (same as main road); south of annex so both lanes stay clear to the door.
+    rect(kind, 22, 22, 4, 2, KIND.floor);
+    rect(kind, 14, 23, 4, 3, KIND.floor); // herbalist yard (touches plaza)
+    rect(kind, 18, 17, 3, 3, KIND.floor); // smith yard (north of plaza)
+
+    // Cathedral — south facade portal (walkable stairs tile).
+    rect(kind, 7, 1, 5, 8, KIND.building);
+    mark(9, 8, KIND.stairsDown);
+
+    // Inn — compact 2-story cottage; east entrance toward the lane.
+    rect(kind, 5, 17, 4, 3, KIND.building);
+    mark(8, 18, KIND.door);
+
+    // Smith — one tile right of plaza edge.
+    rect(kind, 18, 17, 3, 3, KIND.building);
+    mark(19, 18, KIND.grass);
+    mark(19, 19, KIND.door);
+
+    // Herbalist — small 3×2 hut touching plaza west edge.
+    rect(kind, 14, 23, 3, 2, KIND.building);
+    mark(16, 24, KIND.door);
+
+    // Healer — east of plaza, 3 tiles higher, on a 2-wide spur.
+    rect(kind, 23, 16, 5, 5, KIND.building);
+    rect(kind, 24, 20, 3, 2, KIND.building);
+    mark(25, 17, KIND.grass);
+    mark(25, 21, KIND.door);
+
+    // Well — 2×2 blocked footprint at plaza center
+    mark(19, 22, KIND.pillar);
+    mark(20, 22, KIND.pillar);
+    mark(19, 23, KIND.pillar);
+    mark(20, 23, KIND.pillar);
+
     const trees = [
-      [8, 7], [12, 5], [24, 3], [31, 7], [36, 10], [37, 22],
-      [35, 28], [8, 23], [5, 28], [11, 33], [24, 35], [30, 33], [4, 18]
+      [1, 10], [14, 3], [18, 2], [34, 10], [36, 16], [36, 26],
+      [34, 34], [6, 30], [4, 26], [12, 35], [26, 34], [30, 33], [1, 22]
     ];
     return {
       w: w,
       h: h,
       kind: kind,
       up: null,
-      down: { x: 19, y: 7 },
-      start: { x: 20, y: 20 },
+      down: { x: 9, y: 8 },
+      start: { x: 21, y: 24 },
       npcs: [
-        { id: "smith", x: 9, y: 16, color: "#c4a070" },
-        { id: "healer", x: 31, y: 16, color: "#7dcea0" },
-        { id: "inn", x: 18, y: 27, color: "#d4a017" },
-        { id: "chronicler", x: 21, y: 8, color: "#c4b49a" },
-        { id: "herbalist", x: 28, y: 10, color: "#9a7ab8" }
+        { id: "smith", x: 19, y: 20, color: "#c4a070" },
+        { id: "healer", x: 25, y: 22, color: "#7dcea0" },
+        { id: "inn", x: 9, y: 18, color: "#d4a017" },
+        { id: "chronicler", x: 20, y: 23, color: "#c4b49a" }, // SE well tile; drawn above the well
+        { id: "herbalist", x: 17, y: 24, color: "#9a7ab8" }
       ],
       buildings: [
-        { x: 2, y: 13, w: 5, h: 8, label: "smithSign" },
-        { x: 33, y: 12, w: 5, h: 8, label: "healerSign" },
-        { x: 14, y: 29, w: 10, h: 6, label: "innSign" },
-        { x: 16, y: 1, w: 8, h: 5, label: "cathedral" },
-        { x: 26, y: 4, w: 5, h: 5, label: "herbalistSign" },
-        { x: 19, y: 17, w: 2, h: 2, label: "well" }
+        { x: 18, y: 17, w: 3, h: 3, label: "smithSign" },
+        { x: 23, y: 16, w: 5, h: 5, label: "healerSign" },
+        { x: 24, y: 20, w: 3, h: 2, label: "healerSign", nosign: true },
+        { x: 5, y: 17, w: 4, h: 3, label: "innSign" },
+        { x: 7, y: 1, w: 5, h: 8, label: "cathedral" },
+        { x: 14, y: 23, w: 3, h: 2, label: "herbalistSign" },
+        { x: 19, y: 22, w: 2, h: 2, label: "well" }
       ],
       trees: trees,
       monsters: [],

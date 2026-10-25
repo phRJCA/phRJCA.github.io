@@ -50,6 +50,7 @@ window.LANGUAGE_HELL_DATA = {
     reqStr: 18,
     reqDex: 0,
     minLvl: 1,
+    dur: 24,
     gw: 1,
     gh: 3
   },
@@ -59,22 +60,23 @@ window.LANGUAGE_HELL_DATA = {
     ac: 1,
     reqStr: 0,
     minLvl: 1,
+    dur: 16,
     gw: 2,
     gh: 2
   },
   shields: [
-    { id: "buckler", name: "Buckler", ac: 1, reqStr: 0, minLvl: 1, gw: 2, gh: 2 },
-    { id: "small-shield", name: "Small Shield", ac: 3, reqStr: 18, minLvl: 1, gw: 2, gh: 3 },
-    { id: "large-shield", name: "Large Shield", ac: 5, reqStr: 36, minLvl: 2, gw: 2, gh: 3 }
+    { id: "buckler", name: "Buckler", ac: 1, reqStr: 0, minLvl: 1, dur: 16, gw: 2, gh: 2 },
+    { id: "small-shield", name: "Small Shield", ac: 3, reqStr: 18, minLvl: 1, dur: 32, gw: 2, gh: 3 },
+    { id: "large-shield", name: "Large Shield", ac: 5, reqStr: 36, minLvl: 2, dur: 40, gw: 2, gh: 3 }
   ],
   helms: [
-    { id: "cap", name: "Cap", ac: 1, reqStr: 0, minLvl: 1, gw: 2, gh: 2 },
-    { id: "skull-cap", name: "Skull Cap", ac: 2, reqStr: 0, minLvl: 2, gw: 2, gh: 2 }
+    { id: "cap", name: "Cap", ac: 1, reqStr: 0, minLvl: 1, dur: 15, gw: 2, gh: 2 },
+    { id: "skull-cap", name: "Skull Cap", ac: 2, reqStr: 0, minLvl: 2, dur: 20, gw: 2, gh: 2 }
   ],
   armors: [
-    { id: "rags", name: "Rags", ac: 2, reqStr: 0, minLvl: 1, gw: 2, gh: 3 },
-    { id: "cape", name: "Cape", ac: 3, reqStr: 0, minLvl: 1, gw: 2, gh: 3 },
-    { id: "cloak", name: "Cloak", ac: 4, reqStr: 0, minLvl: 2, gw: 2, gh: 3 }
+    { id: "rags", name: "Rags", ac: 2, reqStr: 0, minLvl: 1, dur: 6, gw: 2, gh: 3 },
+    { id: "cape", name: "Cape", ac: 3, reqStr: 0, minLvl: 1, dur: 12, gw: 2, gh: 3 },
+    { id: "cloak", name: "Cloak", ac: 4, reqStr: 0, minLvl: 2, dur: 18, gw: 2, gh: 3 }
   ],
   rings: [
     { id: "ring", name: "Ring", minLvl: 1, gw: 1, gh: 1 }
@@ -83,14 +85,14 @@ window.LANGUAGE_HELL_DATA = {
     { id: "amulet", name: "Amulet", minLvl: 1, gw: 1, gh: 1 }
   ],
   weapons: [
-    { id: "dagger", name: "Dagger", kind: "sword", hands: 1, reach: 1, min: 1, max: 4, reqStr: 0, reqDex: 0, minLvl: 1, gw: 1, gh: 3 },
-    { id: "club", name: "Club", kind: "mace", hands: 1, reach: 1, min: 1, max: 6, reqStr: 0, reqDex: 0, minLvl: 1, gw: 1, gh: 3 },
-    { id: "short-sword", name: "Short Sword", kind: "sword", hands: 1, reach: 2, min: 2, max: 6, reqStr: 18, reqDex: 0, minLvl: 1, gw: 1, gh: 3 },
-    { id: "sabre", name: "Sabre", kind: "sword", hands: 1, reach: 2, min: 1, max: 8, reqStr: 17, reqDex: 0, minLvl: 1, gw: 1, gh: 3 },
-    { id: "short-bow", name: "Short Bow", kind: "bow", hands: 2, reach: 10, min: 1, max: 4, reqStr: 0, reqDex: 0, minLvl: 1, weight: 2, gw: 2, gh: 3 },
-    { id: "small-axe", name: "Small Axe", kind: "axe", hands: 2, reach: 3, min: 2, max: 10, reqStr: 0, reqDex: 0, minLvl: 2, gw: 2, gh: 3 },
-    { id: "mace", name: "Mace", kind: "mace", hands: 1, reach: 1, min: 1, max: 8, reqStr: 16, reqDex: 0, minLvl: 2, gw: 1, gh: 3 },
-    { id: "falchion", name: "Falchion", kind: "sword", hands: 1, reach: 2, min: 4, max: 8, reqStr: 30, reqDex: 0, minLvl: 2, gw: 1, gh: 3 }
+    { id: "dagger", name: "Dagger", kind: "sword", hands: 1, reach: 1, min: 1, max: 4, reqStr: 0, reqDex: 0, minLvl: 1, dur: 16, gw: 1, gh: 3 },
+    { id: "club", name: "Club", kind: "mace", hands: 1, reach: 1, min: 1, max: 6, reqStr: 0, reqDex: 0, minLvl: 1, dur: 20, gw: 1, gh: 3 },
+    { id: "short-sword", name: "Short Sword", kind: "sword", hands: 1, reach: 2, min: 2, max: 6, reqStr: 18, reqDex: 0, minLvl: 1, dur: 24, gw: 1, gh: 3 },
+    { id: "sabre", name: "Sabre", kind: "sword", hands: 1, reach: 2, min: 1, max: 8, reqStr: 17, reqDex: 0, minLvl: 1, dur: 24, gw: 1, gh: 3 },
+    { id: "short-bow", name: "Short Bow", kind: "bow", hands: 2, reach: 10, min: 1, max: 4, reqStr: 0, reqDex: 0, minLvl: 1, weight: 2, dur: 30, gw: 2, gh: 3 },
+    { id: "small-axe", name: "Small Axe", kind: "axe", hands: 2, reach: 3, min: 2, max: 10, reqStr: 0, reqDex: 0, minLvl: 2, dur: 24, gw: 2, gh: 3 },
+    { id: "mace", name: "Mace", kind: "mace", hands: 1, reach: 1, min: 1, max: 8, reqStr: 16, reqDex: 0, minLvl: 2, dur: 32, gw: 1, gh: 3 },
+    { id: "falchion", name: "Falchion", kind: "sword", hands: 1, reach: 2, min: 4, max: 8, reqStr: 30, reqDex: 0, minLvl: 2, dur: 28, gw: 1, gh: 3 }
   ],
   /* Vanilla Diablo affixes from DevilutionX itemdat. t: W weapon, B bow, S shield, A armor/helm. */
   prefixes: [
@@ -218,6 +220,11 @@ window.LANGUAGE_HELL_DATA = {
     door: "Open",
     doorClose: "Close"
   },
+  shrines: [
+    { id: "drink", word: "Drink" },
+    { id: "pray", word: "Pray" },
+    { id: "read", word: "Read" }
+  ],
   themes: {
     1: { name: "Introductions", swap: 0 },
     2: { name: "Jobs", swap: 30 }
@@ -230,7 +237,7 @@ window.LANGUAGE_HELL_DATA = {
         "How are you?",
         "I am fine, thank you.",
         "What is your name?",
-        "My name is Tom.",
+        "My name is Bob.",
         "Nice to meet you.",
         "See you later."
       ],
@@ -380,6 +387,7 @@ window.LANGUAGE_HELL_DATA = {
   },
   monsters: [
     { id: "zombie", name: "Zombie", minDun: 1, maxDun: 2, level: 1, hpMin: 4, hpMax: 7, ai: "zombie", toHit: 10, dmgMin: 2, dmgMax: 5, image: 799, exp: 54, text: "sentence", talk: "zombie", color: "#6b8f4e", resist: { magic: "immune" }, speed: 0.38 },
+    { id: "bob", name: "Zombie", minDun: 2, maxDun: 2, level: 5, hpMin: 72, hpMax: 90, ai: "zombie", toHit: 45, dmgMin: 6, dmgMax: 14, image: 0, exp: 480, text: "sentence", talk: "zombie", color: "#3d6b28", resist: { magic: "immune" }, speed: 0.28, unique: true, boss: true },
     { id: "ghoul", name: "Ghoul", minDun: 2, maxDun: 3, level: 2, hpMin: 7, hpMax: 11, ai: "zombie", toHit: 10, dmgMin: 3, dmgMax: 10, image: 799, exp: 58, text: "sentence", talk: "ghoul", color: "#3d6b8a", resist: { magic: "immune" }, speed: 0.45 },
     { id: "fallen-spear", name: "Fallen One", minDun: 1, maxDun: 2, level: 1, hpMin: 1, hpMax: 4, ai: "melee", toHit: 15, dmgMin: 1, dmgMax: 3, image: 543, exp: 46, text: "word", talk: "fallen", color: "#c45c26", speed: 0.82 },
     { id: "carver-spear", name: "Carver", minDun: 2, maxDun: 3, level: 3, hpMin: 4, hpMax: 8, ai: "melee", toHit: 20, dmgMin: 2, dmgMax: 5, image: 543, exp: 80, text: "word", talk: "carver", color: "#5c3d2e", speed: 0.75 },
