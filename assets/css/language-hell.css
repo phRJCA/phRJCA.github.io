@@ -1344,3 +1344,27 @@
   max-width: 64rem;
   margin-inline: auto;
 }
+
+/* Trial-complete stats and tutorial practice line. */
+.hell-won-stats {
+  margin: 0 0 0.6rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hell-tutor-line {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 1.15rem;
+  letter-spacing: 0.01em;
+}
+
+.hell-tutor-line .is-done {
+  color: var(--accent);
+}
+
+.hell-tutor-line .is-left {
+  color: var(--text);
+}

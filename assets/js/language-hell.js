@@ -32,6 +32,16 @@
       simplify: "Simplify",
       warriorLead: "Strength deals more damage per sentence. This trial has no Rogue or Sorcerer.",
       warriorTitle: "Warrior",
+      diedGold: "You dropped {n} gold.",
+      wonTitle: "Trial complete",
+      wonLead: "You defeated Bub! The rest of Language Hell is not in this trial.",
+      wonStats: "Level {lvl} · Lines typed: {lines} · Monsters defeated: {kills}",
+      wonNext: "The full game will add more floors, classes, and quests.",
+      keepPlaying: "Keep playing",
+      tutorStep1: "Welcome, traveler! Here, you act by typing English. Try it now: type the line below.",
+      tutorStep2: "Well done! In the cathedral, English floats over monsters. Type the first letters to pick a target, then finish the line to strike. Take the cathedral stairs to begin.",
+      tutorSkip: "Skip",
+      tutorGo: "Let's go",
       heroName: "Name",
       buildFail: "Could not build this floor. Try again.",
       level: "Level",
@@ -174,6 +184,16 @@
       simplify: "簡略",
       warriorLead: "力が高いほど一文のダメージが大きい。体験版にローグと魔術師はいません。",
       warriorTitle: "戦士",
+      diedGold: "{n} ゴールドを落とした。",
+      wonTitle: "体験版クリア",
+      wonLead: "ブブを倒した！ここから先は体験版にはありません。",
+      wonStats: "レベル {lvl} · 打った文 {lines} · 倒した敵 {kills}",
+      wonNext: "完全版ではさらに多くの階・職業・クエストが加わります。",
+      keepPlaying: "続けて遊ぶ",
+      tutorStep1: "ようこそ、旅の方！ここでは英語を打って行動します。下の文を打ってみましょう。",
+      tutorStep2: "よくできました！聖堂では敵の上に英語が出ます。最初の文字を打って相手を選び、文を最後まで打つと攻撃します。聖堂の階段から始めましょう。",
+      tutorSkip: "スキップ",
+      tutorGo: "出発",
       heroName: "名前",
       buildFail: "この階を生成できませんでした。もう一度お試しください。",
       level: "レベル",
@@ -316,6 +336,16 @@
       simplify: "간단히",
       warriorLead: "힘이 셀수록 문장 피해가 큽니다. 체험판에는 도적과 마법사가 없습니다.",
       warriorTitle: "전사",
+      diedGold: "골드 {n}을(를) 떨어뜨렸다.",
+      wonTitle: "체험판 클리어",
+      wonLead: "부브를 물리쳤다! 이 다음은 체험판에 없습니다.",
+      wonStats: "레벨 {lvl} · 입력한 문장 {lines} · 물리친 적 {kills}",
+      wonNext: "정식판에는 더 많은 층, 직업, 퀘스트가 추가됩니다.",
+      keepPlaying: "계속하기",
+      tutorStep1: "어서 오시오, 나그네여! 여기서는 영어를 입력해서 행동합니다. 아래 문장을 입력해 보세요.",
+      tutorStep2: "잘했어요! 대성당에서는 몬스터 위에 영어가 나옵니다. 첫 글자를 입력해 대상을 고르고, 문장을 끝까지 입력하면 공격합니다. 대성당 계단으로 출발하세요.",
+      tutorSkip: "건너뛰기",
+      tutorGo: "출발",
       heroName: "이름",
       buildFail: "이 층을 만들 수 없습니다. 다시 시도해 주세요.",
       level: "레벨",
@@ -489,6 +519,8 @@
     talk: document.getElementById("overlay-talk"),
     pause: document.getElementById("overlay-pause"),
     dead: document.getElementById("overlay-dead"),
+    won: document.getElementById("overlay-won"),
+    tutor: document.getElementById("overlay-tutor"),
     talkName: document.getElementById("talk-name"),
     talkBody: document.getElementById("talk-body"),
     talkGold: document.getElementById("talk-gold"),
@@ -520,6 +552,9 @@
   let level = null;
   let monsters = [];
   let mode = "title";
+  let deathLoss = 0;
+  let tutorStep = 0;
+  let tutorTyped = "";
   let leftPanel = null;
   let rightPanel = null;
   let bestiarySel = null;
@@ -1981,6 +2016,9 @@
       spells: { simplify: 1 },
       bestiary: {},
       sawHint: false,
+      tutorialDone: false,
+      bossDefeated: false,
+      stats: { lines: 0, kills: 0 },
       dlvl: 0,
       seed: (Math.random() * 0xffffffff) >>> 0,
       x: 20,
@@ -2010,6 +2048,7 @@
         ring1: hero.ring1, ring2: hero.ring2, amulet: hero.amulet,
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
+        tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats,
         dlvl: hero.dlvl, seed: hero.seed,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       }));
@@ -2059,6 +2098,12 @@
       if (typeof raw.premiumLevel === "number") h.premiumLevel = raw.premiumLevel;
       if (raw.spells) h.spells = raw.spells;
       if (raw.sawHint) h.sawHint = true;
+      // Saves from before the tutorial existed skip it.
+      h.tutorialDone = raw.tutorialDone !== undefined ? !!raw.tutorialDone : true;
+      h.bossDefeated = !!raw.bossDefeated;
+      if (raw.stats && typeof raw.stats === "object") {
+        h.stats = { lines: raw.stats.lines | 0, kills: raw.stats.kills | 0 };
+      }
       if (raw.bestiary && typeof raw.bestiary === "object") {
         const out = {};
         Object.keys(raw.bestiary).forEach(function (talk) {
@@ -2109,14 +2154,14 @@
   }
 
   function showOverlay(id) {
-    const modals = ["title", "create", "talk", "pause", "dead"];
+    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead"].forEach(function (k) {
+      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
     } else {
@@ -2125,7 +2170,7 @@
       });
       syncSheets();
     }
-    if (mode === "title" || mode === "create" || mode === "dead") els.hud.hidden = true;
+    if (mode === "title" || mode === "create" || mode === "dead" || mode === "won") els.hud.hidden = true;
     else els.hud.hidden = false;
     hideTip();
   }
@@ -2227,6 +2272,7 @@
   }
 
   function spawnMonsters(list) {
+    if (hero && hero.bossDefeated) list = list.filter(function (m) { return !byId(m.type).boss; });
     monsters = list.map(function (m, i) {
       const type = byId(m.type);
       const roll = type.hpMin + Math.random() * (type.hpMax - type.hpMin + 1);
@@ -2934,6 +2980,7 @@
   }
 
   function kill(mon) {
+    hero.stats.kills += 1;
     const gained = Math.round(mon.type.exp * (1 + (mon.type.level - hero.level) / 10));
     grantXp(gained);
     sfx.kill();
@@ -2943,11 +2990,26 @@
     monsters = monsters.filter(function (m) { return m !== mon; });
     if (target === mon) target = null;
     typed = "";
+    const won = mon.type.boss && !hero.bossDefeated;
+    if (won) hero.bossDefeated = true;
     save();
     refreshHud();
+    if (won) showWon();
+  }
+
+  function showWon() {
+    mode = "won";
+    hold = false;
+    path = [];
+    hero.moving = false;
+    els.won.querySelector(".hell-won-stats").textContent = t("wonStats", {
+      lvl: hero.level, lines: hero.stats.lines, kills: hero.stats.kills
+    });
+    showOverlay("won");
   }
 
   function hitMonster(mon) {
+    hero.stats.lines += 1;
     speakLine(mon.raw, "warrior");
     const hit = rollHit(hero);
     const last = !mon.lines || mon.lineIndex >= mon.lines.length - 1;
@@ -3835,9 +3897,72 @@
     return false;
   }
 
+  // First-time town tutorial: the Chronicler has the hero type one practice line.
+  const TUTOR_LINE = "Hello. My name is {name}.";
+  function startTutorial() {
+    mode = "tutor";
+    tutorStep = 1;
+    tutorTyped = "";
+    hold = false;
+    path = [];
+    hero.moving = false;
+    showOverlay("tutor");
+    refreshTutor();
+    speakLine(UI.en.chroniclerTalk, "chronicler");
+  }
+  function refreshTutor() {
+    const shown = displayOf(TUTOR_LINE, hero.name);
+    const done = displayPrefix(shown, tutorTyped);
+    const line = els.tutor.querySelector(".hell-tutor-line");
+    line.hidden = tutorStep !== 1;
+    line.querySelector(".is-done").textContent = done;
+    line.querySelector(".is-left").textContent = shown.slice(done.length);
+    applyLabels();
+  }
+  function endTutorial() {
+    hero.tutorialDone = true;
+    save();
+    mode = "play";
+    showOverlay(null);
+    refreshHud();
+  }
+  function tutorKey(e) {
+    if (e.key === "Escape" || (tutorStep === 2 && e.key === "Enter")) {
+      e.preventDefault();
+      endTutorial();
+      return;
+    }
+    if (tutorStep !== 1) return;
+    if (e.key === " " || e.key === "'") e.preventDefault();
+    if (e.key === "Backspace") {
+      tutorTyped = tutorTyped.slice(0, -1);
+      refreshTutor();
+      return;
+    }
+    if (e.key.length !== 1 || !/[a-zA-Z' ]/.test(e.key)) return;
+    const goal = norm(TUTOR_LINE, hero.name);
+    const next = tutorTyped + e.key.toLowerCase();
+    if (goal.indexOf(next) !== 0) {
+      sfx.miss();
+      return;
+    }
+    tutorTyped = next;
+    sfx.type();
+    if (tutorTyped === goal) {
+      tutorStep = 2;
+      sfx.kill();
+      speakLine(displayOf(TUTOR_LINE, hero.name), "warrior");
+    }
+    refreshTutor();
+  }
+
   function onKey(e) {
-    if (mode === "dead" || els.create.hidden === false || els.title.hidden === false) return;
+    if (mode === "dead" || mode === "won" || els.create.hidden === false || els.title.hidden === false) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (mode === "tutor") {
+      tutorKey(e);
+      return;
+    }
     if (e.key === "Escape") {
       e.preventDefault();
       if (closePanels()) return;
@@ -4112,6 +4237,8 @@
     const stun = startPlrHit(whole, false);
     if (hero.life <= 0) {
       hero.life = 0;
+      deathLoss = Math.floor((hero.gold || 0) / 10);
+      hero.gold = (hero.gold || 0) - deathLoss;
       mode = "dead";
       path = [];
       hero.hurt = 0;
@@ -6832,7 +6959,7 @@
   function drawMiniMap() {
     miniMap = null;
     if (showMap || !level || !hero) return;
-    if (mode === "title" || mode === "create" || mode === "dead") return;
+    if (mode === "title" || mode === "create" || mode === "dead" || mode === "won") return;
     const range = 16;
     const span = range * 2 + 1;
     const rect = canvas.getBoundingClientRect();
@@ -6996,7 +7123,15 @@
     els.create.querySelector("h2").textContent = t("warriorTitle");
     els.create.querySelector(".hell-name span").textContent = t("heroName");
     els.dead.querySelector("h2").textContent = t("died");
-    els.dead.querySelector(".hell-card-lead").textContent = t("diedLead");
+    els.dead.querySelector(".hell-card-lead").textContent =
+      t("diedLead") + (deathLoss > 0 ? " " + t("diedGold", { n: deathLoss }) : "");
+    els.won.querySelector("h2").textContent = t("wonTitle");
+    els.won.querySelector(".hell-card-lead").textContent = t("wonLead");
+    els.won.querySelector(".hell-won-next").textContent = t("wonNext");
+    document.getElementById("btn-keep").textContent = t("keepPlaying");
+    els.tutor.querySelector("h2").textContent = t("chroniclerName");
+    els.tutor.querySelector(".hell-card-lead").textContent = t(tutorStep === 2 ? "tutorStep2" : "tutorStep1");
+    document.getElementById("btn-tutor").textContent = t(tutorStep === 2 ? "tutorGo" : "tutorSkip");
   }
 
   function statBlock(target, editable) {
@@ -7959,6 +8094,7 @@
     unlockAudio();
     hero = newHero(els.name.value);
     enterLevel(0);
+    if (!hero.tutorialDone) startTutorial();
   });
   document.getElementById("btn-continue").addEventListener("click", function () {
     unlockAudio();
@@ -8018,7 +8154,14 @@
     showOverlay(null);
     refreshHud();
   });
+  document.getElementById("btn-keep").addEventListener("click", function () {
+    mode = "play";
+    showOverlay(null);
+    refreshHud();
+  });
+  document.getElementById("btn-tutor").addEventListener("click", endTutorial);
   document.getElementById("btn-town").addEventListener("click", function () {
+    deathLoss = 0;
     fillHero(hero);
     hero.life = hero.maxLife;
     hero.mana = hero.maxMana;
@@ -8038,6 +8181,16 @@
     last = ts;
     window.requestAnimationFrame(loop);
   });
+  // ?debug=1 exposes state for console play-testing (single-player, nothing to protect).
+  if (params.get("debug") === "1") {
+    window.LH_DEBUG = {
+      get hero() { return hero; },
+      get monsters() { return monsters; },
+      get mode() { return mode; },
+      kill: kill,
+      hurtHero: hurtHero
+    };
+  }
   if (qLvl >= 1 && qLvl <= 2) {
     hero = saved || newHero("Hero");
     hero.seed = qSeed ? (Number(qSeed) >>> 0) : hero.seed;
