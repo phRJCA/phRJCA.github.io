@@ -31,6 +31,9 @@
       floor: "Cathedral {n}: {theme}",
       simplify: "Simplify",
       warriorLead: "Strength deals more damage per sentence. This trial has no Rogue or Sorcerer.",
+      warriorTitle: "Warrior",
+      heroName: "Name",
+      buildFail: "Could not build this floor. Try again.",
       level: "Level",
       life: "Life",
       mana: "Mana",
@@ -112,6 +115,7 @@
       repair: "Repair",
       repaired: "Repaired {name}.",
       broken: "Your {name} is broken.",
+      stunned: "Stunned",
       durability: "Durability",
       nothingToRepair: "Nothing needs repair.",
       leave: "Leave",
@@ -169,6 +173,9 @@
       floor: "聖堂 {n}: {theme}",
       simplify: "簡略",
       warriorLead: "力が高いほど一文のダメージが大きい。体験版にローグと魔術師はいません。",
+      warriorTitle: "戦士",
+      heroName: "名前",
+      buildFail: "この階を生成できませんでした。もう一度お試しください。",
       level: "レベル",
       life: "ライフ",
       mana: "マナ",
@@ -250,6 +257,7 @@
       repair: "修理",
       repaired: "{name} を修理した。",
       broken: "{name} が壊れた。",
+      stunned: "気絶",
       durability: "耐久",
       nothingToRepair: "修理するものがない。",
       leave: "立ち去る",
@@ -307,6 +315,9 @@
       floor: "대성당 {n}: {theme}",
       simplify: "간단히",
       warriorLead: "힘이 셀수록 문장 피해가 큽니다. 체험판에는 도적과 마법사가 없습니다.",
+      warriorTitle: "전사",
+      heroName: "이름",
+      buildFail: "이 층을 만들 수 없습니다. 다시 시도해 주세요.",
       level: "레벨",
       life: "생명",
       mana: "마나",
@@ -388,6 +399,7 @@
       repair: "수리",
       repaired: "{name}을(를) 수리했다.",
       broken: "{name}이(가) 부서졌다.",
+      stunned: "기절",
       durability: "내구도",
       nothingToRepair: "수리할 것이 없다.",
       leave: "떠나기",
@@ -1034,6 +1046,7 @@
   const VOICE = {
     warrior: { rate: 0.92, pitch: 0.9, want: "male" },
     zombie: { rate: 0.52, pitch: 0.08, monster: true, growl: 48, phonon: "thing", names: ["whisper", "bad news", "albert", "grandpa", "gordon"] },
+    bub: { rate: 0.34, pitch: 0.01, monster: true, growl: 28, phonon: "azgorath", names: ["whisper", "bad news", "grandpa", "gordon"], vol: 0.72 },
     ghoul: { rate: 0.58, pitch: 0.18, monster: true, growl: 58, phonon: "thing", names: ["whisper", "albert", "bad news", "grandpa"] },
     fallen: { rate: 1.18, pitch: 1.55, monster: true, growl: 110, phonon: "thing", names: ["junior", "kathy", "princess", "samantha"] },
     carver: { rate: 0.72, pitch: 0.28, monster: true, growl: 62, phonon: "grub", names: ["albert", "rocko", "ralph", "grandpa"] },
@@ -1428,7 +1441,6 @@
     if (kind === "weapon") {
       it.wkind = b.kind;
       it.hands = b.hands;
-      it.reach = b.reach;
       it.min = b.min;
       it.max = b.max;
     } else it.ac = b.ac || 0;
@@ -1482,28 +1494,117 @@
       it.dur = 0;
       toast(t("broken", { name: labelOf(it) }));
       sfx.blocked();
+      refreshDurIcons();
       return true;
     }
+    refreshDurIcons();
     return false;
   }
-  function wearWeapon() {
-    if (!hero || !hero.weapon || isBroken(hero.weapon)) return;
-    if (Math.random() < 0.35) wearItem(hero.weapon);
+
+  // DevilutionX FlipCoin(frequency): true 1 in `frequency` times.
+  function flipCoin(freq) {
+    const n = Math.max(1, freq | 0);
+    return Math.floor(Math.random() * n) === 0;
   }
-  function wearArmorHit() {
+
+  // Jarulf 3.7.1 / DamageWeapon(player, 30|40): melee 1/30, bow 1/40.
+  function wearWeapon() {
+    if (!hero || !hero.weapon || isBroken(hero.weapon) || hero.weapon.indestruct) return;
+    const freq = usingBow(hero) ? 40 : 30;
+    if (!flipCoin(freq)) return;
+    wearItem(hero.weapon);
+  }
+
+  // DevilutionX DamageArmor: pick helm 1/3 or chest 2/3 (only one piece per hit).
+  function damageArmorPiece() {
     if (!hero) return;
-    const pieces = [];
-    if (hero.helm && !isBroken(hero.helm)) pieces.push(hero.helm);
-    if (hero.armor && !isBroken(hero.armor)) pieces.push(hero.armor);
-    if (hero.shield && !isTwoHand(hero.weapon) && !isBroken(hero.shield)) pieces.push(hero.shield);
-    if (!pieces.length) return;
-    pieces.forEach(function (it) {
-      if (Math.random() < 0.28) wearItem(it);
+    const hasArmor = !!(hero.armor && !isBroken(hero.armor) && !hero.armor.indestruct);
+    const hasHelm = !!(hero.helm && !isBroken(hero.helm) && !hero.helm.indestruct);
+    if (!hasArmor && !hasHelm) return;
+    let targetHead = flipCoin(3);
+    if (hasArmor && !hasHelm) targetHead = false;
+    if (!hasArmor && hasHelm) targetHead = true;
+    wearItem(targetHead ? hero.helm : hero.armor);
+  }
+
+  // DevilutionX DoGotHit: after stun anim, !FlipCoin(4) → DamageArmor (3/4 chance).
+  // Shield durability only drops on block in Diablo; this trial has no block, so skip shields.
+  function wearArmorOnStun() {
+    if (!flipCoin(4)) damageArmorPiece();
+  }
+
+  // Diablo DrawDurIcon4Item: warn at dur ≤ 5 (gold), fully red at ≤ 2.
+  const DUR_WARN_GOLD = 5;
+  const DUR_WARN_RED = 2;
+
+  function durGoldPartition(it) {
+    ensureDur(it);
+    if (it.dur > DUR_WARN_GOLD || it.dur <= 0) return -1;
+    if (it.dur <= DUR_WARN_RED) return 0;
+    return (it.dur - DUR_WARN_RED) / (DUR_WARN_GOLD - DUR_WARN_RED);
+  }
+
+  function durIconSvg(kind) {
+    if (kind === "helm") {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 14c0-5.2 3.4-9 8-9s8 3.8 8 9v2H4zm3 3h10v2.5c0 .8-.7 1.5-1.5 1.5h-7C7.7 21 7 20.3 7 19.5z"/></svg>';
+    }
+    if (kind === "armor") {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3 8 5 5 7v4l2 1v7h10v-7l2-1V7l-3-2z"/></svg>';
+    }
+    if (kind === "shield") {
+      return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 5 5v7c0 5 3.2 8.4 7 10 3.8-1.6 7-5 7-10V5z"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 3h3v7l8 2v2l-8 1v6H8v-6L4 13v-2l4-1z"/></svg>';
+  }
+
+  function refreshDurIcons() {
+    const box = els.durIcons || document.getElementById("hell-dur-icons");
+    if (!box) return;
+    els.durIcons = box;
+    box.innerHTML = "";
+    if (!hero) return;
+    const slots = [
+      { it: hero.helm, kind: "helm" },
+      { it: hero.armor, kind: "armor" },
+      { it: hero.weapon, kind: "weapon" },
+      { it: (!isTwoHand(hero.weapon) && hero.shield) ? hero.shield : null, kind: "shield" }
+    ];
+    slots.forEach(function (s) {
+      if (!s.it || !hasDurKind(s.it) || s.it.indestruct) return;
+      const part = durGoldPartition(s.it);
+      if (part < 0) return;
+      const el = document.createElement("div");
+      el.className = "hell-dur-ico" + (part <= 0 ? " is-red" : part >= 1 ? " is-gold" : " is-blend");
+      el.title = labelOf(s.it) + " — " + t("durability") + " " + s.it.dur + "/" + s.it.durMax;
+      const svg = durIconSvg(s.kind);
+      const red = document.createElement("span");
+      red.className = "hell-dur-layer hell-dur-red";
+      red.innerHTML = svg;
+      el.appendChild(red);
+      if (part > 0) {
+        const gold = document.createElement("span");
+        gold.className = "hell-dur-layer hell-dur-gold";
+        gold.style.clipPath = "inset(0 0 " + Math.round((1 - part) * 100) + "% 0)";
+        gold.innerHTML = svg;
+        el.appendChild(gold);
+      }
+      box.appendChild(el);
     });
+  }
+
+  // Jarulf: dungeon finds start at (1 + max/4) .. 3·max/4 durability.
+  function rollFoundDur(it) {
+    if (!hasDurKind(it) || it.indestruct) return it;
+    ensureDur(it);
+    const max = it.durMax;
+    const lo = 1 + Math.floor(max / 4);
+    const hi = Math.max(lo, Math.floor((3 * max) / 4));
+    it.dur = randRange(lo, hi);
+    return it;
   }
   function weaponOf(h) {
     if (h && h.weapon && !isBroken(h.weapon)) return h.weapon;
-    return { id: "fists", name: t("fists"), kind: "weapon", wkind: "hand", hands: 1, reach: 1, min: 1, max: 1, damp: 0 };
+    return { id: "fists", name: t("fists"), kind: "weapon", wkind: "hand", hands: 1, min: 1, max: 1, damp: 0 };
   }
   function isTwoHand(it) {
     return !!(it && it.hands === 2);
@@ -1594,9 +1695,9 @@
     return wpn.wkind === "bow" || wpn.kind === "bow";
   }
   function reachOf(h) {
-    const wpn = weaponOf(h);
     if (usingBow(h)) return T.lightRadius;
-    return wpn.reach || 2;
+    // Warrior melee: type-target only adjacent tiles (vision can still see farther).
+    return 1;
   }
   function dropLastWord(s) {
     const raw = String(s || "");
@@ -1611,6 +1712,26 @@
     chant = dropLastWord(chant);
     if (target) target.typed = typed;
     if (objTarget) objTarget.typed = typed;
+  }
+
+  function stunned() {
+    return !!(hero && hero.hurt > 0);
+  }
+
+  // DevilutionX StartPlrHit: Warrior stuns when floor(dam) >= character level.
+  // Barbarian would use clvl + clvl/4; this trial is Warrior-only.
+  function startPlrHit(dam, force) {
+    if (!hero) return false;
+    const whole = Math.max(0, Math.floor(dam));
+    const clvl = hero.level || 1;
+    if (!force && whole < clvl) return false;
+    hero.hurt = T.hitRecovery != null ? T.hitRecovery : 0.3;
+    // Stop walking, but keep typed progress (bows still lose a word — Diablo-style interrupt).
+    path = [];
+    hero.moving = false;
+    if (usingBow(hero)) interruptTyped();
+    wearArmorOnStun();
+    return true;
   }
   function avgHit(h) {
     const wpn = weaponOf(h);
@@ -1950,6 +2071,14 @@
         h.bestiary = out;
       }
       fillHero(h);
+      // Saved on the death screen: continue as "Return to town" would.
+      if (!(h.life > 0)) {
+        h.life = h.maxLife;
+        h.mana = h.maxMana;
+        h.dlvl = 0;
+        h.x = h.townX;
+        h.y = h.townY;
+      }
       return h;
     } catch (err) {
       return null;
@@ -2123,7 +2252,8 @@
         typed: "",
         awake: false,
         cooldown: 0.4 + Math.random(),
-        swap: type.text === "word" ? 0 : ((DATA.themes[level.dlvl] || {}).swap || 0),
+        swap: type.text === "word" ? 0
+          : (type.swap != null ? type.swap : ((DATA.themes[level.dlvl] || {}).swap || 0)),
         swapLeft: 0,
         hurt: 0,
         flee: 0,
@@ -2284,7 +2414,7 @@
       let built = GEN.createLevel(dlvl, used, DATA);
       if (!built) built = GEN.createLevel(dlvl, (used + 17) >>> 0, DATA);
       if (!built) {
-        toast("Could not build this floor. Try again.");
+        toast(t("buildFail"));
         return;
       }
       level = built;
@@ -2572,9 +2702,6 @@
     return best;
   }
 
-  function flipCoin(n) {
-    return Math.floor(Math.random() * n) === 0;
-  }
   function affixType(it) {
     if (it.kind === "weapon") return it.wkind === "bow" ? "B" : "W";
     if (it.kind === "shield") return "S";
@@ -2680,7 +2807,7 @@
     });
     if (!pool.length) return null;
     const b = pool[Math.floor(Math.random() * pool.length)];
-    return maybeMagic(fromBase(b, "weapon"), monLevel);
+    return rollFoundDur(maybeMagic(fromBase(b, "weapon"), monLevel));
   }
   function rollShield(monLevel) {
     const pool = (DATA.shields || []).filter(function (b) {
@@ -2688,14 +2815,14 @@
     });
     if (!pool.length) return null;
     const b = pool[Math.floor(Math.random() * pool.length)];
-    return maybeMagic(fromBase(b, "shield"), monLevel);
+    return rollFoundDur(maybeMagic(fromBase(b, "shield"), monLevel));
   }
   function rollGear(list, kind, monLevel) {
     const pool = (list || []).filter(function (b) {
       return b.minLvl <= Math.max(1, monLevel);
     });
     if (!pool.length) return null;
-    return maybeMagic(fromBase(pool[Math.floor(Math.random() * pool.length)], kind), monLevel);
+    return rollFoundDur(maybeMagic(fromBase(pool[Math.floor(Math.random() * pool.length)], kind), monLevel));
   }
 
   function dropAt(x, y, mon) {
@@ -2857,6 +2984,7 @@
   }
 
   function drink(i) {
+    if (stunned()) return;
     const item = hero.belt[i];
     if (!item || (item.id !== "heal" && item.id !== "mana")) return;
     applyPotion(item.id);
@@ -3470,7 +3598,7 @@
   }
 
   function clickWorld(sx, sy) {
-    if (mode !== "play") return;
+    if (mode !== "play" || stunned()) return;
     const p = canvasPoint(sx, sy);
     if (showMap) {
       const m = layoutMap();
@@ -3538,6 +3666,7 @@
   }
 
   function readySpell() {
+    if (stunned()) return;
     if (mode !== "play") return;
     if (els.spell) els.spell.blur();
     if (casting) {
@@ -3616,12 +3745,23 @@
   function nearestPrefix(ch) {
     const next = (typed + ch);
     let best = null;
-    let bestD = 1e9;
+    let bestKey = null;
+    const adx = hero.aimDx || 0;
+    const ady = hero.aimDy || 0;
     monsters.forEach(function (m) {
       if (!inReach(m)) return;
       if (m.goal.indexOf(next) !== 0) return;
-      const d = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
-      if (d < bestD) { bestD = d; best = m; }
+      const cheb = chebyshev(hero.x, hero.y, m.x, m.y);
+      const fdx = m.x - hero.x;
+      const fdy = m.y - hero.y;
+      // Prefer the tile ahead of the hero's last step (door-lineups: don't pick the one behind).
+      const ahead = fdx * adx + fdy * ady;
+      const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
+      const key = [cheb, -ahead, d2];
+      if (!bestKey || key[0] < bestKey[0] || (key[0] === bestKey[0] && (key[1] < bestKey[1] || (key[1] === bestKey[1] && key[2] < bestKey[2])))) {
+        bestKey = key;
+        best = m;
+      }
     });
     return best;
   }
@@ -3720,6 +3860,15 @@
       toggleMap();
       return;
     }
+    if (stunned()) {
+      if (e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter" || e.key === "Backspace") e.preventDefault();
+      const typing =
+        e.key === "Backspace" ||
+        e.key === "Enter" ||
+        (e.key.length === 1 && /[a-zA-Z' ]/.test(e.key));
+      if (typing) toast(t("stunned"));
+      return;
+    }
     if (e.key === "Tab" || e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter") e.preventDefault();
     if (e.key === "0") { e.preventDefault(); setZoom(defaultZoom()); return; }
     if (e.key === "Enter") { readySpell(); return; }
@@ -3802,6 +3951,11 @@
   }
 
   function stepWalk(dt) {
+    if (stunned()) {
+      path = [];
+      hero.moving = false;
+      return;
+    }
     if (!path.length) {
       hero.moving = false;
       return;
@@ -3820,6 +3974,12 @@
     const dist = Math.sqrt(dx * dx + dy * dy);
     const step = T.walkSpeed * dt;
     if (dist <= step || dist < 0.02) {
+      const stepDx = next.x - hero.x;
+      const stepDy = next.y - hero.y;
+      if (stepDx || stepDy) {
+        hero.aimDx = stepDx;
+        hero.aimDy = stepDy;
+      }
       hero.px = next.x;
       hero.py = next.y;
       path.shift();
@@ -3944,20 +4104,23 @@
     }
   }
   function hurtHero(dmg) {
+    const whole = Math.max(1, Math.floor(dmg));
     hero.life -= dmg;
-    hero.hurt = 0.42;
     hero.shake = 0.16;
     addFx("hurt", hero.px, hero.py, String(Math.max(1, Math.round(dmg))));
     flashHurt();
+    const stun = startPlrHit(whole, false);
     if (hero.life <= 0) {
       hero.life = 0;
       mode = "dead";
       path = [];
+      hero.hurt = 0;
       sfx.dead();
       showOverlay("dead");
       save();
     } else sfx.hurt();
     refreshHud();
+    return stun;
   }
 
   function missHero(mon) {
@@ -3975,9 +4138,9 @@
     speakMon(mon);
     let dmg = mon.type.dmgMin + Math.floor(Math.random() * (mon.type.dmgMax - mon.type.dmgMin + 1));
     dmg += gearSum(hero, "getHit");
-    hurtHero(Math.max(1, dmg));
-    wearArmorHit();
-    if (usingBow(hero)) interruptTyped();
+    // Armor durability only ticks on stun (DevilutionX DoGotHit → DamageArmor).
+    // A stun already cost a bow user a word; otherwise the hit itself does.
+    if (!hurtHero(Math.max(1, dmg)) && usingBow(hero)) interruptTyped();
   }
 
   function walkStep(fromX, fromY, ax, ay, self) {
@@ -5822,9 +5985,9 @@
       ctx.lineTo(sx - 11, sy + 14);
       ctx.closePath();
       ctx.fill();
-    } else if (m.type.ai === "zombie" || id.indexOf("ghoul") >= 0 || id === "bob") {
+    } else if (m.type.ai === "zombie" || id.indexOf("ghoul") >= 0 || id === "bub") {
       const big = !!(m.type.boss || m.type.unique);
-      const sc = big ? 1.55 : 1;
+      const sc = big ? 1.85 : 1;
       ctx.beginPath();
       ctx.moveTo(sx - 2 * sc, sy + 3);
       ctx.lineTo(sx + 11 * sc, sy + 18);
@@ -5837,9 +6000,9 @@
       ctx.fill();
       if (big && light) {
         ctx.fillStyle = "#f5e6c8";
-        ctx.font = "700 10px DM Sans, sans-serif";
+        ctx.font = "700 11px DM Sans, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("Bob", sx, sy - 10);
+        ctx.fillText(m.type.name || "Bub", sx, sy - 12);
       }
     } else if (id.indexOf("fiend") >= 0) {
       ctx.beginPath();
@@ -6782,6 +6945,7 @@
     els.mapBtn.setAttribute("aria-pressed", showMap ? "true" : "false");
     els.zoomIn.title = "Z";
     els.zoomOut.title = "Shift+Z";
+    refreshDurIcons();
     els.belt.innerHTML = "";
     hero.belt.forEach(function (item, i) {
       const btn = document.createElement("button");
@@ -6803,6 +6967,11 @@
       });
       els.belt.appendChild(btn);
     });
+    applyLabels();
+  }
+
+  // Static labels; runs before a hero exists (title and create screens).
+  function applyLabels() {
     document.getElementById("btn-continue").textContent = t("continue");
     document.getElementById("btn-new").textContent = t("newHero");
     document.getElementById("btn-create").textContent = t("enterTown");
@@ -6823,8 +6992,9 @@
     if (pauseHow) pauseHow.textContent = t("howTo");
     if (pauseKeys) pauseKeys.textContent = t("keysHelp");
     if (titleHow) titleHow.textContent = t("howTo");
-    els.create.querySelector("h2").textContent = DATA.warrior.name;
     els.create.querySelector(".hell-card-lead").textContent = t("warriorLead");
+    els.create.querySelector("h2").textContent = t("warriorTitle");
+    els.create.querySelector(".hell-name span").textContent = t("heroName");
     els.dead.querySelector("h2").textContent = t("died");
     els.dead.querySelector(".hell-card-lead").textContent = t("diedLead");
   }
@@ -7183,7 +7353,7 @@
       els.tip.appendChild(d);
     } else if (hasDurKind(it)) {
       ensureDur(it);
-      if (it.dur * 4 <= it.durMax) {
+      if (it.dur <= DUR_WARN_GOLD) {
         const d = document.createElement("span");
         d.className = "hell-tip-s is-need";
         d.textContent = t("durability") + " " + it.dur + "/" + it.durMax;
@@ -7681,6 +7851,7 @@
   }
 
   function applyStaticUi() {
+    applyLabels();
     refreshHud();
     statBlock(els.createStats, false);
     if (els.createKit) {
