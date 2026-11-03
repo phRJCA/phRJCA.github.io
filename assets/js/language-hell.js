@@ -32,6 +32,29 @@
       simplify: "Simplify",
       warriorLead: "Strength deals more damage per sentence. This trial has no Rogue or Sorcerer.",
       warriorTitle: "Warrior",
+      settings: "Settings",
+      hintsLabel: "Meaning hints",
+      hintAlways: "Always",
+      hintAfter: "After each line",
+      hintOff: "Off",
+      voiceLabel: "Hear the line",
+      calmLabel: "Calm mode",
+      on: "On",
+      off: "Off",
+      phrasebook: "Phrasebook",
+      pbIntro: "Let's look at the English you have met. The hardest lines are at the top.",
+      pbEmpty: "No phrases yet. Fight in the cathedral, then come back.",
+      pbAcc: "{n}% correct",
+      pbTimes: "typed {n}×",
+      pbListen: "Listen",
+      sumTitle: "Back in town",
+      sumLines: "Lines typed: {n}",
+      sumAcc: "Accuracy: {n}%",
+      sumNew: "New phrases: {n}",
+      sumReview: "Review these:",
+      sumMore: "The innkeeper keeps your phrasebook.",
+      okBtn: "OK",
+      touchNote: "Language Hell needs a physical keyboard.",
       diedGold: "You dropped {n} gold.",
       wonTitle: "Trial complete",
       wonLead: "You defeated Bub! The rest of Language Hell is not in this trial.",
@@ -184,6 +207,29 @@
       simplify: "簡略",
       warriorLead: "力が高いほど一文のダメージが大きい。体験版にローグと魔術師はいません。",
       warriorTitle: "戦士",
+      settings: "設定",
+      hintsLabel: "意味のヒント",
+      hintAlways: "常に表示",
+      hintAfter: "文を打った後",
+      hintOff: "オフ",
+      voiceLabel: "文を聞く",
+      calmLabel: "ゆっくりモード",
+      on: "オン",
+      off: "オフ",
+      phrasebook: "フレーズ帳",
+      pbIntro: "出会った英語を見てみよう。難しかった文が上に並びます。",
+      pbEmpty: "まだフレーズがありません。聖堂で戦ってから戻ってきてください。",
+      pbAcc: "正確さ {n}%",
+      pbTimes: "{n}回",
+      pbListen: "聞く",
+      sumTitle: "町に戻った",
+      sumLines: "打った文: {n}",
+      sumAcc: "正確さ: {n}%",
+      sumNew: "新しいフレーズ: {n}",
+      sumReview: "復習しよう:",
+      sumMore: "フレーズ帳は宿屋の主人が預かっています。",
+      okBtn: "OK",
+      touchNote: "Language Hell には物理キーボードが必要です。",
       diedGold: "{n} ゴールドを落とした。",
       wonTitle: "体験版クリア",
       wonLead: "ブブを倒した！ここから先は体験版にはありません。",
@@ -336,6 +382,29 @@
       simplify: "간단히",
       warriorLead: "힘이 셀수록 문장 피해가 큽니다. 체험판에는 도적과 마법사가 없습니다.",
       warriorTitle: "전사",
+      settings: "설정",
+      hintsLabel: "뜻 힌트",
+      hintAlways: "항상",
+      hintAfter: "문장을 친 뒤",
+      hintOff: "끄기",
+      voiceLabel: "문장 듣기",
+      calmLabel: "느긋한 모드",
+      on: "켜기",
+      off: "끄기",
+      phrasebook: "표현 노트",
+      pbIntro: "만난 영어를 살펴봅시다. 어려웠던 문장이 위에 있습니다.",
+      pbEmpty: "아직 표현이 없습니다. 대성당에서 싸운 뒤 돌아오세요.",
+      pbAcc: "정확도 {n}%",
+      pbTimes: "{n}번",
+      pbListen: "듣기",
+      sumTitle: "마을로 돌아왔다",
+      sumLines: "입력한 문장: {n}",
+      sumAcc: "정확도: {n}%",
+      sumNew: "새 표현: {n}",
+      sumReview: "복습할 문장:",
+      sumMore: "표현 노트는 여관 주인이 보관합니다.",
+      okBtn: "확인",
+      touchNote: "Language Hell은 실제 키보드가 필요합니다.",
       diedGold: "골드 {n}을(를) 떨어뜨렸다.",
       wonTitle: "체험판 클리어",
       wonLead: "부브를 물리쳤다! 이 다음은 체험판에 없습니다.",
@@ -521,6 +590,7 @@
     dead: document.getElementById("overlay-dead"),
     won: document.getElementById("overlay-won"),
     tutor: document.getElementById("overlay-tutor"),
+    summary: document.getElementById("overlay-summary"),
     talkName: document.getElementById("talk-name"),
     talkBody: document.getElementById("talk-body"),
     talkGold: document.getElementById("talk-gold"),
@@ -553,6 +623,8 @@
   let monsters = [];
   let mode = "title";
   let deathLoss = 0;
+  // This trip into the cathedral: reset when leaving town.
+  let run = newRun();
   let tutorStep = 0;
   let tutorTyped = "";
   let leftPanel = null;
@@ -584,6 +656,19 @@
   let dungeonMem = {};
   let nextUid = 1;
   const MUTE_KEY = "rjca-language-hell-mute";
+  const HINT_KEY = "rjca-language-hell-hints";
+  const VOICE_KEY = "rjca-language-hell-voice";
+  const CALM_KEY = "rjca-language-hell-calm";
+  const GLOSS = window.LANGUAGE_HELL_GLOSS || {};
+  const HINT_MODES = ["always", "after", "off"];
+  let hintMode = "always";
+  let voiceOnTarget = true;
+  let calm = false;
+  try {
+    if (HINT_MODES.indexOf(localStorage.getItem(HINT_KEY)) >= 0) hintMode = localStorage.getItem(HINT_KEY);
+    voiceOnTarget = localStorage.getItem(VOICE_KEY) !== "0";
+    calm = localStorage.getItem(CALM_KEY) === "1";
+  } catch (err) { /* ignore */ }
   const VOL_KEY = "rjca-language-hell-vol";
   // Peak headroom for the vol slider; default mid (~0.5) lands near the old fixed loudness.
   const MASTER_GAIN = 0.48;
@@ -2019,6 +2104,7 @@
       tutorialDone: false,
       bossDefeated: false,
       stats: { lines: 0, kills: 0 },
+      phrasebook: {},
       dlvl: 0,
       seed: (Math.random() * 0xffffffff) >>> 0,
       x: 20,
@@ -2048,7 +2134,7 @@
         ring1: hero.ring1, ring2: hero.ring2, amulet: hero.amulet,
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
-        tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats,
+        tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
         dlvl: hero.dlvl, seed: hero.seed,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       }));
@@ -2101,6 +2187,7 @@
       // Saves from before the tutorial existed skip it.
       h.tutorialDone = raw.tutorialDone !== undefined ? !!raw.tutorialDone : true;
       h.bossDefeated = !!raw.bossDefeated;
+      if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
       if (raw.stats && typeof raw.stats === "object") {
         h.stats = { lines: raw.stats.lines | 0, kills: raw.stats.kills | 0 };
       }
@@ -2154,14 +2241,14 @@
   }
 
   function showOverlay(id) {
-    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor"];
+    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor"].forEach(function (k) {
+      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
     } else {
@@ -2170,7 +2257,7 @@
       });
       syncSheets();
     }
-    if (mode === "title" || mode === "create" || mode === "dead" || mode === "won") els.hud.hidden = true;
+    if (mode === "title" || mode === "create" || mode === "dead" || mode === "won" || mode === "summary" || mode === "tutor") els.hud.hidden = true;
     else els.hud.hidden = false;
     hideTip();
   }
@@ -2262,6 +2349,7 @@
     mon.raw = lines[i] || "Hello.";
     mon.goal = norm(mon.raw, hero.name);
     mon.typed = "";
+    mon.lineT = 0;
   }
 
   function byId(id) {
@@ -2281,7 +2369,7 @@
       const n = type.boss
         ? script.length
         : Math.max(1, Math.min(script.length, Math.ceil(hp / Math.max(1, avgHit(hero)))));
-      const lines = script.slice(0, n);
+      const lines = type.boss ? script.slice(0, n) : withWeakLine(script, n);
       return {
         id: i,
         type: type,
@@ -2308,7 +2396,7 @@
       };
     });
     monsters.forEach(function (m) {
-      m.swapLeft = m.swap ? m.swap * (dexOf(hero) / T.dexRef) : 0;
+      m.swapLeft = m.swap ? swapTime(m) : 0;
     });
   }
 
@@ -3006,10 +3094,14 @@
       lvl: hero.level, lines: hero.stats.lines, kills: hero.stats.kills
     });
     showOverlay("won");
+    fillSummary(els.won.querySelector(".hell-summary"));
   }
 
   function hitMonster(mon) {
     hero.stats.lines += 1;
+    recordLine(mon);
+    const hint = hintMode === "after" ? glossOf(mon.raw) : "";
+    if (hint) toast(displayOf(mon.raw, hero.name) + " — " + hint);
     speakLine(mon.raw, "warrior");
     const hit = rollHit(hero);
     const last = !mon.lines || mon.lineIndex >= mon.lines.length - 1;
@@ -3030,7 +3122,7 @@
     }
     if (mon.flee) mon.flee = 0;
     setLine(mon, mon.lineIndex + 1);
-    if (mon.swap) mon.swapLeft = mon.swap * (dexOf(hero) / T.dexRef);
+    if (mon.swap) mon.swapLeft = swapTime(mon);
   }
 
   function applyPotion(id) {
@@ -3385,6 +3477,12 @@
     const leave = document.getElementById("btn-talk-close");
     if (leave) leave.textContent = t("leave");
     els.talkShop.innerHTML = "";
+    if (npc.id === "inn") {
+      els.talkGold.hidden = true;
+      els.talkShop.hidden = false;
+      fillPhrasebook(els.talkShop);
+      return;
+    }
     const hasShop = npc.id === "smith" || npc.id === "healer" || npc.id === "herbalist" || npc.id === "chronicler";
     if (!hasShop) {
       els.talkShop.hidden = true;
@@ -3533,13 +3631,16 @@
       hero.townX = hero.x;
       hero.townY = hero.y + 1;
       sfx.stairs();
+      run = newRun();
       enterLevel(1, "up", hero.seed);
       return;
     }
     if (kind === KIND.stairsUp) {
       sfx.stairs();
-      if (level.dlvl === 1) enterLevel(0, { x: hero.townX, y: hero.townY });
-      else if (level.dlvl === 2) enterLevel(1, "down", hero.seed);
+      if (level.dlvl === 1) {
+        enterLevel(0, { x: hero.townX, y: hero.townY });
+        if (run.lines > 0) showSummary();
+      } else if (level.dlvl === 2) enterLevel(1, "down", hero.seed);
       return;
     }
     if (kind === KIND.stairsDown) {
@@ -3793,7 +3894,7 @@
     }
     mon.typed = "";
     if (target === mon) typed = "";
-    mon.swapLeft = mon.swap ? mon.swap * (dexOf(hero) / T.dexRef) : 0;
+    mon.swapLeft = mon.swap ? swapTime(mon) : 0;
     casting = false;
     chant = "";
     spellGoal = "";
@@ -3897,6 +3998,228 @@
     return false;
   }
 
+  // ---- Learning layer: phrasebook, hints, run summary, settings ----
+  function newRun() {
+    return { lines: 0, keys: 0, miss: 0, fresh: [], seen: {} };
+  }
+  function glossOf(raw) {
+    const l = lang();
+    if (l === "en") return "";
+    return (GLOSS[raw] && GLOSS[raw][l]) || "";
+  }
+  function pbEntry(raw, talk) {
+    if (!hero.phrasebook) hero.phrasebook = {};
+    let e = hero.phrasebook[raw];
+    if (!e) {
+      e = { talk: talk, n: 0, keys: 0, miss: 0, pos: {}, ms: 0 };
+      hero.phrasebook[raw] = e;
+    }
+    return e;
+  }
+  function accOf(e) {
+    const total = (e.keys || 0) + (e.miss || 0);
+    return total ? e.keys / total : 1;
+  }
+  function recordKey(mon, ok, pos) {
+    const e = pbEntry(mon.raw, talkKey(mon));
+    run.seen[mon.raw] = true;
+    if (ok) {
+      e.keys += 1;
+      run.keys += 1;
+      return;
+    }
+    e.miss += 1;
+    run.miss += 1;
+    e.pos[pos] = (e.pos[pos] || 0) + 1;
+  }
+  function recordLine(mon) {
+    const e = pbEntry(mon.raw, talkKey(mon));
+    if (!e.n) run.fresh.push(mon.raw);
+    e.n += 1;
+    if (mon.lineT) e.ms += Math.round(performance.now() - mon.lineT);
+    run.lines += 1;
+  }
+  function lockOn(mon) {
+    if (!mon.lineT) mon.lineT = performance.now();
+    if (voiceOnTarget) speakMon(mon);
+  }
+  // Swap one later line of the family's act for a phrase the player keeps missing.
+  function withWeakLine(script, n) {
+    const lines = script.slice(0, n);
+    const pb = (hero && hero.phrasebook) || {};
+    let weak = null;
+    let weakAcc = 0.9;
+    script.slice(n).forEach(function (raw) {
+      const e = pb[raw];
+      if (e && e.miss && accOf(e) < weakAcc) {
+        weak = raw;
+        weakAcc = accOf(e);
+      }
+    });
+    if (weak && Math.random() < 0.5) lines[lines.length - 1] = weak;
+    return lines;
+  }
+  function weakest(list, count) {
+    const pb = hero.phrasebook || {};
+    return list
+      .filter(function (raw) { return pb[raw] && pb[raw].miss; })
+      .sort(function (a, b) { return accOf(pb[a]) - accOf(pb[b]); })
+      .slice(0, count);
+  }
+  // Wrap the letters the player has missed in <mark>, mapping norm() indexes back onto the shown text.
+  function trickyHtml(shown, pos) {
+    const out = [];
+    let ni = 0;
+    let lastLetter = false;
+    const rest = shown.toLowerCase();
+    for (let i = 0; i < shown.length; i += 1) {
+      const c = shown.charAt(i);
+      const low = rest.charAt(i);
+      if (/[a-z']/.test(low)) {
+        const esc = c.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+        out.push(pos && pos[ni] ? "<mark>" + esc + "</mark>" : esc);
+        ni += 1;
+        lastLetter = true;
+      } else {
+        if (lastLetter && /[a-z']/.test(rest.slice(i + 1))) ni += 1;
+        lastLetter = false;
+        out.push(c.replace(/&/g, "&amp;").replace(/</g, "&lt;"));
+      }
+    }
+    return out.join("");
+  }
+  function fillPhrasebook(box) {
+    box.innerHTML = "";
+    const pb = hero.phrasebook || {};
+    const list = Object.keys(pb).filter(function (raw) { return pb[raw].n || pb[raw].miss; });
+    const lead = document.createElement("p");
+    lead.className = "hell-shop-s";
+    lead.textContent = list.length ? t("pbIntro") : t("pbEmpty");
+    box.appendChild(lead);
+    list.sort(function (a, b) { return accOf(pb[a]) - accOf(pb[b]) || pb[b].n - pb[a].n; });
+    list.forEach(function (raw) {
+      const e = pb[raw];
+      const row = document.createElement("div");
+      row.className = "hell-shop-row hell-pb-row";
+      const info = document.createElement("div");
+      const en = document.createElement("span");
+      en.className = "hell-pb-en";
+      en.innerHTML = trickyHtml(displayOf(raw, hero.name), e.pos);
+      info.appendChild(en);
+      const g = glossOf(raw);
+      if (g) {
+        const gl = document.createElement("span");
+        gl.className = "hell-pb-gloss";
+        gl.textContent = g;
+        info.appendChild(gl);
+      }
+      const meta = document.createElement("span");
+      meta.className = "hell-pb-meta" + (accOf(e) < 0.9 ? " is-weak" : "");
+      meta.textContent = t("pbAcc", { n: Math.round(accOf(e) * 100) }) + " · " + t("pbTimes", { n: e.n });
+      info.appendChild(meta);
+      const play = document.createElement("button");
+      play.type = "button";
+      play.className = "quiz-btn hell-pb-play";
+      play.textContent = "▶";
+      play.setAttribute("aria-label", t("pbListen"));
+      play.addEventListener("click", function () {
+        unlockAudio();
+        speakLine(raw, e.talk || "zombie");
+      });
+      row.appendChild(info);
+      row.appendChild(play);
+      box.appendChild(row);
+    });
+  }
+  function fillSummary(box) {
+    if (!box) return;
+    box.innerHTML = "";
+    box.hidden = !run.lines;
+    if (!run.lines) return;
+    const total = run.keys + run.miss;
+    const acc = total ? Math.round((run.keys / total) * 100) : 100;
+    const stats = document.createElement("p");
+    stats.className = "hell-sum-stats";
+    stats.textContent = [t("sumLines", { n: run.lines }), t("sumAcc", { n: acc }), t("sumNew", { n: run.fresh.length })].join(" · ");
+    box.appendChild(stats);
+    const review = weakest(Object.keys(run.seen), 3);
+    if (review.length) {
+      const head = document.createElement("p");
+      head.className = "hell-sum-head";
+      head.textContent = t("sumReview");
+      box.appendChild(head);
+      const ul = document.createElement("ul");
+      ul.className = "hell-sum-list";
+      review.forEach(function (raw) {
+        const li = document.createElement("li");
+        li.innerHTML = trickyHtml(displayOf(raw, hero.name), hero.phrasebook[raw].pos);
+        const g = glossOf(raw);
+        if (g) {
+          const gl = document.createElement("span");
+          gl.className = "hell-pb-gloss";
+          gl.textContent = g;
+          li.appendChild(gl);
+        }
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+    const more = document.createElement("p");
+    more.className = "hell-how";
+    more.textContent = t("sumMore");
+    box.appendChild(more);
+  }
+  function showSummary() {
+    mode = "summary";
+    hold = false;
+    showOverlay("summary");
+    fillSummary(els.summary.querySelector(".hell-summary"));
+  }
+  function closeSummary() {
+    mode = "play";
+    showOverlay(null);
+    refreshHud();
+  }
+  function settingButton(label, value, onClick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "quiz-btn hell-setting";
+    b.textContent = label + ": " + value;
+    b.addEventListener("click", function () {
+      onClick();
+      fillSettings();
+    });
+    return b;
+  }
+  function storeSetting(key, value) {
+    try { localStorage.setItem(key, value); } catch (err) { /* ignore */ }
+  }
+  function fillSettings() {
+    const hintLabel = { always: t("hintAlways"), after: t("hintAfter"), off: t("hintOff") };
+    document.querySelectorAll(".hell-settings").forEach(function (box) {
+      box.innerHTML = "";
+      const head = document.createElement("p");
+      head.className = "hell-settings-head";
+      head.textContent = t("settings");
+      box.appendChild(head);
+      // English speakers have no meaning hints to show.
+      if (lang() !== "en") {
+        box.appendChild(settingButton(t("hintsLabel"), hintLabel[hintMode], function () {
+          hintMode = HINT_MODES[(HINT_MODES.indexOf(hintMode) + 1) % HINT_MODES.length];
+          storeSetting(HINT_KEY, hintMode);
+        }));
+      }
+      box.appendChild(settingButton(t("voiceLabel"), voiceOnTarget ? t("on") : t("off"), function () {
+        voiceOnTarget = !voiceOnTarget;
+        storeSetting(VOICE_KEY, voiceOnTarget ? "1" : "0");
+      }));
+      box.appendChild(settingButton(t("calmLabel"), calm ? t("on") : t("off"), function () {
+        calm = !calm;
+        storeSetting(CALM_KEY, calm ? "1" : "0");
+      }));
+    });
+  }
+
   // First-time town tutorial: the Chronicler has the hero type one practice line.
   const TUTOR_LINE = "Hello. My name is {name}.";
   function startTutorial() {
@@ -3961,6 +4284,13 @@
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (mode === "tutor") {
       tutorKey(e);
+      return;
+    }
+    if (mode === "summary") {
+      if (e.key === "Escape" || e.key === "Enter") {
+        e.preventDefault();
+        closeSummary();
+      }
       return;
     }
     if (e.key === "Escape") {
@@ -4048,13 +4378,16 @@
     const mon = nearestPrefix(ch);
     const obj = mon ? null : nearestObject(ch);
     if (!mon && !obj) {
+      if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, typed.length);
       if (target) target.hurt = 0.12;
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) sfx.miss();
       return;
     }
     if (mon) {
       objTarget = null;
+      if (!typed) lockOn(mon);
       target = mon;
+      recordKey(mon, true);
       typed += ch;
       mon.typed = typed;
       addFx("spark", mon.px, mon.py, "");
@@ -4183,6 +4516,12 @@
     return null;
   }
 
+  // Calm mode: monsters walk at 60% speed and sentence timers last 1/0.6 as long.
+  const CALM_FACTOR = 0.6;
+  function swapTime(m) {
+    return m.swap * (dexOf(hero) / T.dexRef) / (calm ? CALM_FACTOR : 1);
+  }
+
   function speedOf(mon) {
     let frac = mon.type.speed;
     if (frac == null) {
@@ -4190,7 +4529,7 @@
       else if (mon.type.ai === "ranged") frac = 0.5;
       else frac = 0.55;
     }
-    return Math.min(frac, 1) * T.walkSpeed;
+    return Math.min(frac, 1) * T.walkSpeed * (calm ? CALM_FACTOR : 1);
   }
 
   function occupy(x, y, self) {
@@ -4244,6 +4583,7 @@
       hero.hurt = 0;
       sfx.dead();
       showOverlay("dead");
+      fillSummary(els.dead.querySelector(".hell-summary"));
       save();
     } else sfx.hurt();
     refreshHud();
@@ -4350,7 +4690,7 @@
         if (m.swapLeft <= 0) {
           m.typed = "";
           if (target === m) typed = "";
-          m.swapLeft = m.swap * (dexOf(hero) / T.dexRef);
+          m.swapLeft = swapTime(m);
         }
       }
       if (lit[m.y] && lit[m.y][m.x]) {
@@ -6788,8 +7128,20 @@
         ctx.textAlign = "right";
         ctx.fillText(badge, x0 + w - pad, sy + 4);
       }
+      const hint = hintMode === "always" ? glossOf(m.raw) : "";
+      if (hint) {
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.font = "500 12px DM Sans, sans-serif";
+        const hw = Math.min(canvas.width * 0.72, ctx.measureText(hint).width + pad * 2);
+        ctx.fillStyle = "rgba(8,8,12,0.7)";
+        ctx.fillRect(sx - hw / 2, sy + 13, hw, 18);
+        ctx.fillStyle = "#fde68a";
+        ctx.fillText(hint, sx, sy + 26);
+        ctx.restore();
+      }
       if (m.swap && m.swapLeft > 0) {
-        const tot = m.swap * (dexOf(hero) / T.dexRef);
+        const tot = swapTime(m);
         ctx.fillStyle = "#7f1d1d";
         ctx.fillRect(x0, sy + 9, w, 3);
         ctx.fillStyle = "#f87171";
@@ -7129,6 +7481,11 @@
     els.won.querySelector(".hell-card-lead").textContent = t("wonLead");
     els.won.querySelector(".hell-won-next").textContent = t("wonNext");
     document.getElementById("btn-keep").textContent = t("keepPlaying");
+    els.summary.querySelector("h2").textContent = t("sumTitle");
+    document.getElementById("btn-summary").textContent = t("okBtn");
+    const touch = document.getElementById("touch-note");
+    if (touch) touch.textContent = t("touchNote");
+    fillSettings();
     els.tutor.querySelector("h2").textContent = t("chroniclerName");
     els.tutor.querySelector(".hell-card-lead").textContent = t(tutorStep === 2 ? "tutorStep2" : "tutorStep1");
     document.getElementById("btn-tutor").textContent = t(tutorStep === 2 ? "tutorGo" : "tutorSkip");
@@ -8093,6 +8450,7 @@
   document.getElementById("btn-create").addEventListener("click", function () {
     unlockAudio();
     hero = newHero(els.name.value);
+    run = newRun();
     enterLevel(0);
     if (!hero.tutorialDone) startTutorial();
   });
@@ -8160,6 +8518,9 @@
     refreshHud();
   });
   document.getElementById("btn-tutor").addEventListener("click", endTutorial);
+  document.getElementById("btn-summary").addEventListener("click", closeSummary);
+  const touchNote = document.getElementById("touch-note");
+  if (touchNote && window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches) touchNote.hidden = false;
   document.getElementById("btn-town").addEventListener("click", function () {
     deathLoss = 0;
     fillHero(hero);
@@ -8187,6 +8548,10 @@
       get hero() { return hero; },
       get monsters() { return monsters; },
       get mode() { return mode; },
+      get run() { return run; },
+      get level() { return level; },
+      talkTo: talkTo,
+      showSummary: showSummary,
       kill: kill,
       hurtHero: hurtHero
     };
