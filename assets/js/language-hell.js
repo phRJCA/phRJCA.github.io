@@ -95,12 +95,12 @@
       cathedral: "Cathedral",
       well: "Well",
       talkHint: "Talk",
-      smithTalk: "What can I do for ya!",
+      smithTalk: "Do you need a new sword?",
       basic: "Basic",
       premium: "Premium",
       healerTalk: "Good day!",
-      innTalk: "Come and stay for a while!",
-      chroniclerTalk: "Hello my friend!",
+      innTalk: "Welcome! Sit down and rest.",
+      chroniclerTalk: "Welcome, traveler!",
       identify: "Identify",
       identified: "Identified {name}.",
       notId: "Not Identified",
@@ -237,12 +237,12 @@
       cathedral: "聖堂",
       well: "井戸",
       talkHint: "話す",
-      smithTalk: "何の用かな！",
+      smithTalk: "新しい剣はいるかい？",
       basic: "一般",
       premium: "高級",
       healerTalk: "良い一日を！",
-      innTalk: "しばらく泊まっていくがよい！",
-      chroniclerTalk: "こんにちは、友よ！",
+      innTalk: "いらっしゃい！座って休んでいきな。",
+      chroniclerTalk: "ようこそ、旅の方！",
       identify: "鑑定",
       identified: "{name} を鑑定した。",
       notId: "未鑑定",
@@ -379,12 +379,12 @@
       cathedral: "대성당",
       well: "우물",
       talkHint: "대화",
-      smithTalk: "뭘 도와드리면 되겠소!",
+      smithTalk: "새 검이 필요하오?",
       basic: "일반",
       premium: "고급",
       healerTalk: "좋은 날이오!",
-      innTalk: "잠시 묵어가게나!",
-      chroniclerTalk: "안녕하시오, 친구여!",
+      innTalk: "어서 오게! 앉아서 쉬어 가게.",
+      chroniclerTalk: "어서 오시오, 나그네여!",
       identify: "감정",
       identified: "{name}을(를) 감정했다.",
       notId: "미감정",
@@ -4396,7 +4396,7 @@
       ctx.fillStyle = leftC;
       ctx.fill();
       if (pal.hut) {
-        // Vertical weathered boards + warm light leaking through gaps (Adria hut).
+        // Vertical weathered boards + warm light leaking through gaps (herbalist hut).
         for (let c = 1; c <= pal.courses; c += 1) {
           const t = c / (pal.courses + 1);
           ctx.strokeStyle = mortar;
@@ -5069,7 +5069,7 @@
         }
       }
       if (b.label === "herbalistSign" && !b.nosign) {
-        // Flat weathered plank roof (Adria-style) + cauldron beside the hut.
+        // Flat weathered plank roof + cauldron beside the hut.
         ctx.strokeStyle = "rgba(20, 12, 6, 0.55)";
         ctx.lineWidth = 1.1;
         for (let i = 0; i < 6; i += 1) {
@@ -5122,7 +5122,7 @@
   }
 
   function drawHerbalistHutEntrance(x, y) {
-    // Open front like Adria's hut — irregular opening, warm glow, potion shelves.
+    // Open-fronted hut — irregular opening, warm glow, potion shelves.
     const h = townWallH("herbalistSign");
     const p = iso(x, y);
     const sx = p.x - cam.x + canvas.width / 2;

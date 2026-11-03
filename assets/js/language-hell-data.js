@@ -250,19 +250,19 @@ window.LANGUAGE_HELL_DATA = {
         "See you at school."
       ]
     },
-    // Boss Bub — longer phrases (type a lot) + Day of the Dead / Butcher nods.
+    // Boss Bub — a bad boss at work (Jobs floor). Longer lines; opens with "B" so prefix targeting is unambiguous.
     bub: {
       2: [
-        "Hello, Aunt Alicia.",
-        "Fresh meat!",
-        "I smell fresh meat nearby.",
-        "Come closer. I am hungry.",
-        "What should we do with you?",
-        "We go now. No more waiting.",
-        "Give me more meat, please.",
-        "Smash the door and come in.",
-        "We stick together until the end.",
-        "My name is Bub. Nice to eat you."
+        "Back to work, everyone!",
+        "I am the boss here.",
+        "You are late again.",
+        "Where is your report?",
+        "I need it by five o'clock.",
+        "Do not take a long lunch.",
+        "Please answer the phone.",
+        "We have a big meeting today.",
+        "Nobody goes home before me.",
+        "My name is Bub. You are fired!"
       ]
     },
     ghoul: {
@@ -402,15 +402,15 @@ window.LANGUAGE_HELL_DATA = {
     { id: "zombie", name: "Bob", minDun: 1, maxDun: 2, level: 1, hpMin: 4, hpMax: 7, ai: "zombie", toHit: 10, dmgMin: 2, dmgMax: 5, image: 799, exp: 54, text: "sentence", talk: "zombie", color: "#6b8f4e", resist: { magic: "immune" }, speed: 0.38 },
     { id: "bub", name: "Bub", minDun: 2, maxDun: 2, level: 10, hpMin: 160, hpMax: 200, ai: "zombie", toHit: 75, dmgMin: 14, dmgMax: 24, image: 0, exp: 1200, text: "sentence", talk: "bub", color: "#2a5018", resist: { magic: "immune" }, speed: 0.32, swap: 14, unique: true, boss: true },
     { id: "ghoul", name: "Ghoul", minDun: 2, maxDun: 3, level: 2, hpMin: 7, hpMax: 11, ai: "zombie", toHit: 10, dmgMin: 3, dmgMax: 10, image: 799, exp: 58, text: "sentence", talk: "ghoul", color: "#3d6b8a", resist: { magic: "immune" }, speed: 0.45 },
-    { id: "fallen-spear", name: "Fallen One", minDun: 1, maxDun: 2, level: 1, hpMin: 1, hpMax: 4, ai: "melee", toHit: 15, dmgMin: 1, dmgMax: 3, image: 543, exp: 46, text: "word", talk: "fallen", color: "#c45c26", speed: 0.82 },
-    { id: "carver-spear", name: "Carver", minDun: 2, maxDun: 3, level: 3, hpMin: 4, hpMax: 8, ai: "melee", toHit: 20, dmgMin: 2, dmgMax: 5, image: 543, exp: 80, text: "word", talk: "carver", color: "#5c3d2e", speed: 0.75 },
+    { id: "fallen-spear", name: "Imp", minDun: 1, maxDun: 2, level: 1, hpMin: 1, hpMax: 4, ai: "melee", toHit: 15, dmgMin: 1, dmgMax: 3, image: 543, exp: 46, text: "word", talk: "fallen", color: "#c45c26", speed: 0.82 },
+    { id: "carver-spear", name: "Goblin", minDun: 2, maxDun: 3, level: 3, hpMin: 4, hpMax: 8, ai: "melee", toHit: 20, dmgMin: 2, dmgMax: 5, image: 543, exp: 80, text: "word", talk: "carver", color: "#5c3d2e", speed: 0.75 },
     { id: "skeleton", name: "Skeleton", minDun: 1, maxDun: 2, level: 1, hpMin: 2, hpMax: 4, ai: "melee", toHit: 20, dmgMin: 1, dmgMax: 4, image: 553, exp: 64, text: "word", talk: "skeleton", color: "#d9d0c4", resist: { magic: "immune" }, speed: 0.55 },
-    { id: "corpse-axe", name: "Corpse Axe", minDun: 2, maxDun: 3, level: 2, hpMin: 4, hpMax: 7, ai: "melee", toHit: 25, dmgMin: 3, dmgMax: 5, image: 553, exp: 68, text: "word", talk: "corpse", color: "#b7a394", resist: { magic: "immune" }, speed: 0.52 },
-    { id: "fallen-sword", name: "Fallen One", minDun: 1, maxDun: 2, level: 1, hpMin: 2, hpMax: 5, ai: "melee", toHit: 15, dmgMin: 1, dmgMax: 4, image: 623, exp: 52, text: "word", talk: "fallen", color: "#e07a3d", speed: 0.82 },
-    { id: "carver-sword", name: "Carver", minDun: 2, maxDun: 3, level: 3, hpMin: 5, hpMax: 9, ai: "melee", toHit: 20, dmgMin: 2, dmgMax: 7, image: 623, exp: 90, text: "word", talk: "carver", color: "#7a4a32", speed: 0.75 },
+    { id: "corpse-axe", name: "Axe Skeleton", minDun: 2, maxDun: 3, level: 2, hpMin: 4, hpMax: 7, ai: "melee", toHit: 25, dmgMin: 3, dmgMax: 5, image: 553, exp: 68, text: "word", talk: "corpse", color: "#b7a394", resist: { magic: "immune" }, speed: 0.52 },
+    { id: "fallen-sword", name: "Imp", minDun: 1, maxDun: 2, level: 1, hpMin: 2, hpMax: 5, ai: "melee", toHit: 15, dmgMin: 1, dmgMax: 4, image: 623, exp: 52, text: "word", talk: "fallen", color: "#e07a3d", speed: 0.82 },
+    { id: "carver-sword", name: "Goblin", minDun: 2, maxDun: 3, level: 3, hpMin: 5, hpMax: 9, ai: "melee", toHit: 20, dmgMin: 2, dmgMax: 7, image: 623, exp: 90, text: "word", talk: "carver", color: "#7a4a32", speed: 0.75 },
     { id: "scavenger", name: "Scavenger", minDun: 1, maxDun: 3, level: 2, hpMin: 3, hpMax: 6, ai: "melee", toHit: 20, dmgMin: 1, dmgMax: 5, image: 410, exp: 80, text: "sentence", talk: "scavenger", color: "#8a9a4a", speed: 0.85 },
     { id: "skeleton-bow", name: "Skeleton", minDun: 2, maxDun: 3, level: 3, hpMin: 2, hpMax: 4, ai: "ranged", toHit: 15, dmgMin: 1, dmgMax: 2, image: 567, exp: 110, text: "word", talk: "skel-bow", color: "#eee6da", resist: { magic: "immune" }, speed: 0.5 },
-    { id: "captain", name: "Skeleton Captain", minDun: 1, maxDun: 3, level: 2, hpMin: 3, hpMax: 6, ai: "melee", toHit: 20, dmgMin: 2, dmgMax: 7, image: 575, exp: 90, text: "sentence", talk: "captain", color: "#cfc4b0", resist: { magic: "immune" }, speed: 0.58 },
+    { id: "captain", name: "Skeleton Knight", minDun: 1, maxDun: 3, level: 2, hpMin: 3, hpMax: 6, ai: "melee", toHit: 20, dmgMin: 2, dmgMax: 7, image: 575, exp: 90, text: "sentence", talk: "captain", color: "#cfc4b0", resist: { magic: "immune" }, speed: 0.58 },
     { id: "fiend", name: "Fiend", minDun: 2, maxDun: 3, level: 3, hpMin: 3, hpMax: 6, ai: "melee", toHit: 35, dmgMin: 1, dmgMax: 6, image: 364, exp: 102, text: "word", talk: "fiend", color: "#a33b3b", speed: 1 }
   ]
 };
