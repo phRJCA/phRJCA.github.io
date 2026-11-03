@@ -318,7 +318,7 @@ window.LANGUAGE_HELL_DATA = {
         "Goodbye."
       ],
       2: [
-        "What do you do?",
+        "Good morning, everyone.",
         "I work at a company.",
         "I am an office worker.",
         "I start at nine.",
@@ -350,7 +350,7 @@ window.LANGUAGE_HELL_DATA = {
     },
     scavenger: {
       1: [
-        "Hello there.",
+        "Hey there.",
         "How are you?",
         "I am fine, thank you.",
         "Excuse me.",
