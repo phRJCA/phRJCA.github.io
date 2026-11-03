@@ -85,10 +85,12 @@ permalink: /apps/language-hell/
             <h2 data-i18n="navLanguageHell">Language Hell</h2>
             <p class="hell-card-lead" data-i18n="hellLead">A typing trial in a cursed cathedral. Write English to fight. Warrior only. Two floors.</p>
             <p class="hell-how" id="title-how"></p>
+            <p class="hell-how hell-touch-note" id="touch-note" hidden></p>
             <div class="quiz-actions">
               <button type="button" class="quiz-btn primary" id="btn-continue" hidden>Continue</button>
               <button type="button" class="quiz-btn primary" id="btn-new">New hero</button>
             </div>
+            <div class="hell-settings"></div>
           </div>
         </div>
 
@@ -179,6 +181,7 @@ permalink: /apps/language-hell/
             <p class="hell-card-lead" id="pause-lead">Press Esc to resume.</p>
             <p class="hell-how" id="pause-how"></p>
             <p class="hell-keys" id="pause-keys"></p>
+            <div class="hell-settings"></div>
           </div>
         </div>
 
@@ -186,6 +189,7 @@ permalink: /apps/language-hell/
           <div class="hell-card">
             <h2>You have died</h2>
             <p class="hell-card-lead">Experience is kept. You return to town.</p>
+            <div class="hell-summary" hidden></div>
             <div class="quiz-actions">
               <button type="button" class="quiz-btn primary" id="btn-town">Return to town</button>
             </div>
@@ -196,9 +200,20 @@ permalink: /apps/language-hell/
             <h2>Trial complete</h2>
             <p class="hell-card-lead"></p>
             <p class="hell-won-stats"></p>
+            <div class="hell-summary" hidden></div>
             <p class="hell-how hell-won-next"></p>
             <div class="quiz-actions">
               <button type="button" class="quiz-btn primary" id="btn-keep">Keep playing</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hell-overlay" id="overlay-summary" hidden>
+          <div class="hell-card">
+            <h2>Back in town</h2>
+            <div class="hell-summary"></div>
+            <div class="quiz-actions">
+              <button type="button" class="quiz-btn primary" id="btn-summary">OK</button>
             </div>
           </div>
         </div>
@@ -234,6 +249,7 @@ permalink: /apps/language-hell/
   <script src="/assets/js/main.js" defer></script>
   <script src="/assets/js/language-hell-data.js" defer></script>
   <script src="/assets/js/language-hell-gen.js" defer></script>
+  <script src="/assets/js/language-hell-gloss.js" defer></script>
   <script src="/assets/js/language-hell.js" defer></script>
 </body>
 </html>

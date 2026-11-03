@@ -1368,3 +1368,93 @@
 .hell-tutor-line .is-left {
   color: var(--text);
 }
+
+/* Phrasebook (inn), run summary, settings. */
+.hell-pb-row {
+  grid-template-columns: 1fr auto;
+}
+
+.hell-pb-en {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.hell-pb-en mark,
+.hell-sum-list mark {
+  background: none;
+  color: #f87171;
+  text-decoration: underline;
+}
+
+.hell-pb-gloss {
+  display: block;
+  margin-top: 0.1rem;
+  color: #fde68a;
+  font-size: 0.78rem;
+}
+
+.hell-pb-meta {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.hell-pb-meta.is-weak {
+  color: #f87171;
+}
+
+.hell-pb-play {
+  min-width: 2.2rem;
+  padding: 0.3rem 0.5rem;
+}
+
+.hell-sum-stats {
+  margin: 0 0 0.5rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hell-sum-head {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.hell-sum-list {
+  margin: 0 0 0.6rem;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+
+.hell-sum-list li + li {
+  margin-top: 0.3rem;
+}
+
+.hell-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.hell-settings-head {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.hell-setting {
+  font-size: 0.8rem;
+}
+
+.hell-touch-note {
+  color: #fbbf24;
+}
