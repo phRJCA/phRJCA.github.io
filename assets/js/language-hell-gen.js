@@ -438,7 +438,7 @@
     return chosen;
   }
 
-  function placeBobChamber(kind, rng, stairs) {
+  function placeBossChamber(kind, rng, stairs) {
     const dist = bfs(kind, stairs.up.x, stairs.up.y);
     const size = 9;
     const spots = [];
@@ -480,7 +480,7 @@
     };
   }
 
-  function inBobRoom(room, x, y) {
+  function inBossRoom(room, x, y) {
     if (!room) return false;
     return x >= room.x0 && x < room.x0 + room.w && y >= room.y0 && y < room.y0 + room.h;
   }
@@ -595,21 +595,21 @@
       placeGrates(kind, rng);
       const stairs = placeStairs(kind, rng, tuning.stairMinDist);
       if (!stairs) continue;
-      let bobRoom = null;
+      let bossRoom = null;
       if (dlvl === 2) {
-        bobRoom = placeBobChamber(kind, rng, stairs);
-        if (!bobRoom) continue;
+        bossRoom = placeBossChamber(kind, rng, stairs);
+        if (!bossRoom) continue;
       }
       const types = pickTypes(rng, dlvl, data);
       let monsters = placeMonsters(rng, kind, stairs, types, dlvl, tuning);
-      if (bobRoom) {
+      if (bossRoom) {
         monsters = monsters.filter(function (m) {
-          return !inBobRoom(bobRoom, m.x, m.y);
+          return !inBossRoom(bossRoom, m.x, m.y);
         });
-        monsters.push({ type: "bob", x: bobRoom.x, y: bobRoom.y });
+        monsters.push({ type: "bub", x: bossRoom.x, y: bossRoom.y });
       }
       const objects = placeObjects(rng, kind, stairs, monsters, dlvl).filter(function (o) {
-        return !bobRoom || !inBobRoom(bobRoom, o.x, o.y);
+        return !bossRoom || !inBossRoom(bossRoom, o.x, o.y);
       });
       return {
         w: WALK,
@@ -622,7 +622,7 @@
         doors: collectDoors(kind, false),
         dlvl: dlvl,
         seed: seed,
-        bobRoom: bobRoom,
+        bossRoom: bossRoom,
         types: types.map(function (t) { return t.id; })
       };
     }

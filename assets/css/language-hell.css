@@ -123,6 +123,53 @@
   gap: 0.3rem;
 }
 
+/* Diablo-style low-durability silhouettes (gold ≤5, red ≤2). */
+.hell-dur-icons {
+  position: absolute;
+  right: 0.85rem;
+  bottom: 5.8rem;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-end;
+  gap: 0.45rem;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hell-dur-ico {
+  position: relative;
+  width: 1.85rem;
+  height: 1.85rem;
+  filter: drop-shadow(0 1px 2px #000);
+}
+
+.hell-dur-ico svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hell-dur-ico .hell-dur-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.hell-dur-ico .hell-dur-gold {
+  color: #e8c448;
+}
+
+.hell-dur-ico .hell-dur-red {
+  color: #c62828;
+}
+
+.hell-dur-ico.is-red .hell-dur-gold {
+  display: none;
+}
+
+.hell-dur-ico.is-gold .hell-dur-red {
+  display: none;
+}
+
 .hell-vol {
   display: flex;
   align-items: center;
