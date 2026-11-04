@@ -25,7 +25,10 @@
         <button type="button" class="apps-parent-toggle" aria-expanded="false" aria-controls="apps-submenu-games" data-i18n="navGames">Games</button>
         <div class="apps-submenu-clip">
           <ul id="apps-submenu-games" class="apps-submenu">
+            {% comment %} Hidden on prod for now; page still lives at /apps/english-cat/. {% endcomment %}
+            {% unless jekyll.environment == "production" %}
             <li><a href="/apps/english-cat/" data-i18n="navEnglishCat">English Cat</a></li>
+            {% endunless %}
             <li><a href="/apps/language-hell/" data-i18n="navLanguageHell">Language Hell</a></li>
           </ul>
         </div>
