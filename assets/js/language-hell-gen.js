@@ -438,9 +438,21 @@
     return chosen;
   }
 
+  function countReachable(dist, skip) {
+    let n = 0;
+    for (let y = 0; y < dist.length; y += 1) {
+      for (let x = 0; x < dist[y].length; x += 1) if (dist[y][x] >= 0 && !(skip && skip(x, y))) n += 1;
+    }
+    return n;
+  }
+
+  // Bub's chamber: a walled 9x9 room on open floor far from the up stairs. The
+  // door goes on whichever side opens onto reachable floor, and a spot is only
+  // kept if Bub, the down stairs and everything reachable before still are.
   function placeBossChamber(kind, rng, stairs) {
     const dist = bfs(kind, stairs.up.x, stairs.up.y);
     const size = 9;
+    const half = Math.floor(size / 2);
     const spots = [];
     for (let y = 4; y < WALK - size - 4; y += 1) {
       for (let x = 4; x < WALK - size - 4; x += 1) {
@@ -457,27 +469,47 @@
         if (ok) spots.push({ x: x, y: y });
       }
     }
-    if (!spots.length) return null;
-    const o = spots[rng.rnd(spots.length)];
-    for (let j = 0; j < size; j += 1) {
-      for (let i = 0; i < size; i += 1) {
-        const edge = i === 0 || j === 0 || i === size - 1 || j === size - 1;
-        kind[o.y + j][o.x + i] = edge ? KIND.wall : KIND.floor;
+    // Door at the middle of a side, then the two tiles outside it.
+    const sides = [
+      [half, size - 1, 0, 1], [half, 0, 0, -1], [0, half, -1, 0], [size - 1, half, 1, 0]
+    ];
+    for (let tries = 0; tries < 40 && spots.length; tries += 1) {
+      const o = spots.splice(rng.rnd(spots.length), 1)[0];
+      const inRoom = function (x, y) {
+        return x >= o.x && x < o.x + size && y >= o.y && y < o.y + size;
+      };
+      const before = countReachable(dist, inRoom);
+      const first = rng.rnd(4);
+      for (let s = 0; s < 4; s += 1) {
+        const side = sides[(first + s) % 4];
+        const dx = o.x + side[0];
+        const dy = o.y + side[1];
+        const ox = dx + side[2];
+        const oy = dy + side[3];
+        if (oy < 0 || ox < 0 || oy >= WALK || ox >= WALK || dist[oy][ox] < 0) continue;
+        const trial = kind.map(function (row) { return row.slice(); });
+        for (let j = 0; j < size; j += 1) {
+          for (let i = 0; i < size; i += 1) {
+            const edge = i === 0 || j === 0 || i === size - 1 || j === size - 1;
+            trial[o.y + j][o.x + i] = edge ? KIND.wall : KIND.floor;
+          }
+        }
+        trial[dy][dx] = KIND.door;
+        const after = bfs(trial, stairs.up.x, stairs.up.y);
+        if (after[o.y + half][o.x + half] < 0 || after[stairs.down.y][stairs.down.x] < 0) continue;
+        if (countReachable(after, inRoom) < before) continue;
+        for (let y = 0; y < WALK; y += 1) kind[y] = trial[y];
+        return {
+          x: o.x + half,
+          y: o.y + half,
+          x0: o.x,
+          y0: o.y,
+          w: size,
+          h: size
+        };
       }
     }
-    const doorX = o.x + Math.floor(size / 2);
-    const doorY = o.y + size - 1;
-    kind[doorY][doorX] = KIND.door;
-    if (doorY + 1 < WALK) kind[doorY + 1][doorX] = KIND.floor;
-    if (doorY + 2 < WALK && kind[doorY + 2][doorX] === KIND.dirt) kind[doorY + 2][doorX] = KIND.floor;
-    return {
-      x: o.x + Math.floor(size / 2),
-      y: o.y + Math.floor(size / 2),
-      x0: o.x,
-      y0: o.y,
-      w: size,
-      h: size
-    };
+    return null;
   }
 
   function inBossRoom(room, x, y) {
@@ -641,7 +673,14 @@
     kind[down.y][down.x] = KIND.stairsDown;
     const types = pickTypes(rng, dlvl, data);
     const stairs = { up: up, down: down };
-    const monsters = placeMonsters(rng, kind, stairs, types, dlvl, data.tuning);
+    const bossRoom = dlvl === 2 ? placeBossChamber(kind, rng, stairs) : null;
+    let monsters = placeMonsters(rng, kind, stairs, types, dlvl, data.tuning);
+    if (bossRoom) {
+      monsters = monsters.filter(function (m) {
+        return !inBossRoom(bossRoom, m.x, m.y);
+      });
+      monsters.push({ type: "bub", x: bossRoom.x, y: bossRoom.y });
+    }
     return {
       w: WALK,
       h: WALK,
@@ -649,10 +688,13 @@
       up: up,
       down: down,
       monsters: monsters,
-      objects: placeObjects(rng, kind, stairs, monsters, dlvl),
+      objects: placeObjects(rng, kind, stairs, monsters, dlvl).filter(function (o) {
+        return !bossRoom || !inBossRoom(bossRoom, o.x, o.y);
+      }),
       doors: collectDoors(kind, false),
       dlvl: dlvl,
       seed: seed,
+      bossRoom: bossRoom,
       types: types.map(function (t) { return t.id; })
     };
   }
