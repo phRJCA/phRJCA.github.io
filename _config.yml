@@ -6,3 +6,13 @@ theme: minima
 plugins:
   - jekyll-feed
 name: RJCA
+# Setting exclude replaces Jekyll's defaults, so they are listed again here.
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - node_modules
+  - vendor/bundle/
+  - vendor/cache/
+  - vendor/gems/
+  - vendor/ruby/
+  - tools/
