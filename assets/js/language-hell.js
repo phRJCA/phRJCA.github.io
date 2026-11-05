@@ -4005,6 +4005,13 @@
     return m.swap * (dexOf(hero) / T.dexRef) / (calm ? CALM_FACTOR : 1);
   }
 
+  // Seconds between a monster's attacks. A learner strikes once per typed line
+  // (~8s at 20 WPM), so monsters swing far slower than Diablo's real time; Bub
+  // has his own slow, heavy swing. Calm stretches it like it slows movement.
+  function attackCooldown(m) {
+    return (m.type.attackCd || T.meleeCooldown) / (calm ? CALM_FACTOR : 1);
+  }
+
   function speedOf(mon) {
     let frac = mon.type.speed;
     if (frac == null) {
@@ -4210,13 +4217,13 @@
       if (m.type.ai === "ranged" && range <= 8 && range > 1 && los(m.x, m.y, hero.x, hero.y)) {
         if (m.cooldown <= 0) {
           monsterHitHero(m);
-          m.cooldown = T.meleeCooldown;
+          m.cooldown = attackCooldown(m);
         }
         return;
       }
       if (range <= 1 && m.cooldown <= 0) {
         monsterHitHero(m);
-        m.cooldown = T.meleeCooldown;
+        m.cooldown = attackCooldown(m);
       }
       const onSlot = m.slotX != null && m.x === m.slotX && m.y === m.slotY;
       if (onSlot) return;
@@ -8411,7 +8418,18 @@
       showSummary: showSummary,
       kill: kill,
       hurtHero: hurtHero,
-      lineup: monsterLineup
+      lineup: monsterLineup,
+      // One game frame at time ts (ms): lets a play-test drive the game at a
+      // simulated clock when the page is hidden or to fast-forward.
+      frame: function (ts) { loop(ts); },
+      teleport: function (x, y) {
+        hero.x = x;
+        hero.y = y;
+        hero.px = x;
+        hero.py = y;
+        path = [];
+        updateLight();
+      }
     };
   }
   if (qLvl >= 1 && qLvl <= 2) {
