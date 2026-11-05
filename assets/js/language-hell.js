@@ -4597,6 +4597,7 @@
   }
 
   function monsterHitHero(mon) {
+    mon.atk = ATK_TIME;
     const chance = Math.max(15, 30 + mon.type.toHit + 2 * (mon.type.level - hero.level) - armorOf(hero));
     if (Math.random() * 100 > chance) {
       missHero(mon);
@@ -4685,6 +4686,7 @@
     const nbs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
     monsters.forEach(function (m) {
       if (m.hurt > 0) m.hurt -= dt;
+      if (m.atk > 0) m.atk -= dt;
       if (m.swap && lit[m.y] && lit[m.y][m.x]) {
         m.swapLeft -= dt;
         if (m.swapLeft <= 0) {
@@ -6427,105 +6429,478 @@
     drawPerson(s.x, s.y, looks);
   }
 
+  // Monster figures. Each family has its own painter, drawn in local space with
+  // the feet at y=18 and the face toward +x; drawMonster flips it to face the
+  // hero, scales it, and feeds it the walk, attack and hurt pose. On floor 2 the
+  // monsters wear the job their lines talk about (tie, white coat, chef hat...).
+  const MON_FAMILY = {
+    bub: "bub", zombie: "zombie", ghoul: "ghoul", scavenger: "beast", fiend: "fiend",
+    skeleton: "skeleton", "skeleton-bow": "archer", captain: "knight", "corpse-axe": "axe",
+    "fallen-spear": "imp", "fallen-sword": "imp", "carver-spear": "goblin", "carver-sword": "goblin"
+  };
+  const MON_SCALE = { imp: 0.8, goblin: 0.95, bub: 1.85 };
+  const ATK_TIME = 0.28;
+
+  function tint(hex, k) {
+    const n = parseInt(String(hex).slice(1), 16);
+    if (isNaN(n)) return hex;
+    const f = function (c) { return Math.round(k < 1 ? c * k : c + (255 - c) * Math.min(1, k - 1)); };
+    return "rgb(" + f((n >> 16) & 255) + "," + f((n >> 8) & 255) + "," + f(n & 255) + ")";
+  }
+
+  function monsterPalette(m, light) {
+    if (!light) {
+      const s = "#2a2420";
+      return { body: s, dark: s, light: s, eye: null, k: function () { return s; } };
+    }
+    if (m.hurt > 0) {
+      return { body: "#ffffff", dark: "#f3e3e3", light: "#ffffff", eye: "#e11d48", k: function () { return "#fff5f5"; } };
+    }
+    const base = m.type.color || "#888888";
+    return { body: base, dark: tint(base, 0.6), light: tint(base, 1.35), eye: "#ffd36a", k: function (c) { return c; } };
+  }
+
+  function mPoly(pts, fill) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+
+  function mEll(x, y, rx, ry, rot, fill) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+
+  function mLimb(x1, y1, x2, y2, w, col) {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineWidth = w;
+    ctx.strokeStyle = col;
+    ctx.lineCap = "round";
+    ctx.stroke();
+  }
+
+  function mEyes(P, pts, r, col) {
+    if (!P.eye) return;
+    for (let i = 0; i < pts.length; i += 2) mEll(pts[i], pts[i + 1], r, r, 0, P.k(col || P.eye));
+  }
+
+  // Held weapons pivot at the hand: blades rest angled forward and are raised
+  // back on the swing, spears thrust.
+  function mWeapon(kind, hx, hy, a, P) {
+    const wood = P.k("#7a5230");
+    const metal = P.k("#aab2ba");
+    ctx.save();
+    ctx.translate(hx + (kind === "spear" || kind === "fork" ? a * 4 : 0), hy);
+    ctx.rotate(kind === "spear" || kind === "fork" ? 1.15 : (kind === "cleaver" ? 1.1 : 0.7) - a * 1.4);
+    if (kind === "spear" || kind === "fork") {
+      mLimb(0, 7, 0, -11, 1.2, wood);
+      if (kind === "fork") {
+        mLimb(-2, -11, 2, -11, 1, metal);
+        mLimb(-2, -11, -2, -15, 0.9, metal);
+        mLimb(0, -11, 0, -16, 0.9, metal);
+        mLimb(2, -11, 2, -15, 0.9, metal);
+      } else mPoly([-1.7, -11, 0, -16, 1.7, -11], metal);
+    } else if (kind === "cleaver") {
+      mLimb(0, 2, 0, -2, 1.4, wood);
+      mPoly([-1, -2, 4.5, -2, 4.5, -10, -1, -8.5], metal);
+    } else if (kind === "axe") {
+      mLimb(0, 7, 0, -12, 1.6, wood);
+      mPoly([0, -12, 6.5, -14.5, 7.5, -7.5, 0, -8], metal);
+    } else {
+      mLimb(0, 1, 0, -11, 1.6, metal);
+      mLimb(-2.2, 1, 2.2, 1, 1.2, wood);
+    }
+    ctx.restore();
+  }
+
+  function mTie(x, y, len, col) {
+    mPoly([x - 0.8, y, x + 0.8, y, x + 1.1, y + len - 1.5, x, y + len, x - 1.1, y + len - 1.5], col);
+  }
+
+  function paintImp(P, o, job, kind) {
+    const s = o.sw * 2;
+    ctx.beginPath();
+    ctx.moveTo(-3, 12);
+    ctx.quadraticCurveTo(-11, 14, -10, 6);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = P.dark;
+    ctx.stroke();
+    mPoly([-10, 3.5, -12.5, 7, -8, 6.6], P.dark);
+    if (job) { // student: school backpack
+      mPoly([-6.5, 5.5, -2.5, 5, -2.5, 12.5, -6.5, 13], P.k("#3b6aa0"));
+      mLimb(-2.5, 5.5, 1, 8.5, 0.8, P.k("#2a4a72"));
+    }
+    mLimb(-1.5, 13, -2 - s, 18, 1.8, P.dark);
+    mLimb(1.5, 13, 2 + s, 18, 1.8, P.dark);
+    mEll(0, 10, 4.6, 4.8, 0, P.body);
+    mEll(1, 11, 2.6, 3, 0, P.light);
+    mPoly([-3, 3, -7, 1.2, -3.4, 5.2], P.body);
+    mEll(1, 3.5, 4.6, 4.3, 0, P.body);
+    mPoly([-2.5, 0.6, -5, -5, -0.4, -0.4], P.dark);
+    mPoly([2.4, 0, 4.6, -5.6, 4.9, 0.8], P.dark);
+    mEyes(P, [2.6, 2.8, 4.7, 2.8], 0.9);
+    if (P.eye) {
+      ctx.beginPath();
+      ctx.arc(3.6, 4.6, 1.7, 0.25, Math.PI - 0.25);
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = P.k("#3a1208");
+      ctx.stroke();
+    }
+    mWeapon(kind === "spear" ? "fork" : "sword", 5, 9, o.a, P);
+    mLimb(1.5, 7.5, 5, 9 + o.a, 1.6, P.body);
+  }
+
+  function paintGoblin(P, o, job, kind) {
+    const s = o.sw * 2.2;
+    mLimb(-2, 12, -1 - s, 15, 2.2, P.dark);
+    mLimb(-1 - s, 15, -3 - s, 18, 2, P.dark);
+    mLimb(2, 12, 4 + s, 15, 2.2, P.dark);
+    mLimb(4 + s, 15, 3 + s, 18, 2, P.dark);
+    mEll(-0.5, 9, 6.2, 5.2, -0.35, P.body);
+    mPoly([-5, 11, 4, 11, 5, 14.5, -5.5, 14.5], P.k(job ? "#2d3a4a" : "#4a3a2a"));
+    if (job) { // bank clerk: white collar
+      mPoly([1, 3.6, 6.5, 4.5, 5, 6.5, 1.5, 5.8], P.k("#f1ede6"));
+    }
+    mPoly([1.5, 3.5, -5, 0.5, 2.5, 6.5], P.body);
+    mEll(4.5, 4.5, 4.4, 3.8, 0.1, P.body);
+    mPoly([7.5, 4, 11.5, 6.4, 7.6, 7], P.light);
+    mEyes(P, [5.5, 3.6, 7.6, 3.8], 0.85, "#c8f04a");
+    if (job) { // green visor
+      mPoly([1.2, 1.4, 9.5, 2, 10.5, 3.2, 1.6, 2.8], P.k("#2f8a50"));
+    }
+    mWeapon(kind === "spear" ? "spear" : "cleaver", 9.5, 11.5, o.a, P);
+    mLimb(3, 7, 9.5, 11.5 + o.a, 2, P.body);
+  }
+
+  function paintZombie(P, o, job) {
+    const s = o.sw * 1.6;
+    const lean = o.moving ? 0.8 : 0;
+    mLimb(-2.5, 13, -3 - s, 18, 2.6, P.k("#3d3a32"));
+    mLimb(2.5, 13, 2.5 + s * 0.4, 18, 2.6, P.k("#3d3a32"));
+    mLimb(-1, 7, 9, 9.5 - o.a * 2, 2.2, P.body);
+    mPoly([-5.5 + lean, 4, 5 + lean, 4, 6, 15, -6, 15], P.k(job ? "#e8e2d2" : "#7d7466"));
+    // torn hem
+    mPoly([-6, 14.5, -4, 16.5, -2.5, 14.8, 0, 17, 2, 14.8, 4, 16.6, 6, 14.5], P.k(job ? "#e8e2d2" : "#7d7466"));
+    mPoly([-3 + lean, 8, -0.5 + lean, 7.5, -1.5 + lean, 11], P.dark);
+    if (job) mTie(1.5 + lean, 4.5, 8, P.k("#a32626")); // teacher
+    mEll(1.5 + lean, 1, 4.9, 4.7, 0.3, P.body);
+    mEll(3.4 + lean, 3.6, 1.4, 1, 0, P.k("#2a1a14"));
+    mEyes(P, [3.8 + lean, 0, 1.6 + lean, -0.2], 0.85, "#e8e6c8");
+    mLimb(0, 7, 10 + o.a * 3, 7.5 - o.a * 2, 2.2, P.body);
+  }
+
+  function paintGhoul(P, o, job) {
+    const s = o.sw * 2;
+    mLimb(-1.5, 12, 1 - s, 15, 1.8, P.dark);
+    mLimb(1 - s, 15, -1 - s, 18, 1.6, P.dark);
+    mLimb(1.5, 12, 4 + s, 15, 1.8, P.dark);
+    mLimb(4 + s, 15, 3 + s, 18, 1.6, P.dark);
+    mLimb(0, 6, 7, 13, 1.5, P.dark);
+    mEll(0.5, 8.5, 3.8, 6, 0.55, P.body);
+    if (job) { // doctor: white coat and stethoscope
+      mEll(0.3, 9.2, 4.4, 6.6, 0.55, P.k("#f1ede6"));
+      mPoly([-3.5, 11, 1.5, 13, -1, 15.5, -5, 14], P.k("#f1ede6"));
+      mLimb(2.6, 4.6, -0.6, 13.5, 0.6, P.k("#c9c2b4"));
+      ctx.beginPath();
+      ctx.arc(2.8, 6.5, 2.2, 0.2, Math.PI - 0.2);
+      ctx.lineWidth = 0.7;
+      ctx.strokeStyle = P.k("#2a2a2a");
+      ctx.stroke();
+    } else if (P.eye) {
+      for (let i = 0; i < 3; i += 1) mLimb(-1 + i, 6 + i * 2, 2.5 + i, 6.5 + i * 2, 0.5, P.dark);
+    }
+    mEll(5, 4.5, 3.6, 3.2, 0.2, P.body);
+    mLimb(5, 6.6, 8, 6.4, 0.6, P.k("#efe6d0"));
+    mEyes(P, [6, 3.6, 7.6, 3.9], 0.75, "#d8f3ff");
+    const hx = 9 + o.a * 3;
+    const hy = 12 - o.a * 3;
+    mLimb(2.5, 6, hx, hy, 1.5, P.body);
+    for (let i = -1; i <= 1; i += 1) mLimb(hx, hy, hx + 2.4, hy + i * 1.2 + 0.6, 0.6, P.light);
+  }
+
+  function paintSkeleton(P, o, job, kind) {
+    const bone = P.body;
+    const s = o.sw * 2;
+    const h = kind === "archer" ? 0.85 : kind === "axe" ? 1.25 : 1;
+    if (kind === "knight") { // ragged cape
+      mPoly([-2, 4, -7.5, 15, -5, 14, -3.5, 16, -1.5, 14.5, 1, 15.5, 1.5, 5], P.k(job ? "#1c1c24" : "#6a1f24"));
+    }
+    if (kind === "archer") { // quiver on the back
+      mPoly([-4.5, 4, -2, 3.2, -1, 11, -3.5, 11.6], P.k("#6a4a2a"));
+      mLimb(-3.4, 3.4, -4.6, 1, 0.6, P.k("#d9d0c4"));
+      mLimb(-2.4, 3.1, -2.9, 0.6, 0.6, P.k("#d9d0c4"));
+    }
+    mLimb(-1.5, 12, -1.8 - s * 0.6, 15, 1.4 * h, bone);
+    mLimb(-1.8 - s * 0.6, 15, -2 - s, 18, 1.3 * h, bone);
+    mLimb(1.5, 12, 1.8 + s * 0.6, 15, 1.4 * h, bone);
+    mLimb(1.8 + s * 0.6, 15, 2 + s, 18, 1.3 * h, bone);
+    mEll(0, 12, 2.6 * h, 1.4, 0, bone);
+    mLimb(0, 12, 0, 5, 1.1, bone);
+    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = bone;
+    for (let i = 0; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.ellipse(0, 6.4 + i * 1.6, (3.6 - i * 0.5) * h, 1, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (kind === "axe" && P.eye) { // rotted flesh still on the bones
+      mEll(-1.5, 8, 1.6, 1.2, 0.4, P.k("#6b4a3a"));
+      mEll(1.8, 13.5, 1.2, 0.9, 0, P.k("#6b4a3a"));
+    }
+    if (job && kind === "axe") { // cook: apron
+      mPoly([-3, 8, 3, 8, 3.8, 15, -3.8, 15], P.k("#f1ede6"));
+    }
+    if (job && kind === "skeleton") { // office worker: tie and badge
+      mTie(0.6, 4.6, 7, P.k("#2b4c8a"));
+      mPoly([2.2, 7, 4, 7, 4, 9.2, 2.2, 9.2], P.k("#f1ede6"));
+    }
+    // skull and jaw
+    mEll(0.8, 1.2, 4.2, 4.2, 0, bone);
+    mPoly([-1, 3.8, 4.2, 3.8, 3.4, 6.2, 0, 6.2], bone);
+    if (P.eye) {
+      mEll(2.4, 0.9, 1.1, 1.3, 0, P.k("#1a1210"));
+      mEll(-0.4, 0.9, 1, 1.2, 0, P.k("#1a1210"));
+      mEyes(P, [2.5, 1, -0.3, 1], 0.45, "#ff6a3d");
+      mLimb(0.4, 5, 3.4, 5, 0.5, P.k("#1a1210"));
+    }
+    if (kind === "knight") {
+      if (job) { // professor: mortarboard
+        mPoly([-4, -2.4, 1, -4.6, 6, -2.4, 1, -0.6], P.k("#1c1c24"));
+        mEll(1, -1.8, 3.2, 1.2, 0, P.k("#1c1c24"));
+        mLimb(5.5, -2.4, 6.5, 2, 0.6, P.k("#e0b13a"));
+      } else { // open-faced iron helm
+        ctx.beginPath();
+        ctx.arc(0.8, 0.8, 4.6, Math.PI * 1.02, Math.PI * 1.98);
+        ctx.lineTo(5.4, -0.4);
+        ctx.lineTo(-3.8, -0.4);
+        ctx.closePath();
+        ctx.fillStyle = P.k("#7b848e");
+        ctx.fill();
+        mLimb(0.8, -3.8, 0.8, -6, 1.2, P.k("#a32626"));
+      }
+    }
+    if (job && kind === "archer") { // driver: peaked cap
+      mEll(0.8, -1.8, 4.3, 2.2, 0, P.k("#22406a"));
+      mPoly([3, -1, 7.6, -0.4, 4, 0.6], P.k("#152a48"));
+    }
+    if (job && kind === "axe") { // chef hat
+      mEll(0.8, -3, 3.6, 2.8, 0, P.k("#f7f4ee"));
+      mPoly([-2.4, -2, 4, -2, 4, 0, -2.4, 0], P.k("#f7f4ee"));
+    }
+    // arms and gear
+    if (kind === "archer") {
+      const pull = o.a * 3;
+      ctx.beginPath();
+      ctx.arc(7, 7, 6.5, -1.2, 1.2);
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = P.k("#8a5a28");
+      ctx.stroke();
+      mLimb(9.4, 0.9 , 7 - pull, 7, 0.5, P.k("#e8dcc0"));
+      mLimb(7 - pull, 7, 9.4, 13.1, 0.5, P.k("#e8dcc0"));
+      mLimb(0.5, 5.5, 9.5, 7, 1, bone);
+      mLimb(-0.5, 5.5, 5 - pull, 7, 1, bone);
+    } else if (kind === "knight") {
+      mLimb(0, 5.5, 6, 9 - o.a, 1.2, bone);
+      mWeapon("sword", 6, 9 - o.a, o.a, P);
+      if (job) mPoly([-6, 7, -1, 7, -1, 11.5, -6, 11.5], P.k("#6a3030"));
+      else mPoly([-6.5, 5, -1.5, 5, -1.5, 10, -4, 13.5, -6.5, 10], P.k("#8a6a3a"));
+    } else {
+      mLimb(0, 5.5, 6, 10 + o.a, 1.1 * h, bone);
+      mWeapon(kind === "axe" ? "axe" : "sword", 6, 10 + o.a, o.a, P);
+    }
+  }
+
+  function paintBeast(P, o, job) {
+    const s = o.sw * 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-8, 9);
+    ctx.quadraticCurveTo(-14, 7, -13, 3);
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = P.dark;
+    ctx.stroke();
+    mLimb(-5, 12, -6 - s, 18, 1.8, P.dark);
+    mLimb(4, 12, 5 + s, 18, 1.8, P.dark);
+    mEll(-0.5, 10.5, 8.2, 4.4, -0.08, P.body);
+    mEll(0, 12.5, 6, 2, 0, P.light);
+    for (let i = 0; i < 4; i += 1) mPoly([-6 + i * 3, 7 - i * 0.2, -4.5 + i * 3, 3.6 - i * 0.3, -3 + i * 3, 7 - i * 0.3], P.dark);
+    mLimb(-4, 12, -3 + s, 18, 1.8, P.body);
+    mLimb(5, 12, 6 - s, 18, 1.8, P.body);
+    const hx = 9 + o.a * 3;
+    mEll(hx, 7.5, 4.2, 3.2, -0.2, P.body);
+    mPoly([hx + 2, 6.4, hx + 7, 8.6, hx + 2.4, 10], P.body);
+    mPoly([hx - 2.2, 5.2, hx - 1.5, 1.4, hx + 0.6, 4.8], P.dark);
+    mEyes(P, [hx + 1.6, 6.4], 0.8, "#ffb347");
+    if (P.eye) mLimb(hx + 3, 9.2, hx + 6, 9, 0.5, P.k("#2a1a14"));
+    if (job) { // store worker: shop cap
+      mEll(hx - 0.4, 4.6, 3, 1.6, -0.2, P.k("#b91c1c"));
+      mPoly([hx + 1.6, 4.6, hx + 5, 5.4, hx + 1.8, 5.9], P.k("#7f1414"));
+    }
+  }
+
+  function paintFiend(P, o, job) {
+    const flap = Math.sin(o.t * 7) * 1.5;
+    const wing = P.k(P.eye ? tint(P.body, 0.45) : P.body);
+    mPoly([-1, 5, -9, -2 + flap, -11, 4 + flap, -8.5, 3.5 + flap, -8, 8, -5, 6.5, -2, 10], wing);
+    const s = o.sw * 2;
+    ctx.beginPath();
+    ctx.moveTo(-2, 13);
+    ctx.quadraticCurveTo(-8, 17, -9, 12);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = P.dark;
+    ctx.stroke();
+    mPoly([-9, 10, -11, 12, -8, 13], P.dark);
+    mLimb(-1.5, 12, 0 - s, 15, 1.9, P.dark);
+    mLimb(0 - s, 15, -2 - s, 18, 1.6, P.dark);
+    mLimb(1.5, 12, 3 + s, 15, 1.9, P.dark);
+    mLimb(3 + s, 15, 1.5 + s, 18, 1.6, P.dark);
+    mPoly([-4, 4.5, 4, 4.5, 2.5, 13, -2.5, 13], P.body);
+    if (job) { // late for work: tie and briefcase
+      mTie(0.2, 5, 6.5, P.k("#1c1c24"));
+    }
+    mEll(0.8, 1.6, 3.9, 3.9, 0, P.body);
+    mPoly([-2, -0.8, -3.2, -6, 0, -1.6], P.k("#e8dcc0"));
+    mPoly([2.4, -1.2, 5.2, -6, 4, -0.2], P.k("#e8dcc0"));
+    mEyes(P, [2.2, 1.2, 4.1, 1.3], 0.8, "#ff9a2e");
+    const hx = 7 + o.a * 3;
+    const hy = 9 - o.a * 2;
+    mLimb(2.5, 6, hx, hy, 1.5, P.body);
+    for (let i = -1; i <= 1; i += 1) mLimb(hx, hy, hx + 2, hy + i * 1.1 - 0.4, 0.6, P.k("#e8dcc0"));
+    if (job) mPoly([-6.5, 9, -1.5, 9, -1.5, 13, -6.5, 13], P.k("#6a4423"));
+  }
+
+  function paintBub(P, o) {
+    const s = o.sw * 1.4;
+    const suit = P.k("#2a3140");
+    mLimb(-2.5, 13, -3 - s, 18, 3, P.k("#1f2430"));
+    mLimb(2.5, 13, 3 + s, 18, 3, P.k("#1f2430"));
+    mLimb(-6, 6, -8.5, 12, 3, suit);
+    mEll(-8.6, 12.6, 2.1, 2.1, 0, P.body);
+    mPoly([-7.5, 4, 7.5, 4, 8.8, 14.5, -8.8, 14.5], suit);
+    mEll(0.5, 11.5, 6.5, 3.8, 0, suit);
+    mPoly([-2.4, 4, 2.4, 4, 0, 10], P.k("#f1ede6"));
+    mTie(0, 4.6, 6.4, P.k("#b91c1c"));
+    mPoly([-7.5, 4, -2.4, 4, -3.5, 9], P.k("#3a4356"));
+    mPoly([7.5, 4, 2.4, 4, 3.5, 9], P.k("#3a4356"));
+    mPoly([-8, -3, -10.5, -9, -5.5, -3.4], P.k("#e8dcc0"));
+    mPoly([8, -3, 10.5, -9, 5.5, -3.4], P.k("#e8dcc0"));
+    mEll(0, -0.5, 6.4, 5.4, 0, P.body);
+    if (P.eye) {
+      mLimb(0.6, -2.4, 4.8, -3.6, 1, P.k("#140c08"));
+      mLimb(-0.6, -2.4, -4.8, -3.6, 1, P.k("#140c08"));
+      mEyes(P, [2.8, -1.3, -2.8, -1.3], 0.95, "#ff3b2e");
+      mPoly([-3.2, 1.8, 3.2, 1.8, 2.4, 3.6, -2.4, 3.6], P.k("#140c08"));
+      for (let i = -2; i <= 2; i += 1) mPoly([i * 1.2 - 0.4, 1.8, i * 1.2 + 0.4, 1.8, i * 1.2, 2.8], P.k("#efe6d0"));
+    }
+    const hx = 10 + o.a * 3;
+    const hy = 11 - o.a * 3;
+    mLimb(6.5, 6, hx, hy, 3, suit);
+    mEll(hx + 0.6, hy + 0.4, 2.3, 2.3, 0, P.body);
+  }
+
+  function paintMonster(type, P, o, job) {
+    const fam = MON_FAMILY[type.id] || "skeleton";
+    const kind = (type.id || "").indexOf("spear") >= 0 ? "spear" : "sword";
+    if (fam === "imp") paintImp(P, o, job, kind);
+    else if (fam === "goblin") paintGoblin(P, o, job, kind);
+    else if (fam === "zombie") paintZombie(P, o, job);
+    else if (fam === "ghoul") paintGhoul(P, o, job);
+    else if (fam === "beast") paintBeast(P, o, job);
+    else if (fam === "fiend") paintFiend(P, o, job);
+    else if (fam === "bub") paintBub(P, o);
+    else paintSkeleton(P, o, job, fam);
+  }
+
+  // Debug: every monster type drawn large on the game canvas (until the next frame).
+  function monsterLineup(opt) {
+    opt = opt || {};
+    const seen = {};
+    const types = DATA.monsters.filter(function (tp) {
+      if (seen[tp.id] || (opt.ids && opt.ids.indexOf(tp.id) < 0)) return false;
+      seen[tp.id] = true;
+      return true;
+    });
+    const cols = opt.cols || 6;
+    const cw = canvas.width / cols;
+    const rh = canvas.height / Math.ceil(types.length / cols);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#3a332c";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    types.forEach(function (tp, i) {
+      const k = (opt.scale || 3) * (MON_SCALE[MON_FAMILY[tp.id]] || 1);
+      const P = monsterPalette({ type: tp, hurt: opt.hurt ? 0.1 : 0 }, !opt.dark);
+      ctx.save();
+      ctx.translate(cw * (i % cols) + cw / 2, rh * Math.floor(i / cols) + rh * 0.8);
+      ctx.scale(k, k);
+      ctx.translate(0, -18);
+      paintMonster(tp, P, { t: 0, moving: !!opt.walk, sw: opt.walk ? 1 : 0, a: opt.atk ? 1 : 0 }, !!opt.job);
+      ctx.restore();
+      ctx.fillStyle = "#f5e6c8";
+      ctx.font = "600 12px DM Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(tp.name + " (" + tp.id + ")", cw * (i % cols) + cw / 2, rh * Math.floor(i / cols) + rh * 0.95);
+    });
+    ctx.restore();
+    return canvas.toDataURL("image/png");
+  }
+
   function drawMonster(m) {
     const s = screenOf(m.px, m.py);
-    const sx = s.x;
-    const sy = s.y;
     const light = lit[m.y] && lit[m.y][m.x];
-    const col = light ? (m.hurt > 0 ? "#ffffff" : m.type.color) : "#2a2420";
-    const id = m.type.id || "";
+    const fam = MON_FAMILY[m.type.id] || "skeleton";
+    const sc = MON_SCALE[fam] || 1;
+    const now = performance.now() / 1000;
+    if (m.anim == null) {
+      m.anim = Math.random() * 6;
+      m.walk = 0;
+      m.lastPx = m.px;
+      m.lastPy = m.py;
+      m.face = 1;
+    }
+    const moved = Math.hypot(m.px - m.lastPx, m.py - m.lastPy);
+    m.lastPx = m.px;
+    m.lastPy = m.py;
+    m.walk += moved * 9;
+    m.moving = moved > 0.0005 ? 0.25 : Math.max(0, (m.moving || 0) - 1 / 60);
+    const hs = screenOf(hero.px, hero.py);
+    if (Math.abs(hs.x - s.x) > 2) m.face = hs.x >= s.x ? 1 : -1;
+    const a = m.atk > 0 ? Math.sin((1 - m.atk / ATK_TIME) * Math.PI) : 0;
+    const o = {
+      t: now + m.anim,
+      moving: m.moving > 0,
+      sw: m.moving > 0 ? Math.sin(m.walk) : 0,
+      a: a
+    };
+    const bob = m.moving > 0 ? -Math.abs(Math.sin(m.walk)) * 1.2 : Math.sin(o.t * 2.2) * 0.6;
+    const knock = m.hurt > 0 ? -m.hurt * 14 : 0;
+    const job = !!(level && level.dlvl === 2);
+    const P = monsterPalette(m, light);
     ctx.beginPath();
-    ctx.ellipse(sx, sy + 18, 8, 3.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(s.x, s.y + 18, 8 * Math.min(1.6, sc), 3.4 * Math.min(1.6, sc), 0, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(0,0,0,0.32)";
     ctx.fill();
-    ctx.fillStyle = col;
-    if (id.indexOf("scavenger") >= 0) {
-      ctx.beginPath();
-      ctx.ellipse(sx, sy + 12, 11, 6, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(sx + 10, sy + 9, 5, 4, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(sx - 10, sy + 12);
-      ctx.lineTo(sx - 16, sy + 8);
-      ctx.lineTo(sx - 11, sy + 14);
-      ctx.closePath();
-      ctx.fill();
-    } else if (m.type.ai === "zombie" || id.indexOf("ghoul") >= 0 || id === "bub") {
-      const big = !!(m.type.boss || m.type.unique);
-      const sc = big ? 1.85 : 1;
-      ctx.beginPath();
-      ctx.moveTo(sx - 2 * sc, sy + 3);
-      ctx.lineTo(sx + 11 * sc, sy + 18);
-      ctx.lineTo(sx - 12 * sc, sy + 18);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillRect(sx + 6 * sc, sy + 8, 3 * sc, 11 * sc);
-      ctx.beginPath();
-      ctx.arc(sx - 1 * sc, sy + 2, 5.5 * sc, 0, Math.PI * 2);
-      ctx.fill();
-      if (big && light) {
-        ctx.fillStyle = "#f5e6c8";
-        ctx.font = "700 11px DM Sans, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(m.type.name || "Bub", sx, sy - 12);
-      }
-    } else if (id.indexOf("fiend") >= 0) {
-      ctx.beginPath();
-      ctx.moveTo(sx, sy + 4);
-      ctx.lineTo(sx + 8, sy + 18);
-      ctx.lineTo(sx - 8, sy + 18);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(sx - 4, sy + 2);
-      ctx.lineTo(sx - 7, sy - 6);
-      ctx.lineTo(sx - 1, sy + 1);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(sx + 4, sy + 2);
-      ctx.lineTo(sx + 7, sy - 6);
-      ctx.lineTo(sx + 1, sy + 1);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(sx, sy + 1, 5, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      const small = id.indexOf("fallen") >= 0 || id.indexOf("carver") >= 0;
-      const bw = small ? 7 : 9;
-      ctx.fillRect(sx - 4, sy + 13, 2.5, small ? 5 : 6);
-      ctx.fillRect(sx + 1.5, sy + 13, 2.5, small ? 5 : 6);
-      ctx.beginPath();
-      ctx.moveTo(sx, sy + 3);
-      ctx.lineTo(sx + bw, sy + 16);
-      ctx.lineTo(sx - bw, sy + 16);
-      ctx.closePath();
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(sx, sy + 2, small ? 4.2 : 5, 0, Math.PI * 2);
-      ctx.fill();
-      if (light) {
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        if (id.indexOf("bow") >= 0) {
-          ctx.arc(sx + 8, sy + 9, 6, -0.8, 0.8);
-        } else if (id.indexOf("spear") >= 0) {
-          ctx.moveTo(sx + 5, sy + 12);
-          ctx.lineTo(sx + 13, sy - 2);
-        } else {
-          ctx.moveTo(sx + 6, sy + 10);
-          ctx.lineTo(sx + 12, sy + 16);
-        }
-        ctx.stroke();
-      }
+    ctx.save();
+    ctx.translate(s.x + (knock + a * 2) * m.face, s.y + 18 + bob);
+    ctx.scale(m.face * sc, sc);
+    ctx.translate(0, -18);
+    paintMonster(m.type, P, o, job);
+    ctx.restore();
+    if (m.type.boss && light) {
+      ctx.fillStyle = "#f5e6c8";
+      ctx.font = "700 11px DM Sans, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(m.type.name || "Bub", s.x, s.y - 36);
     }
     if (target === m && light) {
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 18, 12, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(s.x, s.y + 18, 12 * Math.min(1.6, sc), 5 * Math.min(1.6, sc), 0, 0, Math.PI * 2);
       ctx.strokeStyle = "#6ee7c5";
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -8553,7 +8928,8 @@
       talkTo: talkTo,
       showSummary: showSummary,
       kill: kill,
-      hurtHero: hurtHero
+      hurtHero: hurtHero,
+      lineup: monsterLineup
     };
   }
   if (qLvl >= 1 && qLvl <= 2) {
