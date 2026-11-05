@@ -3674,6 +3674,14 @@
     });
     return b;
   }
+  // Death screen: offer Calm mode to players who are not using it yet.
+  function fillCalmHint() {
+    const box = els.dead.querySelector(".hell-calm-hint");
+    if (!box) return;
+    box.hidden = calm;
+    box.querySelector("p").textContent = t("calmHint");
+    document.getElementById("btn-calm").textContent = t("calmOn");
+  }
   function storeSetting(key, value) {
     try { localStorage.setItem(key, value); } catch (err) { /* ignore */ }
   }
@@ -4074,6 +4082,7 @@
       sfx.dead();
       showOverlay("dead");
       fillSummary(els.dead.querySelector(".hell-summary"));
+      fillCalmHint();
       save();
     } else sfx.hurt();
     refreshHud();
@@ -7342,6 +7351,7 @@
     els.dead.querySelector("h2").textContent = t("died");
     els.dead.querySelector(".hell-card-lead").textContent =
       t("diedLead") + (deathLoss > 0 ? " " + t("diedGold", { n: deathLoss }) : "");
+    fillCalmHint();
     els.won.querySelector("h2").textContent = t("wonTitle");
     els.won.querySelector(".hell-card-lead").textContent = t("wonLead");
     els.won.querySelector(".hell-won-next").textContent = t("wonNext");
@@ -8350,6 +8360,13 @@
   els.zoomIn.addEventListener("click", function () { cycleZoom(-1); });
   els.mapBtn.addEventListener("click", toggleMap);
   if (els.restart) els.restart.addEventListener("click", restartMap);
+  document.getElementById("btn-calm").addEventListener("click", function () {
+    calm = true;
+    storeSetting(CALM_KEY, "1");
+    fillCalmHint();
+    fillSettings();
+    toast(t("calmDone"));
+  });
   els.charBtn.addEventListener("click", openChar);
   els.invBtn.addEventListener("click", openInv);
   if (els.bookBtn) els.bookBtn.addEventListener("click", openBook);
