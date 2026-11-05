@@ -6,7 +6,9 @@ window.LANGUAGE_HELL_DATA = {
     walkSpeed: 5.2,
     lightRadius: 10,
     monsterDivisor: 30,
-    meleeCooldown: 1.2,
+    // Seconds between monster attacks; tuned so a 20 WPM typist survives floor 1
+    // on the starting potions (Diablo's 1.2s outpaces one hit per typed line).
+    meleeCooldown: 3,
     // Diablo Warrior hit recovery (Jarulf / DevilutionX StartPlrHit): 0.30s when dam >= clvl
     hitRecovery: 0.3,
     manaCostSimplify: 6,
@@ -400,7 +402,7 @@ window.LANGUAGE_HELL_DATA = {
   },
   monsters: [
     { id: "zombie", name: "Bob", minDun: 1, maxDun: 2, level: 1, hpMin: 4, hpMax: 7, ai: "zombie", toHit: 10, dmgMin: 2, dmgMax: 5, image: 799, exp: 54, text: "sentence", talk: "zombie", color: "#6b8f4e", resist: { magic: "immune" }, speed: 0.38 },
-    { id: "bub", name: "Bub", minDun: 2, maxDun: 2, level: 10, hpMin: 160, hpMax: 200, ai: "zombie", toHit: 75, dmgMin: 14, dmgMax: 24, image: 0, exp: 1200, text: "sentence", talk: "bub", color: "#2a5018", resist: { magic: "immune" }, speed: 0.32, swap: 14, unique: true, boss: true },
+    { id: "bub", name: "Bub", minDun: 2, maxDun: 2, level: 10, hpMin: 160, hpMax: 200, ai: "zombie", toHit: 40, dmgMin: 5, dmgMax: 9, attackCd: 8, image: 0, exp: 1200, text: "sentence", talk: "bub", color: "#2a5018", resist: { magic: "immune" }, speed: 0.32, swap: 14, unique: true, boss: true },
     { id: "ghoul", name: "Ghoul", minDun: 2, maxDun: 3, level: 2, hpMin: 7, hpMax: 11, ai: "zombie", toHit: 10, dmgMin: 3, dmgMax: 10, image: 799, exp: 58, text: "sentence", talk: "ghoul", color: "#3d6b8a", resist: { magic: "immune" }, speed: 0.45 },
     { id: "fallen-spear", name: "Imp", minDun: 1, maxDun: 2, level: 1, hpMin: 1, hpMax: 4, ai: "melee", toHit: 15, dmgMin: 1, dmgMax: 3, image: 543, exp: 46, text: "word", talk: "fallen", color: "#c45c26", speed: 0.82 },
     { id: "carver-spear", name: "Goblin", minDun: 2, maxDun: 3, level: 3, hpMin: 4, hpMax: 8, ai: "melee", toHit: 20, dmgMin: 2, dmgMax: 5, image: 543, exp: 80, text: "word", talk: "carver", color: "#5c3d2e", speed: 0.75 },
