@@ -396,6 +396,30 @@
   cursor: pointer;
 }
 
+.hell-speak {
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #d1fae5;
+  background: rgba(6, 78, 59, 0.72);
+  border: 1px solid #6ee7c5;
+  border-radius: 10px;
+  padding: 0.4rem 0.7rem;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.hell-speak.is-listening {
+  background: #b91c1c;
+  border-color: #fca5a5;
+  color: #fff;
+}
+
+.hell-speak.is-busy {
+  opacity: 0.75;
+}
+
 .hell-spell.is-ready {
   background: #1d4ed8;
   color: #fff;
