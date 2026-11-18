@@ -49,6 +49,7 @@
     hurtFlash: document.getElementById("hell-hurt"),
     belt: document.getElementById("hell-belt"),
     spell: document.getElementById("hell-spell-btn"),
+    speakBtn: document.getElementById("hell-speak-btn"),
     charBtn: document.getElementById("hell-char-btn"),
     invBtn: document.getElementById("hell-inv-btn"),
     bookBtn: document.getElementById("hell-book-btn"),
@@ -142,15 +143,19 @@
   const HINT_KEY = "rjca-language-hell-hints";
   const VOICE_KEY = "rjca-language-hell-voice";
   const CALM_KEY = "rjca-language-hell-calm";
+  const SPEAK_KEY = "rjca-language-hell-speak";
+  const SPEAK = window.LANGUAGE_HELL_SPEAK || null;
   const GLOSS = I18N.gloss;
   const HINT_MODES = ["always", "after", "off"];
   let hintMode = "always";
   let voiceOnTarget = true;
   let calm = false;
+  let speakOn = false;
   try {
     if (HINT_MODES.indexOf(localStorage.getItem(HINT_KEY)) >= 0) hintMode = localStorage.getItem(HINT_KEY);
     voiceOnTarget = localStorage.getItem(VOICE_KEY) !== "0";
     calm = localStorage.getItem(CALM_KEY) === "1";
+    speakOn = !!SPEAK && localStorage.getItem(SPEAK_KEY) === "1";
   } catch (err) { /* ignore */ }
   const VOL_KEY = "rjca-language-hell-vol";
   // Peak headroom for the vol slider; default mid (~0.5) lands near the old fixed loudness.
@@ -1586,7 +1591,7 @@
       sawHint: false,
       tutorialDone: false,
       bossDefeated: false,
-      stats: { lines: 0, kills: 0 },
+      stats: { lines: 0, kills: 0, spoken: 0 },
       phrasebook: {},
       dlvl: 0,
       seed: (Math.random() * 0xffffffff) >>> 0,
@@ -1672,7 +1677,7 @@
       h.bossDefeated = !!raw.bossDefeated;
       if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
       if (raw.stats && typeof raw.stats === "object") {
-        h.stats = { lines: raw.stats.lines | 0, kills: raw.stats.kills | 0 };
+        h.stats = { lines: raw.stats.lines | 0, kills: raw.stats.kills | 0, spoken: raw.stats.spoken | 0 };
       }
       if (raw.bestiary && typeof raw.bestiary === "object") {
         const out = {};
@@ -2578,6 +2583,160 @@
     });
     showOverlay("won");
     fillSummary(els.won.querySelector(".hell-summary"));
+  }
+
+  // --- Speak mode: say the monster's line instead of typing it ------------------
+  // Whisper (language-hell-speak.js) turns speech into text; here that text is
+  // matched against the lines of monsters in reach, word by word.
+  const NUM_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve"];
+  const SPOKEN_FORMS = [[/\bi'm\b/g, "i am"], [/\bit's\b/g, "it is"], [/\bthat's\b/g, "that is"],
+    [/\byou're\b/g, "you are"], [/\bdon't\b/g, "do not"], [/\bwhat's\b/g, "what is"],
+    [/\bwhere's\b/g, "where is"], [/\bcan't\b/g, "can not"], [/\bcannot\b/g, "can not"],
+    [/\bokay\b/g, "ok"], [/\bo\.k\.?/g, "ok"],
+    // Whisper doesn't know the boss's made-up name and writes "Bob" (tested).
+    [/\bbub\b/g, "bob"]];
+  let speakBusy = false;
+
+  // Words a learner said, in the same form as a monster's goal.
+  function spokenWords(text) {
+    let s = String(text || "").toLowerCase().replace(/\$(\d+)/g, "$1 dollars");
+    s = s.replace(/\b(\d{1,2})(:00)?\b/g, function (m, n) { return NUM_WORDS[+n] || m; });
+    s = norm(s, hero.name);
+    SPOKEN_FORMS.forEach(function (f) { s = s.replace(f[0], f[1]); });
+    return s ? s.split(" ") : [];
+  }
+  function goalWords(goal) {
+    let s = goal;
+    SPOKEN_FORMS.forEach(function (f) { s = s.replace(f[0], f[1]); });
+    return s.split(" ");
+  }
+  // 1 = every word right, in order; each missing, extra or wrong word costs 1/len.
+  function wordScore(heard, want) {
+    const d = [];
+    for (let i = 0; i <= heard.length; i += 1) {
+      d[i] = [i];
+      for (let j = 1; j <= want.length; j += 1) {
+        d[i][j] = i === 0 ? j : Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (heard[i - 1] === want[j - 1] ? 0 : 1));
+      }
+    }
+    return Math.max(0, 1 - d[heard.length][want.length] / Math.max(want.length, 1));
+  }
+  // Small words a learner may drop or Whisper may mishear without changing the
+  // meaning. The lesson words (teacher, school, work...) are never in here.
+  const FUNCTION_WORDS = ["a", "an", "the", "at", "to", "in", "on", "of", "for", "by", "is", "am", "are", "do",
+    "does", "i", "you", "your", "my", "me", "we", "it", "this", "that", "and", "be", "very", "please"];
+  // Short lines must be said exactly. Longer ones may miss about one word in four,
+  // but only small words: every content word of the line has to be heard, and no
+  // other content word may be said, or "I am a teacher" would pass for "I am a
+  // doctor" and "What do you study?" for "What do you do?".
+  function speakPass(score, want, heard) {
+    if (want.length <= 2) return score === 1;
+    const small = function (w) { return FUNCTION_WORDS.indexOf(w) >= 0; };
+    heard = heard || [];
+    const allSaid = want.every(function (w) { return small(w) || heard.indexOf(w) >= 0; });
+    const nothingElse = heard.every(function (w) { return small(w) || want.indexOf(w) >= 0; });
+    return allSaid && nothingElse && score >= 0.75;
+  }
+  function speakMatch(text) {
+    const heard = spokenWords(text);
+    let best = null;
+    monsters.forEach(function (m) {
+      if (!inReach(m)) return;
+      const want = goalWords(m.goal);
+      const score = wordScore(heard, want);
+      if (!best || score > best.score) best = { mon: m, score: score, want: want };
+    });
+    if (best) best.pass = speakPass(best.score, best.want, heard);
+    return best;
+  }
+  // What happens after Whisper answers: strike, or show what was heard.
+  function onHeard(text) {
+    if (!text) {
+      toast(t("speakNone"));
+      sfx.miss();
+      return { hit: false };
+    }
+    const best = speakMatch(text);
+    if (!best) {
+      toast(t("speakHeard", { text: text }) + " " + t("speakNoTarget"));
+      return { hit: false };
+    }
+    if (best.pass && monsters.indexOf(best.mon) >= 0) {
+      toast(t("speakHeard", { text: text }) + " ✓");
+      hero.stats.spoken = (hero.stats.spoken | 0) + 1;
+      typed = "";
+      best.mon.typed = "";
+      target = best.mon;
+      hitMonster(best.mon);
+      return { hit: true, score: best.score };
+    }
+    best.mon.hurt = 0.12;
+    sfx.miss();
+    toast(t("speakHeard", { text: text }) + " " + t("speakMiss"));
+    return { hit: false, score: best.score };
+  }
+  function speakIndicator() {
+    if (!els.speakBtn) return;
+    els.speakBtn.hidden = !speakOn;
+    els.speakBtn.classList.toggle("is-listening", !!(SPEAK && SPEAK.isListening()));
+    els.speakBtn.classList.toggle("is-busy", speakBusy);
+    els.speakBtn.textContent = speakBusy ? t("speakThinking") : t("speakBtn");
+  }
+  function setSpeak(on) {
+    if (on && (!SPEAK || !SPEAK.supported())) {
+      toast(t("speakUnsupported"));
+      return;
+    }
+    speakOn = on;
+    storeSetting(SPEAK_KEY, on ? "1" : "0");
+    speakIndicator();
+    if (on) loadSpeech();
+  }
+  function loadSpeech() {
+    if (SPEAK.isReady()) {
+      toast(t("speakReady"));
+      return;
+    }
+    toast(t("speakLoading", { p: 0 }));
+    SPEAK.load(function (frac) {
+      toast(t("speakLoading", { p: Math.round(frac * 100) }));
+    }).then(function () {
+      toast(t("speakReady"));
+    }, function () {
+      toast(t("speakError"));
+    });
+  }
+  function canSpeak() {
+    return speakOn && SPEAK && mode === "play" && !speakBusy && !stunned();
+  }
+  function beginListen() {
+    if (!canSpeak() || SPEAK.isListening()) return;
+    if (!SPEAK.isReady()) {
+      loadSpeech();
+      return;
+    }
+    SPEAK.start(endListen).then(function () {
+      toast(t("speakListening"));
+      speakIndicator();
+    }, function () {
+      toast(t("speakMic"));
+      speakIndicator();
+    });
+  }
+  function endListen() {
+    if (!SPEAK || !SPEAK.isListening()) return;
+    speakBusy = true;
+    speakIndicator();
+    SPEAK.stop().then(function (r) {
+      speakBusy = false;
+      speakIndicator();
+      if (mode === "play") onHeard(r.text);
+    }, function () {
+      speakBusy = false;
+      speakIndicator();
+      toast(t("speakError"));
+    });
   }
 
   function hitMonster(mon) {
@@ -3708,6 +3867,11 @@
         calm = !calm;
         storeSetting(CALM_KEY, calm ? "1" : "0");
       }));
+      if (SPEAK) {
+        box.appendChild(settingButton(t("speakLabel"), speakOn ? t("on") : t("off"), function () {
+          setSpeak(!speakOn);
+        }));
+      }
     });
   }
 
@@ -7325,6 +7489,7 @@
   // Static labels; runs before a hero exists (title and create screens).
   function applyLabels() {
     if (els.restart) els.restart.textContent = t("restart");
+    speakIndicator();
     document.getElementById("btn-continue").textContent = t("continue");
     document.getElementById("btn-new").textContent = t("newHero");
     document.getElementById("btn-create").textContent = t("enterTown");
@@ -8360,6 +8525,23 @@
   els.zoomIn.addEventListener("click", function () { cycleZoom(-1); });
   els.mapBtn.addEventListener("click", toggleMap);
   if (els.restart) els.restart.addEventListener("click", restartMap);
+  // Speak mode: hold Ctrl (or the mic button), say the line, let go.
+  window.addEventListener("keydown", function (e) {
+    if (e.key === "Control" && !e.repeat) beginListen();
+  });
+  window.addEventListener("keyup", function (e) {
+    if (e.key === "Control") endListen();
+  });
+  if (els.speakBtn) {
+    els.speakBtn.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      beginListen();
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
+      els.speakBtn.addEventListener(ev, endListen);
+    });
+  }
+  if (speakOn) loadSpeech();
   document.getElementById("btn-calm").addEventListener("click", function () {
     calm = true;
     storeSetting(CALM_KEY, "1");
@@ -8439,6 +8621,24 @@
       // One game frame at time ts (ms): lets a play-test drive the game at a
       // simulated clock when the page is hidden or to fast-forward.
       frame: function (ts) { loop(ts); },
+      // Speak mode test: an audio file goes through Whisper and the same matching
+      // as the microphone. Optional noise in dB SNR.
+      sayFile: function (url, noise) {
+        return SPEAK.transcribeUrl(url, noise).then(function (r) {
+          return Object.assign({ text: r.text, ms: r.ms }, onHeard(r.text));
+        });
+      },
+      transcribe: function (url, noise) { return SPEAK.transcribeUrl(url, noise); },
+      speakScore: function (text, goal) {
+        const want = goalWords(norm(goal, hero.name));
+        const heard = spokenWords(text);
+        const score = wordScore(heard, want);
+        return { score: score, pass: speakPass(score, want, heard) };
+      },
+      speakMatch: function (text) {
+        const b = speakMatch(text);
+        return b && { id: b.mon.type.id, goal: b.mon.goal, score: b.score, pass: b.pass };
+      },
       teleport: function (x, y) {
         hero.x = x;
         hero.y = y;
