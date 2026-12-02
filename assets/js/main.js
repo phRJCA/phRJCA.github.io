@@ -301,7 +301,7 @@
     navLanguageHell: "Language Hell",
     catTitle: "영어 고양이 · RJCA",
     hellTitle: "Language Hell · RJCA",
-    hellLead: "저주받은 성당에서 영어를 쳐서 싸우는 체험판. 전사는 전용. 지하 2층까지.",
+    hellLead: "저주받은 대성당에서 영어를 입력해 싸우는 체험판. 전사 전용. 지하 2층까지.",
     catLead: "집 안을 다니는 고양이에게 말하세요. 당신이 쓴 단어를 고양이가 말하게 되고, 레벨과 함께 영어가 넓어집니다.",
     catSay: "말하기",
     catPlaceholder: "영어로 말해 보세요",
