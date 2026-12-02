@@ -2591,6 +2591,8 @@
   border-radius: 50%;
   background: #fde68a;
   vertical-align: super;
+}
+
 /* Kanji card: a tapped kanji word's reading, meaning and example (showKanjiPeek). */
 .hell-kanji-tap {
   cursor: pointer;
@@ -2663,6 +2665,9 @@
   font-weight: 500;
   color: #e8eaef;
   line-height: 1.9;
+}
+.hell-toast-ex ruby {
+  ruby-align: center;
 }
 .hell-toast-ex rt {
   font-size: max(0.6em, 10px);
