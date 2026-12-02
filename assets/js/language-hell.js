@@ -7192,6 +7192,9 @@
       const hy = (canvas.height / 2 + zoom * (hp.y - cam.y - 46)) / k;
       obstacles.push({ x: hx - 90, y: hy - 24, w: 180, h: 26 });
     }
+    // The cathedral arrow at the screen edge.
+    const guide = townGuidePlace();
+    if (guide) obstacles.push({ x: guide.box.x / k, y: guide.box.y / k, w: guide.box.w / k, h: guide.box.h / k });
     // Town building signs (Blacksmith, Chapel...) are drawn in the world too.
     if (level && level.dlvl === 0 && level.buildings) {
       level.buildings.forEach(function (bd) {
@@ -7631,8 +7634,9 @@
 
   // In town, an arrow at the screen edge points to the cathedral entrance whenever it
   // is off screen: new players could not find where the adventure starts.
-  function drawTownGuide() {
-    if (!level || level.dlvl !== 0 || mode !== "play" || showMap || !hero) return;
+  // Where the town's cathedral arrow and its label go this frame (canvas px), or null.
+  function townGuidePlace() {
+    if (!level || level.dlvl !== 0 || mode !== "play" || showMap || !hero) return null;
     if (level.guideEntry === undefined) {
       level.guideEntry = null;
       eachStair(function (x, y, down) {
@@ -7640,7 +7644,7 @@
       });
     }
     const e = level.guideEntry;
-    if (!e) return;
+    if (!e) return null;
     const cw = canvas.width;
     const ch = canvas.height;
     const p = iso(e.x, e.y);
@@ -7651,7 +7655,7 @@
     const rect = canvas.getBoundingClientRect();
     const s = cw / Math.max(1, rect.width);
     const m = 56 * s;
-    if (X > m && X < cw - m && Y > m && Y < ch - m) return;
+    if (X > m && X < cw - m && Y > m && Y < ch - m) return null;
     const dx = X - cw / 2;
     const dy = Y - ch / 2;
     const len = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -7663,6 +7667,28 @@
     const tEdge = Math.min(ux ? insetX / Math.abs(ux) : 1e9, uy ? insetY / Math.abs(uy) : 1e9);
     const ax = cw / 2 + ux * tEdge;
     const ay = ch / 2 + uy * tEdge;
+    ctx.save();
+    ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    const label = t("cathedral");
+    const tw = ctx.measureText(label).width + 14 * s;
+    ctx.restore();
+    const ly = ay + (uy > 0.5 ? -30 * s : 32 * s);
+    const lx = Math.max(tw / 2 + 4 * s, Math.min(cw - tw / 2 - 4 * s, ax));
+    const x0 = Math.min(ax - 18 * s, lx - tw / 2);
+    const x1 = Math.max(ax + 18 * s, lx + tw / 2);
+    const y0 = Math.min(ay - 18 * s, ly - 13 * s);
+    const y1 = Math.max(ay + 18 * s, ly + 6 * s);
+    return { ax: ax, ay: ay, ux: ux, uy: uy, s: s, label: label, tw: tw, lx: lx, ly: ly, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+  }
+
+  function drawTownGuide() {
+    const g = townGuidePlace();
+    if (!g) return;
+    const ax = g.ax;
+    const ay = g.ay;
+    const ux = g.ux;
+    const uy = g.uy;
+    const s = g.s;
     const pulse = 0.75 + 0.25 * Math.sin(performance.now() / 260);
     ctx.save();
     ctx.translate(ax, ay);
@@ -7687,14 +7713,10 @@
     ctx.save();
     ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     ctx.textAlign = "center";
-    const label = t("cathedral");
-    const tw = ctx.measureText(label).width + 14 * s;
-    const ly = ay + (uy > 0.5 ? -30 * s : 32 * s);
-    const lx = Math.max(tw / 2 + 4 * s, Math.min(cw - tw / 2 - 4 * s, ax));
     ctx.fillStyle = "rgba(8,8,12,0.82)";
-    ctx.fillRect(lx - tw / 2, ly - 13 * s, tw, 19 * s);
+    ctx.fillRect(g.lx - g.tw / 2, g.ly - 13 * s, g.tw, 19 * s);
     ctx.fillStyle = "#fde68a";
-    ctx.fillText(label, lx, ly + 1 * s);
+    ctx.fillText(g.label, g.lx, g.ly + 1 * s);
     ctx.restore();
   }
 
