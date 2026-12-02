@@ -1698,10 +1698,19 @@
     if (h.mana == null || h.mana > h.maxMana) h.mana = h.maxMana;
   }
 
+  // The hero's name is typed in lines ("My name is {name}." / "なまえは {name}です。"), so it keeps
+  // only what both matchers can type: accents fold to plain letters (José -> Jose), and anything
+  // else that is not a letter, space, ' or - goes (digits, kana, kanji). Saves load through here too.
+  function heroName(name) {
+    let s = String(name || "");
+    try { s = s.normalize("NFD"); } catch (err) { /* old engines: keep as is */ }
+    s = s.replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^A-Za-z' -]/g, "");
+    return s.replace(/\s+/g, " ").trim().slice(0, 16).trim() || "Hero";
+  }
   function newHero(name) {
     const w = DATA.warrior;
     const h = {
-      name: String(name || "Hero").replace(/[0-9]/g, "").trim().slice(0, 16) || "Hero",
+      name: heroName(name),
       cls: "warrior",
       str: w.str,
       mag: w.mag,
@@ -4871,9 +4880,19 @@
       line.querySelector(".is-next").textContent = sp.next;
       line.querySelector(".is-left").textContent = sp.rest;
       const jm = els.tutor.querySelector(".hell-tutor-meaning");
-      const bits = tutorStep === 1 ? [helpRomaji(tutorLine()), glossOf(tutorLine())].filter(Boolean) : [];
+      const romaji = tutorStep === 1 ? helpRomaji(tutorLine()) : "";
+      const bits = tutorStep === 1 ? [romaji, glossOf(tutorLine())].filter(Boolean) : [];
       jm.hidden = !bits.length;
       jm.textContent = bits.join(" · ");
+      // The romaji already typed turns green, as on the fight labels.
+      const doneR = romaji && tutorTyped ? romajiDoneIn(romaji, tutorLine(), tutorTyped) : "";
+      if (doneR && jm.textContent.indexOf(doneR) === 0) {
+        const mark = document.createElement("span");
+        mark.style.color = "#6ee7c5";
+        mark.textContent = doneR;
+        jm.textContent = jm.textContent.slice(doneR.length);
+        jm.insertBefore(mark, jm.firstChild);
+      }
       const jn = els.tutor.querySelector(".hell-tutor-note");
       jn.hidden = tutorStep !== 1;
       jn.textContent = t("tutorNote");
