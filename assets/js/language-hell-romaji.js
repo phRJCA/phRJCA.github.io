@@ -92,10 +92,57 @@
     let units = tokenCache.get(key);
     if (!units) {
       if (tokenCache.size > 400) tokenCache.clear();
-      units = tokenizeRaw(key);
+      units = key.indexOf("[") >= 0 ? tokenizeRuby(key) : tokenizeRaw(key);
+      if (!units.display) units.display = key;
       tokenCache.set(key, units);
     }
     return units;
+  }
+
+  // Kanji with a kana reading: 日本[にほん]. The reading is what gets typed; the label shows
+  // the kanji, and a word only turns "done" once its whole reading is typed.
+  const RUBY = /([\u3400-\u9fff\uf900-\ufaff々〆]+)\[([^\]]+)\]/g;
+  function tokenizeRuby(line) {
+    let display = "";
+    let reading = "";
+    const map = [];
+    let last = 0;
+    let g = 0;
+    function plain(text) {
+      for (let i = 0; i < text.length; i += 1) {
+        map.push({ ds: display.length, de: display.length + 1, g: null });
+        display += text.charAt(i);
+        reading += text.charAt(i);
+      }
+    }
+    line.replace(RUBY, function (all, base, kana, at) {
+      plain(line.slice(last, at));
+      const ds = display.length;
+      display += base;
+      for (let i = 0; i < kana.length; i += 1) map.push({ ds: ds, de: ds + base.length, g: g });
+      reading += kana;
+      g += 1;
+      last = at + all.length;
+      return all;
+    });
+    plain(line.slice(last));
+    const units = tokenizeRaw(reading).map(function (u) {
+      const a = map[u.start];
+      const b = map[u.end - 1];
+      const out = Object.assign({}, u, { start: a.ds, end: b.de, text: display.slice(a.ds, b.de) });
+      out.group = b.g != null ? b.g : a.g;
+      return out;
+    });
+    units.display = display;
+    return units;
+  }
+  // The text a line shows: readings dropped (日本[にほん] -> 日本).
+  function displayText(line) {
+    return tokenize(line).display;
+  }
+  // The kana a line is typed as (日本[にほん] -> にほん).
+  function readingText(line) {
+    return String(line || "").replace(RUBY, "$2");
   }
   function tokenizeRaw(line) {
     const s = String(line || "");
@@ -202,7 +249,7 @@
       let best = null;
       const ii = skipForward(units, i);
       if (j === typed.length) {
-        best = { k: ii, pend: j };
+        best = { k: ii, pend: j, path: null };
       } else if (ii < units.length) {
         const rest = typed.slice(j);
         const u = units[ii];
@@ -211,9 +258,13 @@
           if (needCons && /^[aiueoy']/.test(sp)) continue;
           let r = null;
           if (rest.length >= sp.length) {
-            if (rest.slice(0, sp.length) === sp) r = walk(ii + 1, j + sp.length, u.kind === "n" && sp === "n");
+            if (rest.slice(0, sp.length) === sp) {
+              const sub = walk(ii + 1, j + sp.length, u.kind === "n" && sp === "n");
+              // path: where each typed unit started in the typed letters (for kanji words).
+              if (sub) r = { k: sub.k, pend: sub.pend, path: { i: ii, j: j, next: sub.path } };
+            }
           } else if (sp.slice(0, rest.length) === rest) {
-            r = { k: ii, pend: j };
+            r = { k: ii, pend: j, path: null };
           }
           if (r && (!best || r.k > best.k || (r.k === best.k && r.pend > best.pend))) best = r;
         }
@@ -225,24 +276,38 @@
   }
 
   function matchPrefix(line, typed) {
-    const s = String(line || "");
-    const units = tokenize(s);
+    const units = tokenize(String(line || ""));
+    const s = units.display;
     const t = clean(typed);
     const r = parse(units, t);
     if (!r) {
       return { ok: false, complete: false, doneKana: "", nextKana: "", restKana: s, pendingRomaji: "", units: 0 };
     }
+    let k = r.k;
+    let pend = r.pend;
+    // Inside a kanji word: the word stays "next" until its whole reading is typed.
+    const g = k < units.length ? units[k].group : null;
+    if (g != null && k > 0 && units[k - 1].group === g) {
+      while (k > 0 && units[k - 1].group === g) k -= 1;
+      for (let p = r.path; p; p = p.next) {
+        if (p.i === k) { pend = p.j; break; }
+      }
+    }
     // Skipped punctuation right after the last typed unit (or at the start) counts as done.
-    const doneStr = r.k > 0 ? s.slice(0, units[r.k - 1].end) : "";
-    const next = units[r.k];
+    const doneStr = k > 0 ? s.slice(0, units[k - 1].end) : "";
+    const next = units[k];
+    let nextEnd = next ? next.end : 0;
+    if (next && next.group != null) {
+      for (let m = k; m < units.length && units[m].group === next.group; m += 1) nextEnd = units[m].end;
+    }
     return {
       ok: true,
       complete: r.k >= units.length && r.pend === t.length,
       doneKana: doneStr,
-      nextKana: next ? next.text : "",
-      restKana: next ? s.slice(next.end) : "",
-      pendingRomaji: t.slice(r.pend),
-      units: r.k
+      nextKana: next ? s.slice(next.start, nextEnd) : "",
+      restKana: next ? s.slice(nextEnd) : "",
+      pendingRomaji: t.slice(pend),
+      units: k
     };
   }
 
@@ -293,6 +358,8 @@
     hintRomaji: hintRomaji,
     clipSlug: clipSlug,
     untypeable: untypeable,
+    displayText: displayText,
+    readingText: readingText,
     tokenize: tokenize
   };
   if (root) root.LANGUAGE_HELL_ROMAJI = API;

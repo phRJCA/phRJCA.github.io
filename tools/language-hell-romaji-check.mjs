@@ -125,6 +125,30 @@ export function runRomajiChecks() {
   const slugs = [["わたしは ボブです。", "watashiha-bobudesu"], ["コーヒー", "koohii"], ["きんようび", "kinyoubi"], ["はい、そうです！", "hai-soudesu"]];
   for (const [line, want] of slugs) check(R.clipSlug(line) === want, `romaji: clipSlug("${line}") is "${R.clipSlug(line)}", want "${want}"`);
   check(R.untypeable("日本です").join("") === "日本", "romaji: kanji are reported as untypeable");
+  // Kanji with readings: 日本[にほん]. Typed by the reading, shown as kanji, done only as a whole word.
+  const ruby = "日本[にほん]から きました。";
+  check(R.untypeable(ruby).length === 0, "romaji: kanji with a reading are typeable");
+  check(R.displayText(ruby) === "日本から きました。", `romaji: displayText(${ruby}) is "${R.displayText(ruby)}"`);
+  check(R.readingText(ruby) === "にほんから きました。", `romaji: readingText(${ruby}) is "${R.readingText(ruby)}"`);
+  check(R.toRomaji(ruby) === "nihonkara kimashita", `romaji: toRomaji(${ruby}) is "${R.toRomaji(ruby)}"`);
+  for (const typed of ["nihonkarakimashita", "nihonnkarakimasita", "nihonkarakimashita"]) {
+    check(R.isComplete(ruby, typed), `romaji: "${typed}" should complete ${ruby}`);
+  }
+  check(!R.matchPrefix(ruby, "nihom").ok, "romaji: wrong reading is refused");
+  const rubySplits = [
+    ["", "|日本|から きました。|"], ["niho", "|日本|から きました。|niho"], ["nihon", "日本|か|ら きました。|"],
+    ["nihonkara", "日本から |き|ました。|"]
+  ];
+  for (const [typed, want] of rubySplits) {
+    const m = R.matchPrefix(ruby, typed);
+    const got = [m.doneKana, m.nextKana, m.restKana, m.pendingRomaji].join("|");
+    check(got === want, `romaji: split of ${ruby} after "${typed}" is ${got}, want ${want}`);
+  }
+  const ruby2 = "わたしは 学生[がくせい]です。";
+  check(R.isComplete(ruby2, "watashiwagakuseidesu"), `romaji: particle wa before a kanji word in ${ruby2}`);
+  const m2 = R.matchPrefix(ruby2, "watashihagakuse");
+  check(m2.doneKana === "わたしは " && m2.nextKana === "学生" && m2.pendingRomaji === "gakuse", `romaji: mid-word split of ${ruby2}: ${JSON.stringify(m2)}`);
+  check(R.clipSlug("学校[がっこう]へ いきます。") === "gakkouhe-ikimasu", `romaji: clipSlug with kanji is "${R.clipSlug("学校[がっこう]へ いきます。")}"`);
   check(R.untypeable("にほんです。").length === 0, "romaji: kana lines are typeable");
 
   return { checks, failures };
