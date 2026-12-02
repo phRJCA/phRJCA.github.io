@@ -7462,7 +7462,8 @@
       if (!explored[m.y] || !explored[m.y][m.x]) return;
       addActor(m.px + m.py, 2, function () { drawMonster(m); });
     });
-    addActor(hero.px + hero.py, 3, drawHeroFigure);
+    let heroDrawn = false;
+    addActor(hero.px + hero.py, 3, function () { heroDrawn = true; drawHeroFigure(); });
     if (level.npcs) {
       level.npcs.forEach(function (n) {
         // Chronicler sits on the well's south tile but renders above the well.
@@ -7519,6 +7520,9 @@
           }
         } else {
           drawStairs(t.x, t.y, k === KIND.stairsDown);
+          // Actors on a diagonal flush after its first tile, so the stairs under the
+          // hero (e.g. on arrival) would hide them: draw the hero again on top.
+          if (heroDrawn && Math.round(hero.px) === t.x && Math.round(hero.py) === t.y) drawHeroFigure();
         }
       } else if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
         const b = buildingAt(t.x, t.y);
