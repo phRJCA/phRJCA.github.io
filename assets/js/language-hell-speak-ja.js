@@ -160,17 +160,18 @@
   const PARTICLES = ["は", "が", "を", "に", "で", "と", "も", "の", "か", "ね", "よ", "へ", "から", "まで", "です", "ます", "ですか", "ますか"];
   // Spaces and punctuation in the line are word boundaries (the content puts a space after
   // each word + particle, like beginner readers), so each chunk is split on its own.
-  function segment(line, has) {
+  // alias(kana) may give a model word written in kanji for a kana span (一日 for いちにち).
+  function segment(line, has, alias) {
     const out = [];
     const text = String(line || "").normalize("NFKC").replace(/\{name\}|[A-Za-z][A-Za-z'-]*/g, "\u0001");
     text.split(/([^ぁ-ゖァ-ヺー\u0001]+|\u0001)/).forEach(function (chunk) {
       // The hero's name: Vosk can't know it, so the grammar takes any sound ([unk]) there.
       if (chunk === "\u0001") out.push("[unk]");
-      else if (/^[ぁ-ゖァ-ヺー]+$/.test(chunk)) segmentChunk(chunk, has).forEach(function (w) { out.push(w); });
+      else if (/^[ぁ-ゖァ-ヺー]+$/.test(chunk)) segmentChunk(chunk, has, alias).forEach(function (w) { out.push(w); });
     });
     return out;
   }
-  function segmentChunk(s, has) {
+  function segmentChunk(s, has, alias) {
     const n = s.length;
     const best = [{ val: 0, words: [] }];
     for (let i = 1; i <= n; i += 1) {
@@ -178,9 +179,10 @@
       for (let k = Math.max(0, i - 12); k < i; k += 1) {
         if (!best[k]) continue;
         const w = s.slice(k, i);
-        if (!has(w)) continue;
+        const word = has(w) ? w : alias ? alias(w) : "";
+        if (!word) continue;
         const v = best[k].val + w.length * w.length + (PARTICLES.indexOf(w) >= 0 ? 3 : 0);
-        if (!best[i] || v > best[i].val) best[i] = { val: v, words: best[k].words.concat([w]) };
+        if (!best[i] || v > best[i].val) best[i] = { val: v, words: best[k].words.concat([word]) };
       }
       // A kana no word covers: skip it rather than lose the whole line.
       if (!best[i] && best[i - 1]) best[i] = { val: best[i - 1].val - 5, words: best[i - 1].words };
@@ -221,7 +223,9 @@
   let voskLoad = null;
   let voskFail = false;
   let wordSet = null;
+  let aliasOf = {};
   const hasWord = function (w) { return !!wordSet && wordSet.has(w); };
+  const aliasWord = function (w) { return aliasOf[w] || ""; };
 
   function loadVosk(onProgress) {
     if (!useVosk || voskFail) return Promise.resolve(null);
@@ -238,7 +242,14 @@
     const words = fetch(VOSK_WORDS).then(function (r) {
       if (!r.ok) throw new Error("vosk words " + r.status);
       return r.text();
-    }).then(function (txt) { wordSet = new Set(txt.split("\n").filter(Boolean)); });
+    }).then(function (txt) {
+      const list = txt.split("\n").filter(Boolean);
+      wordSet = new Set(list.filter(function (w) { return w.indexOf("=") < 0; }));
+      list.forEach(function (w) {
+        const i = w.indexOf("=");
+        if (i > 0) aliasOf[w.slice(i + 1)] = w.slice(0, i);
+      });
+    });
     if (onProgress) onProgress(0);
     // The model files are not in git (like the English model): a site without them answers 404.
     const model = fetch(VOSK_MODEL, { method: "HEAD" }).then(function (r) {
@@ -281,7 +292,7 @@
     return out;
   }
   function gramEntry(shown, decoy) {
-    const words = segment(shown, hasWord);
+    const words = segment(shown, hasWord, aliasWord);
     const kana = words.filter(function (w) { return w !== "[unk]"; });
     if (!kana.length) return null;
     return { line: shown, phrase: words.join(" "), key: kanaForm(kana.join("")), name: kana.length < words.length, decoy: decoy };
@@ -315,6 +326,19 @@
     // An [unk] inside is fine only where a line has the hero's name.
     const hit = gram.filter(function (g) { return g.key === key && (!unk || g.name); })[0];
     if (hit) return hit.decoy ? "" : hit.line;
+    // One stray word at either edge (Vosk adds 少々 or は after a short line): the rest must be
+    // exactly a line in reach. Runs only when the whole answer is no line, decoys included.
+    const words = said.filter(function (w) { return w !== "[unk]"; });
+    for (let a = 0; a <= 1; a += 1) {
+      for (let b = 0; b <= 1; b += 1) {
+        if (!a && !b) continue;
+        const part = words.slice(a, words.length - b);
+        if (part.length < 1 || part.length === words.length) continue;
+        const k = kanaForm(part.join(""));
+        const g = gram.filter(function (x) { return x.key === k; })[0];
+        if (g && !g.decoy) return g.line;
+      }
+    }
     // Not exactly a line (a dropped or extra word, "ですか" for "です"): score the words with
     // the kana matcher. The best line must be in reach, pass, and beat every decoy.
     const heard = splitUnits(key);
