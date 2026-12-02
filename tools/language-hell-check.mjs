@@ -297,8 +297,7 @@ if (DATA_JA && DATA_JA.talks) {
     // Particles are spelled as said (watashi wa, eki e, konnichiwa); the hint spells them as written (ha, he).
     const written = sub(e.romaji).split(" ").map((w) => (w === "wa" ? "ha" : w === "e" ? "he" : w.replace(/^(konnichi|konban)wa$/, "$1ha"))).join("");
     check(hint === written, `${where}: romaji "${e.romaji}" is not the canonical hint "${hint}" (particles as said: wa, e)`);
-    // Exception: へ after ん stays "he" (typed without spaces, "byouin e" would read as びょういね).
-    check(!/(^| )ha( |$)/.test(e.romaji) && !/(^| )[a-z']*[^n ] he( |$)|^he /.test(e.romaji) && !/(konnichi|konban)ha/.test(e.romaji), `${where}: romaji "${e.romaji}" spells the particle は/へ as written; use wa / e`);
+    check(!/(^| )(ha|he)( |$)/.test(e.romaji) && !/(konnichi|konban)ha/.test(e.romaji), `${where}: romaji "${e.romaji}" spells the particle は/へ as written; use wa / e`);
   };
   const jaWarnings = [];
   // Polite form: every sentence ends in a polite ending or is a set phrase beginners learn whole.
