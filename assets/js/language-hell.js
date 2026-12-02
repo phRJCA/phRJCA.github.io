@@ -2604,12 +2604,28 @@
     s = s.replace(/\b(\d{1,2})(:00)?\b/g, function (m, n) { return NUM_WORDS[+n] || m; });
     s = norm(s, hero.name);
     SPOKEN_FORMS.forEach(function (f) { s = s.replace(f[0], f[1]); });
-    return s ? s.split(" ") : [];
+    // Hesitations ("uh, hi") are not words of the line.
+    const words = s ? s.split(" ") : [];
+    return words.filter(function (w) { return ["uh", "um", "er", "erm", "ah", "hmm", "mm"].indexOf(w) < 0; });
   }
   function goalWords(goal) {
     let s = goal;
     SPOKEN_FORMS.forEach(function (f) { s = s.replace(f[0], f[1]); });
     return s.split(" ");
+  }
+  // Words a recognizer writes for a short word said alone ("hi" comes back as "high").
+  // Only counted when the line wants that word, so "by five o'clock" stays "by".
+  const SOUNDS_LIKE = {
+    hi: ["high", "hai", "hy"], i: ["hi", "eye", "aye"], bye: ["by", "buy", "bi"],
+    yes: ["yeah", "yep", "yah"], hello: ["hallo", "hullo"], hey: ["hay", "hei"], there: ["their"],
+    you: ["ya", "u"], see: ["sea", "c"], to: ["too", "two"], here: ["hear"], night: ["knight"],
+    morning: ["mourning"], wait: ["weight"], ok: ["k", "kay"]
+  };
+  function sameWord(h, w) {
+    return h === w || (!!SOUNDS_LIKE[w] && SOUNDS_LIKE[w].indexOf(h) >= 0);
+  }
+  function hasWord(list, w) {
+    return list.some(function (h) { return sameWord(h, w); });
   }
   // 1 = every word right, in order; each missing, extra or wrong word costs 1/len.
   function wordScore(heard, want) {
@@ -2617,7 +2633,7 @@
     for (let i = 0; i <= heard.length; i += 1) {
       d[i] = [i];
       for (let j = 1; j <= want.length; j += 1) {
-        d[i][j] = i === 0 ? j : Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (heard[i - 1] === want[j - 1] ? 0 : 1));
+        d[i][j] = i === 0 ? j : Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (sameWord(heard[i - 1], want[j - 1]) ? 0 : 1));
       }
     }
     return Math.max(0, 1 - d[heard.length][want.length] / Math.max(want.length, 1));
@@ -2625,7 +2641,8 @@
   // Small words a learner may drop or Whisper may mishear without changing the
   // meaning. The lesson words (teacher, school, work...) are never in here.
   const FUNCTION_WORDS = ["a", "an", "the", "at", "to", "in", "on", "of", "for", "by", "is", "am", "are", "do",
-    "does", "i", "you", "your", "my", "me", "we", "it", "this", "that", "and", "be", "very", "please"];
+    "does", "i", "you", "your", "my", "me", "we", "it", "this", "that", "and", "be", "very", "please",
+    "o'clock"]; // recognizers write "five o'clock" as "5:00"
   // Short lines must be said exactly. Longer ones may miss about one word in four,
   // but only small words: every content word of the line has to be heard, and no
   // other content word may be said, or "I am a teacher" would pass for "I am a
@@ -2634,9 +2651,23 @@
     if (want.length <= 2) return score === 1;
     const small = function (w) { return FUNCTION_WORDS.indexOf(w) >= 0; };
     heard = heard || [];
-    const allSaid = want.every(function (w) { return small(w) || heard.indexOf(w) >= 0; });
-    const nothingElse = heard.every(function (w) { return small(w) || want.indexOf(w) >= 0; });
+    const allSaid = want.every(function (w) { return small(w) || hasWord(heard, w); });
+    const nothingElse = heard.every(function (h) {
+      return small(h) || want.some(function (w) { return sameWord(h, w); });
+    });
     return allSaid && nothingElse && score >= 0.75;
+  }
+  function saysLine(said, line) {
+    const want = goalWords(norm(line, hero.name));
+    const heard = spokenWords(said);
+    return speakPass(wordScore(heard, want), want, heard);
+  }
+  function heardOtherLine(said, line) {
+    if (saysLine(said, line)) return false;
+    const mine = norm(line, hero.name);
+    return Object.keys(GLOSS).some(function (raw) {
+      return norm(raw, hero.name) !== mine && saysLine(said, raw);
+    });
   }
   function speakMatch(text) {
     const heard = spokenWords(text);
@@ -2646,6 +2677,13 @@
       const want = goalWords(m.goal);
       const score = wordScore(heard, want);
       if (!best || score > best.score) best = { mon: m, score: score, want: want };
+    });
+    // Barrels, chests, doors and shrines answer to their line too, like typing them.
+    objects.forEach(function (o) {
+      if (!inReachObj(o)) return;
+      const want = goalWords(o.goal);
+      const score = wordScore(heard, want);
+      if (!best || score > best.score) best = { obj: o, score: score, want: want };
     });
     if (best) best.pass = speakPass(best.score, best.want, heard);
     return best;
@@ -2661,6 +2699,20 @@
     if (!best) {
       toast(t("speakHeard", { text: text }) + " " + t("speakNoTarget"));
       return { hit: false };
+    }
+    if (best.obj) {
+      if (best.pass) {
+        toast(t("speakHeard", { text: text }) + " ✓");
+        typed = "";
+        best.obj.typed = "";
+        target = null;
+        objTarget = null;
+        openObject(best.obj);
+        return { hit: true, score: best.score, obj: best.obj.kind };
+      }
+      sfx.miss();
+      toast(t("speakHeard", { text: text }) + " " + t("speakMiss"));
+      return { hit: false, score: best.score, obj: best.obj.kind };
     }
     if (best.pass && monsters.indexOf(best.mon) >= 0) {
       toast(t("speakHeard", { text: text }) + " ✓");
@@ -2710,13 +2762,25 @@
   function canSpeak() {
     return speakOn && SPEAK && mode === "play" && !speakBusy && !stunned();
   }
+  // The lines the player could be saying: monsters a step beyond reach (they close in while
+  // you talk) and nearby barrels, chests, doors and shrines. Vosk only listens for these.
+  function speakLines() {
+    const out = [];
+    monsters.forEach(function (m) {
+      if (m.goal && chebyshev(hero.x, hero.y, m.x, m.y) <= reachOf(hero) + 2) out.push(m.goal);
+    });
+    objects.forEach(function (o) {
+      if (o.goal && (o.kind === "door" || !o.opened) && chebyshev(hero.x, hero.y, o.x, o.y) <= 2) out.push(o.goal);
+    });
+    return out;
+  }
   function beginListen() {
     if (!canSpeak() || SPEAK.isListening()) return;
     if (!SPEAK.isReady()) {
       loadSpeech();
       return;
     }
-    SPEAK.start(endListen).then(function () {
+    SPEAK.start(endListen, null, speakLines()).then(function () {
       toast(t("speakListening"));
       speakIndicator();
     }, function () {
@@ -2731,7 +2795,21 @@
     SPEAK.stop().then(function (r) {
       speakBusy = false;
       speakIndicator();
-      if (mode === "play") onHeard(r.text);
+      let text = r.text;
+      let alts = r.alts || [];
+      // Vosk always picks one of the lines it was given. If Chrome's best guess is clearly a
+      // different game line ("bye" when Vosk chose "goodbye"), believe Chrome.
+      if (r.engine === "vosk" && r.web && r.web.text && heardOtherLine(r.web.text, r.text)) {
+        text = r.web.text;
+        alts = r.web.alts || [];
+      }
+      // The browser recognizer gives several guesses; take the first that strikes.
+      alts.some(function (alt) {
+        const b = speakMatch(alt);
+        if (b && b.pass) text = alt;
+        return b && b.pass;
+      });
+      if (mode === "play") onHeard(text);
     }, function () {
       speakBusy = false;
       speakIndicator();
@@ -8629,6 +8707,9 @@
         });
       },
       transcribe: function (url, noise) { return SPEAK.transcribeUrl(url, noise); },
+      // What the game does with recognised text (the browser recognizer can't take files).
+      heard: function (text) { return onHeard(text); },
+      get objects() { return objects; },
       speakScore: function (text, goal) {
         const want = goalWords(norm(goal, hero.name));
         const heard = spokenWords(text);
@@ -8637,7 +8718,8 @@
       },
       speakMatch: function (text) {
         const b = speakMatch(text);
-        return b && { id: b.mon.type.id, goal: b.mon.goal, score: b.score, pass: b.pass };
+        if (!b) return null;
+        return { id: b.obj ? b.obj.kind : b.mon.type.id, goal: (b.obj || b.mon).goal, score: b.score, pass: b.pass };
       },
       teleport: function (x, y) {
         hero.x = x;
