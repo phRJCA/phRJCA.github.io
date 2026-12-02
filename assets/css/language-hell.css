@@ -1086,18 +1086,27 @@
   border-color: #e11d48;
 }
 
+/* Empty-slot name, centred like a placeholder. It was 0.42rem (6.7px): unreadable.
+   Small ring/amulet slots are ~27px wide, so the name may spill past the edge. */
 .hell-equip-k {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0.08rem;
-  color: #8a6a28;
-  font-size: 0.42rem;
+  left: -0.6rem;
+  right: -0.6rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #a8873a;
+  font-size: 0.6rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
   text-align: center;
+  text-shadow: 0 1px 0 #000;
   pointer-events: none;
+}
+
+/* Let the empty-slot name spill out of the small ring/amulet boxes instead of clipping. */
+.hell-equip-slot.is-empty {
+  overflow: visible;
 }
 
 .hell-equip-slot:not(.is-empty) .hell-equip-k {
