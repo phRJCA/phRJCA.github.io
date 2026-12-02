@@ -169,10 +169,16 @@
   function isJa() {
     return study === "ja";
   }
-  // Romaji under kana lines (study=ja); players who read kana can turn it off and keep meanings.
+  // Romaji under kana lines (study=ja): "auto" shows it while a line has kana not yet learned
+  // at the kana school, "always" / "off" override. Stored "auto" | "1" | "0"; the old on/off
+  // toggle's "1" (or nothing) means auto.
   const ROMAJI_HINT_KEY = "rjca-language-hell-romaji";
-  let romajiHint = true;
-  try { romajiHint = localStorage.getItem(ROMAJI_HINT_KEY) !== "0"; } catch (err) { /* ignore */ }
+  const ROMAJI_MODES = ["auto", "always", "off"];
+  let romajiMode = "auto";
+  try {
+    const rm = localStorage.getItem(ROMAJI_HINT_KEY);
+    romajiMode = rm === "0" ? "off" : rm === "always" ? "always" : "auto";
+  } catch (err) { /* ignore */ }
   // Japanese talk packs as kana strings (the same shape as DATA.talks) plus an index from
   // each kana line to its { ja, romaji, en, kr } entry, for meanings and romaji hints.
   const JA_TALKS = {};
@@ -1917,6 +1923,13 @@
   function romajiOf(raw) {
     if (!isKanaLine(raw)) return "";
     return ROMAJI.toRomaji(lineOf(raw, hero && hero.name));
+  }
+  // Romaji on fight, object and tutor labels, by the Romaji hints setting (romajiMode).
+  // Auto: only while the line has kana the player has not learned at the kana school.
+  function helpRomaji(raw) {
+    if (!isKanaLine(raw) || romajiMode === "off") return "";
+    if (romajiMode === "auto" && KANA && KANA.knowsLine(lineOf(raw, hero && hero.name))) return "";
+    return romajiOf(raw);
   }
 
   // Kana label parts for typed romaji: done kana, letters not yet turned into kana,
@@ -4210,9 +4223,10 @@
         }, t("hintsHelp")));
       }
       if (isJa()) {
-        box.appendChild(settingButton(t("romajiLabel"), romajiHint ? t("on") : t("off"), function () {
-          romajiHint = !romajiHint;
-          storeSetting(ROMAJI_HINT_KEY, romajiHint ? "1" : "0");
+        const romajiLabel = { auto: t("romajiAuto"), always: t("hintAlways"), off: t("hintOff") };
+        box.appendChild(settingButton(t("romajiLabel"), romajiLabel[romajiMode], function () {
+          romajiMode = ROMAJI_MODES[(ROMAJI_MODES.indexOf(romajiMode) + 1) % ROMAJI_MODES.length];
+          storeSetting(ROMAJI_HINT_KEY, romajiMode === "always" ? "always" : romajiMode === "off" ? "0" : "auto");
         }, t("romajiHelp")));
       }
       box.appendChild(settingButton(t("voiceLabel"), voiceOnTarget ? t("on") : t("off"), function () {
@@ -4259,7 +4273,7 @@
       line.querySelector(".is-next").textContent = sp.next;
       line.querySelector(".is-left").textContent = sp.rest;
       const jm = els.tutor.querySelector(".hell-tutor-meaning");
-      const bits = tutorStep === 1 ? [romajiHint ? romajiOf(tutorLine()) : "", glossOf(tutorLine())].filter(Boolean) : [];
+      const bits = tutorStep === 1 ? [helpRomaji(tutorLine()), glossOf(tutorLine())].filter(Boolean) : [];
       jm.hidden = !bits.length;
       jm.textContent = bits.join(" · ");
       const jn = els.tutor.querySelector(".hell-tutor-note");
@@ -7565,7 +7579,8 @@
       const dots = left > 1 ? Math.min(left, 5) : 0;
       const badgeW = dots ? dots * 7 - 2 : 0;
       const w = Math.min(vw * 0.72, pad * 2 + textW + (dots ? gap + badgeW : 0));
-      const hint = hintMode === "always" ? (kana ? [romajiHint ? romajiOf(m.raw) : "", glossOf(m.raw)].filter(Boolean).join(" · ") : glossOf(m.raw)) : "";
+      const hint = kana ? [helpRomaji(m.raw), hintMode === "always" ? glossOf(m.raw) : ""].filter(Boolean).join(" · ")
+        : hintMode === "always" ? glossOf(m.raw) : "";
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
@@ -7591,8 +7606,8 @@
       const textW = ctx.measureText(shown).width;
       const w = Math.min(vw * 0.72, pad * 2 + textW);
       const wordKey = "word_" + o.raw;
-      const hint = hintMode !== "always" ? ""
-        : isKanaLine(o.raw) ? [romajiHint ? romajiOf(o.raw) : "", glossOf(o.raw)].filter(Boolean).join(" · ")
+      const hint = isKanaLine(o.raw) ? [helpRomaji(o.raw), hintMode === "always" ? glossOf(o.raw) : ""].filter(Boolean).join(" · ")
+        : hintMode !== "always" ? ""
         : lang() !== "en" && UI.en[wordKey] ? t(wordKey) : "";
       let hw = 0;
       if (hint) {
@@ -8491,7 +8506,6 @@
     fillSettings();
     els.tutor.querySelector("h2").textContent = t("chroniclerName");
     els.tutor.querySelector(".hell-card-lead").textContent = t(tutorStep === 2 ? "tutorStep2" : "tutorStep1");
-    if (tutorStep === 2 && KANA && KANA.active()) els.tutor.querySelector(".hell-card-lead").textContent = t("kanaTutorStep2");
     document.getElementById("btn-tutor").textContent = t(tutorStep === 2 ? "tutorGo" : "tutorSkip");
   }
 
@@ -9659,6 +9673,7 @@
     KANA.init({
       t: t,
       lang: lang,
+      study: function () { return study; },
       hero: function () { return hero; },
       save: save,
       playUrl: playUrl,
