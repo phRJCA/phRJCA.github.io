@@ -458,6 +458,16 @@
   }
 }
 
+/* Mic level meter: the game sets --speak-level (0..1) while the mic is open. */
+.hell-speak {
+  box-shadow: 0 0 0 calc(var(--speak-level, 0) * 6px) rgba(110, 231, 197, 0.45);
+  transition: box-shadow 0.08s linear;
+}
+
+.hell-speak.is-listening {
+  box-shadow: 0 0 0 calc(var(--speak-level, 0) * 6px) rgba(252, 165, 165, 0.6);
+}
+
 .hell-spell.is-ready {
   background: #1d4ed8;
   color: #fff;
@@ -1752,6 +1762,14 @@
   font-size: 0.8rem;
 }
 
+.hell-settings-note {
+  flex-basis: 100%;
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
 .hell-calm-hint {
   margin-top: 1rem;
   padding: 0.75rem;
@@ -1789,7 +1807,8 @@
   }
 
   .hell-top {
-    max-width: 48%;
+    /* Wide enough for "Cathedral 1: Introductions" on one line, still clear of the minimap. */
+    max-width: min(60%, 13.5rem, calc(100% - 8rem));
     /* Below the Mute / zoom / Map / Menu row, which needs the full width here. */
     top: 2.6rem;
   }
@@ -1975,6 +1994,11 @@
   }
 
   .hell-kana-chart {
+    grid-column: 1 / -1;
+  }
+
+  /* Words and Kanji have no row list: the drill takes the whole width. */
+  .hell-kana-drill.is-full {
     grid-column: 1 / -1;
   }
 }
@@ -2317,6 +2341,19 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* Kanji words (up to three kanji, readings up to six kana): wider cells, one line each. */
+.hell-kana-grid.is-kanji {
+  grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr));
+}
+
+.hell-kana-grid.is-kanji .hell-kana-cell-k,
+.hell-kana-grid.is-kanji .hell-kana-cell-r {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .hell-kana-cell {
   display: grid;
   justify-items: center;
@@ -2429,11 +2466,14 @@
   }
 
   .hell-kana-tabs {
-    gap: 0.5rem;
+    gap: 0.1rem;
   }
 
   .hell-kana-tabs button {
-    font-size: 0.74rem;
+    padding-left: 0.1rem;
+    padding-right: 0.1rem;
+    font-size: 0.7rem;
+    letter-spacing: -0.01em;
   }
 }
 
@@ -2443,4 +2483,197 @@
   margin-top: 0.3rem;
   font-size: 0.8rem;
   color: #fde68a;
+}
+
+/* Japanese study: furigana over kanji words (rubyHtml) in the talk card, phrasebook,
+   summary and bestiary. Extra line height so stacked rows never collide. */
+#talk-body rt,
+.hell-pb-en rt,
+.hell-sum-list rt,
+.hell-bestiary-lines rt {
+  font-size: max(0.6em, 10px);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #c9b98f;
+  font-family: "Noto Sans JP", sans-serif;
+}
+#talk-body ruby,
+.hell-pb-en ruby,
+.hell-sum-list ruby,
+.hell-bestiary-lines ruby {
+  ruby-position: over;
+  ruby-align: center;
+}
+#talk-body:has(ruby),
+.hell-pb-en:has(ruby),
+.hell-sum-list li:has(ruby),
+.hell-bestiary-lines li:has(ruby) {
+  line-height: 1.9;
+}
+/* The bestiary is parchment: darker readings. */
+.hell-bestiary-lines rt {
+  color: #6f5a34;
+}
+/* Kanji met so far, under the inn phrasebook (study=ja). */
+.hell-kanji-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.4rem;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.hell-kanji-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.hell-kanji-word {
+  font-size: 1.25rem;
+  line-height: 1.9;
+}
+.hell-kanji-list rt {
+  font-size: max(0.5em, 10px);
+  color: #c9b98f;
+}
+
+/* Kana school: a kanji word's example sentence (reading, romaji and meaning after the answer). */
+.hell-kana-ex {
+  width: 100%;
+  max-width: 24rem;
+  margin: 0.15rem 0 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  text-align: center;
+}
+
+.hell-kana .hell-kana-ex p {
+  margin: 0;
+}
+
+.hell-kana .hell-kana-ex-ja {
+  font: 500 1.05rem/1.9 "Noto Sans JP", sans-serif;
+  color: var(--text);
+}
+
+.hell-kana-ex-ja rt {
+  font-size: 0.55em;
+  color: var(--muted);
+}
+
+.hell-kana-ex-ja ruby.is-word {
+  color: var(--accent);
+}
+
+.hell-kana .hell-kana-ex-r {
+  font-size: 0.8rem;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.hell-kana .hell-kana-ex-m {
+  font-size: 0.8rem;
+  color: #fde68a;
+}
+
+/* Words tab: a dot while new words wait to be read. */
+.hell-kana-tabs button.is-new::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: #fde68a;
+  vertical-align: super;
+/* Kanji card: a tapped kanji word's reading, meaning and example (showKanjiPeek). */
+.hell-kanji-tap {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.hell-kanji-tap:hover,
+.hell-kanji-tap:focus-visible {
+  background: rgba(253, 230, 138, 0.14);
+  outline: none;
+}
+.hell-kanji-peek {
+  position: absolute;
+  z-index: 60;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  background: rgba(12, 12, 18, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: #e8eaef;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+.hell-kanji-peek[hidden] {
+  display: none;
+}
+.hell-kanji-peek p {
+  margin: 0 0 0.3rem;
+}
+.hell-kanji-peek p:last-child {
+  margin-bottom: 0;
+}
+.hell-peek-word {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: 1.6rem;
+  line-height: 1.3;
+}
+.hell-peek-ex ruby {
+  ruby-align: center;
+}
+.hell-peek-read {
+  font-size: 1rem;
+  color: #fde68a;
+}
+.hell-peek-mean {
+  color: #6ee7c5;
+  font-weight: 600;
+}
+.hell-peek-ex {
+  font-size: 1rem;
+  line-height: 1.9;
+}
+.hell-peek-ex rt {
+  font-size: max(0.6em, 10px);
+  color: #c9b98f;
+}
+.hell-peek-gloss {
+  font-size: 0.8rem;
+  color: #fde68a;
+}
+/* First meeting with a kanji word: the word, then its example sentence with readings. */
+.hell-toast-kanji,
+.hell-toast-ex {
+  display: block;
+}
+.hell-toast-ex {
+  margin-top: 0.25rem;
+  font-weight: 500;
+  color: #e8eaef;
+  line-height: 1.9;
+}
+.hell-toast-ex rt {
+  font-size: max(0.6em, 10px);
+  color: #c9b98f;
+}
+.hell-toast-ex small {
+  display: block;
+  line-height: 1.3;
+  color: #fde68a;
+  font-size: 0.78rem;
+}
+.hell-toast:has(.hell-toast-ex) {
+  width: min(22rem, 90%);
 }

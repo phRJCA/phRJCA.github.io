@@ -72,7 +72,34 @@
   function toHira(s) {
     return s.replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); });
   }
+  // Lines may carry their own readings: 日本[にほん]. Each one read is remembered, so a
+  // recognizer that writes 日本 for that line is read the same way.
+  const LEARNED = {};
+  const RUBY_RE = /([\u3400-\u9fff々]+)\[([ぁ-ゖァ-ヺー]+)\]/g;
+  function readRuby(s) {
+    return String(s || "").replace(RUBY_RE, function (m, kanji, kana) {
+      LEARNED[kanji] = toHira(kana);
+      return kana;
+    });
+  }
+  // Every reading in the game's Japanese lines, learned once (the heard side may come first).
+  let learnedAll = false;
+  function learnAll() {
+    if (learnedAll) return;
+    const data = typeof window !== "undefined" ? window.LANGUAGE_HELL_DATA_JA : null;
+    if (!data) return;
+    learnedAll = true;
+    (function walk(o) {
+      if (typeof o === "string") { if (o.indexOf("[") >= 0) readRuby(o); }
+      else if (o && typeof o === "object") Object.keys(o).forEach(function (k) { walk(o[k]); });
+    })(data);
+  }
   function readKanji(s) {
+    learnAll();
+    s = readRuby(s);
+    Object.keys(LEARNED).sort(function (a, b) { return b.length - a.length; }).forEach(function (k) {
+      if (s.indexOf(k) >= 0) s = s.split(k).join(LEARNED[k]);
+    });
     READ_KEYS.forEach(function (k) { if (s.indexOf(k) >= 0) s = s.split(k).join(READINGS[k]); });
     return s.replace(/\d+/g, function (n) { return DIGITS[+n] || n; });
   }
@@ -148,8 +175,8 @@
     return score >= 0.85;
   }
   function score(heardText, goal) {
-    const h = heardUnits(heardText);
     const w = units(goal);
+    const h = heardUnits(heardText);
     const sc = editScore(h, w);
     return { score: sc, pass: pass(sc, w), heard: h.join(""), want: w.join("") };
   }
@@ -163,7 +190,7 @@
   // alias(kana) may give a model word written in kanji for a kana span (一日 for いちにち).
   function segment(line, has, alias) {
     const out = [];
-    const text = String(line || "").normalize("NFKC").replace(/\{name\}|[A-Za-z][A-Za-z'-]*/g, "\u0001");
+    const text = readRuby(String(line || "").normalize("NFKC")).replace(/\{name\}|[A-Za-z][A-Za-z'-]*/g, "\u0001");
     text.split(/([^ぁ-ゖァ-ヺー\u0001]+|\u0001)/).forEach(function (chunk) {
       // The hero's name: Vosk can't know it, so the grammar takes any sound ([unk]) there.
       if (chunk === "\u0001") out.push("[unk]");
@@ -190,8 +217,99 @@
     return best[n] ? best[n].words : [];
   }
 
+  // --- Feedback for the learner ------------------------------------------------------------
+  // A line as shown on screen: readings dropped (日本[にほん] -> 日本).
+  function plain(text) {
+    return String(text || "").replace(/\[[ぁ-ゖァ-ヺー]+\]/g, "");
+  }
+  // The same in kana (readings and known kanji read), for romaji and for comparing by eye.
+  function kanaText(text) {
+    return readKanji(String(text || "").normalize("NFKC"));
+  }
+  // One mora folded for comparison (the particle and twin-kana spellings of kanaForm).
+  function foldUnit(u) {
+    return toHira(u).replace(/は/g, "わ").replace(/へ/g, "え").replace(/を/g, "お").replace(/づ/g, "ず").replace(/ぢ/g, "じ");
+  }
+  // The goal line with the morae that were not heard in ［ ］ ("わたしは ［ねこ］です"), or "" when
+  // every mora was heard. Long vowels may show up as missed; this is a hint, not the score.
+  function missHint(heardText, goal) {
+    // Kanji with a reading (日本[にほん]) stay one group: shown as kanji when all of it was heard,
+    // as 日本（にほん） inside the brackets when not. Other text is read to kana.
+    const toks = [];
+    const groups = [];
+    const src = String(goal || "").normalize("NFKC");
+    let at = 0;
+    function addKana(g, group) {
+      for (let i = 0; i < g.length; i += 1) {
+        const c = g.charAt(i);
+        if (/[ぁ-ゖァ-ヺー]/.test(c)) {
+          const prev = toks[toks.length - 1];
+          if (SMALL.indexOf(toHira(c)) >= 0 && prev && prev.mora && prev.group === group) prev.text += c;
+          else toks.push({ text: c, mora: true, group: group });
+        } else toks.push({ text: c, mora: false, group: group });
+      }
+    }
+    src.replace(RUBY_RE, function (m, kanji, kana, pos) {
+      addKana(kanaText(src.slice(at, pos)), -1);
+      groups.push({ kanji: kanji, kana: kana });
+      addKana(kana, groups.length - 1);
+      at = pos + m.length;
+      return m;
+    });
+    addKana(kanaText(src.slice(at)), -1);
+    const want = toks.filter(function (t) { return t.mora; });
+    const heard = splitUnits(toHira(kanaText(heardText)).replace(/[^ぁ-ゖー]/g, ""));
+    const W = want.map(function (t) { return foldUnit(t.text); });
+    const H = heard.map(foldUnit);
+    const d = [];
+    for (let i = 0; i <= H.length; i += 1) {
+      d[i] = [];
+      for (let j = 0; j <= W.length; j += 1) {
+        if (!i || !j) d[i][j] = i + j;
+        else d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (H[i - 1] === W[j - 1] ? 0 : 1));
+      }
+    }
+    let i = H.length;
+    let j = W.length;
+    while (j > 0) {
+      if (i > 0 && d[i][j] === d[i - 1][j - 1] + (H[i - 1] === W[j - 1] ? 0 : 1)) {
+        want[j - 1].ok = H[i - 1] === W[j - 1];
+        i -= 1;
+        j -= 1;
+      } else if (i > 0 && d[i][j] === d[i - 1][j] + 1) i -= 1;
+      else { want[j - 1].ok = false; j -= 1; }
+    }
+    if (want.every(function (t) { return t.ok; })) return "";
+    // Under half the line heard: that was another line (or noise), so no part to point at.
+    if (want.filter(function (t) { return t.ok; }).length * 2 < want.length) return "";
+    toks.forEach(function (t) { if (t.group >= 0 && t.mora && !t.ok) groups[t.group].miss = true; });
+    const missAt = toks.map(function (t) { return t.group >= 0 ? !!groups[t.group].miss : t.mora && !t.ok; });
+    // A space or mark between two missed parts stays inside one bracket.
+    toks.forEach(function (t, i) {
+      if (t.mora || t.group >= 0) return;
+      let a = i - 1;
+      let b = i + 1;
+      while (a >= 0 && !toks[a].mora && toks[a].group < 0) a -= 1;
+      while (b < toks.length && !toks[b].mora && toks[b].group < 0) b += 1;
+      missAt[i] = a >= 0 && b < toks.length && missAt[a] && missAt[b];
+    });
+    let out = "";
+    let open = false;
+    toks.forEach(function (t, i) {
+      const g = t.group >= 0 ? groups[t.group] : null;
+      const miss = missAt[i];
+      if (miss && !open) { out += "［"; open = true; }
+      if (!miss && open) { out += "］"; open = false; }
+      if (!g) out += t.text;
+      else if (!toks[i - 1] || toks[i - 1].group !== t.group) out += g.miss ? g.kanji + "（" + g.kana + "）" : g.kanji;
+    });
+    if (open) out += "］";
+    return out;
+  }
+
   const api = {
     kanaForm: kanaForm, units: units, heardUnits: heardUnits, editScore: editScore, pass: pass, score: score, segment: segment,
+    plain: plain, kanaText: kanaText, missHint: missHint,
     READINGS: READINGS
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

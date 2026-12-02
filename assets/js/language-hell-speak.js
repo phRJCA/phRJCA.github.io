@@ -1,12 +1,17 @@
 /* Speak mode engine. Two recognizers listen to the same press of the talk key:
    - Vosk (vosk-browser, small English model, ~41 MB once, then browser cache), offline. It is
      given only the lines in reach (plus "um"/"uh" and [unk]) and picks one or none, which is
-     what makes lone short words like "Hi" work. A match strikes as soon as the key is up.
+     what makes lone short words like "Hi" work.
    - The browser's SpeechRecognition (Chrome/Edge/Safari) for everything Vosk can't place.
-     Chrome sends that audio to Google.
-   Measured on 240 simulated push-to-talk clips: Chrome 71%, Vosk 78%, both 83%.
+     Chrome sends that audio to Google; only while the key is held.
+   Speed: the microphone stays open while Speak mode is in use (warm/cool), with the last 0.4 s
+   kept so a line started with the key is heard whole; a Vosk recognizer for the lines in reach
+   is built before the press (prepare); every partial result goes to the game (onUpdate), which
+   strikes as soon as the player has stopped talking and the answer is safe, without waiting for
+   the key. Hands-free mode uses Vosk alone and starts on voice.
    ?asr=whisper or ?asr=moonshine switch to the older in-browser transformers.js models.
-   The game calls: load(onProgress), start(onMax, track, lines), stop() -> {text, alts}. */
+   The game calls: load(onProgress), warm(), prepare(lines), start(onMax, track, lines, onUpdate),
+   stop() -> {text, alts, engine, web}, finish(), handsFree(on, cb), hush(ms), cool(). */
 (function () {
   // The self-contained build (transformers.web.js imports onnxruntime-web by bare name).
   const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.1/dist/transformers.min.js";
@@ -290,6 +295,7 @@
       return window.Vosk.createModel(VOSK_MODEL);
     }).then(function (m) {
       voskModel = m;
+      if (mic) prepare(wantLines);
       return m;
     }, function () {
       voskFail = true;
@@ -304,126 +310,385 @@
   }
 
   // What Vosk said, as one of the lines, or "" (fillers dropped; any [unk] means no).
-  function voskLine(segs, lines) {
-    const words = segs.join(" ").split(" ").filter(function (w) { return w && FILLERS.indexOf(w) < 0; });
+  function voskLine(text, lines) {
+    const words = String(text || "").split(" ").filter(function (w) { return w && FILLERS.indexOf(w) < 0; });
     if (words.indexOf("[unk]") >= 0) return "";
     const said = words.join(" ");
     return lines.indexOf(said) >= 0 ? said : "";
   }
 
-  function voskStart(track, lines) {
-    if (!voskModel || !lines.length) return null;
+  // --- The warm microphone ------------------------------------------------------------------
+  // While Speak mode is on (and the game is being played) the microphone stays open, so a press
+  // costs nothing: no permission round trip, no audio start-up, and the last PREROLL_MS of sound
+  // before the press is kept, so a line started together with the key is heard whole. Nothing
+  // leaves this page until the key is held; the level is only used for the meter and to tell
+  // when the player has stopped talking.
+  const CHUNK = 2048; // ~43 ms at 48 kHz: how often Vosk and the level update
+  const PREROLL_MS = 400;
+  let mic = null;
+  let warming = null;
+
+  function warm(track) {
+    if (!combo || !navigator.mediaDevices) return Promise.resolve(false);
+    if (mic && (!track || mic.track === track)) return Promise.resolve(true);
+    if (track && mic) cool();
+    if (warming) return warming;
+    warming = (track ? Promise.resolve(null) : navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    })).then(function (stream) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      const tr = track || stream.getAudioTracks()[0];
+      const m = {
+        stream: stream, track: tr, ctx: ctx, rate: ctx.sampleRate,
+        ring: new Float32Array(Math.ceil(ctx.sampleRate * PREROLL_MS / 1000 / CHUNK + 1) * CHUNK), ringAt: 0,
+        level: 0, floor: 0.01, voice: false, run: 0, sinceVoice: 1e9, chunkMs: CHUNK / ctx.sampleRate * 1000
+      };
+      m.src = ctx.createMediaStreamSource(new MediaStream([tr]));
+      m.node = ctx.createScriptProcessor(CHUNK, 1, 1);
+      m.node.onaudioprocess = function (e) { onChunk(m, e.inputBuffer.getChannelData(0)); };
+      m.src.connect(m.node);
+      m.node.connect(ctx.destination);
+      if (ctx.state === "suspended") ctx.resume();
+      mic = m;
+      warming = null;
+      prepare(wantLines);
+      return true;
+    }, function (err) {
+      warming = null;
+      throw err;
+    });
+    return warming;
+  }
+
+  function cool() {
+    if (sess) finish();
+    const m = mic;
+    mic = null;
+    if (!m) return;
+    dropPrepared();
+    try { m.node.disconnect(); m.src.disconnect(); } catch (err) { /* ignore */ }
+    if (m.stream) m.stream.getTracks().forEach(function (tr) { tr.stop(); });
+    m.ctx.close();
+  }
+
+  // Level and a simple voice detector: the floor follows the quietest recent sound (fast down,
+  // slow up), and voice is anything ~10 dB above it.
+  function onChunk(m, data) {
+    let p = 0;
+    for (let i = 0; i < data.length; i += 1) p += data[i] * data[i];
+    const rms = Math.sqrt(p / data.length);
+    m.floor = rms < m.floor ? m.floor * 0.6 + rms * 0.4 : Math.min(m.floor * 1.003, 0.05);
+    const loud = rms > Math.max(m.floor * 3.2, 0.004);
+    m.run = loud ? m.run + 1 : 0;
+    if (loud) m.sinceVoice = 0;
+    else m.sinceVoice += m.chunkMs;
+    m.level = Math.min(1, rms * 12);
+    m.ring.set(data, m.ringAt);
+    m.ringAt = (m.ringAt + data.length) % m.ring.length;
+    const s = sess;
+    if (s && s.v) {
+      try { s.v.rec.acceptWaveformFloat(data, m.rate); } catch (err) { /* recognizer gone */ }
+      if (m.run >= 2) s.voiced = true;
+      if (s.voiced) s.silentMs = m.sinceVoice;
+      update(s);
+    } else if (s) {
+      if (m.run >= 2) s.voiced = true;
+      if (s.voiced) s.silentMs = m.sinceVoice;
+      update(s);
+    }
+    if (hands && !sess && m.run >= 2 && performance.now() > hushUntil) handsStart();
+  }
+
+  function preroll(m, ms) {
+    const n = Math.min(m.ring.length, Math.round(m.rate * ms / 1000 / CHUNK) * CHUNK);
+    const out = new Float32Array(n);
+    const start = (m.ringAt - n + m.ring.length) % m.ring.length;
+    for (let i = 0; i < n; i += 1) out[i] = m.ring[(start + i) % m.ring.length];
+    return out;
+  }
+
+  // --- Recognizers made before they are needed --------------------------------------------
+  // The game says which lines are in reach whenever that changes; a Vosk recognizer for them is
+  // built in the background so a press starts listening at once.
+  let wantLines = [];
+  let prepared = null;
+
+  function linesKey(lines) { return lines.slice().sort().join("|"); }
+
+  function cleanLines(lines) {
+    const want = [];
+    (lines || []).forEach(function (l) { const f = lineForm(l); if (f && want.indexOf(f) < 0) want.push(f); });
+    return want;
+  }
+
+  // Every game line, as decoys: Vosk can then answer with a line that is not in reach (a miss)
+  // instead of forcing what it heard onto one that is.
+  let decoys = [];
+  function grammarFor(lines, withDecoys) {
     const grammar = lines.slice();
     FILLERS.forEach(function (f) { lines.forEach(function (l) { grammar.push(f + " " + l); }); });
+    if (withDecoys) decoys.forEach(function (d) { if (grammar.indexOf(d) < 0) grammar.push(d); });
     grammar.push("[unk]");
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new Ctx();
-    const rec = new voskModel.KaldiRecognizer(ctx.sampleRate, JSON.stringify(grammar));
-    const v = { ctx: ctx, rec: rec, segs: [], waiters: [] };
-    rec.on("result", function (m) {
-      const t = (m && m.result && m.result.text) || "";
-      if (t) v.segs.push(t);
+    return grammar;
+  }
+
+  function makeVosk(lines) {
+    if (!voskModel || !mic || !lines.length) return null;
+    const grammar = grammarFor(lines, useDecoys);
+    const rec = new voskModel.KaldiRecognizer(mic.rate, JSON.stringify(grammar));
+    const v = { rec: rec, key: linesKey(lines), lines: lines, partial: "", partialAt: 0, finals: [], waiters: [], s: null };
+    rec.on("result", function (msg) {
+      const t = (msg && msg.result && msg.result.text) || "";
+      if (t) v.finals.push(t);
+      v.partial = "";
       v.waiters.splice(0).forEach(function (w) { w(); });
+      if (v.s) update(v.s);
     });
-    const src = ctx.createMediaStreamSource(new MediaStream([track]));
-    const node = ctx.createScriptProcessor(4096, 1, 1);
-    node.onaudioprocess = function (e) {
-      try { rec.acceptWaveform(e.inputBuffer); } catch (err) { /* recognizer gone */ }
-    };
-    src.connect(node);
-    node.connect(ctx.destination);
-    v.src = src;
-    v.node = node;
-    if (ctx.state === "suspended") ctx.resume();
+    rec.on("partialresult", function (msg) {
+      const t = (msg && msg.result && msg.result.partial) || "";
+      if (t !== v.partial) { v.partial = t; v.partialAt = performance.now(); }
+      if (v.s) update(v.s);
+    });
     return v;
   }
 
-  async function voskStop(v, lines) {
-    const done = new Promise(function (r) { v.waiters.push(r); });
-    try { v.rec.retrieveFinalResult(); } catch (err) { /* ignore */ }
-    await Promise.race([done, new Promise(function (r) { setTimeout(r, 1200); })]);
-    try { v.node.disconnect(); v.src.disconnect(); } catch (err) { /* ignore */ }
+  function dropVosk(v) {
+    if (!v) return;
+    v.s = null;
     try { v.rec.remove(); } catch (err) { /* ignore */ }
-    v.ctx.close();
-    return voskLine(v.segs, lines);
   }
 
-  // --- One press of the talk key: Vosk and the browser recognizer together ----------------
-  let sess = null;
+  function dropPrepared() {
+    dropVosk(prepared);
+    prepared = null;
+  }
 
-  async function comboStart(onMax, track, lines) {
-    if (sess) return;
-    const want = [];
-    (lines || []).forEach(function (l) { const f = lineForm(l); if (f && want.indexOf(f) < 0) want.push(f); });
-    let mic = null;
-    if (!track) {
-      mic = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-      track = mic.getAudioTracks()[0];
+  function prepare(lines) {
+    wantLines = cleanLines(lines);
+    if (!mic || !voskModel) return;
+    const key = linesKey(wantLines);
+    if (prepared && prepared.key === key) return;
+    dropPrepared();
+    prepared = makeVosk(wantLines);
+  }
+
+  function takeVosk(lines) {
+    let v = null;
+    if (prepared && prepared.key === linesKey(lines)) {
+      v = prepared;
+      prepared = null;
+    } else v = makeVosk(lines);
+    // The next press gets its own, built now.
+    setTimeout(function () { if (mic && !prepared) prepare(wantLines); }, 0);
+    return v;
+  }
+
+  // --- One utterance: Vosk (fed from the warm mic) and, on a press, the browser recognizer ---
+  // The game hears about every change through onUpdate(state) and may strike before the key
+  // is up; see state() for what it gets.
+  let sess = null;
+  let hands = false;
+  let handsCb = null;
+  let hushUntil = 0;
+
+  function state(s) {
+    const v = s.v;
+    let said = "";
+    let raw = "";
+    if (v) {
+      raw = v.finals.concat(v.partial ? [v.partial] : []).join(" ").trim();
+      said = voskLine(raw, s.lines);
     }
-    const s = { mic: mic, lines: want, vosk: voskStart(track, want), web: null };
+    const w = s.web;
+    return {
+      vosk: said, // one of the lines, exactly, or ""
+      voskRaw: raw,
+      voskStableMs: v && v.partialAt ? Math.round(performance.now() - v.partialAt) : 0,
+      web: w ? (w.finals.join(" ") || w.interim).trim() : "",
+      webFinal: !!(w && w.finals.length && !w.interim),
+      webAlts: w ? w.alts : [],
+      voiced: !!s.voiced,
+      silentMs: s.voiced ? Math.round(s.silentMs) : 0,
+      level: mic ? mic.level : 0,
+      handsFree: !!s.hands
+    };
+  }
+
+  function update(s) {
+    if (sess !== s || !s.onUpdate || s.updating) return;
+    s.updating = true;
+    try { s.onUpdate(state(s)); } finally { s.updating = false; }
+  }
+
+  async function comboStart(onMax, track, lines, onUpdate, opts) {
+    if (sess) return;
+    await warm(track);
+    if (!mic) throw new Error("no microphone");
+    const want = cleanLines(lines);
+    const s = { lines: want, v: takeVosk(want), web: null, onUpdate: onUpdate || null, voiced: false, silentMs: 0, t0: performance.now() };
+    if (s.v && !(opts && opts.preroll === false)) {
+      s.v.s = s;
+      // What was said just before the press counts too.
+      const pre = preroll(mic, PREROLL_MS);
+      try { s.v.rec.acceptWaveformFloat(pre, mic.rate); } catch (err) { /* ignore */ }
+    }
+    if (s.v) s.v.s = s;
     sess = s;
     if (useWeb) {
       try {
-        await webStart(null, track);
+        await webStart(null, mic.track);
         s.web = web;
+        web = null; // the session owns it
+        s.web.rec.addEventListener("result", function () { update(s); });
       } catch (err) {
-        if (!s.vosk) {
+        if (!s.v) {
           sess = null;
-          if (mic) mic.getTracks().forEach(function (tr) { tr.stop(); });
           throw err;
         }
       }
-    } else if (!s.vosk) {
+    } else if (!s.v) {
       sess = null;
-      if (mic) mic.getTracks().forEach(function (tr) { tr.stop(); });
       throw new Error("no recognizer");
+    }
+    if (sess !== s) { // finished (early strike) while Chrome was starting
+      if (s.web) { try { s.web.rec.abort(); } catch (err) { /* ignore */ } }
+      return;
     }
     clearTimeout(stopTimer);
     stopTimer = setTimeout(function () { if (sess === s && onMax) onMax(); }, MAX_SECONDS * 1000);
   }
+
+  // End the utterance without an answer (the game already struck from a partial result).
+  function finish() {
+    const s = sess;
+    sess = null;
+    clearTimeout(stopTimer);
+    if (!s) return;
+    dropVosk(s.v);
+    if (s.web) { try { s.web.rec.abort(); } catch (err) { /* ignore */ } }
+  }
+
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   async function comboStop() {
     const s = sess;
     sess = null;
     clearTimeout(stopTimer);
     const t0 = performance.now();
-    await new Promise(function (r) { setTimeout(r, TAIL_MS); });
+    // A quick "Hi" is often let go before its end reaches the recognizers. Wait only as long
+    // as the player is still making sound (up to TAIL_MS), not a fixed tail.
+    while (mic && performance.now() - t0 < TAIL_MS && !(s.voiced && mic.sinceVoice >= 120) && (s.voiced || performance.now() - t0 < 150)) {
+      await wait(20);
+    }
+    // Ask both recognizers for their final answer at the same time.
+    let vDone = Promise.resolve("");
+    if (s.v) {
+      const v = s.v;
+      vDone = new Promise(function (r) { v.waiters.push(r); }).then(function () { return voskLine(v.finals.join(" "), s.lines); });
+      try { v.rec.retrieveFinalResult(); } catch (err) { /* ignore */ }
+      vDone = Promise.race([vDone, wait(1200).then(function () { return voskLine(v.finals.join(" "), s.lines); })]);
+    }
+    let wDone = Promise.resolve(null);
+    if (s.web) {
+      const st = s.web;
+      try { st.rec.stop(); } catch (err) { /* ignore */ }
+      wDone = st.ended.then(function () {
+        if (st.error && st.error !== "no-speech" && st.error !== "aborted") throw new Error(st.error);
+        return { text: (st.finals.join(" ") || st.interim).trim(), alts: st.alts, conf: st.conf };
+      });
+    }
+    const line = await vDone;
+    const voskRaw = s.v ? s.v.finals.join(" ").trim() : "";
+    dropVosk(s.v);
     let out = null;
-    if (s.vosk) {
-      const line = await voskStop(s.vosk, s.lines);
-      if (line) {
-        out = { text: line, alts: [], engine: "vosk" };
-        // Vosk always picks one of the lines it was given, even for a different sentence.
-        // Chrome's answer (if it comes within 0.4 s) lets the game catch that.
-        if (s.web) {
-          web = s.web;
-          const second = await Promise.race([
-            webStop(true).catch(function () { return null; }),
-            new Promise(function (r) { setTimeout(function () { r(null); }, 400); })
-          ]);
-          if (second) out.web = { text: second.text, alts: second.alts, conf: second.conf };
-          else { try { s.web.rec.abort(); } catch (err) { /* ignore */ } }
-          if (web === s.web) web = null;
-        }
+    if (line) {
+      out = { text: line, alts: [], engine: "vosk" };
+      // Vosk always picks one of the lines it was given, even for a different sentence.
+      // Chrome's answer (if it comes within 0.4 s) lets the game catch that.
+      if (s.web) {
+        const second = await Promise.race([wDone.catch(function () { return null; }), wait(400).then(function () { return null; })]);
+        if (second) out.web = second;
+        else { try { s.web.rec.abort(); } catch (err) { /* ignore */ } }
+      }
+    } else if (s.web) {
+      try {
+        const r = await wDone;
+        out = { text: r.text, alts: r.alts, conf: r.conf, engine: "web" };
+      } catch (err) {
+        if (!s.v) throw err;
       }
     }
-    if (!out && s.web) {
-      web = s.web;
-      try { out = await webStop(true); } catch (err) { if (!s.vosk) { stopMic(s); throw err; } }
-    }
-    stopMic(s);
-    out = out || { text: "", alts: [], engine: s.vosk ? "vosk" : "web" };
+    out = out || { text: "", alts: [], engine: s.v ? "vosk" : "web" };
     out.ms = Math.round(performance.now() - t0);
+    out.voskRaw = voskRaw;
     return out;
   }
 
-  function stopMic(s) {
-    if (s.mic) s.mic.getTracks().forEach(function (tr) { tr.stop(); });
+  // --- Hands-free: no key, Vosk only (nothing is sent anywhere) ----------------------------
+  // An utterance starts when the voice detector hears speech (with the sound just before it) and
+  // ends when the game strikes from it or after HANDS_END_MS of quiet.
+  const HANDS_END_MS = 650;
+
+  function handsStart() {
+    if (!wantLines.length || !voskModel) return;
+    const s = { lines: wantLines.slice(), v: takeVosk(wantLines), web: null, onUpdate: null, voiced: true, silentMs: 0, hands: true, t0: performance.now() };
+    if (!s.v) return;
+    s.v.s = s;
+    s.onUpdate = function (st) {
+      if (handsCb && handsCb.update) handsCb.update(st);
+      if (sess === s && st.silentMs >= HANDS_END_MS) handsEnd(s);
+    };
+    sess = s;
+    try { s.v.rec.acceptWaveformFloat(preroll(mic, PREROLL_MS), mic.rate); } catch (err) { /* ignore */ }
+    clearTimeout(stopTimer);
+    stopTimer = setTimeout(function () { if (sess === s) handsEnd(s); }, MAX_SECONDS * 1000);
+  }
+
+  function handsEnd(s) {
+    if (sess !== s) return;
+    comboStop().then(function (r) {
+      if (handsCb && handsCb.done) handsCb.done(r);
+    }, function () { /* ignore */ });
   }
 
   const combo = useWeb || useVosk;
+  // Off: with decoys Vosk wanders onto other lines' words for accented speech (240 accented
+  // clips: 78% -> 65% struck). The offline clip test can still turn them on (voskFile).
+  let useDecoys = false;
+
+  // Offline test (?debug=1): one audio file through a fresh Vosk recognizer for `lines`.
+  async function voskFile(url, lines, withDecoys) {
+    await loadVosk();
+    if (!voskModel) throw new Error("no vosk");
+    const want = cleanLines(lines);
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+    ctx.close();
+    const rec = new voskModel.KaldiRecognizer(buf.sampleRate, JSON.stringify(grammarFor(want, withDecoys == null ? useDecoys : withDecoys)));
+    const finals = [];
+    let done;
+    const got = new Promise(function (r) { done = r; });
+    let final = false;
+    rec.on("result", function (m) {
+      const t = (m && m.result && m.result.text) || "";
+      if (t) finals.push(t);
+      if (final) done();
+    });
+    const data = buf.getChannelData(0);
+    // Half a second of silence on each side, like a press around the line.
+    const pad = new Float32Array(Math.round(buf.sampleRate * 0.5));
+    rec.acceptWaveformFloat(pad, buf.sampleRate);
+    for (let i = 0; i < data.length; i += CHUNK) rec.acceptWaveformFloat(data.slice(i, i + CHUNK), buf.sampleRate);
+    rec.acceptWaveformFloat(pad, buf.sampleRate);
+    final = true;
+    rec.retrieveFinalResult();
+    await Promise.race([got, wait(4000)]);
+    try { rec.remove(); } catch (err) { /* ignore */ }
+    const raw = finals.join(" ").trim();
+    return { raw: raw, line: voskLine(raw, want) };
+  }
 
   window.LANGUAGE_HELL_SPEAK = {
     model: MODEL,
@@ -444,14 +709,44 @@
     supported: function () {
       return !!SR || !!(window.Worker && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
     },
-    start: function (onMax, track, lines) {
-      if (combo && (useWeb || voskModel)) return comboStart(onMax, track, lines);
+    // Keep the microphone open (and recognizers built) while Speak mode is in use; cool() closes it.
+    warm: function (track) { return combo && (useWeb || voskModel || useVosk) ? warm(track) : Promise.resolve(false); },
+    cool: cool,
+    isWarm: function () { return !!mic; },
+    // The lines in reach; a recognizer for them is built ahead of the next press.
+    prepare: prepare,
+    level: function () { return mic ? mic.level : 0; },
+    // start(onMax, track, lines, onUpdate): onUpdate(state) runs on every partial result.
+    start: function (onMax, track, lines, onUpdate, opts) {
+      if (combo && (useWeb || voskModel)) return comboStart(onMax, track, lines, onUpdate, opts);
       return start(onMax, track);
     },
     stop: function () {
       if (sess) return comboStop();
       return web ? webStop() : stop();
     },
-    transcribeUrl: transcribeUrl
+    finish: finish,
+    // Hands-free (Vosk only): cb = { update(state), done(result) }. Needs warm() and Vosk.
+    handsFree: function (on, cb) {
+      hands = !!on && !!useVosk;
+      handsCb = cb || null;
+      if (!hands && sess && sess.hands) finish();
+      return hands;
+    },
+    canHandsFree: function () { return !!useVosk && !voskFail; },
+    // The game's own voice is playing: hands-free ignores the microphone until then.
+    hush: function (ms) {
+      hushUntil = Math.max(hushUntil, performance.now() + ms);
+      if (sess && sess.hands) finish();
+    },
+    transcribeUrl: transcribeUrl,
+    // All game lines (the game sets them once); `on` false turns the decoys off (tests).
+    setDecoys: function (lines, on) {
+      decoys = cleanLines(lines);
+      if (on != null) useDecoys = !!on;
+      dropPrepared();
+      if (mic) prepare(wantLines);
+    },
+    voskFile: voskFile
   };
 })();
