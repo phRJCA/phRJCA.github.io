@@ -9657,6 +9657,7 @@
   if (KANA) {
     KANA.init({
       t: t,
+      lang: lang,
       hero: function () { return hero; },
       save: save,
       playUrl: playUrl,
