@@ -1490,7 +1490,8 @@
   function localItemName(it) {
     const l = lang();
     const base = localName(it.id, it.baseName || it.name);
-    if (!it.magical || !it.identified) return it.magical ? base : localName(it.id, it.name);
+    if (it.magical && !it.identified) return base;
+    if (!it.magical) return it.baseName && it.name && it.name !== it.baseName ? it.name : base; // a renamed (unique) item keeps its name
     if (l === "en") return it.name;
     const aff = I18N && I18N.affixes;
     const pre = it.prefix ? aff && aff.prefix && aff.prefix[it.prefix] && aff.prefix[it.prefix][l] : "";
