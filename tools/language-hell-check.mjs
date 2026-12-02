@@ -233,7 +233,7 @@ if (DATA_JA && DATA_JA.talks) {
 if (DATA_JA && DATA_JA.talks) {
   const jt = DATA_JA.talks;
   const KANA_ONLY = /^[ぁ-ゖァ-ヺー\s　、。！？「」・…]+$/;
-  const readings = (ja) => ja.replace(/[^\s\[\]]+\[([^\]]+)\]/g, "$1");
+  const readings = (ja) => ROMAJI.readingText(ja);
   const extra = (e, where, opts) => {
     if (!e || typeof e.ja !== "string" || typeof e.romaji !== "string") return;
     const hasName = e.ja.includes("{name}");
@@ -256,7 +256,7 @@ if (DATA_JA && DATA_JA.talks) {
     "みなさん", "さあ", "しょうしょう おまちください"]);
   const polite = (e, where) => {
     if (!e || typeof e.ja !== "string") return;
-    const parts = e.ja.split(/[、。！？]/).map((x) => x.trim()).filter(Boolean);
+    const parts = ROMAJI.readingText(e.ja).split(/[、。！？]/).map((x) => x.trim()).filter(Boolean);
     for (const part of parts) {
       check(POLITE_END.test(part) || SET_PHRASES.has(part), `${where}: "${part}" in "${e.ja}" is not polite form or a known set phrase`);
     }
@@ -318,6 +318,43 @@ if (DATA_JA && DATA_JA.talks) {
       polite(e, `DATA_JA town ${npc}Talk`);
     }
   }
+  // Kanji: well-formed 漢字[かな] pairs, each pair in DATA_JA.kanji, only in floor 2+ talk lines.
+  const KANJI_CH = /[\u3400-\u9fff\uf900-\ufaff々〆]/;
+  const kanjiList = Array.isArray(DATA_JA.kanji) ? DATA_JA.kanji : [];
+  const known = new Set();
+  for (const k of kanjiList) {
+    const where = `DATA_JA kanji ${k && k.word}[${k && k.reading}]`;
+    check(!!k && /^[\u3400-\u9fff\uf900-\ufaff々]+$/.test(k.word || ""), `${where}: word should be kanji only`);
+    check(!!k && /^[\u3041-\u3096]+$/.test(k.reading || ""), `${where}: reading should be hiragana only`);
+    check(!!k && !!k.en && !!k.kr, `${where}: missing en or kr meaning`);
+    if (k) {
+      check(!known.has(k.word + "[" + k.reading + "]"), `${where}: listed twice`);
+      known.add(k.word + "[" + k.reading + "]");
+    }
+  }
+  const used = new Set();
+  const rubyOk = (ja, where, allowed) => {
+    if (typeof ja !== "string") return;
+    // Brackets come only as base[reading]: a kanji run, then hiragana, closed.
+    const stripped = ja.replace(/[\u3400-\u9fff\uf900-\ufaff々〆]+\[[\u3041-\u3096]+\]/g, "");
+    check(!/[\[\]]/.test(stripped), `${where}: "${ja}" has a malformed reading (want 漢字[かな])`);
+    check(!KANJI_CH.test(stripped), `${where}: "${ja}" has kanji without a reading`);
+    const pairs = [...ja.matchAll(/([\u3400-\u9fff\uf900-\ufaff々〆]+)\[([^\]]*)\]/g)];
+    check(allowed || pairs.length === 0, `${where}: "${ja}" uses kanji (only floor 2+ talk lines may)`);
+    for (const [, base, reading] of pairs) {
+      used.add(base + "[" + reading + "]");
+      check(known.has(base + "[" + reading + "]"), `${where}: ${base}[${reading}] is not in DATA_JA.kanji`);
+    }
+  };
+  for (const talk of Object.keys(jt)) {
+    for (const fl of Object.keys(jt[talk])) {
+      (jt[talk][fl] || []).forEach((e, i) => rubyOk(e && e.ja, `DATA_JA ${talk} floor ${fl} #${i + 1}`, Number(fl) > 1));
+    }
+  }
+  if (DATA_JA.tutor) rubyOk(DATA_JA.tutor.ja, "DATA_JA tutor", false);
+  for (const [w, e] of Object.entries(DATA_JA.words || {})) rubyOk(e && e.ja, `DATA_JA word ${w}`, false);
+  for (const [k, e] of Object.entries(DATA_JA.town || {})) rubyOk(e && e.ja, `DATA_JA town ${k}`, false);
+  for (const key of known) check(used.has(key), `DATA_JA kanji ${key}: no line uses it (remove it)`);
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
 }
 
