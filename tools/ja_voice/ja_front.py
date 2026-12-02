@@ -7,7 +7,7 @@ table and its per-kana rules (misaki.cutlet), and fill in the two things the dic
 normally gives:
   - particles は / へ (a word on their own, or at the end of a word before a space) are read wa / e
   - long vowels: o-row + う and e-row + い inside a word are read as ː (ありがとう, せんせい)
-Kanji is not supported (floor 1 is kana only); pass a kana reading instead.
+Kanji must carry its reading in brackets, as the game writes it: 学生[がくせい] is read がくせい.
 """
 import re
 import sys
