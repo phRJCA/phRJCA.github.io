@@ -227,6 +227,7 @@ if (DATA_JA && DATA_JA.talks) {
       if (r.id === "kata:a") continue;
       check((opened[r.index] || 0) >= 2, `kana words: row ${r.id} opens ${opened[r.index] || 0} words (want 2+)`);
     }
+  }
   // Kanji tab: each kanji has a kana reading the school teaches, its romaji is accepted, meanings exist.
   const kanji = KANA.kanjiList();
   check(kanji.length > 0, "kanji: the list is empty");
