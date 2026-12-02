@@ -73,7 +73,7 @@ export function runRomajiChecks() {
   const wrong = [
     ["こんにちは", "konich"], ["こんにちは", "kx"], ["しんぶん", "shimbun"], ["げんいん", "genin"], ["ほんや", "honya"],
     ["ほんや", "honya"], ["きんようび", "kinyoubi"], ["がっこう", "gakou"], ["きって", "kite"],
-    ["コーヒー", "kohi"], ["コーヒー", "kooh"], ["はい", "wai"], ["へや", "eya"], ["ハ", "wa"], ["はな", "wana"], ["つ", "tsa"],
+    ["コーヒー", "kohi"], ["コーヒー", "koho"], ["コーヒー", "kouh"], ["はい", "wai"], ["へや", "eya"], ["ハ", "wa"], ["はな", "wana"], ["つ", "tsa"],
     ["ちゃ", "chya"], ["しゃ", "shya"], ["ふ", "pu"], ["ん", "m"], ["あ", "b"], ["はい", "haii"]
   ];
   for (const [line, typed] of wrong) {
@@ -151,6 +151,12 @@ export function runRomajiChecks() {
     check(R.isComplete("ほんを よみます。", typed), `romaji: "${typed}" should complete ほんを よみます。`);
   }
   check(R.isComplete("みずを ください。", "mizuokudasai"), "romaji: を as o");
+  // ー: "-" or the vowel before it again; the hint keeps "-".
+  for (const [kana, typed] of [["ラーメン", "ra-men"], ["ラーメン", "raamen"], ["コーヒー", "koohii"], ["コーヒー", "ko-hii"], ["スーツ", "suutsu"], ["レポート", "repooto"], ["タクシー", "takushii"], ["ジュース", "juusu"]]) {
+    check(R.isComplete(kana, typed), `romaji: "${typed}" should complete "${kana}"`);
+  }
+  check(R.hintRomaji("コーヒー") === "ko-hi-", "romaji: the hint spells ー as -");
+  check(!R.isComplete("ラーメン", "ramen") && !R.accepts("ラーメン", "rae"), "romaji: ー is not skipped and takes only its own vowel");
   check(R.accepts("びょういんで", "byouinde"), "romaji: single n before d still works");
   check(R.romajiDone("わたしは がくせいです。", "watashiha", { particles: true }) === "watashiwa ", `romaji: romajiDone particles gave "${R.romajiDone("わたしは がくせいです。", "watashiha", { particles: true })}"`);
   // Kanji with readings: 日本[にほん]. Typed by the reading, shown as kanji, done only as a whole word.
