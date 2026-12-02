@@ -51,6 +51,11 @@ const CASES = [
   // The model drops the h of ひゃ: half a mistake, so a 6-mora line still passes; a short one does not.
   ["や くえん です", "百円[ひゃくえん]です。", true],
   ["やく", "ひゃく", false],
+  // Written forms from ja-content's speak probe: 良い is いい or よい, 大事 beats a learned 大[おお].
+  ["良い一日を。", "よい 一日[いちにち]を。", true],
+  ["良いですよ。", "いいですよ。", true],
+  ["お大事に！", "おだいじに！", true],
+  ["ご機嫌いかがですか？", "ごきげん いかがですか。", true],
   // Lines with their own readings (日本[にほん]): kana or the same kanji both match.
   ["日本人です", "日本人[にほんじん]です。", true],
   ["にほんじんです", "日本人[にほんじん]です。", true],
