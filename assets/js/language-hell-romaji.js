@@ -359,6 +359,37 @@
     return tokenize(line).filter(function (u) { return u.kind === "unknown"; }).map(function (u) { return u.text; });
   }
 
+  // A line cut into display pieces for furigana: [{ text, reading, start, end }], where reading
+  // is the kana of a kanji word (null for plain text) and start/end are display offsets.
+  // 私[わたし]は 学生[がくせい]。 -> [私/わたし 0-1] [は  1-3] [学生/がくせい 3-5] [。 5-6]
+  const segCache = new Map();
+  function segments(line) {
+    const key = String(line || "");
+    let segs = segCache.get(key);
+    if (segs) return segs;
+    segs = [];
+    let at = 0;
+    let last = 0;
+    const push = function (text, reading) {
+      if (!text) return;
+      segs.push({ text: text, reading: reading, start: at, end: at + text.length });
+      at += text.length;
+    };
+    key.replace(RUBY, function (all, base, kana, pos) {
+      push(key.slice(last, pos), null);
+      push(base, kana);
+      last = pos + all.length;
+      return all;
+    });
+    push(key.slice(last), null);
+    if (segCache.size > 2000) segCache.clear();
+    segCache.set(key, segs);
+    return segs;
+  }
+  function hasRuby(line) {
+    return segments(line).some(function (sg) { return sg.reading; });
+  }
+
   // Can typed (a prefix being built) still match line? Cheap wrapper for targeting.
   function accepts(line, typed) {
     return matchPrefix(line, typed).ok;
@@ -375,6 +406,8 @@
     untypeable: untypeable,
     displayText: displayText,
     readingText: readingText,
+    segments: segments,
+    hasRuby: hasRuby,
     tokenize: tokenize
   };
   if (root) root.LANGUAGE_HELL_ROMAJI = API;
