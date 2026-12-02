@@ -283,6 +283,15 @@
           if (r && (!best || r.k > best.k || (r.k === best.k && r.pend > best.pend))) best = r;
         }
       }
+      // A ' or - written in the line (a name: O'Neil, Ann-Marie) may be typed too.
+      if (j < typed.length && (typed.charAt(j) === "'" || typed.charAt(j) === "-")) {
+        for (let m = i; m < ii; m += 1) {
+          if (units[m].text !== typed.charAt(j)) continue;
+          const sub = walk(m + 1, j + 1, needCons);
+          if (sub && (!best || sub.k > best.k || (sub.k === best.k && sub.pend > best.pend))) best = sub;
+          break;
+        }
+      }
       memo[key] = best;
       return best;
     }
