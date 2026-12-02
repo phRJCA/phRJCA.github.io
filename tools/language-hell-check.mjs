@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const JS = path.join(ROOT, "assets", "js");
@@ -17,12 +18,14 @@ const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
 const sandbox = vm.createContext({ window });
-for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js"]) {
+for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }
 const DATA = window.LANGUAGE_HELL_DATA;
 const GEN = window.LANGUAGE_HELL_GEN;
 const I18N = window.LANGUAGE_HELL_I18N;
+const ROMAJI = window.LANGUAGE_HELL_ROMAJI;
+const DATA_JA = window.LANGUAGE_HELL_DATA_JA;
 
 const failures = [];
 let checks = 0;
@@ -110,6 +113,55 @@ for (const npc of TOWN_NPCS) {
   if (line) check(fs.existsSync(path.join(CLIPS, npc, slug(line) + ".mp3")), `${npc}: no voice clip for "${line}"`);
 }
 
+// --- Japanese study (study=ja): romaji matcher and DATA_JA lines -------------
+{
+  const r = runRomajiChecks();
+  checks += r.checks;
+  failures.push(...r.failures);
+}
+let jaLines = 0;
+// An entry is { ja, romaji, en, kr }; the romaji must type the kana line.
+function checkJaEntry(e, where) {
+  check(!!e && typeof e.ja === "string" && e.ja.trim().length > 0, `${where}: no ja text`);
+  if (!e || typeof e.ja !== "string") return;
+  for (const k of ["romaji", "en", "kr"]) check(typeof e[k] === "string" && e[k].trim().length > 0, `${where}: "${e.ja}" has no ${k}`);
+  const bad = ROMAJI.untypeable(e.ja);
+  check(bad.length === 0, `${where}: "${e.ja}" has characters romaji can't type: ${bad.join(" ")}`);
+  const kana = e.ja.replace(/\{name\}/g, "Hero");
+  check(ROMAJI.hintRomaji(kana).length > 0, `${where}: "${e.ja}" has nothing to type`);
+  if (typeof e.romaji === "string") {
+    const typed = e.romaji.replace(/\{name\}/g, "hero").toLowerCase().replace(/[^a-z'-]/g, "");
+    check(ROMAJI.isComplete(kana, typed), `${where}: romaji "${e.romaji}" does not type "${e.ja}"`);
+  }
+  jaLines += 1;
+}
+check(!!DATA_JA && !!DATA_JA.talks, "DATA_JA: language-hell-ja-data.js has no talks");
+if (DATA_JA && DATA_JA.talks) {
+  const jaScript = (talk, dlvl) => {
+    const pack = DATA_JA.talks[talk] || {};
+    return (pack[dlvl] && pack[dlvl].length ? pack[dlvl] : pack[1]) || [];
+  };
+  for (const dlvl of TRIAL_FLOORS) {
+    const onFloor = DATA.monsters.filter((m) => m.minDun <= dlvl && dlvl <= m.maxDun);
+    const families = [...new Set(onFloor.map((m) => m.talk || m.id))];
+    for (const f of families) {
+      const lines = jaScript(f, dlvl);
+      check(lines.length > 0, `DATA_JA: ${f} has nothing to say on floor ${dlvl}`);
+      lines.forEach((e, i) => checkJaEntry(e, `DATA_JA ${f} floor ${dlvl} #${i + 1}`));
+    }
+    // Openings must not be prefixes of each other in romaji (first letters pick the target).
+    const openings = families.map((f) => [f, ROMAJI.hintRomaji((jaScript(f, dlvl)[0] || {}).ja || "")]);
+    for (const [a, oa] of openings) {
+      for (const [b, ob] of openings) {
+        if (a >= b || !oa || !ob) continue;
+        check(!oa.startsWith(ob) && !ob.startsWith(oa), `DATA_JA floor ${dlvl}: openings of ${a} ("${oa}") and ${b} ("${ob}") collide`);
+      }
+    }
+  }
+  if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
+  for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));
@@ -117,4 +169,4 @@ if (failures.length) {
   console.log(`\n${failures.length} of ${checks} checks failed.`);
   process.exit(1);
 }
-console.log(`ok: ${checks} checks (${SEEDS} seeds x floors ${TRIAL_FLOORS.join(", ")}, ${allLines.size} lines).`);
+console.log(`ok: ${checks} checks (${SEEDS} seeds x floors ${TRIAL_FLOORS.join(", ")}, ${allLines.size} lines, ${jaLines} ja lines).`);
