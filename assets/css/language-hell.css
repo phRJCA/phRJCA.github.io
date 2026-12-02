@@ -2285,6 +2285,11 @@
   letter-spacing: 0.06em;
 }
 
+/* A locked Words/Kanji tab has nothing to answer: no box that looks typeable (space kept so nothing jumps). */
+.hell-kana-input:disabled {
+  visibility: hidden;
+}
+
 .hell-kana-dots {
   display: flex;
   flex-wrap: wrap;
@@ -2310,6 +2315,11 @@
 .hell-kana-dot.is-known {
   color: var(--accent);
   border-color: rgba(110, 231, 197, 0.45);
+}
+
+.hell-kana-dot.is-more {
+  border-color: transparent;
+  background: none;
 }
 
 .hell-kana-dot.is-cur {
@@ -2475,6 +2485,56 @@
     font-size: 0.7rem;
     letter-spacing: -0.01em;
   }
+
+  /* The school is as tall as the game (about 450 px at 320 px wide): give the drill the room.
+     Title and count share a line, tabs stay one line (the new-words dot floats on the label). */
+  #overlay-kana {
+    padding: 0.5rem;
+  }
+
+  .hell-kana.hell-sheet {
+    padding: 0.75rem 0.7rem;
+  }
+
+  .hell-kana-head h2 {
+    flex: none;
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .hell-kana-count {
+    min-width: 0;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hell-kana-head {
+    gap: 0.3rem 0.4rem;
+  }
+
+  .hell-kana-tabs {
+    justify-content: space-between;
+    margin-bottom: 0.4rem;
+  }
+
+  .hell-kana-tabs button {
+    position: relative;
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .hell-kana-tabs button.is-new::after {
+    position: absolute;
+    top: 0.15rem;
+    right: -0.25rem;
+    margin: 0;
+  }
+
+  .hell-kana-body {
+    margin-bottom: 0.5rem;
+  }
 }
 
 /* Japanese study: romaji help and meaning under a town greeting. */
@@ -2538,4 +2598,191 @@
 .hell-kanji-list rt {
   font-size: max(0.5em, 10px);
   color: #c9b98f;
+}
+
+/* Kana school: a kanji word's example sentence (reading, romaji and meaning after the answer). */
+.hell-kana-ex {
+  width: 100%;
+  max-width: 24rem;
+  margin: 0.15rem 0 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  text-align: center;
+}
+
+.hell-kana .hell-kana-ex p {
+  margin: 0;
+}
+
+.hell-kana .hell-kana-ex-ja {
+  font: 500 1.05rem/1.9 "Noto Sans JP", sans-serif;
+  color: var(--text);
+}
+
+.hell-kana .hell-kana-ex-ja.is-hear {
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.hell-kana .hell-kana-ex-ja.is-hear:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.hell-kana-ex-ja rt {
+  font-size: 0.55em;
+  color: var(--muted);
+}
+
+.hell-kana-ex-ja ruby.is-word {
+  color: var(--accent);
+}
+
+.hell-kana .hell-kana-ex-r {
+  font-size: 0.8rem;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.hell-kana .hell-kana-ex-m {
+  font-size: 0.8rem;
+  color: #fde68a;
+}
+
+/* Words tab: a dot while new words wait to be read. */
+.hell-kana-tabs button.is-new::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: #fde68a;
+  vertical-align: super;
+}
+
+/* Kanji card: a tapped kanji word's reading, meaning and example (showKanjiPeek). */
+.hell-kanji-tap {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.hell-kanji-tap:hover,
+.hell-kanji-tap:focus-visible {
+  background: rgba(253, 230, 138, 0.14);
+  outline: none;
+}
+.hell-kanji-peek {
+  position: absolute;
+  z-index: 60;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  background: rgba(12, 12, 18, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: #e8eaef;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+.hell-kanji-peek[hidden] {
+  display: none;
+}
+.hell-kanji-peek p {
+  margin: 0 0 0.3rem;
+}
+.hell-kanji-peek p:last-child {
+  margin-bottom: 0;
+}
+.hell-peek-word {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: 1.6rem;
+  line-height: 1.3;
+}
+.hell-peek-ex ruby {
+  ruby-align: center;
+}
+.hell-peek-read {
+  font-size: 1rem;
+  color: #fde68a;
+}
+.hell-peek-mean {
+  color: #6ee7c5;
+  font-weight: 600;
+}
+.hell-peek-ex {
+  font-size: 1rem;
+  line-height: 1.9;
+}
+.hell-peek-ex rt {
+  font-size: max(0.6em, 10px);
+  color: #c9b98f;
+}
+.hell-peek-gloss {
+  font-size: 0.8rem;
+  color: #fde68a;
+}
+/* First meeting with a kanji word: the word, then its example sentence with readings. */
+.hell-toast-kanji,
+.hell-toast-ex {
+  display: block;
+}
+.hell-toast-ex {
+  margin-top: 0.25rem;
+  font-weight: 500;
+  color: #e8eaef;
+  line-height: 1.9;
+}
+.hell-toast-ex ruby {
+  ruby-align: center;
+}
+.hell-toast-ex rt {
+  font-size: max(0.6em, 10px);
+  color: #c9b98f;
+}
+.hell-toast-ex small {
+  display: block;
+  line-height: 1.3;
+  color: #fde68a;
+  font-size: 0.78rem;
+}
+.hell-toast:has(.hell-toast-ex) {
+  width: min(22rem, 90%);
+}
+
+/* Speak in the kana school's Words/Kanji drills: the mic sits inline after the answer box. */
+.hell-kana-answer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  max-width: 100%;
+}
+
+.hell-kana-mic {
+  flex: 0 0 auto;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(8, 8, 12, 0.75);
+  color: var(--text);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hell-kana-mic[hidden] {
+  display: none;
+}
+
+.hell-kana-mic.is-on {
+  border-color: var(--accent, #e0a040);
+  box-shadow: 0 0 0 2px rgba(224, 160, 64, 0.45);
 }
