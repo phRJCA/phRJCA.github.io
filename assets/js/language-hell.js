@@ -2096,7 +2096,7 @@
     if (mean) html += "<p class=\"hell-peek-mean\">" + esc(mean) + "</p>";
     if (e && e.ex && e.ex.ja) {
       html += "<p class=\"hell-peek-ex\">" + rubyHtml(e.ex.ja, null, true) + "</p>";
-      const exg = [romajiMode !== "off" ? ROMAJI.toRomaji(e.ex.ja) : "", gl(e.ex)].filter(Boolean).join(" · ");
+      const exg = [romajiMode !== "off" ? (e.ex.romaji || ROMAJI.toRomaji(e.ex.ja)) : "", gl(e.ex)].filter(Boolean).join(" · ");
       if (exg) html += "<p class=\"hell-peek-gloss\">" + esc(exg) + "</p>";
     }
     return html;
