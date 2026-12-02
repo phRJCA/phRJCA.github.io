@@ -763,6 +763,78 @@
     }, ms);
   }
 
+  // --- Speak in the Words and Kanji drills (ja-speak) --------------------------------------
+  // Hold the mic button (or Ctrl) and say the word. The game owns the microphone and the
+  // recognizer (host.speak). A spoken match goes the same way as typing it; a miss never costs
+  // the review box (recognition errors are not the learner's): it only shows what was heard.
+  // Single kana are too short to recognize reliably, so their drills have no mic.
+  let speaking = false;
+  function speakGoals() {
+    if (!drill || !drill.cur) return [];
+    if (drill.words) return [drill.cur];
+    const kj = kanjiOf(drill.cur);
+    return kj ? kj[4].slice() : [];
+  }
+  function speakShown() {
+    const sp = host && host.speak;
+    return !!(sp && drill && (drill.words || drill.kanji) && drill.cur && !drill.intro &&
+      drill.state === "ask" && view !== "chart" && sp.ready());
+  }
+  function updateMic() {
+    if (!els || !els.mic) return;
+    els.mic.hidden = !speaking && !speakShown();
+    els.mic.classList.toggle("is-on", speaking);
+    els.mic.setAttribute("aria-pressed", speaking ? "true" : "false");
+    const label = t("speakBtn").replace("🎙", "").trim();
+    els.mic.setAttribute("aria-label", label);
+    els.mic.title = label + " (Ctrl)";
+  }
+  function speakDown() {
+    if (speaking || !speakShown()) return;
+    speaking = true;
+    updateMic();
+    // The tab's other words go in too, so a wrong word comes back as heard ("Heard: せんせい")
+    // instead of as silence.
+    const others = drill.words ? WORDS.map(function (w) { return w[0]; }) :
+      kanjiList().list.reduce(function (a, e) { return a.concat(e[4]); }, []);
+    const goals = speakGoals();
+    host.speak.start(goals.concat(others.filter(function (w) { return goals.indexOf(w) < 0; })), speakUp).catch(function () {
+      speaking = false;
+      updateMic();
+      flash(t("speakMic"), 2600);
+    });
+  }
+  function speakUp() {
+    if (!speaking) return;
+    speaking = false;
+    updateMic();
+    const goals = speakGoals();
+    const cur = drill && drill.cur;
+    host.speak.stop().then(function (r) {
+      if (!drill || drill.cur !== cur || drill.state !== "ask") return;
+      const texts = [r && r.text].concat((r && r.alts) || []).filter(Boolean);
+      if (!texts.length) {
+        flash(t("speakNone"), 2600);
+        return;
+      }
+      for (let i = 0; i < texts.length; i += 1) {
+        for (let j = 0; j < goals.length; j += 1) {
+          if (host.speak.pass(texts[i], goals[j])) {
+            els.input.value = wordRomaji(goals[j]);
+            answer(true);
+            return;
+          }
+        }
+      }
+      const hint = host.speak.hint(texts[0], goals[0] || "");
+      flash(t("speakHeard", { text: host.speak.label(texts[0]) }) + " " +
+        (hint ? t("speakMissPart", { line: hint }) : t("speakMiss")), 4000);
+      if (host.sfx) host.sfx("miss");
+    }, function () {
+      flash(t("speakError"), 2600);
+    });
+  }
+
   function answer(ok) {
     if (drill.words) {
       answerWord(ok);
@@ -928,6 +1000,7 @@
 
   function render() {
     if (!els || !isOpen()) return;
+    updateMic();
     const p = progress();
     els.title.textContent = t("kanaTitle");
     els.count.textContent = t("kanaCount", { n: p.learned, m: p.total });
@@ -1323,6 +1396,11 @@
   function close() {
     clearTimeout(busy);
     stopExample();
+    if (speaking) {
+      // Closed mid-press: let the recognizer go, drop what it heard.
+      speaking = false;
+      host.speak.stop().catch(function () { /* ignore */ });
+    }
     drill = null;
     if (host && host.onClose) host.onClose();
   }
@@ -1353,6 +1431,30 @@
       close: root.querySelector("#btn-kana-close")
     };
     els.input.addEventListener("input", onInput);
+    // The mic sits inline after the answer box (one row, also on phones).
+    const row = document.createElement("span");
+    row.className = "hell-kana-answer";
+    els.input.parentNode.insertBefore(row, els.input);
+    row.appendChild(els.input);
+    els.mic = document.createElement("button");
+    els.mic.type = "button";
+    els.mic.className = "hell-kana-mic";
+    els.mic.textContent = "🎙";
+    els.mic.hidden = true;
+    row.appendChild(els.mic);
+    els.mic.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      try { els.mic.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      speakDown();
+    });
+    els.mic.addEventListener("pointerup", speakUp);
+    els.mic.addEventListener("pointercancel", speakUp);
+    els.mic.addEventListener("keydown", function (e) {
+      if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); speakDown(); }
+    });
+    els.mic.addEventListener("keyup", function (e) {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); speakUp(); }
+    });
     els.input.addEventListener("keydown", function (e) {
       if (!drill) return;
       if (e.key === " " || e.key === "Spacebar") {
@@ -1453,6 +1555,13 @@
       newPrompt();
     });
     els.close.addEventListener("click", close);
+    // Ctrl held = the mic, as in the game (its own key handler is off while the school is open).
+    root.addEventListener("keydown", function (e) {
+      if (e.key === "Control" && !e.repeat) speakDown();
+    });
+    root.addEventListener("keyup", function (e) {
+      if (e.key === "Control") speakUp();
+    });
     root.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -1495,6 +1604,7 @@
     soundUrl: soundUrl,
     exampleUrl: exampleUrl,
     wordSoundUrl: wordSoundUrl,
-    progress: progress
+    progress: progress,
+    speakRefresh: function () { if (isOpen()) updateMic(); }
   };
 })();
