@@ -608,6 +608,20 @@
 
   setupAppsNav();
 
+  // Once the page scrolls, the fixed menu and language buttons get a dark band behind
+  // them (CSS: body.is-scrolled .site-header::before) so page text no longer shows through.
+  (function setupScrollBand() {
+    let on = null;
+    const update = () => {
+      const next = window.scrollY > 8;
+      if (next === on) return;
+      on = next;
+      document.body.classList.toggle("is-scrolled", next);
+    };
+    window.addEventListener("scroll", update, { passive: true });
+    update();
+  })();
+
   document.querySelectorAll(".lang-switch a").forEach((a) => {
     a.addEventListener("click", (e) => {
       e.preventDefault();
