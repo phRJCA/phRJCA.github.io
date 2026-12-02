@@ -1511,12 +1511,29 @@
 
 .hell-sum-list {
   margin: 0 0 0.6rem;
-  padding-left: 1.1rem;
+  padding: 0;
+  list-style: none;
   font-size: 0.9rem;
 }
 
+.hell-sum-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.55rem;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
 .hell-sum-list li + li {
-  margin-top: 0.3rem;
+  margin-top: 0.35rem;
+}
+
+/* The place/XP box would cover the character and bestiary sheets. */
+.hell-stage:has(#overlay-char:not([hidden])) .hell-top,
+.hell-stage:has(#overlay-bestiary:not([hidden])) .hell-top {
+  visibility: hidden;
 }
 
 .hell-settings {
