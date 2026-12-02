@@ -225,6 +225,7 @@
   let voiceOnTarget = true;
   let calm = false;
   let speakOn = false;
+  let kanaSpeakLoading = false;
   let speakHands = false; // hands-free: no key, the game listens whenever you talk
   try {
     if (HINT_MODES.indexOf(localStorage.getItem(HINT_KEY)) >= 0) hintMode = localStorage.getItem(HINT_KEY);
@@ -10474,6 +10475,25 @@
       stopUrl: stopClipPlay,
       muted: function () { return muted; },
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
+      // Speak in the school's Words/Kanji drills (Japanese study, Speak mode on).
+      speak: {
+        ready: function () {
+          if (!speakOn || !SPEAK || speakUnavailable() || !jaSpeech()) return false;
+          if (SPEAK.isReady()) return true;
+          if (!kanaSpeakLoading) {
+            kanaSpeakLoading = true;
+            Promise.resolve(SPEAK.load()).then(function () {
+              if (KANA.speakRefresh) KANA.speakRefresh();
+            }, function () { /* the game's own Speak messages cover a missing model */ });
+          }
+          return false;
+        },
+        start: function (goals, onEnd) { return SPEAK.start(onEnd, null, goals); },
+        stop: function () { return SPEAK.stop(); },
+        pass: function (text, goal) { return SPEAK_JA.score(text, goal).pass; },
+        hint: function (text, goal) { return SPEAK_JA.missHint(text, goal); },
+        label: function (text) { return heardLabel(text); }
+      },
       onClose: function () {
         mode = "play";
         showOverlay(null);
@@ -10506,6 +10526,7 @@
       get run() { return run; },
       get level() { return level; },
       talkTo: talkTo,
+      openKana: openKanaSchool,
       showSummary: showSummary,
       showWon: showWon,
       toast: toast,
