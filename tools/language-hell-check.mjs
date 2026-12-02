@@ -197,6 +197,7 @@ if (DATA_JA && DATA_JA.talks) {
     check(KANA.judgeWord(w, KANA.wordRomaji(w)) === "ok", `kana word ${w}: its own romaji "${KANA.wordRomaji(w)}" is not accepted`);
     check(!!en && !!kr, `kana word ${w}: missing en or kr meaning`);
   }
+  for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `kana look-alike ${c} is not taught`);
   for (const [small, base] of Object.entries(KANA.TAUGHT_BY)) check(!!KANA.UNITS[base], `kana: ${small} taught by unknown ${base}`);
   // The school hut and scribe exist only when asked for, and the scribe can be reached.
   const plain = GEN.createTown();
