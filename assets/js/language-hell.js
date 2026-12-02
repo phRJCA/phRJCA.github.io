@@ -7171,7 +7171,7 @@
       if (wrapBox.w > vw * 0.6) bandTop = Math.min(bandTop, wrapBox.y);
       else obstacles.push(wrapBox);
     }
-    [document.querySelector(".hell-top"), document.querySelector(".hell-view")].forEach(function (el) {
+    [document.querySelector(".hell-top"), document.querySelector(".hell-view"), els.toast].forEach(function (el) {
       const b = domBox(el);
       if (b) obstacles.push(b);
     });
