@@ -208,6 +208,25 @@ if (DATA_JA && DATA_JA.talks) {
     check(KANA.judgeWord(w, KANA.wordRomaji(w)) === "ok", `kana word ${w}: its own romaji "${KANA.wordRomaji(w)}" is not accepted`);
     check(!!en && !!kr, `kana word ${w}: missing en or kr meaning`);
   }
+  // Words come in teaching order (grouped by the row that completes them), and every row
+  // except katakana a (vowel-only katakana words barely exist) opens at least two words.
+  {
+    const rowOf = {};
+    KANA.ROWS.forEach((r) => r.units.forEach((u) => { rowOf[u] = r.index; }));
+    const unlock = (w) => Math.max(...KANA.tokens(w).map((t) => rowOf[KANA.TAUGHT_BY[t] || t]));
+    let prev = -1;
+    const opened = {};
+    for (const [w] of KANA.WORDS) {
+      const u = unlock(w);
+      check(Number.isInteger(u), `kana word ${w}: uses a kana no row teaches`);
+      check(u >= prev, `kana word ${w}: out of teaching order (opens at row ${u} after a row ${prev} word)`);
+      prev = u;
+      opened[u] = (opened[u] || 0) + 1;
+    }
+    for (const r of KANA.ROWS) {
+      if (r.id === "kata:a") continue;
+      check((opened[r.index] || 0) >= 2, `kana words: row ${r.id} opens ${opened[r.index] || 0} words (want 2+)`);
+    }
   // Kanji tab: each kanji has a kana reading the school teaches, its romaji is accepted, meanings exist.
   const kanji = KANA.kanjiList();
   check(kanji.length > 0, "kanji: the list is empty");
@@ -364,6 +383,24 @@ if (DATA_JA && DATA_JA.talks) {
   for (const [w, e] of Object.entries(DATA_JA.words || {})) rubyOk(e && e.ja, `DATA_JA word ${w}`, false);
   for (const [k, e] of Object.entries(DATA_JA.town || {})) rubyOk(e && e.ja, `DATA_JA town ${k}`, false);
   for (const key of known) check(used.has(key), `DATA_JA kanji ${key}: no line uses it (remove it)`);
+  // Each kanji word has one short example sentence that uses it (and no other kanji).
+  for (const k of kanjiList) {
+    if (!k) continue;
+    const key = k.word + "[" + k.reading + "]";
+    const where = `DATA_JA kanji ${key} example`;
+    check(!!k.ex, `${where}: missing`);
+    if (!k.ex) continue;
+    checkJaEntry(k.ex, where);
+    extra(k.ex, where, { kanji: true });
+    gloss(k.ex, where);
+    polite(k.ex, where);
+    const pairs = [...String(k.ex.ja).matchAll(/([\u3400-\u9fff\uf900-\ufaff々〆]+)\[([^\]]*)\]/g)].map((m) => m[1] + "[" + m[2] + "]");
+    check(pairs.includes(key), `${where}: "${k.ex.ja}" does not use ${key}`);
+    check(pairs.every((x) => x === key), `${where}: "${k.ex.ja}" uses other kanji (${pairs.filter((x) => x !== key).join(" ")})`);
+    const stripped = String(k.ex.ja).replace(/[\u3400-\u9fff\uf900-\ufaff々〆]+\[[\u3041-\u3096]+\]/g, "");
+    check(!/[\[\]]/.test(stripped) && !KANJI_CH.test(stripped), `${where}: "${k.ex.ja}" has a malformed reading or bare kanji`);
+    check(ROMAJI.hintRomaji(k.ex.ja).length <= 40, `${where}: "${k.ex.ja}" is long for a beginner example`);
+  }
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
 }
 
