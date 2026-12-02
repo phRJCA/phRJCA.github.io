@@ -8887,7 +8887,7 @@
             speakLine(line, talk);
           });
           li.appendChild(play);
-          const g = glossOf(line);
+          const g = [romajiOf(line), glossOf(line)].filter(Boolean).join(" · ");
           if (g) {
             const gl = document.createElement("span");
             gl.className = "hell-pb-gloss";
