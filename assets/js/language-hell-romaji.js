@@ -84,7 +84,20 @@
 
   // Split a line into units: { text, start, end, kind, spell: [] }
   // kind: "kana" | "sokuon" (っ + next) | "n" (ん) | "long" | "ascii" | "skip" | "unknown"
+  // Labels ask about the same few lines every frame, so units are cached per line
+  // (treat the returned units as read-only).
+  const tokenCache = new Map();
   function tokenize(line) {
+    const key = String(line || "");
+    let units = tokenCache.get(key);
+    if (!units) {
+      if (tokenCache.size > 400) tokenCache.clear();
+      units = tokenizeRaw(key);
+      tokenCache.set(key, units);
+    }
+    return units;
+  }
+  function tokenizeRaw(line) {
     const s = String(line || "");
     const raw = [];
     let i = 0;
