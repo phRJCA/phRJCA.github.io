@@ -1698,10 +1698,19 @@
     if (h.mana == null || h.mana > h.maxMana) h.mana = h.maxMana;
   }
 
+  // The hero's name is typed in lines ("My name is {name}." / "なまえは {name}です。"), so it keeps
+  // only what both matchers can type: accents fold to plain letters (José -> Jose), and anything
+  // else that is not a letter, space, ' or - goes (digits, kana, kanji). Saves load through here too.
+  function heroName(name) {
+    let s = String(name || "");
+    try { s = s.normalize("NFD"); } catch (err) { /* old engines: keep as is */ }
+    s = s.replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^A-Za-z' -]/g, "");
+    return s.replace(/\s+/g, " ").trim().slice(0, 16).trim() || "Hero";
+  }
   function newHero(name) {
     const w = DATA.warrior;
     const h = {
-      name: String(name || "Hero").replace(/[0-9]/g, "").trim().slice(0, 16) || "Hero",
+      name: heroName(name),
       cls: "warrior",
       str: w.str,
       mag: w.mag,
