@@ -206,6 +206,126 @@
     return "no";
   }
 
+  // --- Words: short everyday words built only from kana the player knows ---------
+  // [kana, English, Korean]. Meanings show under the word (not with the Japanese UI).
+  const WORDS = [
+    ["あい", "love", "사랑"], ["あお", "blue", "파랑"], ["あか", "red", "빨강"], ["いえ", "house", "집"],
+    ["うえ", "up, above", "위"], ["かお", "face", "얼굴"], ["あさ", "morning", "아침"], ["した", "below", "아래"],
+    ["いぬ", "dog", "개"], ["ねこ", "cat", "고양이"], ["なつ", "summer", "여름"], ["ふゆ", "winter", "겨울"],
+    ["はな", "flower", "꽃"], ["ひと", "person", "사람"], ["ほし", "star", "별"], ["みみ", "ear", "귀"],
+    ["くち", "mouth", "입"], ["て", "hand", "손"], ["やま", "mountain", "산"], ["ゆき", "snow", "눈"],
+    ["よる", "night", "밤"], ["そら", "sky", "하늘"], ["うみ", "sea", "바다"], ["もり", "forest", "숲"],
+    ["さかな", "fish", "물고기"], ["くるま", "car", "자동차"], ["わたし", "I, me", "나"], ["なまえ", "name", "이름"],
+    ["ほん", "book", "책"], ["みかん", "mandarin orange", "귤"], ["ごはん", "rice, meal", "밥"], ["でんわ", "telephone", "전화"],
+    ["かぜ", "wind", "바람"], ["ひだり", "left", "왼쪽"], ["みぎ", "right (side)", "오른쪽"], ["えんぴつ", "pencil", "연필"],
+    ["じかん", "time", "시간"], ["おちゃ", "green tea", "녹차"], ["しゃしん", "photo", "사진"], ["きょう", "today", "오늘"],
+    ["がっこう", "school", "학교"], ["きって", "stamp", "우표"], ["ざっし", "magazine", "잡지"], ["びょういん", "hospital", "병원"],
+    ["パン", "bread", "빵"], ["バス", "bus", "버스"], ["テレビ", "TV", "텔레비전"], ["カメラ", "camera", "카메라"],
+    ["ノート", "notebook", "노트"], ["ホテル", "hotel", "호텔"], ["ケーキ", "cake", "케이크"], ["コーヒー", "coffee", "커피"],
+    ["ピアノ", "piano", "피아노"], ["シャツ", "shirt", "셔츠"], ["メニュー", "menu", "메뉴"], ["タクシー", "taxi", "택시"],
+    ["サッカー", "soccer", "축구"]
+  ];
+  const WORD_MIN = 3;
+  const SMALL_Y = "ゃゅょャュョ";
+
+  // Kana text -> units (digraphs like きょ stay one unit; spaces and punctuation drop out).
+  function tokens(text) {
+    const out = [];
+    const s = String(text || "");
+    for (let i = 0; i < s.length; i += 1) {
+      const c = s.charAt(i);
+      const two = c + s.charAt(i + 1);
+      if (SMALL_Y.indexOf(s.charAt(i + 1)) >= 0 && UNIT[two]) {
+        out.push(two);
+        i += 1;
+      } else if (UNIT[c] || c === "っ" || c === "ッ" || c === "ー") out.push(c);
+    }
+    return out;
+  }
+
+  // Spellings one unit may take inside a word: っ doubles the next consonant, ん is a bare
+  // "n" unless a vowel or y follows, ー is "-".
+  function unitAlts(toks, i) {
+    const tk = toks[i];
+    if (tk === "っ" || tk === "ッ") {
+      const out = ["xtu", "ltu", "xtsu", "ltsu"];
+      if (i + 1 < toks.length) {
+        unitAlts(toks, i + 1).forEach(function (b) {
+          if (/^[bcdfghjkmpqrstvwz]/.test(b) && out.indexOf(b.charAt(0)) < 0) out.push(b.charAt(0));
+          if (b.indexOf("ch") === 0 && out.indexOf("t") < 0) out.push("t");
+        });
+      }
+      return out;
+    }
+    if (tk === "ん" || tk === "ン") {
+      const out = ["nn", "n'"];
+      const next = i + 1 < toks.length ? romajiOf(toks[i + 1]) : "";
+      if (!/^[aiueoy]/.test(next)) out.push("n");
+      return out;
+    }
+    if (tk === "ー") return ["-"];
+    return accepts(tk);
+  }
+
+  // Typed romaji against a whole kana word: "ok", "part" or "no".
+  function judgeWord(word, typed) {
+    const v = String(typed || "").toLowerCase().replace(/[^a-z'-]/g, "");
+    if (!v) return "part";
+    const R = window.LANGUAGE_HELL_ROMAJI;
+    if (R && typeof R.isComplete === "function") {
+      try { if (R.isComplete(word, v)) return "ok"; } catch (err) { /* fall back */ }
+    }
+    const toks = tokens(word);
+    const memo = {};
+    function m(i, pos) {
+      const key = i + ":" + pos;
+      if (key in memo) return memo[key];
+      let best = 0;
+      if (pos === v.length) best = i === toks.length ? 2 : 1;
+      else if (i < toks.length) {
+        const rest = v.slice(pos);
+        const alts = unitAlts(toks, i);
+        for (let a = 0; a < alts.length && best < 2; a += 1) {
+          const alt = alts[a];
+          if (rest.indexOf(alt) === 0) best = Math.max(best, m(i + 1, pos + alt.length));
+          else if (alt.indexOf(rest) === 0) best = Math.max(best, 1);
+        }
+      }
+      memo[key] = best;
+      return best;
+    }
+    const r = m(0, 0);
+    if (r === 0 && R && typeof R.matchPrefix === "function") {
+      try {
+        const pm = R.matchPrefix(word, v);
+        if (pm && pm.ok) return "part";
+      } catch (err) { /* fall back */ }
+    }
+    return r === 2 ? "ok" : r === 1 ? "part" : "no";
+  }
+
+  // Canonical romaji of a word (for the answer shown after a miss).
+  function wordRomaji(word) {
+    const toks = tokens(word);
+    let out = "";
+    toks.forEach(function (tk, i) {
+      const next = i + 1 < toks.length ? romajiOf(toks[i + 1]) : "";
+      if (tk === "っ" || tk === "ッ") out += next.indexOf("ch") === 0 ? "t" : next.charAt(0);
+      else if (tk === "ん" || tk === "ン") out += /^[aiueoy]/.test(next) ? "n'" : "n";
+      else if (tk === "ー") out += "-";
+      else out += romajiOf(tk);
+    });
+    return out;
+  }
+
+  function wordKnown(word) {
+    const toks = tokens(word);
+    return toks.length > 0 && toks.every(isKnown);
+  }
+  function openWords() {
+    return WORDS.filter(function (w) { return wordKnown(w[0]); });
+  }
+
   // --- Drill -------------------------------------------------------------------
   function pickFrom(list, avoid) {
     const pool = list.length > 1 ? list.filter(function (e) { return e.u !== avoid; }) : list;
@@ -221,6 +341,14 @@
 
   function nextUnit() {
     const last = drill.cur;
+    if (drill.words) {
+      const d = data();
+      const list = openWords().map(function (w) {
+        const n = (d.w && d.w[w[0]]) | 0;
+        return { u: w[0], w: 1 / (1 + n) };
+      });
+      return list.length >= WORD_MIN ? pickFrom(list, last) : null;
+    }
     if (drill.review) {
       const due = dueList();
       if (due.length) return pickFrom(due.map(function (u) { return { u: u, w: 1 }; }), last);
@@ -253,13 +381,14 @@
     if (!drill) return;
     clearTimeout(busy);
     drill.cur = nextUnit();
-    const s = peek(drill.cur);
-    drill.intro = !s || !s.s;
+    const s = drill.words ? null : peek(drill.cur);
+    drill.intro = !drill.words && (!s || !s.s);
     drill.missed = false;
     drill.state = "ask";
     if (els) {
       els.input.value = "";
-      els.input.disabled = false;
+      els.input.readOnly = false;
+      els.input.disabled = drill.words && !drill.cur;
     }
     render();
     if (drill.intro) play(drill.cur);
@@ -267,13 +396,52 @@
   }
 
   function play(unit) {
+    if (!unit || !UNIT[unit]) return;
     const url = soundUrl(unit);
     if (url && host && host.playUrl) {
       try { host.playUrl(url); } catch (err) { /* silent */ }
     }
   }
 
+  function answerWord(ok) {
+    const d = data();
+    drill.banner = "";
+    if (ok) {
+      if (!drill.missed) {
+        if (!d.w || typeof d.w !== "object") d.w = {};
+        d.w[drill.cur] = (d.w[drill.cur] | 0) + 1;
+      }
+      drill.state = "right";
+      if (host && host.sfx) host.sfx("right");
+      if (host && host.save) host.save();
+      render();
+      waitNext(800);
+    } else {
+      drill.missed = true;
+      drill.state = "miss";
+      if (host && host.sfx) host.sfx("miss");
+      render();
+      els.input.value = "";
+      shake();
+      focusInput();
+    }
+  }
+
+  // After a right answer: short pause, then the next prompt. The input keeps focus (so a
+  // phone keyboard stays up) and the next key skips the pause.
+  function waitNext(ms) {
+    els.input.readOnly = true;
+    clearTimeout(busy);
+    busy = setTimeout(function () {
+      if (isOpen()) newPrompt();
+    }, ms);
+  }
+
   function answer(ok) {
+    if (drill.words) {
+      answerWord(ok);
+      return;
+    }
     const unit = drill.cur;
     const s = st(unit);
     const n = now();
@@ -324,11 +492,7 @@
     if (host && host.save) host.save();
     render();
     if (ok) {
-      els.input.disabled = true;
-      clearTimeout(busy);
-      busy = setTimeout(function () {
-        if (isOpen()) newPrompt();
-      }, rowDone ? 1400 : 650);
+      waitNext(rowDone ? 1400 : 650);
     } else {
       els.input.value = "";
       shake();
@@ -338,8 +502,9 @@
 
   function onInput() {
     if (!drill || drill.state === "right") return;
+    if (!drill.cur) return;
     const v = els.input.value;
-    const j = judge(drill.cur, v);
+    const j = drill.words ? judgeWord(drill.cur, v) : judge(drill.cur, v);
     if (j === "ok") {
       answer(true);
       return;
@@ -389,7 +554,7 @@
     els.count.textContent = t("kanaCount", { n: p.learned, m: p.total });
     els.tabs.forEach(function (b) {
       const k = b.getAttribute("data-kana-tab");
-      b.textContent = t(k === "hira" ? "kanaHira" : k === "kata" ? "kanaKata" : "kanaChart");
+      b.textContent = t({ hira: "kanaHira", kata: "kanaKata", words: "kanaWords", chart: "kanaChart" }[k]);
       b.setAttribute("aria-selected", k === view ? "true" : "false");
       b.classList.toggle("is-on", k === view);
     });
@@ -400,7 +565,7 @@
     const chart = view === "chart";
     els.chart.hidden = !chart;
     els.drill.hidden = chart;
-    els.rows.hidden = chart;
+    els.rows.hidden = chart || view === "words";
     if (chart) {
       renderChart();
       return;
@@ -438,8 +603,55 @@
     });
   }
 
+  function altText(unit) {
+    return accepts(unit).join(" / ");
+  }
+
+  function meaningOf(word) {
+    const l = host && host.lang ? host.lang() : "en";
+    if (l === "jp") return "";
+    const w = WORDS.filter(function (x) { return x[0] === word; })[0];
+    return w ? (l === "kr" ? w[2] : w[1]) : "";
+  }
+
+  function renderWords() {
+    const open = openWords().length;
+    const u = drill.cur;
+    els.lesson.textContent = t("kanaWordsHead", { n: open });
+    els.banner.textContent = drill.banner || "";
+    els.banner.hidden = !drill.banner;
+    els.dots.innerHTML = "";
+    els.big.classList.remove("is-combo");
+    els.big.classList.add("is-word");
+    if (!u) {
+      els.big.textContent = "…";
+      els.big.classList.remove("is-right", "is-wrong");
+      els.meaning.textContent = "";
+      els.hint.textContent = t("kanaWordsLocked");
+      els.hint.className = "hell-kana-hint";
+      return;
+    }
+    const r = wordRomaji(u);
+    els.big.textContent = u;
+    els.big.classList.toggle("is-right", drill.state === "right");
+    els.big.classList.toggle("is-wrong", drill.state === "miss");
+    els.meaning.textContent = meaningOf(u);
+    let hint = t("kanaWordAsk");
+    if (drill.state === "right") hint = t("kanaRight", { r: r });
+    else if (drill.missed) hint = t("kanaMiss", { r: r, k: r });
+    els.hint.textContent = hint;
+    els.hint.className = "hell-kana-hint" + (drill.state === "right" ? " is-right" : drill.missed ? " is-wrong" : "");
+  }
+
   function renderDrill() {
-    if (!drill || !drill.cur) return;
+    if (!drill) return;
+    els.big.classList.remove("is-word");
+    els.meaning.textContent = "";
+    if (drill.words) {
+      renderWords();
+      return;
+    }
+    if (!drill.cur) return;
     const u = drill.cur;
     const info = UNIT[u];
     els.lesson.textContent = drill.review ? t("kanaReviewHead") : t("kanaLearning", { row: rowLabel(drill.row) });
@@ -448,8 +660,8 @@
     els.big.classList.toggle("is-right", drill.state === "right");
     els.big.classList.toggle("is-wrong", drill.state === "miss");
     let hint = "";
-    if (drill.state === "right") hint = t("kanaRight", { r: info.romaji });
-    else if (drill.missed) hint = t("kanaMiss", { r: info.romaji, k: info.romaji });
+    if (drill.state === "right") hint = t("kanaRight", { r: altText(u) });
+    else if (drill.missed) hint = t("kanaMiss", { r: altText(u), k: info.romaji });
     else if (drill.intro) hint = t("kanaNew", { r: info.romaji, k: info.romaji });
     else hint = t("kanaAsk");
     els.hint.textContent = hint;
@@ -518,7 +730,7 @@
     if (!els) return;
     data();
     const f = frontier();
-    drill = { row: Math.max(0, f), review: f < 0, cur: null, banner: "", state: "ask" };
+    drill = { row: Math.max(0, f), review: f < 0, words: false, cur: null, banner: "", state: "ask" };
     view = f < 0 ? "hira" : ROWS[f].script;
     newPrompt();
     render();
@@ -548,15 +760,19 @@
       input: root.querySelector("#kana-input"),
       banner: root.querySelector("#kana-banner"),
       dots: root.querySelector("#kana-dots"),
+      meaning: root.querySelector("#kana-meaning"),
       chart: root.querySelector("#kana-chart"),
       review: root.querySelector("#btn-kana-review"),
       close: root.querySelector("#btn-kana-close")
     };
     els.input.addEventListener("input", onInput);
     els.input.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && drill && drill.state === "right") {
+      if (!drill || drill.state !== "right") return;
+      if (e.key === "Enter") {
         e.preventDefault();
-        clearTimeout(busy);
+        newPrompt();
+      } else if (e.key.length === 1 && /[a-z'-]/i.test(e.key)) {
+        // Typing ahead: start the next prompt now and let this key land in it.
         newPrompt();
       }
     });
@@ -565,6 +781,21 @@
       b.addEventListener("click", function () {
         const k = b.getAttribute("data-kana-tab");
         view = k;
+        if (k === "words") {
+          drill.words = true;
+          drill.review = false;
+          drill.banner = "";
+          newPrompt();
+          return;
+        }
+        if (k !== "chart") drill.words = false;
+        if (k !== "chart" && drill.cur && !UNIT[drill.cur]) {
+          // Coming back from words: pick up the current kana row.
+          if (ROWS[drill.row].script === k) {
+            newPrompt();
+            return;
+          }
+        }
         if (k !== "chart" && drill && !drill.review && ROWS[drill.row].script !== k) {
           // Jump to the first open, unlearned row of that script (or its first row).
           const rows = ROWS.filter(function (r) { return r.script === k; });
@@ -584,8 +815,9 @@
     });
     els.review.addEventListener("click", function () {
       drill.review = true;
+      drill.words = false;
       drill.banner = dueList().length ? "" : t("kanaReviewNone");
-      if (view === "chart") view = "hira";
+      if (view === "chart" || view === "words") view = "hira";
       newPrompt();
     });
     els.close.addEventListener("click", close);
@@ -617,6 +849,10 @@
     isKnown: isKnown,
     romajiOf: romajiOf,
     accepts: accepts,
+    WORDS: WORDS,
+    tokens: tokens,
+    judgeWord: judgeWord,
+    wordRomaji: wordRomaji,
     judge: judge,
     soundUrl: soundUrl,
     progress: progress

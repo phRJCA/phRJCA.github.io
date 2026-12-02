@@ -188,6 +188,15 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
   }
+  // Practice words: every kana is taught, the shown answer is accepted, meanings exist.
+  const words = new Set();
+  for (const [w, en, kr] of KANA.WORDS) {
+    check(!words.has(w), `kana word ${w}: listed twice`);
+    words.add(w);
+    check(KANA.tokens(w).join("") === w, `kana word ${w}: has characters the school does not teach`);
+    check(KANA.judgeWord(w, KANA.wordRomaji(w)) === "ok", `kana word ${w}: its own romaji "${KANA.wordRomaji(w)}" is not accepted`);
+    check(!!en && !!kr, `kana word ${w}: missing en or kr meaning`);
+  }
   for (const [small, base] of Object.entries(KANA.TAUGHT_BY)) check(!!KANA.UNITS[base], `kana: ${small} taught by unknown ${base}`);
   // The school hut and scribe exist only when asked for, and the scribe can be reached.
   const plain = GEN.createTown();
