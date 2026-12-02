@@ -9003,14 +9003,31 @@
     ctx.restore();
   }
 
+  // The map's title and legend rows (canvas px): under the zoom/map/menu buttons when those
+  // span the stage top (a phone), else at the top. bottom: where the map itself may start.
+  function mapHeader() {
+    const mr = canvas.getBoundingClientRect();
+    const ms = canvas.width / Math.max(1, mr.width);
+    let top = 0;
+    const view = document.querySelector(".hell-view");
+    if (view) {
+      const vr = view.getBoundingClientRect();
+      if (vr.height && vr.width >= mr.width * 0.5) top = vr.bottom - mr.top;
+    }
+    const ty = Math.round((Math.max(26, top + 22)) * ms);
+    const ly = ty + Math.round(20 * ms);
+    return { ms: ms, ty: ty, ly: ly, bottom: ly + Math.round(10 * ms) };
+  }
+
   function layoutMap() {
     if (!level) return null;
     const pad = Math.max(48, canvas.height * 0.08);
-    const cell = Math.max(3, Math.min((canvas.width - pad * 2) / level.w, (canvas.height - pad * 2) / level.h));
+    const top = Math.max(pad, mapHeader().bottom);
+    const cell = Math.max(3, Math.min((canvas.width - pad * 2) / level.w, (canvas.height - top - pad) / level.h));
     return {
       cell: cell,
       ox: (canvas.width - level.w * cell) / 2,
-      oy: (canvas.height - level.h * cell) / 2
+      oy: Math.max(top, (canvas.height - level.h * cell) / 2)
     };
   }
 
@@ -9031,7 +9048,10 @@
   }
 
   function drawMap() {
-    if (!showMap || !level) return;
+    // The info panel (floor, XP, gold) would cover the map's top rows: hidden while it is open.
+    const mapOpen = !!(showMap && level);
+    if (stage.classList.contains("is-map") !== mapOpen) stage.classList.toggle("is-map", mapOpen);
+    if (!mapOpen) return;
     const m = layoutMap();
     if (!m) return;
     ctx.fillStyle = "rgba(4, 4, 8, 0.84)";
@@ -9072,10 +9092,10 @@
     ctx.fillStyle = "#6ee7c5";
     ctx.fillRect(m.ox + hero.x * m.cell, m.oy + hero.y * m.cell, m.cell, m.cell);
     // Title and a small legend, sized in CSS pixels so they stay readable on hi-dpi.
-    const mr = canvas.getBoundingClientRect();
-    const ms = canvas.width / Math.max(1, mr.width);
+    const head = mapHeader();
+    const ms = head.ms;
     const font = "DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
-    const ty = Math.round(26 * ms);
+    const ty = head.ty;
     ctx.fillStyle = "#f5e6c8";
     ctx.font = "700 " + Math.round(15 * ms) + "px " + font;
     ctx.textAlign = "center";
@@ -9086,7 +9106,7 @@
     const gap = Math.round(14 * ms);
     const widths = keys.map(function (kv) { return sw + Math.round(5 * ms) + ctx.measureText(kv[1]).width; });
     let lx = canvas.width / 2 - (widths.reduce(function (a, b) { return a + b; }, 0) + gap * (keys.length - 1)) / 2;
-    const ly = ty + Math.round(20 * ms);
+    const ly = head.ly;
     ctx.textAlign = "left";
     keys.forEach(function (kv, i) {
       ctx.fillStyle = kv[0];

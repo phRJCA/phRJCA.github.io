@@ -2806,3 +2806,9 @@
   border-color: var(--accent, #e0a040);
   box-shadow: 0 0 0 2px rgba(224, 160, 64, 0.45);
 }
+
+/* The full map (drawn on the canvas) needs the stage top: the info panel steps aside. */
+.hell-stage.is-map .hell-top {
+  visibility: hidden;
+}
+
