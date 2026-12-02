@@ -4162,8 +4162,12 @@
     const ruby = furiganaOn(line);
     return ROMAJI.segments(line).map(function (g) {
       if (!g.reading) return marked(g.text, g.start);
-      if (!ruby) return marked(g.text, g.start);
-      return "<ruby>" + marked(g.text, g.start) + "<rp>(</rp><rt>" + esc(g.reading) + "</rt><rp>)</rp></ruby>";
+      // A miss inside a kanji word is recorded at its start: mark the whole word.
+      let miss = false;
+      for (let i = g.start; i < g.end; i += 1) if (pos && pos[i]) miss = true;
+      const base = miss ? "<mark>" + esc(g.text) + "</mark>" : esc(g.text);
+      if (!ruby) return base;
+      return "<ruby>" + base + "<rp>(</rp><rt>" + esc(g.reading) + "</rt><rp>)</rp></ruby>";
     }).join("");
   }
   function fillPhrasebook(box) {
