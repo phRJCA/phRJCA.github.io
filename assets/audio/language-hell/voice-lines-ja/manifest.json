@@ -5,7 +5,6 @@
  "voices": {
   "bub": [
    "anataha-mata-chikokudesune",
-   "bukano-minasan-shigotoni-modotte-kudasai",
    "denwani-dete-kudasai",
    "gojimadeni-dashite-kudasai",
    "honjitsuha-ookina-kaigiga-arimasu",
@@ -13,6 +12,7 @@
    "minasan-watashiyori-sakini-kaeranaide-kudasai",
    "nagai-hiruyasumiha-damedesu",
    "repootoha-dokodesuka",
+   "saa-shigotoni-modotte-kudasai",
    "watashiha-bubudesu-anataha-kubidesu"
   ],
   "captain": [
@@ -47,9 +47,9 @@
    "arigatou-gozaimasu",
    "douzo-meshiagatte-kudasai",
    "gochuumonha-okimaridesuka",
-   "hai-douzo",
    "kokkudesu",
    "mata-kite-kudasai",
+   "omataseshimashita",
    "resutorande-hataraite-imasu"
   ],
   "fallen": [
@@ -57,8 +57,8 @@
    "doumo",
    "eigowo-benkyoushimasu",
    "gakkouni-ikimasu",
+   "ii-tenkidesune",
    "konbanha",
-   "konnichiha",
    "kurasuga-sukidesu",
    "mata-ashita",
    "ohayou-gozaimasu",
@@ -68,9 +68,9 @@
   "fiend": [
    "baibai",
    "chikokudesu",
-   "hayaku-hatarakimasu",
+   "isogashiidesu",
    "mata-kaishade",
-   "shigotoga-arimasu"
+   "shigotoga-hayaidesu"
   ],
   "ghoul": [
    "asakara-hatarakimasu",
@@ -83,13 +83,13 @@
    "watashiha-ishadesu"
   ],
   "healer": [
-   "yoi-ichinichiwo"
+   "odaijini"
   ],
   "herbalist": [
    "yakusouwo-douzo"
   ],
   "inn": [
-   "irasshaimase-suwatte-yasunde-kudasai"
+   "irasshaimase-yukkuri-yasunde-kudasai"
   ],
   "scavenger": [
    "doumo-arigatou-gozaimasu",
@@ -109,10 +109,10 @@
   ],
   "skel-bow": [
    "dochiramade-desuka",
-   "ekide-hataraite-imasu",
+   "ekide-matte-imasu",
    "notte-kudasai",
    "sayounara",
-   "untenshudesu",
+   "takushiino-untenshudesu",
    "yoi-tabiwo"
   ],
   "skeleton": [
@@ -141,7 +141,6 @@
    "arigatou-gozaimasu",
    "asakara-hatarakimasu",
    "baibai",
-   "bukano-minasan-shigotoni-modotte-kudasai",
    "byouinde-hataraite-imasu",
    "chikokudesu",
    "daigakude-oshiete-imasu",
@@ -156,7 +155,7 @@
    "ee-genkidesu-arigatou",
    "eigowo-benkyoushimasu",
    "eigowo-oshiete-imasu",
-   "ekide-hataraite-imasu",
+   "ekide-matte-imasu",
    "gakkoude-hataraite-imasu",
    "gakkouni-ikimasu",
    "genkidesuka",
@@ -167,17 +166,17 @@
    "gokigen-ikagadesuka",
    "gokigenyou",
    "gomennasai",
-   "hai-douzo",
    "hai-genkidesu",
    "hai-genkidesu-arigatou",
    "hai-sukidesu",
    "hajimemashite",
-   "hayaku-hatarakimasu",
    "hitowo-tasukemasu",
    "honjitsuha-ookina-kaigiga-arimasu",
    "hyakuendesu",
+   "ii-tenkidesune",
    "iidesuyo",
    "irasshaimase",
+   "isogashiidesu",
    "isshoni-ganbarimashou",
    "jugyouha-owaridesu",
    "kaishani-tsutomete-imasu",
@@ -205,6 +204,7 @@
    "ogenkide",
    "ohayou-gozaimasu",
    "okake-kudasai",
+   "omataseshimashita",
    "oshigotoha-nandesuka",
    "otsukaresamadeshita",
    "otsuridesu-douzo",
@@ -213,17 +213,18 @@
    "panyade-hataraite-imasu",
    "repootoha-dokodesuka",
    "resutorande-hataraite-imasu",
+   "saa-shigotoni-modotte-kudasai",
    "sayounara",
    "sensei-arigatou-gozaimasu",
-   "shigotoga-arimasu",
+   "shigotoga-hayaidesu",
    "shigotoha-kujikaradesu",
    "shigotoha-sukidesuka",
    "shitsumonha-arimasuka",
    "shitsureishimasu",
    "shoushou-omachikudasai",
    "sumimasen",
+   "takushiino-untenshudesu",
    "tsugino-kata-douzo",
-   "untenshudesu",
    "watashiha-bobudesu",
    "watashiha-bubudesu-anataha-kubidesu",
    "watashiha-gakuseidesu",

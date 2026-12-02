@@ -166,7 +166,7 @@ def ja_lines():
 
 # ------------------------------------------------------------------ bake
 
-def mp3(z, words, path, level, kbps="64k"):
+def mp3(z, words, path, level, kbps="48k"):  # speech-only mono at 22 kHz: 48 kbps keeps the set small
     a, b = words
     z = z * 10 ** ((level - cv.active_db(z[a:b])) / 20)
     os.makedirs(os.path.dirname(path), exist_ok=True)

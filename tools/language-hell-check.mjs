@@ -237,6 +237,27 @@ if (DATA_JA && DATA_JA.talks) {
     check(hint === sub(e.romaji).replace(/\s+/g, ""), `${where}: romaji "${e.romaji}" is not the canonical hint "${hint}"`);
   };
   const jaWarnings = [];
+  // Polite form: every sentence ends in a polite ending or is a set phrase beginners learn whole.
+  const POLITE_END = /(です|ます|ました|ません|でした|ましょう|ください|ですか|ますか|ですね|ますね|ですよ|どうぞ)$/;
+  const SET_PHRASES = new Set(["こんにちは", "こんばんは", "どうも", "さようなら", "すみません", "はじめまして",
+    "ごめんなさい", "おやすみなさい", "どういたしまして", "いらっしゃいませ", "ようこそ", "ごきげんよう", "のちほど",
+    "おげんきで", "また あした", "また らいしゅう", "また かいしゃで", "バイバイ", "おや", "ありがとう", "はい", "ええ",
+    "よい いちにちを", "よい たびを", "つぎの かた", "どうぞ", "おだいじに", "ようこそ", "たびびとさん", "せんせい",
+    "みなさん", "さあ", "しょうしょう おまちください"]);
+  const polite = (e, where) => {
+    if (!e || typeof e.ja !== "string") return;
+    const parts = e.ja.split(/[、。！？]/).map((x) => x.trim()).filter(Boolean);
+    for (const part of parts) {
+      check(POLITE_END.test(part) || SET_PHRASES.has(part), `${where}: "${part}" in "${e.ja}" is not polite form or a known set phrase`);
+    }
+  };
+  // Glosses: a meaning, not a copy of the Japanese; English starts with a capital, Korean is in Hangul.
+  const gloss = (e, where) => {
+    if (!e) return;
+    check(typeof e.en === "string" && /^[A-Z]/.test(e.en) && !/[぀-ヿ]/.test(e.en), `${where}: en "${e.en}" should be English starting with a capital`);
+    check(typeof e.kr === "string" && /[가-힣]/.test(e.kr) && !/[぀-ヿ]/.test(e.kr), `${where}: kr "${e.kr}" should be Korean`);
+    check(typeof e.ja === "string" && !/\s{2,}|\s[、。！？]|^\s|\s$/.test(e.ja), `${where}: "${e.ja}" has stray spaces`);
+  };
   for (const talk of Object.keys(DATA.talks)) {
     for (const fl of Object.keys(DATA.talks[talk])) {
       const en = DATA.talks[talk][fl];
@@ -251,9 +272,15 @@ if (DATA_JA && DATA_JA.talks) {
       check(!!(DATA.talks[talk] || {})[fl], `DATA_JA: talks.${talk}[${fl}] has no English floor to mirror`);
       const lines = jt[talk][fl] || [];
       lines.forEach((e, i) => extra(e, `DATA_JA ${talk} floor ${fl} #${i + 1}`, { kanji: Number(fl) > 1 }));
+      lines.forEach((e, i) => gloss(e, `DATA_JA ${talk} floor ${fl} #${i + 1}`));
+      // One monster's lines start with different letters, so a stray first key never
+      // reads as another of its lines, and each line has its own opening sound.
       const firsts = lines.map((e) => (e && e.romaji ? e.romaji[0] : ""));
       const dup = firsts.filter((c, i) => c && firsts.indexOf(c) !== i);
-      if (dup.length) jaWarnings.push(`${talk} floor ${fl}: lines share first letters ${[...new Set(dup)].join(", ")}`);
+      check(!dup.length, `DATA_JA ${talk} floor ${fl}: lines share first letters ${[...new Set(dup)].join(", ")}`);
+      const seenJa = lines.map((e) => e && e.ja);
+      check(new Set(seenJa).size === seenJa.length, `DATA_JA ${talk} floor ${fl}: a line is listed twice`);
+      lines.forEach((e, i) => polite(e, `DATA_JA ${talk} floor ${fl} #${i + 1}`));
     }
   }
   const avg = (ls) => ls.reduce((a, e) => a + ROMAJI.hintRomaji(e.ja).length, 0) / Math.max(1, ls.length);
@@ -270,12 +297,15 @@ if (DATA_JA && DATA_JA.talks) {
   const needWords = [...new Set([...Object.values(DATA.containers), ...DATA.shrines.map((s) => s.word), "Simplify"])];
   for (const w of needWords) check(!!words[w], `DATA_JA: words.${w} missing (the game types it on objects or to cast)`);
   for (const [w, e] of Object.entries(words)) extra(e, `DATA_JA word ${w}`, {});
+  for (const key of Object.keys(DATA_JA.town || {})) check(key in ui.en, `DATA_JA: town.${key} is not a ui.en key`);
   for (const npc of TOWN_NPCS) {
     const e = (DATA_JA.town || {})[npc + "Talk"];
     check(!!e, `DATA_JA: town.${npc}Talk missing`);
     if (e) {
       checkJaEntry(e, `DATA_JA town ${npc}Talk`);
       extra(e, `DATA_JA town ${npc}Talk`, {});
+      gloss(e, `DATA_JA town ${npc}Talk`);
+      polite(e, `DATA_JA town ${npc}Talk`);
     }
   }
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
