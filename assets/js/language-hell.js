@@ -168,6 +168,10 @@
   function isJa() {
     return study === "ja";
   }
+  // Romaji under kana lines (study=ja); players who read kana can turn it off and keep meanings.
+  const ROMAJI_HINT_KEY = "rjca-language-hell-romaji";
+  let romajiHint = true;
+  try { romajiHint = localStorage.getItem(ROMAJI_HINT_KEY) !== "0"; } catch (err) { /* ignore */ }
   // Japanese talk packs as kana strings (the same shape as DATA.talks) plus an index from
   // each kana line to its { ja, romaji, en, kr } entry, for meanings and romaji hints.
   const JA_TALKS = {};
@@ -4162,6 +4166,12 @@
           storeSetting(HINT_KEY, hintMode);
         }, t("hintsHelp")));
       }
+      if (isJa()) {
+        box.appendChild(settingButton(t("romajiLabel"), romajiHint ? t("on") : t("off"), function () {
+          romajiHint = !romajiHint;
+          storeSetting(ROMAJI_HINT_KEY, romajiHint ? "1" : "0");
+        }, t("romajiHelp")));
+      }
       box.appendChild(settingButton(t("voiceLabel"), voiceOnTarget ? t("on") : t("off"), function () {
         voiceOnTarget = !voiceOnTarget;
         storeSetting(VOICE_KEY, voiceOnTarget ? "1" : "0");
@@ -4206,7 +4216,7 @@
       line.querySelector(".is-next").textContent = sp.next;
       line.querySelector(".is-left").textContent = sp.rest;
       const jm = els.tutor.querySelector(".hell-tutor-meaning");
-      const bits = tutorStep === 1 ? [hintMode !== "off" ? romajiOf(tutorLine()) : "", glossOf(tutorLine())].filter(Boolean) : [];
+      const bits = tutorStep === 1 ? [romajiHint ? romajiOf(tutorLine()) : "", glossOf(tutorLine())].filter(Boolean) : [];
       jm.hidden = !bits.length;
       jm.textContent = bits.join(" · ");
       const jn = els.tutor.querySelector(".hell-tutor-note");
@@ -7488,7 +7498,7 @@
       const dots = left > 1 ? Math.min(left, 5) : 0;
       const badgeW = dots ? dots * 7 - 2 : 0;
       const w = Math.min(vw * 0.72, pad * 2 + textW + (dots ? gap + badgeW : 0));
-      const hint = hintMode === "always" ? (kana ? [romajiOf(m.raw), glossOf(m.raw)].filter(Boolean).join(" · ") : glossOf(m.raw)) : "";
+      const hint = hintMode === "always" ? (kana ? [romajiHint ? romajiOf(m.raw) : "", glossOf(m.raw)].filter(Boolean).join(" · ") : glossOf(m.raw)) : "";
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
@@ -7515,7 +7525,7 @@
       const w = Math.min(vw * 0.72, pad * 2 + textW);
       const wordKey = "word_" + o.raw;
       const hint = hintMode !== "always" ? ""
-        : isKanaLine(o.raw) ? [romajiOf(o.raw), glossOf(o.raw)].filter(Boolean).join(" · ")
+        : isKanaLine(o.raw) ? [romajiHint ? romajiOf(o.raw) : "", glossOf(o.raw)].filter(Boolean).join(" · ")
         : lang() !== "en" && UI.en[wordKey] ? t(wordKey) : "";
       let hw = 0;
       if (hint) {
