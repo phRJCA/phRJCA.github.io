@@ -8772,6 +8772,19 @@
     if (!e) return null;
     const cw = canvas.width;
     const ch = canvas.height;
+    // The destination's building sign is on screen (a phone often shows the sign but not the
+    // NPC inside): the sign already says where to go, and an edge arrow would sit right on it.
+    if (level.dlvl === 0 && level.buildings) {
+      const signId = e === level.guideEntry ? "cathedral" : "schoolSign";
+      const bd = level.buildings.filter(function (b) { return b.label === signId && !b.nosign; })[0];
+      if (bd) {
+        const sp = screenOf(bd.x + bd.w / 2, bd.y + bd.h / 2);
+        const sy = sp.y - (bd.label === "cathedral" ? 130 : townWallH(bd.label) + 18);
+        const sx = cw / 2 + zoom * (sp.x - cw / 2);
+        const syz = ch / 2 + zoom * (sy - ch / 2);
+        if (sx > 0 && sx < cw && syz > 0 && syz < ch * 0.8) return null;
+      }
+    }
     const p = iso(e.x, e.y);
     const wx = p.x - cam.x + cw / 2;
     const wy = p.y - cam.y + ch / 2;
@@ -8780,7 +8793,10 @@
     const rect = canvas.getBoundingClientRect();
     const s = cw / Math.max(1, rect.width);
     const m = 56 * s;
-    if (X > m && X < cw - m && Y > m && Y < ch - m) return null;
+    // On screen (even near an edge): its own sign/name pill shows where it is, and an arrow at
+    // the inset edge would land right on top of it (a phone's narrow stage).
+    const e0 = 10 * s;
+    if (X > e0 && X < cw - e0 && Y > e0 && Y < ch - 120 * s) return null;
     const dx = X - cw / 2;
     const dy = Y - ch / 2;
     const len = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -8792,6 +8808,16 @@
     const tEdge = Math.min(ux ? insetX / Math.abs(ux) : 1e9, uy ? insetY / Math.abs(uy) : 1e9);
     const ax = cw / 2 + ux * tEdge;
     let ay = ch / 2 + uy * tEdge;
+    // A phone's button band across the stage bottom: keep the arrow and its label above it.
+    const wrapEl = document.querySelector(".hell-spell-wrap");
+    if (wrapEl && !els.hud.hidden) {
+      const wr = wrapEl.getBoundingClientRect();
+      if (wr.height && wr.width >= rect.width * 0.6) {
+        const bandY = (wr.top - rect.top) * s;
+        const lim = bandY - (uy > 0.5 ? 22 : 54) * s;
+        if (ay > lim) ay = lim;
+      }
+    }
     // The minimap sits in the top-right corner: slide the arrow down below it.
     if (miniMap) {
       const pad = 22 * s;
