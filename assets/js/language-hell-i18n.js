@@ -1041,5 +1041,41 @@ window.LANGUAGE_HELL_I18N = {
     "I have a job.": { jp: "仕事があります。", kr: "일이 있어요." },
     "I work fast.": { jp: "仕事が速いです。", kr: "저는 일을 빨리 해요." },
     "See you at work.": { jp: "職場で会いましょう。", kr: "회사에서 봐요." }
+  },
+  // Item and monster names by data id (DATA.items / DATA.monsters .id). English is the data's own name.
+  // Bestiary-only names use their bestiary key (skeleton-archer).
+  names: {
+    "buckler": { jp: "バックラー", kr: "버클러" },
+    "small-shield": { jp: "スモールシールド", kr: "작은 방패" },
+    "large-shield": { jp: "ラージシールド", kr: "큰 방패" },
+    "cap": { jp: "キャップ", kr: "모자" },
+    "skull-cap": { jp: "スカルキャップ", kr: "스컬 캡" },
+    "rags": { jp: "ぼろ布", kr: "누더기" },
+    "cape": { jp: "ケープ", kr: "케이프" },
+    "cloak": { jp: "クローク", kr: "망토" },
+    "ring": { jp: "指輪", kr: "반지" },
+    "amulet": { jp: "アミュレット", kr: "부적" },
+    "dagger": { jp: "ダガー", kr: "단검" },
+    "club": { jp: "こん棒", kr: "곤봉" },
+    "short-sword": { jp: "ショートソード", kr: "숏 소드" },
+    "sabre": { jp: "サーベル", kr: "사브르" },
+    "short-bow": { jp: "ショートボウ", kr: "숏 보우" },
+    "small-axe": { jp: "スモールアックス", kr: "작은 도끼" },
+    "mace": { jp: "メイス", kr: "메이스" },
+    "falchion": { jp: "ファルシオン", kr: "팔시온" },
+    "zombie": { jp: "ボブ", kr: "밥" },
+    "bub": { jp: "ブブ", kr: "부브" },
+    "ghoul": { jp: "グール", kr: "구울" },
+    "fallen-spear": { jp: "インプ", kr: "임프" },
+    "fallen-sword": { jp: "インプ", kr: "임프" },
+    "carver-spear": { jp: "ゴブリン", kr: "고블린" },
+    "carver-sword": { jp: "ゴブリン", kr: "고블린" },
+    "skeleton": { jp: "スケルトン", kr: "스켈레톤" },
+    "corpse-axe": { jp: "斧スケルトン", kr: "도끼 스켈레톤" },
+    "scavenger": { jp: "スカベンジャー", kr: "스캐빈저" },
+    "skeleton-bow": { jp: "スケルトン", kr: "스켈레톤" },
+    "skeleton-archer": { jp: "スケルトンアーチャー", kr: "스켈레톤 궁수" },
+    "captain": { jp: "スケルトンナイト", kr: "스켈레톤 기사" },
+    "fiend": { jp: "悪鬼", kr: "악귀" }
   }
 };
