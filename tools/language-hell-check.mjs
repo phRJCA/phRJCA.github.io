@@ -8,6 +8,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
+import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const JS = path.join(ROOT, "assets", "js");
@@ -427,6 +428,32 @@ if (DATA_JA && DATA_JA.talks) {
     check(ROMAJI.hintRomaji(k.ex.ja).length <= 40, `${where}: "${k.ex.ja}" is long for a beginner example`);
   }
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
+}
+
+// --- Speak mode probe (ja-content): each line as a recognizer writes it ----------------
+// tools/language-hell-ja-written.json holds every talk/town line in ordinary kanji spelling. A missing
+// one fails; a written form the Speak matcher would not pass is a note for ja-speak (a reading to add).
+if (DATA_JA && DATA_JA.talks) {
+  const WRITTEN = JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "language-hell-ja-written.json"), "utf8")).lines;
+  const jaLinesAll = new Set();
+  for (const packs of Object.values(DATA_JA.talks)) for (const list of Object.values(packs)) (list || []).forEach((e) => e && e.ja && jaLinesAll.add(e.ja));
+  Object.values(DATA_JA.town || {}).forEach((e) => e && e.ja && jaLinesAll.add(e.ja));
+  for (const l of jaLinesAll) check(typeof WRITTEN[l] === "string", `ja-written: no written form for "${l}" (add it to tools/language-hell-ja-written.json)`);
+  for (const k of Object.keys(WRITTEN)) check(jaLinesAll.has(k), `ja-written: "${k}" is not a DATA_JA line any more`);
+  const prevWindow = globalThis.window;
+  globalThis.window = window;
+  let SJ = null;
+  try { SJ = createRequire(import.meta.url)(path.join(JS, "language-hell-speak-ja.js")); } catch (err) { SJ = null; }
+  globalThis.window = prevWindow;
+  if (SJ && SJ.score) {
+    const misses = [];
+    for (const [goal, heard] of Object.entries(WRITTEN)) {
+      if (!jaLinesAll.has(goal)) continue;
+      const r = SJ.score(heard, goal);
+      if (!r.pass) misses.push(`${heard} (read ${r.heard}, want ${r.want})`);
+    }
+    if (misses.length) console.log(`note speak-ja: ${misses.length} lines fail as a recognizer writes them: ` + misses.join("; "));
+  }
 }
 
 // --- i18n: a key defined twice in one language pack (the later copy silently wins) ---
