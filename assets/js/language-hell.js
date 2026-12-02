@@ -3881,6 +3881,19 @@
     if (l === "en") return "";
     return (GLOSS[raw] && GLOSS[raw][l]) || "";
   }
+  // First wrong key at a tricky kana (ん before a vowel, small っ, ー): explain it once per visit.
+  const kanaTipsShown = {};
+  function kanaTip(o, typedText) {
+    if (!o || !isKanaLine(o.raw)) return;
+    const sp = kanaSplit(displayOf(o.raw, hero.name), typedText);
+    let key = "";
+    if (/ん[^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
+    else if (/^[っッ]/.test(sp.next)) key = "tipTsu";
+    else if (sp.next === "ー") key = "tipLong";
+    if (!key || kanaTipsShown[key]) return;
+    kanaTipsShown[key] = true;
+    toast(t(key));
+  }
   // Where a wrong key landed: the letter index for English, the kana index for Japanese.
   function missPos(mon, typedText) {
     if (!isKanaLine(mon.raw)) return typedText.length;
@@ -4360,6 +4373,7 @@
     const obj = mon ? null : nearestObject(ch);
     if (!mon && !obj) {
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
+      if (target && typed) kanaTip(target, typed);
       if (target) target.hurt = 0.12;
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
         sfx.miss();
