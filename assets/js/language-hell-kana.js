@@ -504,6 +504,30 @@
     return ok && tokens(rest).every(isKnown);
   }
 
+  // Monster lines (DATA_JA.talks, by floor) the player can read without romaji now: the
+  // school's progress shown as the game's. { floors: [[floor, n, m], ...], n, m }.
+  function readable() {
+    const talks = window.LANGUAGE_HELL_DATA_JA && window.LANGUAGE_HELL_DATA_JA.talks;
+    const by = {};
+    Object.keys(talks || {}).forEach(function (who) {
+      Object.keys(talks[who] || {}).forEach(function (f) {
+        (talks[who][f] || []).forEach(function (e) {
+          if (!e || !e.ja) return;
+          (by[f] = by[f] || {})[e.ja] = 1;
+        });
+      });
+    });
+    const out = { floors: [], n: 0, m: 0 };
+    Object.keys(by).sort().forEach(function (f) {
+      const lines = Object.keys(by[f]);
+      const n = lines.filter(knowsLine).length;
+      out.floors.push([f, n, lines.length]);
+      out.n += n;
+      out.m += lines.length;
+    });
+    return out;
+  }
+
   function wordKnown(word) {
     const toks = tokens(word);
     return toks.length > 0 && toks.every(isKnown);
@@ -898,6 +922,8 @@
         drill.row = nextRow;
         view = ROWS[nextRow].script;
         drill.banner = t("kanaRowDone");
+        const rd = readable();
+        if (rd.n) drill.banner = joinText(drill.banner, t("kanaReadNow", { n: rd.n, m: rd.m }));
         const fresh = openWords().length >= WORD_MIN ? wordsOfRow(UNIT[unit].row) : 0;
         if (fresh) drill.banner = joinText(drill.banner, t("kanaRowWords", { n: fresh }));
       } else {
@@ -1113,6 +1139,13 @@
       vars.h = info.hira;
       return t("kanaNewKata", vars);
     }
+    // が = か + ゛, ぱ = は + ゜ (Unicode splits them): name the kana the player knows and the mark.
+    const parts = typeof u.normalize === "function" ? u.normalize("NFD") : u;
+    if (parts.length === 2 && UNIT[parts.charAt(0)] && learned(parts.charAt(0))) {
+      vars.a = parts.charAt(0);
+      vars.m = parts.charCodeAt(1) === 0x309a ? "゜" : "゛";
+      return t("kanaNewVoiced", vars);
+    }
     return t("kanaNew", vars);
   }
 
@@ -1305,6 +1338,11 @@
   function renderChart() {
     els.chart.innerHTML = "";
     els.chart.appendChild(el("p", "hell-how hell-kana-chart-note", t("kanaListen")));
+    const rd = readable();
+    if (rd.m) {
+      const list = rd.floors.map(function (f) { return t("kanaReadFloor", { f: f[0], n: f[1], m: f[2] }); }).join(", ");
+      els.chart.appendChild(el("p", "hell-how hell-kana-chart-note", t("kanaReadable", { list: list })));
+    }
     ["hira", "kata"].forEach(function (script) {
       const sec = el("section", "hell-kana-chart-sec");
       sec.appendChild(el("h3", "hell-kana-chart-h", t(script === "hira" ? "kanaHira" : "kanaKata")));
@@ -1601,6 +1639,7 @@
     townNudge: townNudge,
     isKnown: isKnown,
     knowsLine: knowsLine,
+    readable: readable,
     romajiOf: romajiOf,
     accepts: accepts,
     WORDS: WORDS,
