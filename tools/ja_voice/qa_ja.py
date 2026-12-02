@@ -8,7 +8,8 @@ Checks every clip under kana/ and voice-lines-ja/ against what the game asks for
   - silence: leading / trailing quiet (< -45 dB) at the clip edges
   - length: seconds per mora for the text (creature sounds before/after the words add up to ~1.6 s)
   - size: total and largest files
-usage: python3 tools/ja_voice/qa_ja.py [--json=out.json]   (needs ffmpeg, node, numpy)
+usage: python3 tools/ja_voice/qa_ja.py [--json=out.json]   ($LH_DATA_JA = another copy of the ja data)
+         (needs ffmpeg, node, numpy)
 """
 import json
 import os
@@ -52,14 +53,14 @@ def game_lines():
     code = r"""
 const vm=require('vm'),fs=require('fs'),path=require('path');
 const js=path.join(process.argv[1],'assets','js');const c={window:{}};vm.createContext(c);
-vm.runInContext(fs.readFileSync(path.join(js,'language-hell-ja-data.js'),'utf8'),c);
+vm.runInContext(fs.readFileSync(process.argv[2]||path.join(js,'language-hell-ja-data.js'),'utf8'),c);
 const R=require(path.join(js,'language-hell-romaji.js'));const D=c.window.LANGUAGE_HELL_DATA_JA;
 const o={};const add=(w,l)=>{(o[w]=o[w]||[]);if(!o[w].some(e=>e.ja===l))o[w].push({ja:l,slug:R.clipSlug(l),
   mora:R.tokenize(l).filter(u=>u.kind!=='skip'&&u.kind!=='unknown').reduce((a,u)=>a+[...u.text].filter(ch=>!'ゃゅょぁぃぅぇぉャュョァィゥェォ'.includes(ch)).length,0)})};
 for(const k in D.talks)for(const f in D.talks[k])for(const e of D.talks[k][f]){add(k,e.ja);add('warrior',e.ja);}
 for(const k in (D.town||{}))add(k.replace(/Talk$/,''),D.town[k].ja);
 console.log(JSON.stringify(o));"""
-    return json.loads(subprocess.check_output(["node", "-e", code, SITE]))
+    return json.loads(subprocess.check_output(["node", "-e", code, SITE] + ([os.environ["LH_DATA_JA"]] if os.environ.get("LH_DATA_JA") else [])))
 
 
 def main():
