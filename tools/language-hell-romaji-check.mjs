@@ -156,6 +156,10 @@ export function runRomajiChecks() {
     check(R.isComplete(kana, typed), `romaji: "${typed}" should complete "${kana}"`);
   }
   check(R.hintRomaji("コーヒー") === "ko-hi-", "romaji: the hint spells ー as -");
+  // A ' or - in a name may be typed or skipped ("Your name is typed as it is").
+  for (const typed of ["watashinonamaewaoneildesu", "watashinonamaewao'neildesu"]) check(R.isComplete("わたしの なまえは O'Neilです。", typed), `romaji: "${typed}" should complete the O'Neil line`);
+  for (const typed of ["namaewaannmariedesu", "namaewaann-mariedesu"]) check(R.isComplete("なまえは Ann-Marieです。", typed), `romaji: "${typed}" should complete the Ann-Marie line`);
+  check(!R.accepts("こんにちは", "'") && !R.accepts("わたしは", "wa-"), "romaji: ' and - are taken only where the line has them");
   check(!R.isComplete("ラーメン", "ramen") && !R.accepts("ラーメン", "rae"), "romaji: ー is not skipped and takes only its own vowel");
   check(R.accepts("びょういんで", "byouinde"), "romaji: single n before d still works");
   check(R.romajiDone("わたしは がくせいです。", "watashiha", { particles: true }) === "watashiwa ", `romaji: romajiDone particles gave "${R.romajiDone("わたしは がくせいです。", "watashiha", { particles: true })}"`);
