@@ -1280,6 +1280,14 @@
   font-weight: 700;
 }
 
+.hell-shop-p.is-short {
+  color: #f87171;
+}
+
+.hell-shop-row .quiz-btn.is-short {
+  opacity: 0.55;
+}
+
 .hell-req.is-need,
 .hell-shop-req.is-need {
   color: #e11d48;

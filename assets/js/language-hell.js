@@ -1256,7 +1256,7 @@
     if (!it) return "";
     if (it.magical && !it.identified) return t("notId");
     const bits = [];
-    if (it.kind === "weapon") bits.push(wpnDmg(it, "min") + "-" + wpnDmg(it, "max"));
+    if (it.kind === "weapon") bits.push(t("damage") + " " + wpnDmg(it, "min") + "-" + wpnDmg(it, "max"));
     if (it.kind === "shield" || it.kind === "helm" || it.kind === "armor") bits.push(t("armor") + " " + itemAc(it));
     if (hasDurKind(it)) {
       ensureDur(it);
@@ -1299,7 +1299,8 @@
     const s = document.createElement("span");
     const have = hero ? (key === "dex" ? dexOf(hero) : strOf(hero)) : need;
     s.className = "hell-req" + (have < need ? " is-need" : "");
-    s.textContent = t(key === "dex" ? "reqDex" : "reqStr", { n: need });
+    s.textContent = t(key === "dex" ? "reqDex" : "reqStr", { n: need }) +
+      (have < need ? " (" + t("reqHave", { n: have }) + ")" : "");
     return s;
   }
   function usingBow(h) {
@@ -3125,6 +3126,12 @@
     btn.className = "quiz-btn";
     btn.textContent = action;
     btn.addEventListener("click", onClick);
+    // Show up front when the hero can't afford it, instead of only after a click.
+    if (action === t("buy") && (hero.gold || 0) < price) {
+      cost.classList.add("is-short");
+      btn.classList.add("is-short");
+      btn.title = t("noGold");
+    }
     row.appendChild(ico);
     row.appendChild(info);
     row.appendChild(cost);
