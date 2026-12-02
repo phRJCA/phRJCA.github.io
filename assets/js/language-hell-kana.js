@@ -1400,7 +1400,8 @@
             newPrompt();
             return;
           }
-          if (!rowOpen(rows[0].index)) drill.banner = t("kanaLocked");
+          // Katakana before hiragana is done: say when it opens; the hiragana drill stays.
+          if (!rowOpen(rows[0].index)) drill.banner = t("kanaKataLocked");
         }
         render();
         focusInput();
