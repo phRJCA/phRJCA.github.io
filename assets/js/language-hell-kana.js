@@ -1236,7 +1236,8 @@
     const open = openKanji();
     kanjiList().list.forEach(function (e) {
       const st0 = peek(e[0]);
-      const c = el("span", "hell-kana-cell" + (st0 && st0.k ? " is-known" : st0 && st0.s ? " is-learning" : open.indexOf(e[0]) >= 0 ? "" : " is-locked"));
+      const c = el("button", "hell-kana-cell" + (st0 && st0.k ? " is-known" : st0 && st0.s ? " is-learning" : open.indexOf(e[0]) >= 0 ? "" : " is-locked"));
+      c.type = "button";
       const k = el("span", "hell-kana-cell-k", e[0]);
       k.lang = "ja";
       c.appendChild(k);
@@ -1244,6 +1245,17 @@
       r.lang = "ja";
       c.appendChild(r);
       c.title = meaningOfKanji(e);
+      // Tap: hear the word and see its meaning (a phone has no hover title).
+      c.addEventListener("click", function () {
+        const m = meaningOfKanji(e);
+        const muted = host && host.muted && host.muted();
+        if (m || !muted) flash(e[0] + " " + e[4].join("・") + (m ? " · " + m : ""), 2600);
+        if (muted) {
+          if (!m) flash(t("kanaMuted"), 2600);
+          return;
+        }
+        playUrl(wordSoundUrl(e[0]));
+      });
       grid.appendChild(c);
     });
     sec.appendChild(grid);
