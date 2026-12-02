@@ -437,6 +437,15 @@ if (DATA_JA && DATA_JA.talks) {
       check(miss.length === 0, `i18n ${l}: no text for ${miss.join(", ")}`);
     }
   }
+  // Every base item and monster has a jp and kr name (I18N.names, keyed by data id).
+  if (I18N && I18N.names) {
+    const ids = [];
+    for (const k of ["shields", "helms", "armors", "rings", "amulets", "weapons", "monsters"]) (DATA[k] || []).forEach((x) => x && x.id && ids.push(x.id));
+    for (const id of ids) {
+      const n = I18N.names[id];
+      check(!!n && typeof n.jp === "string" && n.jp.length > 0 && typeof n.kr === "string" && n.kr.length > 0, `i18n names: no jp/kr name for "${id}"`);
+    }
+  }
 }
 
 // --- Japanese clips (study=ja): manifests match the files ----------------------
