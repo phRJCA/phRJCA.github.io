@@ -5560,6 +5560,19 @@
     return { sx: sx, sy: sy };
   }
 
+  // Tiles drawn after the hero that rise over its figure: the south, east and south-east
+  // neighbours (and the two beyond the south-east one, whose wall tops reach up into it).
+  const HIDE_HERO = [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1]];
+  function heroBehindWall() {
+    if (!hero) return false;
+    const hx = Math.round(hero.px);
+    const hy = Math.round(hero.py);
+    return HIDE_HERO.some(function (d) {
+      const k = level.kind[hy + d[1]] && level.kind[hy + d[1]][hx + d[0]];
+      return k === KIND.wall || k === KIND.building || k === KIND.pillar;
+    });
+  }
+
   function isSolid(x, y) {
     if (!level || y < 0 || x < 0 || y >= level.h || x >= level.w) return false;
     const k = level.kind[y][x];
@@ -8113,6 +8126,8 @@
   // wrong key. Runs inside render()'s zoomed world transform.
   let labelBoxes = [];
   let kanjiHits = [];
+  // The hero's figure around its feet point, in iso pixels (see drawPerson, drawHeldWeapon).
+  const HERO_BOX = { side: 19, top: -8, bottom: 22 };
   function drawMonsterLabels() {
     const pad = 8;
     const gap = 10;
@@ -8182,10 +8197,12 @@
     let heroBox = null;
     if (hero) {
       const hp = iso(hero.px, hero.py);
-      const h0x = (canvas.width / 2 + zoom * (hp.x - cam.x - 18)) / k;
-      const h0y = (canvas.height / 2 + zoom * (hp.y - cam.y - 50)) / k;
-      const h1x = (canvas.width / 2 + zoom * (hp.x - cam.x + 18)) / k;
-      const h1y = (canvas.height / 2 + zoom * (hp.y - cam.y + 8)) / k;
+      // drawPerson draws the figure from 6 px over the feet point (head, helm) to its shadow
+      // at +21, with the held weapon reaching 18 px to either side.
+      const h0x = (canvas.width / 2 + zoom * (hp.x - cam.x - HERO_BOX.side)) / k;
+      const h0y = (canvas.height / 2 + zoom * (hp.y - cam.y + HERO_BOX.top)) / k;
+      const h1x = (canvas.width / 2 + zoom * (hp.x - cam.x + HERO_BOX.side)) / k;
+      const h1y = (canvas.height / 2 + zoom * (hp.y - cam.y + HERO_BOX.bottom)) / k;
       heroBox = { x: h0x, y: h0y, w: h1x - h0x, h: h1y - h0y, weight: 40 };
       obstacles.push(heroBox);
     }
@@ -8654,6 +8671,13 @@
       flushTile(t.x, t.y, t.s);
     });
     flushActors(1e9);
+    // A wall just south or east of the hero hides the figure (walking along a room's south
+    // wall, standing in a doorway): draw a faint ghost of the hero over it.
+    if (heroBehindWall()) {
+      ctx.globalAlpha = 0.5;
+      drawHeroFigure();
+      ctx.globalAlpha = 1;
+    }
     drawWorldLabels();
     drawHoverWorld();
     const heroP = screenOf(hero.px, hero.py);
@@ -10780,6 +10804,18 @@
         const b = speakMatch(text);
         if (!b) return null;
         return { id: b.obj ? b.obj.kind : b.mon.type.id, goal: (b.obj || b.mon).goal, score: b.score, pass: b.pass };
+      },
+      // Take the stairs to a floor (0 = town), as walking onto them would.
+      goto: function (dlvl) {
+        if (dlvl === 0) enterLevel(0, { x: hero.townX || hero.x, y: hero.townY || hero.y });
+        else {
+          if (level.dlvl === 0) {
+            hero.townX = hero.x;
+            hero.townY = hero.y + 1;
+            run = newRun();
+          }
+          enterLevel(dlvl, "up", hero.seed);
+        }
       },
       teleport: function (x, y) {
         hero.x = x;
