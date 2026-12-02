@@ -8290,7 +8290,30 @@
         const li = document.createElement("li");
         const key = norm(line, hero.name);
         if (key && seen.indexOf(key) >= 0) {
-          li.textContent = displayOf(line, hero.name);
+          li.className = "is-seen";
+          const text = document.createElement("span");
+          text.className = "hell-bestiary-text";
+          text.textContent = displayOf(line, hero.name);
+          li.appendChild(text);
+          // Hear a recorded line again in that monster's voice.
+          const play = document.createElement("button");
+          play.type = "button";
+          play.className = "hell-bestiary-play";
+          play.textContent = "▶";
+          play.setAttribute("aria-label", t("pbListen"));
+          play.title = t("pbListen");
+          play.addEventListener("click", function () {
+            unlockAudio();
+            speakLine(line, talk);
+          });
+          li.appendChild(play);
+          const g = glossOf(line);
+          if (g) {
+            const gl = document.createElement("span");
+            gl.className = "hell-pb-gloss";
+            gl.textContent = g;
+            li.appendChild(gl);
+          }
         } else {
           li.className = "is-unknown";
           li.textContent = "?";

@@ -205,7 +205,7 @@ window.LANGUAGE_HELL_I18N = {
       xp: "Experience",
       nextLevel: "Next Level",
       armorClass: "Armor Class",
-      resMagic: "Resist Magic",
+      resMagic: "Spells can't hurt it",
       resFire: "Resist Fire",
       resLight: "Resist Lightning",
       reqStr: "[Strength {n}]",
@@ -219,7 +219,7 @@ window.LANGUAGE_HELL_I18N = {
       emptyPage: "Empty",
       simplifyHelp: "The target's current phrase becomes the shortest one it knows.",
       bestiary: "Bestiary",
-      bestiaryEmpty: "No enemies recorded yet."
+      bestiaryEmpty: "No enemies recorded yet. Every enemy line you meet in the cathedral is saved here, so you can read it and hear it again."
     },
     jp: {
       character: "ステータス",
@@ -423,7 +423,7 @@ window.LANGUAGE_HELL_I18N = {
       xp: "経験値",
       nextLevel: "次のレベル",
       armorClass: "アーマークラス",
-      resMagic: "魔法耐性",
+      resMagic: "魔法が効かない",
       resFire: "火炎耐性",
       resLight: "電撃耐性",
       reqStr: "[力 {n}]",
@@ -437,7 +437,7 @@ window.LANGUAGE_HELL_I18N = {
       emptyPage: "空",
       simplifyHelp: "対象の今の台詞を、知っている最も短い台詞に変える。",
       bestiary: "図鑑",
-      bestiaryEmpty: "まだ敵を記録していない。"
+      bestiaryEmpty: "まだ敵を記録していない。聖堂で出会った敵のセリフはここに保存され、読み返したり聞き直したりできる。"
     },
     kr: {
       character: "능력치",
@@ -641,7 +641,7 @@ window.LANGUAGE_HELL_I18N = {
       xp: "경험치",
       nextLevel: "다음 레벨",
       armorClass: "방어력",
-      resMagic: "마법 저항",
+      resMagic: "마법이 통하지 않음",
       resFire: "화염 저항",
       resLight: "번개 저항",
       reqStr: "[힘 {n}]",
@@ -655,7 +655,7 @@ window.LANGUAGE_HELL_I18N = {
       emptyPage: "빈 칸",
       simplifyHelp: "대상의 지금 대사를 아는 말 중 가장 짧은 것으로 바꿉니다.",
       bestiary: "도감",
-      bestiaryEmpty: "아직 기록한 적이 없습니다."
+      bestiaryEmpty: "아직 기록한 적이 없습니다. 대성당에서 만난 적의 대사는 여기에 저장되어 다시 읽고 들을 수 있습니다."
     }
   },
   gloss: {
