@@ -8412,6 +8412,14 @@
       leadJa.hidden = !isJa();
       leadJa.textContent = t("leadJa");
     }
+    // The page subtitle above the game says the same thing as the title card.
+    const pageEn = document.querySelector(".app-lead[data-i18n='hellLead']");
+    const pageJa = document.getElementById("page-lead-ja");
+    if (pageEn && pageJa) {
+      pageEn.hidden = isJa();
+      pageJa.hidden = !isJa();
+      pageJa.textContent = t("leadJa");
+    }
     if (!box) return;
     box.hidden = !ROMAJI || !DATA_JA;
     box.innerHTML = "";
