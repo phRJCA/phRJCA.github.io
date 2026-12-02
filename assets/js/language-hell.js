@@ -7688,7 +7688,15 @@
     const insetY = ch / 2 - 96 * s;
     const tEdge = Math.min(ux ? insetX / Math.abs(ux) : 1e9, uy ? insetY / Math.abs(uy) : 1e9);
     const ax = cw / 2 + ux * tEdge;
-    const ay = ch / 2 + uy * tEdge;
+    let ay = ch / 2 + uy * tEdge;
+    // The minimap sits in the top-right corner: slide the arrow down below it.
+    if (miniMap) {
+      const pad = 22 * s;
+      const mx0 = miniMap.x0 - pad;
+      const mx1 = miniMap.x0 + miniMap.size + pad;
+      const my1 = miniMap.y0 + miniMap.size + pad;
+      if (ax > mx0 && ax < mx1 && ay < my1) ay = my1;
+    }
     ctx.save();
     ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     const label = t("cathedral");
