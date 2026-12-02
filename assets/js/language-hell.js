@@ -9771,6 +9771,7 @@
       hero: function () { return hero; },
       save: save,
       playUrl: playUrl,
+      muted: function () { return muted; },
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       onClose: function () {
         mode = "play";
