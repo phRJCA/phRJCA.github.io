@@ -57,7 +57,10 @@ const CASES = [
 // The hint on a miss brackets what was not heard.
 [["わたしはいぬです", "わたしは ねこです。", "わたしは ［ねこ］です。"],
   ["わたしは", "わたしは ねこです。", "わたしは ［ねこです］。"],
-  ["はじめまして", "はじめまして。", ""]].forEach(([heard, goal, want]) => {
+  ["はじめまして", "はじめまして。", ""],
+  ["お仕事は 何", "お仕事[しごと]は 何[なん]ですか。", "おしごとは なん［ですか］。"],
+  // Another line entirely: no bracket hint (the plain miss message shows).
+  ["さようなら", "お仕事[しごと]は 何[なん]ですか。", ""]].forEach(([heard, goal, want]) => {
   const got = J.missHint(heard, goal);
   if (got !== want) {
     console.error("FAIL missHint", heard, goal, "->", JSON.stringify(got), "want", JSON.stringify(want));

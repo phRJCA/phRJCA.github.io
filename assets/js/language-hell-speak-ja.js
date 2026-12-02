@@ -265,6 +265,8 @@
       else { want[j - 1].ok = false; j -= 1; }
     }
     if (want.every(function (t) { return t.ok; })) return "";
+    // Under half the line heard: that was another line (or noise), so no part to point at.
+    if (want.filter(function (t) { return t.ok; }).length * 2 < want.length) return "";
     let out = "";
     let open = false;
     toks.forEach(function (t) {

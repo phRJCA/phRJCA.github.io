@@ -2830,7 +2830,7 @@
   // A miss in Japanese: the target line with the part not heard in ［ ］.
   function missLabel(text, o) {
     const hint = jaSpeech() && o && o.raw ? SPEAK_JA.missHint(text, lineOf(o.raw, hero.name)) : "";
-    return hint ? t("speakMissJa", { line: hint }) : t("speakMiss");
+    return hint ? t("speakMissPart", { line: hint }) : t("speakMiss");
   }
   if (SPEAK_JA) {
     SPEAK_JA.resolve = jaShown;
