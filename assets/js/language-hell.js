@@ -2975,10 +2975,24 @@
   function jaShown(goal) {
     let shown = "";
     monsters.concat(objects).some(function (o) {
-      if (o.goal === goal && o.raw) shown = displayOf(o.raw, hero.name);
+      if (o.goal === goal && o.raw) shown = lineOf(o.raw, hero.name); // readings kept: 日本[にほん]
       return !!shown;
     });
     return shown || goal;
+  }
+  // What the learner sees after speaking Japanese: the words heard, their kana reading when it
+  // differs (kanji), and romaji by the Romaji hints setting.
+  function heardLabel(text) {
+    if (!jaSpeech()) return text;
+    const shown = SPEAK_JA.plain(text);
+    const kana = SPEAK_JA.plain(SPEAK_JA.kanaText(text));
+    const romaji = romajiMode === "off" || (romajiMode === "auto" && KANA && KANA.knowsLine(kana)) ? "" : ROMAJI.toRomaji(kana);
+    return shown + (kana !== shown ? " (" + kana + ")" : "") + (romaji ? " · " + romaji : "");
+  }
+  // A miss in Japanese: the target line with the part not heard in ［ ］.
+  function missLabel(text, o) {
+    const hint = jaSpeech() && o && o.raw ? SPEAK_JA.missHint(text, lineOf(o.raw, hero.name)) : "";
+    return hint ? t("speakMissPart", { line: hint }) : t("speakMiss");
   }
   if (SPEAK_JA) {
     SPEAK_JA.resolve = jaShown;
@@ -3088,12 +3102,12 @@
     }
     const best = speakMatch(text);
     if (!best) {
-      toast(t("speakHeard", { text: text }) + " " + t("speakNoTarget"));
+      toast(t("speakHeard", { text: heardLabel(text) }) + " " + t("speakNoTarget"));
       return { hit: false };
     }
     if (best.obj) {
       if (best.pass) {
-        toast(t("speakHeard", { text: text }) + " ✓");
+        toast(t("speakHeard", { text: heardLabel(text) }) + " ✓");
         typed = "";
         best.obj.typed = "";
         target = null;
@@ -3102,11 +3116,11 @@
         return { hit: true, score: best.score, obj: best.obj.kind };
       }
       sfx.miss();
-      toast(t("speakHeard", { text: text }) + " " + t("speakMiss"));
+      toast(t("speakHeard", { text: heardLabel(text) }) + " " + missLabel(text, best.obj));
       return { hit: false, score: best.score, obj: best.obj.kind };
     }
     if (best.pass && monsters.indexOf(best.mon) >= 0) {
-      toast(t("speakHeard", { text: text }) + " ✓");
+      toast(t("speakHeard", { text: heardLabel(text) }) + " ✓");
       hero.stats.spoken = (hero.stats.spoken | 0) + 1;
       typed = "";
       best.mon.typed = "";
@@ -3116,7 +3130,7 @@
     }
     best.mon.hurt = 0.12;
     sfx.miss();
-    toast(t("speakHeard", { text: text }) + " " + t("speakMiss"));
+    toast(t("speakHeard", { text: heardLabel(text) }) + " " + missLabel(text, best.mon));
     return { hit: false, score: best.score };
   }
   function speakIndicator() {
