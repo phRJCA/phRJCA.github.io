@@ -64,7 +64,7 @@ window.LANGUAGE_HELL_DATA_JA = {
         { ja: "どちらで 働[はたら]いて いますか。", romaji: "dochira de hataraite imasu ka", en: "Where do you work?", kr: "어디에서 일하세요?" },
         { ja: "病院[びょういん]で 働[はたら]いて います。", romaji: "byouin de hataraite imasu", en: "I work at a hospital.", kr: "병원에서 일해요." },
         { ja: "人[ひと]を たすけます。", romaji: "hito wo tasukemasu", en: "I help people.", kr: "사람들을 도와요." },
-        { ja: "朝[あさ]から 働[はたら]きます。", romaji: "asa kara hatarakimasu", en: "I work from the morning.", kr: "아침부터 일해요." },
+        { ja: "朝[あさ]から 働[はたら]きます。", romaji: "asa kara hatarakimasu", en: "I start work in the morning.", kr: "아침부터 일해요." },
         { ja: "先生[せんせい]、ありがとう ございます。", romaji: "sensei arigatou gozaimasu", en: "Thank you, doctor. (Doctors are called sensei.)", kr: "선생님, 감사합니다." },
         { ja: "おやすみなさい。", romaji: "oyasuminasai", en: "Good night.", kr: "안녕히 주무세요." }
       ]
@@ -133,7 +133,7 @@ window.LANGUAGE_HELL_DATA_JA = {
     "skel-bow": {
       2: [
         { ja: "タクシーの うんてんしゅです。", romaji: "takushi- no untenshu desu", en: "I am a taxi driver.", kr: "택시 기사예요." },
-        { ja: "駅[えき]で 待[ま]って います。", romaji: "eki de matte imasu", en: "I wait at the station.", kr: "역에서 기다려요." },
+        { ja: "駅[えき]で 待[ま]って います。", romaji: "eki de matte imasu", en: "I am waiting at the station.", kr: "역에서 기다리고 있어요." },
         { ja: "のって ください。", romaji: "notte kudasai", en: "Please get in.", kr: "타세요." },
         { ja: "どちらまで ですか。", romaji: "dochira made desu ka", en: "Where to?", kr: "어디까지 가세요?" },
         { ja: "よい たびを。", romaji: "yoi tabi wo", en: "Have a good trip.", kr: "좋은 여행 되세요." },
