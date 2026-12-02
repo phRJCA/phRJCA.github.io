@@ -4498,7 +4498,7 @@
     if (!o || !isKanaLine(o.raw)) return;
     const sp = kanaSplit(lineOf(o.raw, hero.name), typedText);
     let key = "";
-    if (/ん[^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
+    if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
     else if (/^[っッ]/.test(sp.next)) key = "tipTsu";
     else if (sp.next === "ー") key = "tipLong";
     if (!key || kanaTipsShown[key]) return;
