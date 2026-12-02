@@ -123,6 +123,24 @@ for (const npc of TOWN_NPCS) {
   check(!!line, `ui.en: no ${npc}Talk greeting`);
   if (line) check(fs.existsSync(path.join(CLIPS, npc, slug(line) + ".mp3")), `${npc}: no voice clip for "${line}"`);
 }
+// The hero also says the tutorial line (default name "Hero") and the Simplify spell word.
+{
+  const game = fs.readFileSync(path.join(ROOT, "assets/js/language-hell.js"), "utf8");
+  const tutor = (game.match(/const TUTOR_LINE = "([^"]+)"/) || [])[1];
+  check(!!tutor, "language-hell.js: TUTOR_LINE not found");
+  for (const line of [tutor && tutor.replace(/\{name\}/g, "Hero"), "Simplify"].filter(Boolean)) {
+    check(fs.existsSync(path.join(CLIPS, "warrior", slug(line) + ".mp3")), `warrior: no voice clip for "${line}"`);
+  }
+}
+// English clip manifest lists exactly the clips on disk.
+{
+  const em = JSON.parse(fs.readFileSync(path.join(CLIPS, "manifest.json"), "utf8")).voices || {};
+  const dirs = fs.readdirSync(CLIPS).filter((d) => fs.statSync(path.join(CLIPS, d)).isDirectory());
+  for (const who of new Set([...dirs, ...Object.keys(em)])) {
+    const disk = dirs.includes(who) ? fs.readdirSync(path.join(CLIPS, who)).filter((f) => f.endsWith(".mp3")).map((f) => f.slice(0, -4)).sort() : [];
+    check(JSON.stringify(disk) === JSON.stringify([...(em[who] || [])].sort()), `voice-lines manifest: ${who} differs from the files on disk`);
+  }
+}
 
 // --- i18n: no key defined twice in one language pack (the later copy silently wins) ---
 {
