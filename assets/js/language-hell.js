@@ -113,6 +113,7 @@
   let tutorTyped = "";
   // Wrong-key flash on the targeted label (null target = the nearest labels).
   let missFlash = 0;
+  let keyBusyShown = false;
   let missMon = null;
   let leftPanel = null;
   let rightPanel = null;
@@ -4133,6 +4134,11 @@
       if (ch === "b" && !nearestPrefix("b") && !nearestObject("b")) { openBook(); return; }
       if (ch === "l" && !nearestPrefix("l") && !nearestObject("l")) { openBestiary(); return; }
       if (ch === "m" && !nearestPrefix("m") && !nearestObject("m")) { toggleMap(); return; }
+      // A panel key that starts a nearby word types instead; say so once.
+      if (!keyBusyShown && "cibml".indexOf(ch) >= 0 && !monsters.some(inReach) && nearestObject(ch)) {
+        keyBusyShown = true;
+        toast(t("keyBusy", { k: ch.toUpperCase() }));
+      }
     }
     if (casting) {
       const goal = norm(spellGoal, hero.name);
