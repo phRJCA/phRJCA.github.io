@@ -1789,7 +1789,8 @@
   }
 
   .hell-top {
-    max-width: 48%;
+    /* Wide enough for "Cathedral 1: Introductions" on one line, still clear of the minimap. */
+    max-width: min(60%, 13.5rem, calc(100% - 8rem));
     /* Below the Mute / zoom / Map / Menu row, which needs the full width here. */
     top: 2.6rem;
   }
