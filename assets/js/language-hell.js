@@ -8142,7 +8142,9 @@
       const hp = iso(hero.px, hero.py);
       const hx = (canvas.width / 2 + zoom * (hp.x - cam.x - 0)) / k;
       const hy = (canvas.height / 2 + zoom * (hp.y - cam.y - 46)) / k;
-      obstacles.push({ x: hx - 90, y: hy - 24, w: 180, h: 26 });
+      // (plus the romaji row over a kana chant)
+      const chantHint = isKanaLine(spellGoal) && helpRomaji(spellGoal) ? 19 : 0;
+      obstacles.push({ x: hx - 90, y: hy - 24 - chantHint, w: 180, h: 26 + chantHint });
     }
     // Names of items lying on the floor.
     drops.forEach(function (d) {
@@ -8722,6 +8724,27 @@
     ctx.textAlign = "left";
     if (kanaChant) {
       drawKanaLine(lineOf(spellGoal, hero.name), chant, x0 + pad, y0 + 16, { done: "#fff", rest: "#93c5fd", underline: "#fde68a" });
+      // Romaji (and meaning) over the chant, like a word label's hint row: a learner who can't
+      // read かんたんに yet still needs to know what to type. Above the box, off the hero's head.
+      const romaji = helpRomaji(spellGoal);
+      const hint = [romaji, hintMode === "always" ? glossOf(spellGoal) : ""].filter(Boolean).join(" · ");
+      if (hint) {
+        ctx.font = "500 12px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+        const hw = ctx.measureText(hint).width + pad * 2;
+        const cx = Math.max(4 + hw / 2, Math.min(canvas.width / k - hw / 2 - 4, x0 + w / 2));
+        const hy = y0 - 19;
+        ctx.fillStyle = "rgba(8,8,12,0.78)";
+        ctx.fillRect(cx - hw / 2, hy, hw, 18);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fde68a";
+        ctx.fillText(hint, cx, hy + 13);
+        const done = romaji && chant ? romajiDoneIn(romaji, spellGoal, chant) : "";
+        if (done && hint.indexOf(done) === 0) {
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#6ee7c5";
+          ctx.fillText(done, cx - ctx.measureText(hint).width / 2, hy + 13);
+        }
+      }
       ctx.restore();
       return;
     }
@@ -10568,6 +10591,7 @@
       showSummary: showSummary,
       showWon: showWon,
       toast: toast,
+      save: save,
       kill: kill,
       hurtHero: hurtHero,
       lineup: monsterLineup,
