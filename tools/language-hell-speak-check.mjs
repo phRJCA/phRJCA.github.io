@@ -124,12 +124,14 @@ const LOOSE = [
   ["excuse you me", ["excuse me", "i am sorry", "nice to meet you"], "excuse me"],
   ["next please you", ["next please", "please wait", "can i help you"], "next please"],
   ["good evening good", ["good evening", "good morning", "good night"], "good evening"],
+  ["good goodbye", ["goodbye", "good night", "bye"], "goodbye"],
+  ["morning good", ["good morning", "good evening", "good night"], "good morning"],
+  ["night good", ["good morning", "goodbye"], ""],
   // Still not a strike: a lesson word missing, wrong or added.
   ["i work [unk]", ["i work at a bank", "i work at a school"], ""],
   ["where do you [unk]", ["where do you work", "what do you do"], ""],
   ["how where you", ["how are you", "where do you work"], ""],
   ["you are welcome", ["welcome", "thank you"], ""],
-  ["good goodbye", ["goodbye", "good night"], ""],
   ["i am a [unk]", ["i am a teacher", "i am a doctor"], ""],
 ];
 for (const [heard, reach, want] of LOOSE) {
