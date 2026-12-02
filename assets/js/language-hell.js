@@ -1484,8 +1484,35 @@
     if (it.kind === "gold") return it.amount + " " + t("gold");
     if (it.kind === "heal" || it.id === "heal") return t("healPot");
     if (it.kind === "mana" || it.id === "mana") return t("manaPot");
-    if (it.magical && !it.identified) return it.baseName || it.name || t("empty");
-    return it.name || t("empty");
+    if (it.magical && !it.identified) return baseNameOf(it) || t("empty");
+    if (it.magical) return magicNameIn(it, lang()) || t("empty");
+    if (it.baseName && it.name && it.name !== it.baseName) return it.name; // a renamed (unique) item keeps its name
+    return baseNameOf(it) || t("empty");
+  }
+  // jp/kr names come from I18N.names (by data id) and I18N.affixes; English stays the data's own name.
+  // Composed at display time, so a save keeps its English it.name and a language switch relabels everything.
+  function nameIn(id, l) {
+    const n = I18N.names && I18N.names[id];
+    return (n && n[l]) || "";
+  }
+  function baseNameOf(it) {
+    return nameIn(it.id, lang()) || it.baseName || it.name || "";
+  }
+  function affixIn(which, name, l) {
+    const a = I18N.affixes && I18N.affixes[which] && I18N.affixes[which][name];
+    return (a && a[l]) || "";
+  }
+  function magicNameIn(it, l) {
+    const base = nameIn(it.id, l);
+    const pre = it.prefix ? affixIn("prefix", it.prefix, l) : "";
+    const suf = it.suffix ? affixIn("suffix", it.suffix, l) : "";
+    if (l === "jp" && base && (!it.prefix || pre) && (!it.suffix || suf)) return (suf ? suf + "の " : "") + pre + base;
+    if (l === "kr" && base && (!it.prefix || pre) && (!it.suffix || suf)) return (suf ? suf + "의 " : "") + (pre ? pre + " " : "") + base;
+    return it.name || magicName(it);
+  }
+  function monName(type) {
+    if (!type) return "";
+    return nameIn(type.id, lang()) || type.name || "";
   }
   function isMagic(it) {
     return !!(it && it.magical);
@@ -3792,7 +3819,7 @@
     hero.gold -= ID_COST;
     it.identified = true;
     it.name = magicName(it);
-    toast(t("identified", { name: it.name }));
+    toast(t("identified", { name: labelOf(it) }));
     sfx.identify();
     save();
     refreshHud();
@@ -7552,7 +7579,7 @@
       ctx.fillStyle = "#f5e6c8";
       ctx.font = "700 11px DM Sans, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(m.type.name || "Bub", s.x, s.y - 36);
+      ctx.fillText(monName(m.type) || "Bub", s.x, s.y - 36);
     }
     if (target === m && light) {
       ctx.beginPath();
@@ -7916,7 +7943,7 @@
     const npc = npcAt(tx, ty);
     if (npc) return { name: t(npc.id + "Name"), kind: "npc", pointer: true };
     const mon = monsterAt(tx, ty);
-    if (mon && lit[ty] && lit[ty][tx]) return { name: mon.type.name, kind: "mon", pointer: true };
+    if (mon && lit[ty] && lit[ty][tx]) return { name: monName(mon.type), kind: "mon", pointer: true };
     const drop = groundAt(tx, ty);
     if (drop && lit[ty] && lit[ty][tx]) return { name: labelOf(drop), kind: "drop", pointer: true, magical: isMagic(drop) };
     const obj = objectAt(tx, ty);
@@ -9406,8 +9433,8 @@
   }
 
   function bestiaryName(type) {
-    if ((type.talk || type.id) === "skel-bow") return "Skeleton Archer";
-    return type.name;
+    if ((type.talk || type.id) === "skel-bow") return nameIn("skeleton-archer", lang()) || "Skeleton Archer";
+    return monName(type);
   }
 
   function lineCount(talk) {
@@ -10089,7 +10116,7 @@
     statBlock(els.createStats, false);
     if (els.createKit) {
       els.createKit.innerHTML = "";
-      [DATA.weapon.name, DATA.shield.name, "2× " + t("healPot")].forEach(function (label) {
+      [nameIn(DATA.weapon.id, lang()) || DATA.weapon.name, nameIn(DATA.shield.id, lang()) || DATA.shield.name, "2× " + t("healPot")].forEach(function (label) {
         const li = document.createElement("li");
         li.textContent = label;
         els.createKit.appendChild(li);
