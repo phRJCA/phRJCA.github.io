@@ -7773,7 +7773,7 @@
     const ux = g.ux;
     const uy = g.uy;
     const s = g.s;
-    const pulse = 0.75 + 0.25 * Math.sin(performance.now() / 260);
+    const pulse = reduceMotion ? 1 : 0.75 + 0.25 * Math.sin(performance.now() / 260);
     ctx.save();
     ctx.translate(ax, ay);
     ctx.globalAlpha = pulse;
