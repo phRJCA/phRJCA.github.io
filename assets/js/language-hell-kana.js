@@ -173,6 +173,17 @@
     const n = ALL.filter(learned).length;
     return { learned: n, total: ALL.length, due: dueList().length, frontier: frontier() };
   }
+  // Short progress tag for the scribe's name in town: kana due for review, else learned / total.
+  let badgeAt = 0;
+  let badgeText = "";
+  function badge() {
+    const n = now();
+    if (n - badgeAt < 1000) return badgeText;
+    badgeAt = n;
+    const p = progress();
+    badgeText = p.due > 0 ? " · " + t("kanaBadgeDue", { n: p.due }) : " · " + p.learned + "/" + p.total;
+    return badgeText;
+  }
   function townOpts() {
     return { school: studyJa() };
   }
@@ -846,6 +857,7 @@
     isOpen: isOpen,
     active: studyJa,
     townOpts: townOpts,
+    badge: badge,
     guide: guide,
     knownKana: knownKana,
     isKnown: isKnown,
