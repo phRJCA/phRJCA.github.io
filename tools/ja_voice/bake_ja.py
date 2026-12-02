@@ -19,10 +19,14 @@ voice swapped. Clips no line uses any more are removed.
 usage (from the site checkout; needs Metal, so run outside a sandbox):
   /Users/rjca/RJCA/RJCA-projects/voice-lines/.venv-ai/bin/python tools/ja_voice/bake_ja.py [kana] [lines] [who ...] [--check]
   --check  transcribe each new clip with the local whisper-small (slow, ~10 s a clip on CPU)
+  words        kana school word clips -> kana-words/<slug>.mp3 (KANA.WORDS, and KANA.KANJI when it exists)
+  examples     kanji example sentences (DATA_JA.kanji[].ex) -> kanji-ex/<slug>.mp3
+  check-kana   whisper every kana clip and list the unclear ones
   check [who ...] [--per=2]   whisper the first few baked clips per voice and print line -> heard
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -42,6 +46,7 @@ DATA_JA = os.environ.get("LH_DATA_JA") or os.path.join(SITE, "assets", "js", "la
 ROMAJI_JS = os.environ.get("LH_ROMAJI_JS") or os.path.join(SITE, "assets", "js", "language-hell-romaji.js")
 
 MONSTER_DB, TOWN_DB, KANA_DB = -20.0, -22.0, -20.0
+LEAD_GAP = 0.1  # extra silence (s) before the words when a creature sound comes first
 TOWN = ("smith", "healer", "herbalist", "inn", "chronicler")
 
 # ------------------------------------------------------------------ kana set
@@ -252,6 +257,12 @@ def bake_lines(only, check):
                 cv.RECIPES[who] = [dict(base, voice=(v[0], v[1], round(v[2] * k, 2)))]
             z, words = cv.render(who, text, 0, seed=seed)
             cv.RECIPES[who] = [base]
+            if who not in cv.HUMANS and words[0] > 0:
+                # A little more air between the lead-in sound and the first syllable: with only the recipe's
+                # 70 ms gap, speech recognisers lost the first kana of the zombie's lines (ja-speak, round 3).
+                gap = np.zeros(int(LEAD_GAP * cv.SR), np.float32)
+                z = np.concatenate([z[:words[0]], gap, z[words[0]:]])
+                words = (words[0] + len(gap), words[1] + len(gap))
             out = os.path.join(LINES_DIR, who, s + ".mp3")
             mp3(z, words, out, TOWN_DB if who in TOWN else MONSTER_DB)
             keep.add(s)
@@ -290,12 +301,104 @@ def check_baked(only, per):
             print(f"  {who:10s} {text}  ->  {js.hear(f) if os.path.exists(f) else 'MISSING'}", flush=True)
 
 
+WORDS_DIR = os.path.join(AUDIO, "kana-words")
+KANA_JS = os.path.join(SITE, "assets", "js", "language-hell-kana.js")
+
+
+# Kanji cards play kana-words/<clipSlug(first reading)>.mp3: full-word readings only (stems such as
+# はたら / い / なが would sound wrong alone, so those cards stay silent). Agreed with kana-school, round 3.
+KANJI_READINGS = ("しごと かいしゃ かいしゃいん せんせい がくせい だいがく なに くじ ごじ ぎんこう ぎんこういん "
+                  "いしゃ えいご べんきょう えき ひゃくえん らいしゅう ほんじつ いちにち "
+                  "わたし がっこう ひと びょういん でんわ あさ").split()
+
+
+def school_words():
+    """Words the kana school drills: KANA.WORDS [kana, en, kr] and, when it exists, KANA.KANJI
+    ([word with reading like 学生[がくせい], ...] or {ja|word: ...})."""
+    code = ("const vm=require('vm'),fs=require('fs');const c={window:{},localStorage:{getItem(){return null}}};"
+            "c.window.localStorage=c.localStorage;vm.createContext(c);"
+            "vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),c);const K=c.window.LANGUAGE_HELL_KANA;"
+            "const one=w=>Array.isArray(w)?w[0]:(typeof w==='string'?w:(w.ja||w.word||w.kana));"
+            "console.log(JSON.stringify([...(K.WORDS||[]),...(K.KANJI||[])].map(one).filter(Boolean)))")
+    return node_json(code, KANA_JS)
+
+
+EX_DIR = os.path.join(AUDIO, "kanji-ex")
+
+
+def kanji_examples():
+    """DATA_JA.kanji[i].ex example sentences (strings or {ja}), with 学生[がくせい] readings."""
+    code = ("const vm=require('vm'),fs=require('fs');const c={window:{}};vm.createContext(c);"
+            "vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),c);"
+            "const D=Object.values(c.window).find(v=>v&&v.talks);const one=e=>typeof e==='string'?e:(e&&(e.ja||e.kana));"
+            "console.log(JSON.stringify([].concat(...(D.kanji||[]).map(k=>[].concat(k.ex||[]))).map(one).filter(Boolean)))")
+    return node_json(code, DATA_JA)
+
+
+def bake_words(examples=False):
+    """One plain clip per school word -> kana-words/<clipSlug>.mp3 (or, with examples, each kanji example
+    sentence -> kanji-ex/<clipSlug>.mp3) + manifest, in the kana voice."""
+    global WORDS_DIR
+    if examples:
+        WORDS_DIR = EX_DIR
+    os.makedirs(WORDS_DIR, exist_ok=True)
+    words = sorted(set(kanji_examples() if examples else school_words() + KANJI_READINGS))
+    sl = slugs(words)
+    voice, speed = KANA_VOICE
+    out = {}
+    for w in words:
+        s = sl[w]
+        if not s:
+            continue
+        x = js.synth(voice, speed, w)
+        x = np.concatenate([np.zeros(int(0.04 * cv.SR), np.float32), x, np.zeros(int(0.06 * cv.SR), np.float32)])
+        mp3(x, (0, len(x)), os.path.join(WORDS_DIR, s + ".mp3"), KANA_DB, "48k")
+        out[s] = w
+    for f in os.listdir(WORDS_DIR):
+        if f.endswith(".mp3") and f[:-4] not in out:
+            os.remove(os.path.join(WORDS_DIR, f))
+            print("removed word", f)
+    man = {"format": "mp3", "voice": "kokoro " + voice, "slug": "LANGUAGE_HELL_ROMAJI.clipSlug(word)",
+           "path": "/assets/audio/language-hell/" + os.path.basename(WORDS_DIR) + "/<slug>.mp3",
+           "words": dict(sorted(out.items()))}
+    with open(os.path.join(WORDS_DIR, "manifest.json"), "w", encoding="utf8") as f:
+        json.dump(man, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    print("words:", len(out), "clips")
+
+
+def check_kana(only=None):
+    """Whisper every kana clip; a clip passes when the transcript, folded to hiragana, is that kana
+    (whisper writes single sounds in hiragana, katakana or romaji, sometimes with a long mark or 。)."""
+    man = json.load(open(os.path.join(KANA_DIR, "manifest.json"), encoding="utf8"))
+    bad = []
+    for s, info in man["sounds"].items():
+        if only and s not in only:
+            continue
+        heard = js.hear(os.path.join(KANA_DIR, s + ".mp3"))
+        fold = "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in heard)
+        fold = re.sub(r"[。、！？!?.,\sー〜~-]", "", fold).lower()
+        want = {k if "ぁ" <= k[0] <= "ゖ" else "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in k)
+                for k in info["kana"]} | {s}
+        ok = fold in want or (len(fold) == 2 and fold[0] == fold[1] and fold[0] in want)
+        print(f"  {'ok ' if ok else 'BAD'} {s:5s} {info['kana'][0]} -> {heard}", flush=True)
+        if not ok:
+            bad.append(s)
+    print("kana check:", len(man["sounds"]) - len(bad), "ok,", len(bad), "unclear:", " ".join(bad))
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     check = "--check" in sys.argv
+    if args and args[0] == "check-kana":
+        return check_kana(set(args[1:]))
     if args and args[0] == "check":
         per = int(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--per=")), 2))
         return check_baked(set(args[1:]), per)
+    if args and args[0] == "words":
+        return bake_words()
+    if args and args[0] == "examples":
+        return bake_words(examples=True)
     modes = {a for a in args if a in ("kana", "lines")} or {"kana", "lines"}
     only = {a for a in args if a not in ("kana", "lines")}
     if "kana" in modes:
