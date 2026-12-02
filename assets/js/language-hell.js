@@ -8090,6 +8090,9 @@
         btn.type = "button";
         btn.className = "hell-plus";
         btn.textContent = "+";
+        // Say what the stat does, as on the create screen.
+        btn.title = t(label) + " +1: " + t("help_" + label);
+        btn.setAttribute("aria-label", btn.title);
         btn.addEventListener("click", function () {
           if (hero.points <= 0 || hero[key] >= max) return;
           hero[key] += 1;
@@ -8150,6 +8153,8 @@
       btn.type = "button";
       btn.className = "hell-plus";
       btn.textContent = "+";
+      btn.title = label + " +1: " + t("help_" + opts.key);
+      btn.setAttribute("aria-label", btn.title);
       btn.addEventListener("click", function () {
         if (hero.points <= 0 || hero[opts.key] >= opts.max) return;
         hero[opts.key] += 1;
