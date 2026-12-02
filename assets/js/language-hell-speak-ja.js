@@ -240,15 +240,22 @@
       return r.text();
     }).then(function (txt) { wordSet = new Set(txt.split("\n").filter(Boolean)); });
     if (onProgress) onProgress(0);
-    voskLoad = Promise.all([lib, words]).then(function () {
+    // The model files are not in git (like the English model): a site without them answers 404.
+    const model = fetch(VOSK_MODEL, { method: "HEAD" }).then(function (r) {
+      if (!r.ok) throw new Error("vosk model " + r.status);
+    });
+    voskLoad = Promise.all([lib, words, model]).then(function () {
       return window.Vosk.createModel(VOSK_MODEL);
     }).then(function (m) {
       voskModel = m;
       if (onProgress) onProgress(1);
       return m;
-    }, function () {
+    }, function (err) {
       voskFail = true;
       voskLoad = null;
+      api.missing = /\b404\b/.test(String(err && err.message));
+      // With the browser recognizer the game still works; say once why it may hear less.
+      if (api.missing && useWeb && api.onMissing) api.onMissing();
       return null;
     });
     return voskLoad;
@@ -307,7 +314,19 @@
     const key = kanaForm(said.filter(function (w) { return w !== "[unk]"; }).join(""));
     // An [unk] inside is fine only where a line has the hero's name.
     const hit = gram.filter(function (g) { return g.key === key && (!unk || g.name); })[0];
-    return hit && !hit.decoy ? hit.line : "";
+    if (hit) return hit.decoy ? "" : hit.line;
+    // Not exactly a line (a dropped or extra word, "ですか" for "です"): score the words with
+    // the kana matcher. The best line must be in reach, pass, and beat every decoy.
+    const heard = splitUnits(key);
+    let best = null;
+    let bestDecoy = 0;
+    gram.forEach(function (g) {
+      const sc = editScore(heard, units(g.line));
+      if (g.decoy) bestDecoy = Math.max(bestDecoy, sc);
+      else if (!best || sc > best.sc) best = { g: g, sc: sc };
+    });
+    if (!best || best.sc <= bestDecoy || !pass(best.sc, units(best.g.line))) return "";
+    return best.g.line;
   }
 
   function newRecognizer(rate, gram) {
@@ -486,10 +505,16 @@
       if (t) segs.push(t);
       if (final) finish();
     });
-    // Half a second of silence after the clip ends the utterance like a released key.
-    const pad = new AudioBuffer({ length: audio.length + Math.round(audio.sampleRate / 2), sampleRate: audio.sampleRate, numberOfChannels: 1 });
-    pad.copyToChannel(audio.getChannelData(0), 0);
-    rec.acceptWaveform(pad);
+    // Fed in 4096-sample blocks like the microphone path (one big buffer loses the start of
+    // 48 kHz clips), then half a second of silence, like a released key.
+    const data = audio.getChannelData(0);
+    const total = data.length + Math.round(audio.sampleRate / 2);
+    for (let i = 0; i < total; i += 4096) {
+      const n = Math.min(4096, total - i);
+      const blk = new AudioBuffer({ length: n, sampleRate: audio.sampleRate, numberOfChannels: 1 });
+      if (i < data.length) blk.copyToChannel(data.subarray(i, Math.min(data.length, i + n)), 0);
+      rec.acceptWaveform(blk);
+    }
     const t0 = performance.now();
     final = true;
     rec.retrieveFinalResult();
@@ -508,7 +533,12 @@
     load: function (onProgress) {
       const v = loadVosk(onProgress);
       if (useWeb) return Promise.resolve();
-      return v.then(function (m) { if (!m) throw new Error("no japanese recognizer"); });
+      return v.then(function (m) {
+        if (m) return;
+        const err = new Error("no japanese recognizer");
+        err.code = api.missing ? "ja-missing" : "ja-failed";
+        throw err;
+      });
     },
     // The game only calls load() when not ready, and the browser recognizer is ready at once,
     // so asking also starts the Vosk download in the background.
