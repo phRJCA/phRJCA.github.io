@@ -8957,6 +8957,14 @@
     document.getElementById("btn-create").textContent = t("enterTown");
     document.getElementById("btn-create-back").textContent = t("back");
     document.getElementById("btn-char-close").setAttribute("aria-label", t("close"));
+    // Screen readers and tooltips in the UI language (the HTML ships English defaults).
+    [["hell-vol", "aria-label", "volumeAria"], ["hell-zoom-out", "aria-label", "zoomOutAria"], ["hell-zoom-in", "aria-label", "zoomInAria"],
+      ["hell-life", "title", "life"], ["hell-mana", "title", "mana"]].forEach(function (a) {
+      const el = document.getElementById(a[0]);
+      if (el) el.setAttribute(a[1], t(a[2]));
+    });
+    const volBox = document.querySelector(".hell-vol");
+    if (volBox) volBox.title = t("volumeAria");
     document.getElementById("btn-inv-close").setAttribute("aria-label", t("close"));
     const bookClose = document.getElementById("btn-book-close");
     if (bookClose) bookClose.setAttribute("aria-label", t("close"));
