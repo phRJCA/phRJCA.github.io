@@ -718,6 +718,7 @@
     els.chart.hidden = !chart;
     els.drill.hidden = chart;
     els.rows.hidden = chart || view === "words" || view === "kanji";
+    els.drill.classList.toggle("is-full", els.rows.hidden);
     if (chart) {
       const body = els.chart.parentNode;
       renderChart();

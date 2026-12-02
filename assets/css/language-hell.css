@@ -1977,6 +1977,11 @@
   .hell-kana-chart {
     grid-column: 1 / -1;
   }
+
+  /* Words and Kanji have no row list: the drill takes the whole width. */
+  .hell-kana-drill.is-full {
+    grid-column: 1 / -1;
+  }
 }
 
 .hell-kana-head {
