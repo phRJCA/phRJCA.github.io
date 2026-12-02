@@ -2547,7 +2547,7 @@
   }
 
   function addFx(kind, x, y, text, extra) {
-    const f = { kind: kind, x: x, y: y, text: text || "", life: kind === "hurt" || kind === "miss" ? 0.95 : 0.7 };
+    const f = { kind: kind, x: x, y: y, text: text || "", life: kind === "level" ? 1.8 : (kind === "hurt" || kind === "miss" ? 0.95 : 0.7) };
     if (extra) {
       f.fromX = extra.fromX;
       f.fromY = extra.fromY;
@@ -2567,6 +2567,7 @@
       hero.mana = hero.maxMana;
     }
     if (hero.level > before) {
+      addFx("level", hero.px, hero.py, t("level") + " " + hero.level);
       toast(t("levelUp", { n: hero.level }));
       sfx.level();
       return true;
@@ -7605,6 +7606,16 @@
         ctx.fillStyle = "#fff7d6";
         ctx.fillText(f.text, 0, 0);
         ctx.restore();
+        ctx.font = "600 13px DM Sans, sans-serif";
+      } else if (f.kind === "level") {
+        // A level-up rises slowly over the hero in big gold letters.
+        ctx.globalAlpha = Math.min(1, f.life / 0.6);
+        ctx.font = "800 24px Cinzel, DM Sans, sans-serif";
+        ctx.strokeStyle = "#3a2a08";
+        ctx.lineWidth = 5;
+        ctx.strokeText(f.text, sx, sy - 52);
+        ctx.fillStyle = "#facc15";
+        ctx.fillText(f.text, sx, sy - 52);
         ctx.font = "600 13px DM Sans, sans-serif";
       } else {
         ctx.fillStyle = "#fde68a";
