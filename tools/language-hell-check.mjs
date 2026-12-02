@@ -427,6 +427,14 @@ if (DATA_JA && DATA_JA.talks) {
     check(!/[\[\]]/.test(stripped) && !KANJI_CH.test(stripped), `${where}: "${k.ex.ja}" has a malformed reading or bare kanji`);
     check(ROMAJI.hintRomaji(k.ex.ja).length <= 40, `${where}: "${k.ex.ja}" is long for a beginner example`);
   }
+  // Kanji example clips live at kanji-ex/<clipSlug(ex.ja)>.mp3: two examples must not share a slug.
+  const exSlugs = {};
+  for (const k of DATA_JA.kanji || []) {
+    if (!k || !k.ex || typeof k.ex.ja !== "string") continue;
+    const sl = ROMAJI.clipSlug(k.ex.ja);
+    check(!exSlugs[sl], `DATA_JA kanji ${k.word}: example clip slug "${sl}" is also ${exSlugs[sl]}'s`);
+    exSlugs[sl] = exSlugs[sl] || k.word + "[" + k.reading + "]";
+  }
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
 }
 
