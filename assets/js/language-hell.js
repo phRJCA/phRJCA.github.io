@@ -1698,10 +1698,19 @@
     if (h.mana == null || h.mana > h.maxMana) h.mana = h.maxMana;
   }
 
+  // The hero's name is typed in lines ("My name is {name}." / "なまえは {name}です。"), so it keeps
+  // only what both matchers can type: accents fold to plain letters (José -> Jose), and anything
+  // else that is not a letter, space, ' or - goes (digits, kana, kanji). Saves load through here too.
+  function heroName(name) {
+    let s = String(name || "");
+    try { s = s.normalize("NFD"); } catch (err) { /* old engines: keep as is */ }
+    s = s.replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^A-Za-z' -]/g, "");
+    return s.replace(/\s+/g, " ").trim().slice(0, 16).trim() || "Hero";
+  }
   function newHero(name) {
     const w = DATA.warrior;
     const h = {
-      name: String(name || "Hero").replace(/[0-9]/g, "").trim().slice(0, 16) || "Hero",
+      name: heroName(name),
       cls: "warrior",
       str: w.str,
       mag: w.mag,
@@ -2161,7 +2170,7 @@
     if (mean) html += "<p class=\"hell-peek-mean\">" + esc(mean) + "</p>";
     if (e && e.ex && e.ex.ja) {
       html += "<p class=\"hell-peek-ex\">" + rubyHtml(e.ex.ja, null, true) + "</p>";
-      const exg = [romajiMode !== "off" ? (e.ex.romaji || ROMAJI.toRomaji(e.ex.ja)) : "", gl(e.ex)].filter(Boolean).join(" · ");
+      const exg = [romajiMode !== "off" ? (e.ex.romaji || ROMAJI.toRomaji(e.ex.ja, { particles: true })) : "", gl(e.ex)].filter(Boolean).join(" · ");
       if (exg) html += "<p class=\"hell-peek-gloss\">" + esc(exg) + "</p>";
     }
     return html;
@@ -3139,7 +3148,7 @@
     if (SPEAK_JA.tidy) text = SPEAK_JA.tidy(text);
     const shown = SPEAK_JA.plain(text);
     const kana = SPEAK_JA.plain(SPEAK_JA.kanaText(text));
-    const romaji = romajiMode === "off" || (romajiMode === "auto" && KANA && KANA.knowsLine(kana)) ? "" : ROMAJI.toRomaji(kana);
+    const romaji = romajiMode === "off" || (romajiMode === "auto" && KANA && KANA.knowsLine(kana)) ? "" : ROMAJI.toRomaji(kana, { particles: true });
     return shown + (kana !== shown ? " (" + kana + ")" : "") + (romaji ? " · " + romaji : "");
   }
   // A miss in Japanese: the target line with the part not heard in ［ ］.
@@ -4891,9 +4900,19 @@
       line.querySelector(".is-next").textContent = sp.next;
       line.querySelector(".is-left").textContent = sp.rest;
       const jm = els.tutor.querySelector(".hell-tutor-meaning");
-      const bits = tutorStep === 1 ? [helpRomaji(tutorLine()), glossOf(tutorLine())].filter(Boolean) : [];
+      const romaji = tutorStep === 1 ? helpRomaji(tutorLine()) : "";
+      const bits = tutorStep === 1 ? [romaji, glossOf(tutorLine())].filter(Boolean) : [];
       jm.hidden = !bits.length;
       jm.textContent = bits.join(" · ");
+      // The romaji already typed turns green, as on the fight labels.
+      const doneR = romaji && tutorTyped ? romajiDoneIn(romaji, tutorLine(), tutorTyped) : "";
+      if (doneR && jm.textContent.indexOf(doneR) === 0) {
+        const mark = document.createElement("span");
+        mark.style.color = "#6ee7c5";
+        mark.textContent = doneR;
+        jm.textContent = jm.textContent.slice(doneR.length);
+        jm.insertBefore(mark, jm.firstChild);
+      }
       const jn = els.tutor.querySelector(".hell-tutor-note");
       jn.hidden = tutorStep !== 1;
       jn.textContent = t("tutorNote");
@@ -5025,6 +5044,7 @@
     ch = ch.toLowerCase();
     if (swallowN) {
       swallowN = false;
+      if (ch === "'" && !typed && !casting) return;
       if (ch === "n" && !typed && !casting) {
         if (!nearestPrefix("n") && !nearestObject("n")) return;
         extraN = true;
@@ -5116,7 +5136,7 @@
       addFx("spark", mon.px, mon.py, "");
       sfx.type();
       if (goalDone(mon, typed)) {
-        swallowN = isKanaLine(mon.raw) && /n$/.test(typed) && /ん[^ぁ-んァ-ヶー]*$/.test(displayOf(mon.raw, hero.name)) && !/nn$/.test(typed);
+        swallowN = endsOnSingleN(mon.raw, typed);
         typed = "";
         mon.typed = "";
         hitMonster(mon);
@@ -5129,7 +5149,15 @@
     obj.typed = typed;
     addFx("spark", obj.x, obj.y, "");
     sfx.type();
-    if (goalDone(obj, typed)) openObject(obj);
+    if (goalDone(obj, typed)) {
+      swallowN = endsOnSingleN(obj.raw, typed);
+      openObject(obj);
+    }
+  }
+  // A line ending in ん finishes on a single "n"; the "n" or "'" a learner adds out of habit
+  // (nn / n') right after is swallowed instead of missing or starting a new line.
+  function endsOnSingleN(raw, typedText) {
+    return isKanaLine(raw) && /n$/.test(typedText) && !/nn$/.test(typedText) && /[んン][^ぁ-んァ-ヶー]*$/.test(displayOf(raw, hero.name));
   }
 
   function stepWalk(dt) {
@@ -5559,6 +5587,19 @@
       ctx.fill();
     }
     return { sx: sx, sy: sy };
+  }
+
+  // Tiles drawn after the hero that rise over its figure: the south, east and south-east
+  // neighbours (and the two beyond the south-east one, whose wall tops reach up into it).
+  const HIDE_HERO = [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1]];
+  function heroBehindWall() {
+    if (!hero) return false;
+    const hx = Math.round(hero.px);
+    const hy = Math.round(hero.py);
+    return HIDE_HERO.some(function (d) {
+      const k = level.kind[hy + d[1]] && level.kind[hy + d[1]][hx + d[0]];
+      return k === KIND.wall || k === KIND.building || k === KIND.pillar;
+    });
   }
 
   function isSolid(x, y) {
@@ -8114,6 +8155,8 @@
   // wrong key. Runs inside render()'s zoomed world transform.
   let labelBoxes = [];
   let kanjiHits = [];
+  // The hero's figure around its feet point, in iso pixels (see drawPerson, drawHeldWeapon).
+  const HERO_BOX = { side: 19, top: -8, bottom: 22 };
   function drawMonsterLabels() {
     const pad = 8;
     const gap = 10;
@@ -8183,10 +8226,12 @@
     let heroBox = null;
     if (hero) {
       const hp = iso(hero.px, hero.py);
-      const h0x = (canvas.width / 2 + zoom * (hp.x - cam.x - 18)) / k;
-      const h0y = (canvas.height / 2 + zoom * (hp.y - cam.y - 50)) / k;
-      const h1x = (canvas.width / 2 + zoom * (hp.x - cam.x + 18)) / k;
-      const h1y = (canvas.height / 2 + zoom * (hp.y - cam.y + 8)) / k;
+      // drawPerson draws the figure from 6 px over the feet point (head, helm) to its shadow
+      // at +21, with the held weapon reaching 18 px to either side.
+      const h0x = (canvas.width / 2 + zoom * (hp.x - cam.x - HERO_BOX.side)) / k;
+      const h0y = (canvas.height / 2 + zoom * (hp.y - cam.y + HERO_BOX.top)) / k;
+      const h1x = (canvas.width / 2 + zoom * (hp.x - cam.x + HERO_BOX.side)) / k;
+      const h1y = (canvas.height / 2 + zoom * (hp.y - cam.y + HERO_BOX.bottom)) / k;
       heroBox = { x: h0x, y: h0y, w: h1x - h0x, h: h1y - h0y, weight: 40 };
       obstacles.push(heroBox);
     }
@@ -8655,6 +8700,13 @@
       flushTile(t.x, t.y, t.s);
     });
     flushActors(1e9);
+    // A wall just south or east of the hero hides the figure (walking along a room's south
+    // wall, standing in a doorway): draw a faint ghost of the hero over it.
+    if (heroBehindWall()) {
+      ctx.globalAlpha = 0.5;
+      drawHeroFigure();
+      ctx.globalAlpha = 1;
+    }
     drawWorldLabels();
     drawHoverWorld();
     const heroP = screenOf(hero.px, hero.py);
@@ -9552,7 +9604,7 @@
     // The chant to type: "Simplify", or in Japanese study its kana word with romaji.
     const chant = objWord("Simplify");
     const chantWord = isJa() && DATA_JA && DATA_JA.words && DATA_JA.words.Simplify;
-    const chantRomaji = !isKanaLine(chant) ? "" : (chantWord && chantWord.romaji) || ROMAJI.toRomaji(chant);
+    const chantRomaji = !isKanaLine(chant) ? "" : (chantWord && chantWord.romaji) || ROMAJI.toRomaji(chant, { particles: true });
     how.appendChild(document.createTextNode(t("spellCastHow", {
       s: t("simplify"),
       w: chantRomaji ? chant + " (" + chantRomaji + ")" : chant
@@ -10780,6 +10832,18 @@
         const b = speakMatch(text);
         if (!b) return null;
         return { id: b.obj ? b.obj.kind : b.mon.type.id, goal: (b.obj || b.mon).goal, score: b.score, pass: b.pass };
+      },
+      // Take the stairs to a floor (0 = town), as walking onto them would.
+      goto: function (dlvl) {
+        if (dlvl === 0) enterLevel(0, { x: hero.townX || hero.x, y: hero.townY || hero.y });
+        else {
+          if (level.dlvl === 0) {
+            hero.townX = hero.x;
+            hero.townY = hero.y + 1;
+            run = newRun();
+          }
+          enterLevel(dlvl, "up", hero.seed);
+        }
       },
       teleport: function (x, y) {
         hero.x = x;

@@ -943,8 +943,10 @@
       if (nextRow < ROWS.length) {
         d.u = Math.max(d.u, nextRow);
         drill.row = nextRow;
+        // Last hiragana row: katakana opens (the drill moves to its tab), so say that.
+        const toKata = ROWS[nextRow].script !== ROWS[UNIT[unit].row].script;
         view = ROWS[nextRow].script;
-        drill.banner = t("kanaRowDone");
+        drill.banner = t(toKata ? "kanaKataOpen" : "kanaRowDone");
         const rd = readable();
         if (rd.n) drill.banner = joinText(drill.banner, t("kanaReadNow", { n: rd.n, m: rd.m }));
         const fresh = openWords().length >= WORD_MIN ? wordsOfRow(UNIT[unit].row) : 0;
@@ -1493,6 +1495,8 @@
       close: root.querySelector("#btn-kana-close")
     };
     els.input.addEventListener("input", onInput);
+    // Screen readers: the answer box reads the meaning, the hint and (kanji) the example with it.
+    els.input.setAttribute("aria-describedby", "kana-meaning kana-hint kana-ex");
     // The mic sits inline after the answer box (one row, also on phones).
     const row = document.createElement("span");
     row.className = "hell-kana-answer";
