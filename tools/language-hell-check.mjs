@@ -148,6 +148,8 @@ if (DATA_JA && DATA_JA.talks) {
       const lines = jaScript(f, dlvl);
       check(lines.length > 0, `DATA_JA: ${f} has nothing to say on floor ${dlvl}`);
       lines.forEach((e, i) => checkJaEntry(e, `DATA_JA ${f} floor ${dlvl} #${i + 1}`));
+      // Floor 1 is kana only (kanji with readings, 日本[にほん], may start on floor 2).
+      if (dlvl === 1) lines.forEach((e) => check(!/\[/.test((e && e.ja) || ""), `DATA_JA ${f} floor 1: "${e && e.ja}" uses kanji (floor 1 is kana only)`));
     }
     // Openings must not be prefixes of each other in romaji (first letters pick the target).
     const openings = families.map((f) => [f, ROMAJI.hintRomaji((jaScript(f, dlvl)[0] || {}).ja || "")]);

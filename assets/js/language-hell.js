@@ -991,7 +991,7 @@
   function speakBrowser(text, who) {
     if (!window.speechSynthesis) return;
     const conf = VOICE[who] || VOICE.warrior;
-    const u = new SpeechSynthesisUtterance(monsterSay(text, who));
+    const u = new SpeechSynthesisUtterance(monsterSay(isKanaLine(text) ? ROMAJI.readingText(lineOf(text, hero && hero.name)) : text, who));
     if (isKanaLine(text)) {
       u.lang = "ja-JP";
       const jv = speechSynthesis.getVoices().filter(function (v) { return /^ja/i.test(v.lang); })[0];
@@ -1825,8 +1825,14 @@
     toastTimer = 3.2;
   }
 
-  function displayOf(text, name) {
+  // The line with the hero's name in it. Kana lines may carry kanji readings (日本[にほん]);
+  // lineOf keeps them for the romaji matcher, displayOf drops them for the screen.
+  function lineOf(text, name) {
     return String(text || "").replace(/\{name\}/g, name || "Hero");
+  }
+  function displayOf(text, name) {
+    const s = lineOf(text, name);
+    return s.indexOf("[") >= 0 && isKanaLine(s) ? ROMAJI.displayText(s) : s;
   }
 
   function norm(text, name) {
@@ -1846,7 +1852,7 @@
   }
   // The canonical letters to type for a line: norm() for English, Hepburn without spaces for kana.
   function lineGoal(raw, name) {
-    if (isKanaLine(raw)) return ROMAJI.hintRomaji(displayOf(raw, name));
+    if (isKanaLine(raw)) return ROMAJI.hintRomaji(lineOf(raw, name));
     return norm(raw, name);
   }
   // Key for "have I seen this line" lists (bestiary): kana lines are their own key.
@@ -1856,12 +1862,12 @@
   // Can a monster/object's line still be typed after `next`? Is it finished?
   function goalOk(o, next) {
     if (!o || !o.goal) return false;
-    if (isKanaLine(o.raw)) return ROMAJI.accepts(displayOf(o.raw, hero && hero.name), next);
+    if (isKanaLine(o.raw)) return ROMAJI.accepts(lineOf(o.raw, hero && hero.name), next);
     return o.goal.indexOf(next) === 0;
   }
   function goalDone(o, typedText) {
     if (!o || !typedText) return false;
-    if (isKanaLine(o.raw)) return ROMAJI.isComplete(displayOf(o.raw, hero && hero.name), typedText);
+    if (isKanaLine(o.raw)) return ROMAJI.isComplete(lineOf(o.raw, hero && hero.name), typedText);
     return typedText === o.goal;
   }
   // Talk packs for the current study (kana strings for ja, English for en).
@@ -1876,14 +1882,18 @@
   // Romaji the player can read under a kana line (hint setting on).
   function romajiOf(raw) {
     if (!isKanaLine(raw)) return "";
-    return ROMAJI.toRomaji(displayOf(raw, hero && hero.name));
+    return ROMAJI.toRomaji(lineOf(raw, hero && hero.name));
   }
 
   // Kana label parts for typed romaji: done kana, letters not yet turned into kana,
   // the next kana to type and the rest. Used by the monster, object, chant and tutor labels.
-  function kanaSplit(shown, typedText) {
-    const m = ROMAJI.matchPrefix(shown, typedText || "");
-    if (!m.ok) return { done: "", pending: "", next: shown.charAt(0), rest: shown.slice(1) };
+  // line: lineOf(raw) (readings kept); the parts returned are screen text (readings dropped).
+  function kanaSplit(line, typedText) {
+    const m = ROMAJI.matchPrefix(line, typedText || "");
+    if (!m.ok) {
+      const shown = ROMAJI.displayText(line);
+      return { done: "", pending: "", next: shown.charAt(0), rest: shown.slice(1) };
+    }
     return { done: m.doneKana, pending: m.pendingRomaji, next: m.nextKana, rest: m.restKana };
   }
   // Draw a kana line left-aligned at (x, y): done in doneColor, pending romaji in yellow,
@@ -3885,7 +3895,7 @@
   const kanaTipsShown = {};
   function kanaTip(o, typedText) {
     if (!o || !isKanaLine(o.raw)) return;
-    const sp = kanaSplit(displayOf(o.raw, hero.name), typedText);
+    const sp = kanaSplit(lineOf(o.raw, hero.name), typedText);
     let key = "";
     if (/ん[^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
     else if (/^[っッ]/.test(sp.next)) key = "tipTsu";
@@ -3897,7 +3907,7 @@
   // Where a wrong key landed: the letter index for English, the kana index for Japanese.
   function missPos(mon, typedText) {
     if (!isKanaLine(mon.raw)) return typedText.length;
-    return ROMAJI.matchPrefix(displayOf(mon.raw, hero.name), typedText).doneKana.length;
+    return ROMAJI.matchPrefix(lineOf(mon.raw, hero.name), typedText).doneKana.length;
   }
   function pbEntry(raw, talk) {
     if (!hero.phrasebook) hero.phrasebook = {};
@@ -4191,7 +4201,7 @@
     const line = els.tutor.querySelector(".hell-tutor-line");
     line.hidden = tutorStep !== 1;
     if (isKanaLine(shown)) {
-      const sp = kanaSplit(shown, tutorTyped);
+      const sp = kanaSplit(lineOf(tutorLine(), hero.name), tutorTyped);
       line.querySelector(".is-done").textContent = sp.done + sp.pending;
       line.querySelector(".is-next").textContent = sp.next;
       line.querySelector(".is-left").textContent = sp.rest;
@@ -7474,7 +7484,7 @@
       ctx.font = mainFont;
       const kana = isKanaLine(m.raw);
       // Kana labels grow by the romaji letters still waiting to become kana.
-      const textW = ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(shown, m.typed).pending).width : 0);
+      const textW = ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0);
       const dots = left > 1 ? Math.min(left, 5) : 0;
       const badgeW = dots ? dots * 7 - 2 : 0;
       const w = Math.min(vw * 0.72, pad * 2 + textW + (dots ? gap + badgeW : 0));
@@ -7579,7 +7589,7 @@
       ctx.font = mainFont;
       ctx.textAlign = "left";
       if (isKanaLine(m.raw)) {
-        drawKanaLine(L.shown, m.typed, x0 + pad, y0 + 17, {
+        drawKanaLine(lineOf(m.raw, hero.name), m.typed, x0 + pad, y0 + 17, {
           done: "#6ee7c5",
           rest: L.isTarget ? "#e8eaef" : "#b4bccb",
           underline: L.isTarget ? (flash ? "#f87171" : "#fde68a") : ""
@@ -7898,7 +7908,7 @@
     ctx.strokeRect(x0 + 0.75, y0 + 0.75, w - 1.5, 20.5);
     ctx.textAlign = "left";
     if (kanaChant) {
-      drawKanaLine(shown, chant, x0 + pad, y0 + 16, { done: "#fff", rest: "#93c5fd", underline: "#fde68a" });
+      drawKanaLine(lineOf(spellGoal, hero.name), chant, x0 + pad, y0 + 16, { done: "#fff", rest: "#93c5fd", underline: "#fde68a" });
       ctx.restore();
       return;
     }
