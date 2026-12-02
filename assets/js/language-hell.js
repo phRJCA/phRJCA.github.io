@@ -3396,6 +3396,29 @@
     return !!(c && c.goal === b.goal);
   }
 
+  // Hands-free, at the end of an utterance: Vosk's line, else its words read leniently, else the
+  // last full line it said on the way; what the check recognizer allows.
+  // Did the all-lines recognizer hear a lesson word that only `goal`, of the lines in reach, has?
+  function checkHasWord(checkRaw, goal, cands) {
+    const heard = spokenWords(checkRaw || "");
+    const others = [];
+    cands.forEach(function (c) { if (c.goal !== goal) goalWords(c.goal).forEach(function (w) { others.push(w); }); });
+    return goalWords(goal).some(function (w) {
+      return EN.FUNCTION_WORDS.indexOf(w) < 0 && others.indexOf(w) < 0 && hasWord(heard, w);
+    });
+  }
+  function handsFinal(r, cands) {
+    let b = r.text ? speakMatch(r.text, cands) : (r.voskRaw ? speakMatch(r.voskRaw, cands, true) : null);
+    // The partial line only when the all-lines recognizer heard a lesson word of it that no other
+    // line in reach has: without that it was often a line out of reach, half heard ("i work at
+    // [unk]" -> "i work at a company"). Live, 240 accented clips: struck 170 -> 173.
+    if ((!b || !b.pass) && r.partialLine) {
+      const p = speakMatch(r.partialLine, cands);
+      if (p && p.pass && checkHasWord(r.checkRaw, p.goal, cands)) b = p;
+    }
+    return b && b.pass && handsOk(b.goal, r.checkRaw, cands, false) ? b : null;
+  }
+
   function earlyPick(st, cands) {
     if (!st.voiced || !cands.length) return "";
     const quiet = st.silentMs >= EARLY_QUIET_MS || (!!st.vosk && st.voskStableMs >= EARLY_STABLE_MS && st.silentMs > 0);
@@ -3486,12 +3509,9 @@
   function onHandsDone(r) {
     speakLive = "";
     speakIndicator();
-    if (mode !== "play" || !r || !(r.text || r.voskRaw)) return;
-    const cands = speakTargets();
-    // No exact line: what Vosk heard, read leniently (240 accented clips: 158 -> 172 struck,
-    // wrong 5 -> 5, out-of-reach 8 -> 9).
-    const b = r.text ? speakMatch(r.text, cands) : speakMatch(r.voskRaw, cands, true);
-    if (b && b.pass && handsOk(b.goal, r.checkRaw, cands, false)) onHeard(r.text || b.goal);
+    if (mode !== "play" || !r) return;
+    const b = handsFinal(r, speakTargets());
+    if (b) onHeard(r.text || b.goal);
   }
   // Several times a second: keep the microphone open while Speak mode can be used, tell the
   // engine which lines are in reach (it builds the recognizer before the press), and move the
@@ -10747,9 +10767,8 @@
                 if (text) { SPEAK.finish(); decide(text, true, st); }
               },
               done: function (r) {
-                if (!r) return;
-                const b = r.text ? speakMatch(r.text, cands) : (r.voskRaw ? speakMatch(r.voskRaw, cands, true) : null);
-                if (b && b.pass && handsOk(b.goal, r.checkRaw, cands, false)) decide(r.text || b.goal, false, { voskRaw: r.voskRaw, checkRaw: r.checkRaw });
+                const b = r ? handsFinal(r, cands) : null;
+                if (b) decide(r.text || b.goal, false, { voskRaw: r.voskRaw, checkRaw: r.checkRaw });
               }
             });
             setTimeout(function () { decide("", false, null); }, ms || 4000);

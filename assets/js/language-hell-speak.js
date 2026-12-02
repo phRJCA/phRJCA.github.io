@@ -522,6 +522,7 @@
     if (v) {
       raw = v.finals.concat(v.partial ? [v.partial] : []).join(" ").trim();
       said = voskLine(raw, s.lines);
+      if (said) s.lastLine = said;
     }
     const w = s.web;
     return {
@@ -659,6 +660,8 @@
     out = out || { text: "", alts: [], engine: s.v ? "vosk" : "web" };
     out.ms = Math.round(performance.now() - t0);
     out.voskRaw = voskRaw;
+    // Vosk's final can be worse than what it said on the way ("how are you" -> "how where you").
+    out.partialLine = s.lastLine || "";
     if (s.vc) out.checkRaw = checkRaw;
     return out;
   }
