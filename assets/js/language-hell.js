@@ -4871,9 +4871,19 @@
       line.querySelector(".is-next").textContent = sp.next;
       line.querySelector(".is-left").textContent = sp.rest;
       const jm = els.tutor.querySelector(".hell-tutor-meaning");
-      const bits = tutorStep === 1 ? [helpRomaji(tutorLine()), glossOf(tutorLine())].filter(Boolean) : [];
+      const romaji = tutorStep === 1 ? helpRomaji(tutorLine()) : "";
+      const bits = tutorStep === 1 ? [romaji, glossOf(tutorLine())].filter(Boolean) : [];
       jm.hidden = !bits.length;
       jm.textContent = bits.join(" · ");
+      // The romaji already typed turns green, as on the fight labels.
+      const doneR = romaji && tutorTyped ? romajiDoneIn(romaji, tutorLine(), tutorTyped) : "";
+      if (doneR && jm.textContent.indexOf(doneR) === 0) {
+        const mark = document.createElement("span");
+        mark.style.color = "#6ee7c5";
+        mark.textContent = doneR;
+        jm.textContent = jm.textContent.slice(doneR.length);
+        jm.insertBefore(mark, jm.firstChild);
+      }
       const jn = els.tutor.querySelector(".hell-tutor-note");
       jn.hidden = tutorStep !== 1;
       jn.textContent = t("tutorNote");
