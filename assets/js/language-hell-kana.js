@@ -212,22 +212,84 @@
 
   // --- Words: short everyday words built only from kana the player knows ---------
   // [kana, English, Korean]. Meanings show under the word (not with the Japanese UI).
+  // Grouped by the row whose kana completes the word, in teaching order, so each row opens new words.
   const WORDS = [
-    ["あい", "love", "사랑"], ["あお", "blue", "파랑"], ["あか", "red", "빨강"], ["いえ", "house", "집"],
-    ["うえ", "up, above", "위"], ["かお", "face", "얼굴"], ["あさ", "morning", "아침"], ["した", "below", "아래"],
-    ["いぬ", "dog", "개"], ["ねこ", "cat", "고양이"], ["なつ", "summer", "여름"], ["ふゆ", "winter", "겨울"],
-    ["はな", "flower", "꽃"], ["ひと", "person", "사람"], ["ほし", "star", "별"], ["みみ", "ear", "귀"],
-    ["くち", "mouth", "입"], ["て", "hand", "손"], ["やま", "mountain", "산"], ["ゆき", "snow", "눈"],
-    ["よる", "night", "밤"], ["そら", "sky", "하늘"], ["うみ", "sea", "바다"], ["もり", "forest", "숲"],
-    ["さかな", "fish", "물고기"], ["くるま", "car", "자동차"], ["わたし", "I, me", "나"], ["なまえ", "name", "이름"],
-    ["ほん", "book", "책"], ["みかん", "mandarin orange", "귤"], ["ごはん", "rice, meal", "밥"], ["でんわ", "telephone", "전화"],
-    ["かぜ", "wind", "바람"], ["ひだり", "left", "왼쪽"], ["みぎ", "right (side)", "오른쪽"], ["えんぴつ", "pencil", "연필"],
-    ["じかん", "time", "시간"], ["おちゃ", "green tea", "녹차"], ["しゃしん", "photo", "사진"], ["きょう", "today", "오늘"],
-    ["がっこう", "school", "학교"], ["きって", "stamp", "우표"], ["ざっし", "magazine", "잡지"], ["びょういん", "hospital", "병원"],
-    ["パン", "bread", "빵"], ["バス", "bus", "버스"], ["テレビ", "TV", "텔레비전"], ["カメラ", "camera", "카메라"],
-    ["ノート", "notebook", "노트"], ["ホテル", "hotel", "호텔"], ["ケーキ", "cake", "케이크"], ["コーヒー", "coffee", "커피"],
-    ["ピアノ", "piano", "피아노"], ["シャツ", "shirt", "셔츠"], ["メニュー", "menu", "메뉴"], ["タクシー", "taxi", "택시"],
-    ["サッカー", "soccer", "축구"]
+    // hira:a
+    ["あい", "love", "사랑"], ["あお", "blue", "파랑"], ["いえ", "house", "집"], ["うえ", "up, above", "위"],
+    // hira:ka
+    ["あか", "red", "빨강"], ["かお", "face", "얼굴"], ["いけ", "pond", "연못"], ["えき", "station", "역"],
+    ["こえ", "voice", "목소리"],
+    // hira:sa
+    ["あさ", "morning", "아침"], ["いす", "chair", "의자"], ["すし", "sushi", "초밥"], ["あし", "leg, foot", "다리"],
+    // hira:ta
+    ["した", "below", "아래"], ["くち", "mouth", "입"], ["て", "hand", "손"], ["きって", "stamp", "우표"],
+    // hira:na
+    ["いぬ", "dog", "개"], ["ねこ", "cat", "고양이"], ["なつ", "summer", "여름"], ["さかな", "fish", "물고기"],
+    // hira:ha
+    ["はな", "flower", "꽃"], ["ひと", "person", "사람"], ["ほし", "star", "별"],
+    // hira:ma
+    ["みみ", "ear", "귀"], ["うみ", "sea", "바다"], ["なまえ", "name", "이름"],
+    // hira:ya
+    ["ふゆ", "winter", "겨울"], ["やま", "mountain", "산"], ["ゆき", "snow", "눈"],
+    // hira:ra
+    ["よる", "night", "밤"], ["そら", "sky", "하늘"], ["もり", "forest", "숲"], ["くるま", "car", "자동차"],
+    // hira:wa
+    ["わたし", "I, me", "나"], ["ほん", "book", "책"], ["みかん", "mandarin orange", "귤"],
+    // hira:ga
+    ["ごはん", "rice, meal", "밥"], ["みぎ", "right (side)", "오른쪽"], ["がっこう", "school", "학교"], ["かぎ", "key", "열쇠"],
+    // hira:za
+    ["かぜ", "wind", "바람"], ["じかん", "time", "시간"], ["ざっし", "magazine", "잡지"],
+    // hira:da
+    ["でんわ", "telephone", "전화"], ["ひだり", "left", "왼쪽"], ["まど", "window", "창문"],
+    // hira:ba
+    ["かばん", "bag", "가방"], ["そば", "soba noodles", "메밀국수"], ["えび", "shrimp", "새우"],
+    // hira:pa
+    ["えんぴつ", "pencil", "연필"], ["さんぽ", "walk, stroll", "산책"], ["てんぷら", "tempura", "튀김"], ["きっぷ", "ticket", "표"],
+    // hira:kya
+    ["おちゃ", "green tea", "녹차"], ["しゃしん", "photo", "사진"], ["きょう", "today", "오늘"],
+    // hira:nya
+    ["ひゃく", "hundred", "백"], ["こんにゃく", "konjac jelly", "곤약"], ["みょうじ", "family name", "성"],
+    // hira:rya
+    ["りょこう", "trip, travel", "여행"], ["ぎゅうにゅう", "milk", "우유"], ["りょうり", "cooking, dish", "요리"],
+    // hira:bya
+    ["びょういん", "hospital", "병원"], ["さんびゃく", "three hundred", "삼백"], ["はっぴゃく", "eight hundred", "팔백"],
+    // kata:ka
+    ["ケーキ", "cake", "케이크"], ["ココア", "cocoa", "코코아"], ["カカオ", "cacao", "카카오"],
+    // kata:sa
+    ["スキー", "skiing", "스키"], ["アイス", "ice cream", "아이스크림"], ["ソース", "sauce", "소스"],
+    // kata:ta
+    ["タクシー", "taxi", "택시"], ["サッカー", "soccer", "축구"], ["テスト", "test", "시험"], ["スーツ", "suit", "정장"],
+    // kata:na
+    ["ノート", "notebook", "노트"], ["テニス", "tennis", "테니스"], ["ネクタイ", "necktie", "넥타이"],
+    // kata:ha
+    ["コーヒー", "coffee", "커피"], ["ナイフ", "knife", "나이프"],
+    // kata:ma
+    ["トマト", "tomato", "토마토"], ["メモ", "memo, note", "메모"], ["マスク", "mask", "마스크"],
+    // kata:ya
+    ["タイヤ", "tire", "타이어"], ["ヨット", "yacht", "요트"], ["ユーモア", "humor", "유머"],
+    // kata:ra
+    ["カメラ", "camera", "카메라"], ["ホテル", "hotel", "호텔"], ["ミルク", "milk", "우유, 밀크"], ["クラス", "class", "반, 수업"],
+    ["トイレ", "toilet", "화장실"],
+    // kata:wa
+    ["レストラン", "restaurant", "레스토랑"], ["ワイン", "wine", "와인"], ["ラーメン", "ramen", "라멘"], ["メロン", "melon", "멜론"],
+    // kata:ga
+    ["ゲーム", "game", "게임"], ["ガム", "chewing gum", "껌"], ["ギター", "guitar", "기타"],
+    // kata:za
+    ["サイズ", "size", "사이즈"], ["ゼロ", "zero", "영"], ["チーズ", "cheese", "치즈"],
+    // kata:da
+    ["ドア", "door", "문"], ["デザート", "dessert", "디저트"], ["ドラマ", "TV drama", "드라마"],
+    // kata:ba
+    ["バス", "bus", "버스"], ["テレビ", "TV", "텔레비전"], ["ボタン", "button", "버튼"],
+    // kata:pa
+    ["パン", "bread", "빵"], ["ピアノ", "piano", "피아노"], ["ペン", "pen", "펜"], ["スプーン", "spoon", "숟가락"],
+    // kata:kya
+    ["シャツ", "shirt", "셔츠"], ["チョコレート", "chocolate", "초콜릿"], ["シャワー", "shower", "샤워"],
+    // kata:nya
+    ["メニュー", "menu", "메뉴"], ["ニュース", "news", "뉴스"], ["ミュージカル", "musical", "뮤지컬"],
+    // kata:rya
+    ["ジュース", "juice", "주스"], ["ジャム", "jam", "잼"], ["ジョギング", "jogging", "조깅"],
+    // kata:bya
+    ["コンピューター", "computer", "컴퓨터"], ["インタビュー", "interview", "인터뷰"], ["ピューマ", "puma", "퓨마"]
   ];
   const WORD_MIN = 3;
   const SMALL_Y = "ゃゅょャュョ";
