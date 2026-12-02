@@ -7669,16 +7669,28 @@
 
   // In town, an arrow at the screen edge points to the cathedral entrance whenever it
   // is off screen: new players could not find where the adventure starts.
-  // Where the town's cathedral arrow and its label go this frame (canvas px), or null.
+  // Where the edge arrow (town: cathedral; floors: seen stairs down) and its label go
+  // this frame (canvas px), or null.
   function townGuidePlace() {
-    if (!level || level.dlvl !== 0 || mode !== "play" || showMap || !hero) return null;
-    if (level.guideEntry === undefined) {
-      level.guideEntry = null;
-      eachStair(function (x, y, down) {
-        if (down) level.guideEntry = { x: x, y: y };
-      });
+    if (!level || mode !== "play" || showMap || !hero) return null;
+    let e = null;
+    let label = "";
+    if (level.dlvl === 0) {
+      if (level.guideEntry === undefined) {
+        level.guideEntry = null;
+        eachStair(function (x, y, down) {
+          if (down) level.guideEntry = { x: x, y: y };
+        });
+      }
+      e = level.guideEntry;
+      label = t("cathedral");
+    } else {
+      // In the cathedral, point to the stairs down once the hero has seen them
+      // (not on the last trial floor, where they are blocked).
+      const d = level.dlvl < T.maxDlvl ? level.down : null;
+      if (d && explored[d.y] && explored[d.y][d.x]) e = d;
+      label = t("stairsNext");
     }
-    const e = level.guideEntry;
     if (!e) return null;
     const cw = canvas.width;
     const ch = canvas.height;
@@ -7712,7 +7724,6 @@
     }
     ctx.save();
     ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
-    const label = t("cathedral");
     const tw = ctx.measureText(label).width + 14 * s;
     ctx.restore();
     const ly = ay + (uy > 0.5 ? -30 * s : 32 * s);
