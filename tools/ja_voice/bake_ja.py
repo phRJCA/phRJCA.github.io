@@ -96,6 +96,23 @@ JA_VOICE = {
     "chronicler": ("jf_tebukuro", 0.92, 1.0),
 }
 
+# Per-line fixes found by the whisper QA (qa_ja.py / `check`): (speed factor, seed). The creature effects
+# blurred these words; a little slower and/or another random seed for the signature sounds made them clear.
+TWEAK = {
+    ("carver", "よい いちにちを。"): (0.88, 7),
+    ("carver", "いらっしゃいませ。"): (0.88, None),
+    ("scavenger", "よい いちにちを。"): (0.88, None),
+    ("fiend", "バイバイ。"): (0.88, None),
+    ("captain", "ええ、げんきです。ありがとう。"): (0.88, None),
+    ("bub", "ながい ひるやすみは だめです。"): (0.88, 7),
+    ("zombie", "はい、すきです。"): (0.88, 7),
+    ("captain", "こんばんは。"): (0.88, None),
+    ("bub", "ここの ボスは わたしです。"): (0.88, None),
+    ("corpse", "コックです。"): (0.88, None),
+}
+# Still misheard by whisper but left as is: ひゃくえんです (the plain warrior voice too: Kokoro's ç is weak),
+# skeleton おげんきで (heard as お元気だ at every speed), carver/scavenger よい いちにちを (heard よいちにちよ, same as plain).
+
 SAMPLE = {  # used only until language-hell-ja-data.js exists
     "zombie": ["こんにちは。", "おはよう ございます。"],
     "fallen": ["やあ！", "はじめまして。"],
@@ -228,7 +245,13 @@ def bake_lines(only, check):
             if not s:
                 print("skip (no slug)", who, text)
                 continue
-            z, words = cv.render(who, text)
+            k, seed = TWEAK.get((who, text), (1.0, None))
+            base = cv.RECIPES[who][0]
+            if k != 1.0:
+                v = base["voice"]
+                cv.RECIPES[who] = [dict(base, voice=(v[0], v[1], round(v[2] * k, 2)))]
+            z, words = cv.render(who, text, 0, seed=seed)
+            cv.RECIPES[who] = [base]
             out = os.path.join(LINES_DIR, who, s + ".mp3")
             mp3(z, words, out, TOWN_DB if who in TOWN else MONSTER_DB)
             keep.add(s)
