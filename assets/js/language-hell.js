@@ -4151,7 +4151,7 @@
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
         sfx.miss();
         missFlash = 0.35;
-        missMon = target && typed ? target : null;
+        missMon = typed ? (target || objTarget) : null;
       }
       return;
     }
@@ -7184,6 +7184,29 @@
       const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
       labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hw: hw, bw: bw, bh: bh, isTarget: isTarget, d2: d2 });
     });
+    // Doors, chests, barrels and shrines share the same layout, so their words never
+    // sit on top of a monster's line.
+    objects.forEach(function (o) {
+      if (!inReachObj(o)) return;
+      const p = iso(o.x, o.y);
+      const wx = p.x - cam.x + canvas.width / 2;
+      const wy = p.y - cam.y + canvas.height / 2 - 28;
+      const ax = (canvas.width / 2 + zoom * (wx - canvas.width / 2)) / k;
+      const ay = (canvas.height / 2 + zoom * (wy - canvas.height / 2)) / k;
+      const shown = displayOf(o.raw, hero.name);
+      ctx.font = mainFont;
+      const textW = ctx.measureText(shown).width;
+      const w = Math.min(vw * 0.72, pad * 2 + textW);
+      const wordKey = "word_" + o.raw;
+      const hint = hintMode === "always" && lang() !== "en" && UI.en[wordKey] ? t(wordKey) : "";
+      let hw = 0;
+      if (hint) {
+        ctx.font = hintFont;
+        hw = Math.min(vw * 0.72, ctx.measureText(hint).width + pad * 2);
+      }
+      const d2 = (o.x - hero.px) * (o.x - hero.px) + (o.y - hero.py) * (o.y - hero.py);
+      labels.push({ m: o, obj: true, ax: ax, ay: ay, shown: shown, textW: textW, dots: 0, badgeW: 0, w: w, hint: hint, hw: hw, bw: Math.max(w, hw), bh: boxH + (hint ? hintH + 1 : 0), isTarget: o === objTarget && !!o.typed, d2: d2 + 0.5 });
+    });
     if (!labels.length) {
       ctx.restore();
       return;
@@ -7488,39 +7511,6 @@
       ctx.globalAlpha = 1;
     });
     drawMonsterLabels();
-    objects.forEach(function (o) {
-      if (!inReachObj(o)) return;
-      const p = iso(o.x, o.y);
-      const sx = p.x - cam.x + canvas.width / 2;
-      const sy = p.y - cam.y + canvas.height / 2 - 28;
-      const shown = displayOf(o.raw, hero.name);
-      const prefix = displayPrefix(shown, o.typed);
-      const pad = 8;
-      const textW = ctx.measureText(shown).width;
-      const w = Math.min(canvas.width * 0.72, pad * 2 + textW);
-      const x0 = sx - w / 2;
-      ctx.fillStyle = "rgba(8,8,12,0.82)";
-      ctx.fillRect(x0, sy - 13, w, 22);
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#9aa3b2";
-      ctx.fillText(shown, x0 + pad, sy + 4);
-      ctx.fillStyle = "#6ee7c5";
-      ctx.fillText(prefix, x0 + pad, sy + 4);
-      // Meaning of the action word (Open, Smash, Pray...) for jp/kr players.
-      const wordKey = "word_" + o.raw;
-      if (hintMode === "always" && lang() !== "en" && UI.en[wordKey]) {
-        const hint = t(wordKey);
-        ctx.save();
-        ctx.font = "500 12px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
-        ctx.textAlign = "center";
-        const hw = ctx.measureText(hint).width + pad * 2;
-        ctx.fillStyle = "rgba(8,8,12,0.78)";
-        ctx.fillRect(sx - hw / 2, sy + 10, hw, 18);
-        ctx.fillStyle = "#fde68a";
-        ctx.fillText(hint, sx, sy + 23);
-        ctx.restore();
-      }
-    });
     if (casting) {
       const shown = displayOf(spellGoal || t("simplify"), hero.name);
       const prefix = displayPrefix(shown, chant);
