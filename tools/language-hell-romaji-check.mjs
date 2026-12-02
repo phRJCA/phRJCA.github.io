@@ -129,6 +129,16 @@ export function runRomajiChecks() {
   const slugs = [["わたしは ボブです。", "watashiha-bobudesu"], ["コーヒー", "koohii"], ["きんようび", "kinyoubi"], ["はい、そうです！", "hai-soudesu"]];
   for (const [line, want] of slugs) check(R.clipSlug(line) === want, `romaji: clipSlug("${line}") is "${R.clipSlug(line)}", want "${want}"`);
   check(R.untypeable("日本です").join("") === "日本", "romaji: kanji are reported as untypeable");
+  // romajiDone: the canonical romaji of what is typed so far, a prefix of toRomaji.
+  const dones = [
+    ["こんにちは。", "konn", "kon"], ["こんにちは。", "konnitiwa", "konnichiha"], ["わたしは ボブです。", "watasiwa", "watashiha "],
+    ["がっこう", "gak", "ga"], ["日本[にほん]から きました。", "niho", ""], ["日本[にほん]から きました。", "nihonk", "nihon"], ["こんにちは。", "x", ""]
+  ];
+  for (const [line, typed, want] of dones) {
+    const got = R.romajiDone(line, typed);
+    check(got === want, `romaji: romajiDone("${line}", "${typed}") is "${got}", want "${want}"`);
+    check(R.toRomaji(line).startsWith(got), `romaji: romajiDone of "${line}" is not a prefix of toRomaji`);
+  }
   // Kanji with readings: 日本[にほん]. Typed by the reading, shown as kanji, done only as a whole word.
   const ruby = "日本[にほん]から きました。";
   check(R.untypeable(ruby).length === 0, "romaji: kanji with a reading are typeable");

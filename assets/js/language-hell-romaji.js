@@ -318,9 +318,21 @@
   }
 
   function toRomaji(line) {
-    const units = tokenize(line);
+    return romajiOfUnits(tokenize(line), Infinity);
+  }
+  // The canonical romaji of the part of a line already typed (whatever spelling was used),
+  // as a prefix of toRomaji(line): lets a hint show how far the player is.
+  function romajiDone(line, typed) {
+    const m = matchPrefix(line, typed);
+    if (!m.ok || !m.units) return "";
+    const full = toRomaji(line);
+    const part = romajiOfUnits(tokenize(line), m.units);
+    // Keep a trailing word break only if the full romaji has it there.
+    return full.slice(0, part.length + (full.charAt(part.length) === " " ? 1 : 0));
+  }
+  function romajiOfUnits(units, count) {
     let out = "";
-    units.forEach(function (u) {
+    units.slice(0, count).forEach(function (u) {
       if (u.kind === "skip") {
         // Spaces and punctuation break words: "hai, soudesu" -> "hai soudesu".
         if (out && out.slice(-1) !== " ") out += " ";
@@ -357,6 +369,7 @@
     isComplete: isComplete,
     accepts: accepts,
     toRomaji: toRomaji,
+    romajiDone: romajiDone,
     hintRomaji: hintRomaji,
     clipSlug: clipSlug,
     untypeable: untypeable,
