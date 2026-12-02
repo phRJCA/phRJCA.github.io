@@ -90,6 +90,7 @@
   let drill = null;
   let busy = 0;
   let lastLearned = -1;
+  let chartShown = false;
 
   function now() { return Date.now(); }
   function t(key, vars) { return host ? host.t(key, vars) : key; }
@@ -593,8 +594,10 @@
     const b = body.getBoundingClientRect();
     const i = els.input.getBoundingClientRect();
     const big = els.big.getBoundingClientRect();
-    if (i.bottom + 6 > b.bottom) body.scrollTop += i.bottom + 6 - b.bottom;
-    else if (big.top < b.top) body.scrollTop -= Math.min(b.top - big.top, b.bottom - i.bottom - 6);
+    // Scroll down to the input, but never so far that the kana's top leaves the view.
+    if (i.bottom + 6 > b.bottom) body.scrollTop += Math.max(0, Math.min(i.bottom + 6 - b.bottom, big.top - b.top - 4));
+    // The kana's top always shows (an input a few px short of the edge still works).
+    if (big.top < b.top + 4) body.scrollTop -= b.top + 4 - big.top;
   }
 
   // --- Overlay -----------------------------------------------------------------
@@ -648,9 +651,18 @@
     els.drill.hidden = chart;
     els.rows.hidden = chart || view === "words";
     if (chart) {
+      const body = els.chart.parentNode;
       renderChart();
+      if (!chartShown && body) body.scrollTop = 0;
+      chartShown = true;
+      // Keyboard: the input is hidden here, so keep focus in the dialog (on the Chart tab).
+      if (!els.root.contains(document.activeElement)) {
+        const tab = els.tabs.filter(function (b) { return b.getAttribute("data-kana-tab") === "chart"; })[0];
+        if (tab) tab.focus({ preventScroll: true });
+      }
       return;
     }
+    chartShown = false;
     renderRows();
     renderDrill();
   }

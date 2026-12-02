@@ -2390,7 +2390,21 @@
   }
 
   .hell-kana-big.is-word {
+    height: 3.4rem;
     font-size: 1.6rem;
+  }
+
+  .hell-kana-drill {
+    gap: 0.25rem;
+  }
+
+  .hell-kana-hint {
+    font-size: 0.85rem;
+  }
+
+  .hell-kana-input {
+    padding: 0.35rem 0.6rem;
+    font-size: 1.1rem;
   }
 
   .hell-kana-tabs {
