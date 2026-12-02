@@ -98,9 +98,49 @@ for (const [heard, reach, want] of CASES) {
   if (got !== want) fails.push(`"${heard}" in reach of [${reach.join(" | ")}]: struck "${got}", expected "${want}"`);
 }
 
+// 4. Hands-free reads Vosk's raw words leniently (EN.looseWords): still no line, said exactly,
+// strikes another, and these recorded outputs land where expected.
+function strikeLoose(heard, reach) {
+  const said = EN.spokenWords(heard);
+  let best = null;
+  for (const g of reach) {
+    const want = EN.goalWords(g);
+    const words = EN.looseWords(said, want);
+    const score = EN.wordScore(words, want);
+    const pass = EN.speakPass(score, want, words);
+    if (!best || (pass && !best.pass) || (pass === best.pass && score > best.score)) best = { g, score, pass };
+  }
+  return best && best.pass ? best.g : "";
+}
+for (const a of lines) for (const b of lines) {
+  if (a === b) continue;
+  n++;
+  if (strikeLoose(a, [b])) fails.push(`loose: saying "${a}" strikes "${b}"`);
+}
+const LOOSE = [
+  ["good night [unk]", ["good night", "good morning", "goodbye"], "good night"],
+  ["good bye", ["goodbye", "good night", "bye"], "goodbye"],
+  ["i am a sorry", ["i am sorry", "i am a student", "excuse me"], "i am sorry"],
+  ["excuse you me", ["excuse me", "i am sorry", "nice to meet you"], "excuse me"],
+  ["next please you", ["next please", "please wait", "can i help you"], "next please"],
+  ["good evening good", ["good evening", "good morning", "good night"], "good evening"],
+  // Still not a strike: a lesson word missing, wrong or added.
+  ["i work [unk]", ["i work at a bank", "i work at a school"], ""],
+  ["where do you [unk]", ["where do you work", "what do you do"], ""],
+  ["how where you", ["how are you", "where do you work"], ""],
+  ["you are welcome", ["welcome", "thank you"], ""],
+  ["good goodbye", ["goodbye", "good night"], ""],
+  ["i am a [unk]", ["i am a teacher", "i am a doctor"], ""],
+];
+for (const [heard, reach, want] of LOOSE) {
+  n++;
+  const got = strikeLoose(heard, reach);
+  if (got !== want) fails.push(`loose: "${heard}" in reach of [${reach.join(" | ")}]: struck "${got}", expected "${want}"`);
+}
+
 if (fails.length) {
   console.error(fails.join("\n"));
   console.error(`FAILED: ${fails.length} of ${n} speak checks.`);
   process.exit(1);
 }
-console.log(`ok: ${n} English speak checks (${lines.length} lines, ${CASES.length} recognizer cases).`);
+console.log(`ok: ${n} English speak checks (${lines.length} lines, ${CASES.length} recognizer cases, ${LOOSE.length} hands-free).`);
