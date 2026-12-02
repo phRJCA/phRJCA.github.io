@@ -2228,6 +2228,13 @@
       showOverlay(null);
       refreshHud();
       syncAmbient();
+      // Kana school: one gentle reminder per town visit when reviews are due (town only, never in a fight).
+      const nudge = KANA && KANA.townNudge ? KANA.townNudge() : "";
+      if (nudge) {
+        setTimeout(function () {
+          if (level && level.dlvl === 0 && mode === "play") toast(nudge);
+        }, 1500);
+      }
       return;
     }
     const used = seed != null ? seed : hero.seed + dlvl * 104729;

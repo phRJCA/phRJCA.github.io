@@ -140,12 +140,54 @@
     }
     return -1;
   }
+  // Kana and kanji share one review list (kanji keep their state in hero.kana.p too).
   function dueList() {
     const n = now();
-    return ALL.filter(function (u) {
+    return ALL.concat(kanjiChars()).filter(function (u) {
       const s = peek(u);
       return s && s.k && s.d <= n;
     });
+  }
+
+  // --- Kanji -----------------------------------------------------------------------
+  // Beginner kanji from the floor-2 lines. ja-content provides LANGUAGE_HELL_DATA_JA.kanji as
+  // [{ kanji, reading, en, kr }] (reading in kana); until then this placeholder is used.
+  const KANJI_PLACEHOLDER = [
+    ["人", "ひと", "person", "사람"],
+    ["山", "やま", "mountain", "산"],
+    ["水", "みず", "water", "물"],
+    ["火", "ひ", "fire", "불"]
+  ];
+  let kanjiCache = null;
+  function kanjiList() {
+    if (kanjiCache) return kanjiCache;
+    const src = window.LANGUAGE_HELL_DATA_JA && window.LANGUAGE_HELL_DATA_JA.kanji;
+    let list = [];
+    if (Array.isArray(src)) {
+      src.forEach(function (e) {
+        const row = Array.isArray(e) ? e : e && [e.kanji, e.reading, e.en, e.kr];
+        if (row && typeof row[0] === "string" && row[0] && typeof row[1] === "string" && row[1] && !UNIT[row[0]]) {
+          if (!list.some(function (x) { return x[0] === row[0]; })) list.push([row[0], row[1], row[2] || "", row[3] || ""]);
+        }
+      });
+    }
+    if (!list.length) list = KANJI_PLACEHOLDER;
+    kanjiCache = { list: list, by: {} };
+    list.forEach(function (e) { kanjiCache.by[e[0]] = e; });
+    return kanjiCache;
+  }
+  function kanjiOf(u) {
+    return u && !UNIT[u] ? kanjiList().by[u] || null : null;
+  }
+  function kanjiChars() {
+    return kanjiList().list.map(function (e) { return e[0]; });
+  }
+  // A kanji opens once every kana in its reading is learned.
+  function openKanji() {
+    return kanjiList().list.filter(function (e) { return wordKnown(e[1]); }).map(function (e) { return e[0]; });
+  }
+  function knownKanji() {
+    return kanjiChars().filter(learned);
   }
 
   // --- Public helpers for the rest of the game --------------------------------
@@ -185,6 +227,12 @@
     const p = progress();
     badgeText = p.due > 0 ? " · " + t("kanaBadgeDue", { n: p.due }) : " · " + p.learned + "/" + p.total;
     return badgeText;
+  }
+  // The town calls this once per visit; a message only when reviews are due.
+  function townNudge() {
+    if (!studyJa() || !hero()) return "";
+    const n = dueList().length;
+    return n > 0 ? t("kanaNudge", { n: n }) : "";
   }
   function townOpts() {
     return { school: studyJa() };
@@ -369,6 +417,7 @@
       });
       return list.length >= WORD_MIN ? pickFrom(list, last) : null;
     }
+    if (drill.kanji) return nextFrom(openKanji(), last);
     // Look-alikes of a kana just missed, if the player has met them.
     while (drill.queue && drill.queue.length) {
       const q = drill.queue.shift();
@@ -383,20 +432,25 @@
       drill.review = false;
       drill.row = Math.max(0, frontier());
     }
-    const row = ROWS[drill.row];
-    const unseen = row.units.filter(function (u) { const s = peek(u); return !s || !s.s; });
-    const learning = row.units.filter(function (u) { const s = peek(u); return s && s.s && !s.k; });
-    // Meet new kana one at a time, never more than three half-learned at once.
+    return nextFrom(ROWS[drill.row].units, last);
+  }
+
+  // Pick from a set of units (a kana row, or the open kanji).
+  function nextFrom(units, last) {
+    if (!units.length) return null;
+    const unseen = units.filter(function (u) { const s = peek(u); return !s || !s.s; });
+    const learning = units.filter(function (u) { const s = peek(u); return s && s.s && !s.k; });
+    // Meet new ones one at a time, never more than three half-learned at once.
     if (unseen.length && (learning.length < 3 || !learning.filter(function (u) { return u !== last; }).length)) return unseen[0];
     const n = now();
     const list = [];
-    row.units.forEach(function (u) {
+    units.forEach(function (u) {
       const s = peek(u);
       if (!s || !s.s) return;
       list.push({ u: u, w: s.k ? (s.d <= n ? 1.2 : 0.4) : (s.b === 0 ? 4 : 2.5) });
     });
-    // Mix in up to three due kana from rows already learned.
-    dueList().filter(function (u) { return UNIT[u].row !== drill.row; }).slice(0, 3).forEach(function (u) {
+    // Mix in up to three due ones from elsewhere (kana rows already learned, kanji).
+    dueList().filter(function (u) { return units.indexOf(u) < 0; }).slice(0, 3).forEach(function (u) {
       list.push({ u: u, w: 1.2 });
     });
     return pickFrom(list, last);
@@ -415,7 +469,7 @@
     if (els) {
       els.input.value = "";
       els.input.readOnly = false;
-      els.input.disabled = drill.words && !drill.cur;
+      els.input.disabled = (drill.words || drill.kanji) && !drill.cur;
     }
     render();
     if (drill.intro) play(drill.cur);
@@ -424,6 +478,7 @@
 
   // Asked to hear a kana (click, Space) while the game is muted: say why it is silent.
   function hear(unit) {
+    if (!UNIT[unit]) return;
     if (host && host.muted && host.muted() && els) {
       els.sound.textContent = t("kanaMuted");
       els.sound.hidden = false;
@@ -504,7 +559,7 @@
         if (s.b >= LEARNED_BOX && !s.k) {
           s.k = 1;
           drill.gain = "learned";
-          if (!drill.review && rowMastered(UNIT[unit].row)) rowDone = true;
+          if (!drill.review && UNIT[unit] && rowMastered(UNIT[unit].row)) rowDone = true;
         } else if (wasDue) {
           drill.gain = "review";
         }
@@ -564,7 +619,8 @@
     if (!drill || drill.state === "right") return;
     if (!drill.cur) return;
     const v = els.input.value;
-    const j = drill.words ? judgeWord(drill.cur, v) : judge(drill.cur, v);
+    const kj = kanjiOf(drill.cur);
+    const j = drill.words ? judgeWord(drill.cur, v) : kj ? judgeWord(kj[1], v) : judge(drill.cur, v);
     if (j === "ok") {
       answer(true);
       return;
@@ -647,7 +703,7 @@
     }
     els.tabs.forEach(function (b) {
       const k = b.getAttribute("data-kana-tab");
-      b.textContent = t({ hira: "kanaHira", kata: "kanaKata", words: "kanaWords", chart: "kanaChart" }[k]);
+      b.textContent = t({ hira: "kanaHira", kata: "kanaKata", words: "kanaWords", kanji: "kanjiTab", chart: "kanaChart" }[k]);
       b.setAttribute("aria-selected", k === view ? "true" : "false");
       b.tabIndex = k === view ? 0 : -1;
       b.classList.toggle("is-on", k === view);
@@ -661,7 +717,7 @@
     const chart = view === "chart";
     els.chart.hidden = !chart;
     els.drill.hidden = chart;
-    els.rows.hidden = chart || view === "words";
+    els.rows.hidden = chart || view === "words" || view === "kanji";
     if (chart) {
       const body = els.chart.parentNode;
       renderChart();
@@ -739,6 +795,11 @@
     return w ? (l === "kr" ? w[2] : w[1]) : "";
   }
 
+  function meaningOfKanji(kj) {
+    const l = host && host.lang ? host.lang() : "en";
+    return l === "jp" ? "" : (l === "kr" ? kj[3] : kj[2]) || "";
+  }
+
   function renderWords() {
     const open = openWords().length;
     const u = drill.cur;
@@ -778,31 +839,58 @@
       renderWords();
       return;
     }
-    if (!drill.cur) return;
     const u = drill.cur;
-    const info = UNIT[u];
-    els.lesson.textContent = drill.review ? t("kanaReviewHead") : t("kanaLearning", { row: rowLabel(drill.row) });
+    const kj = kanjiOf(u);
+    if (drill.kanji) {
+      const open = openKanji().length;
+      els.lesson.textContent = t("kanjiHead", { n: open, m: kanjiList().list.length });
+    } else {
+      els.lesson.textContent = drill.review ? t("kanaReviewHead") : t("kanaLearning", { row: rowLabel(drill.row) });
+    }
+    if (!u) {
+      // Kanji tab before any kanji's reading is known.
+      els.big.textContent = "…";
+      els.big.classList.remove("is-right", "is-wrong", "is-combo");
+      els.hint.textContent = t("kanjiLocked");
+      els.hint.className = "hell-kana-hint";
+      els.banner.hidden = true;
+      renderDots([], u);
+      return;
+    }
+    const info = kj ? { romaji: wordRomaji(kj[1]) } : UNIT[u];
+    // Kanji: the answer shows its reading in kana with the romaji ("やま yama").
+    const ansText = kj ? kj[1] + " " + info.romaji : altText(u);
     els.big.textContent = u;
-    els.big.title = t("kanaHear");
-    els.big.setAttribute("aria-label", u + " · " + t("kanaHear"));
+    if (kj) {
+      els.big.removeAttribute("title");
+      els.big.removeAttribute("aria-label");
+      els.meaning.textContent = meaningOfKanji(kj);
+    } else {
+      els.big.title = t("kanaHear");
+      els.big.setAttribute("aria-label", u + " · " + t("kanaHear"));
+    }
     els.big.classList.toggle("is-combo", u.length > 1);
     els.big.classList.toggle("is-right", drill.state === "right");
     els.big.classList.toggle("is-wrong", drill.state === "miss");
     let hint = "";
     if (drill.state === "right") {
-      hint = t("kanaRight", { r: altText(u) });
+      hint = t("kanaRight", { r: ansText });
       if (drill.gain === "learned") hint += " " + t("kanaGainLearned", { k: u });
       else if (drill.gain === "review") hint += " " + t("kanaGainReview", { w: whenText(INTERVAL[peek(u).b]) });
-    } else if (drill.missed) hint = missText(altText(u), info.romaji);
+    } else if (drill.missed) hint = missText(ansText, info.romaji);
+    else if (drill.intro && kj) hint = t("kanjiNew", { r: kj[1], k: info.romaji });
     else if (drill.intro) hint = t("kanaNew", { r: info.romaji, k: info.romaji });
-    else hint = t("kanaAsk");
+    else hint = t(kj ? "kanjiAsk" : "kanaAsk");
     els.hint.textContent = hint;
     els.hint.className = "hell-kana-hint" + (drill.state === "right" ? " is-right" : drill.missed ? " is-wrong" : drill.intro ? " is-new" : "");
     els.banner.textContent = drill.banner || "";
     els.banner.hidden = !drill.banner;
-    // The row's kana as dots: new, learning, learned.
+    renderDots(drill.review ? [] : drill.kanji ? openKanji() : ROWS[drill.row].units, u);
+  }
+
+  // The row's kana (or the open kanji) as dots: new, learning, learned.
+  function renderDots(units, u) {
     els.dots.innerHTML = "";
-    const units = drill.review ? [] : ROWS[drill.row].units;
     units.forEach(function (k) {
       const s = peek(k);
       const d = el("span", "hell-kana-dot" + (s && s.k ? " is-known" : s && s.s ? " is-learning" : "") + (k === u ? " is-cur" : ""), k);
@@ -839,6 +927,25 @@
       });
       els.chart.appendChild(sec);
     });
+    // Kanji: the kanji with its reading; locked until its reading's kana are learned.
+    const sec = el("section", "hell-kana-chart-sec");
+    sec.appendChild(el("h3", "hell-kana-chart-h", t("kanjiTab")));
+    const grid = el("div", "hell-kana-grid is-kanji");
+    const open = openKanji();
+    kanjiList().list.forEach(function (e) {
+      const st0 = peek(e[0]);
+      const c = el("span", "hell-kana-cell" + (st0 && st0.k ? " is-known" : st0 && st0.s ? " is-learning" : open.indexOf(e[0]) >= 0 ? "" : " is-locked"));
+      const k = el("span", "hell-kana-cell-k", e[0]);
+      k.lang = "ja";
+      c.appendChild(k);
+      const r = el("span", "hell-kana-cell-r", e[1]);
+      r.lang = "ja";
+      c.appendChild(r);
+      c.title = meaningOfKanji(e);
+      grid.appendChild(c);
+    });
+    sec.appendChild(grid);
+    els.chart.appendChild(sec);
   }
   function cell(u) {
     if (!u) return el("span", "hell-kana-cell is-blank");
@@ -923,14 +1030,18 @@
       b.addEventListener("click", function () {
         const k = b.getAttribute("data-kana-tab");
         view = k;
-        if (k === "words") {
-          drill.words = true;
+        if (k === "words" || k === "kanji") {
+          drill.words = k === "words";
+          drill.kanji = k === "kanji";
           drill.review = false;
           drill.banner = "";
           newPrompt();
           return;
         }
-        if (k !== "chart") drill.words = false;
+        if (k !== "chart") {
+          drill.words = false;
+          drill.kanji = false;
+        }
         if (k !== "chart" && drill.cur && !UNIT[drill.cur]) {
           // Coming back from words: pick up the current kana row.
           if (ROWS[drill.row].script === k) {
@@ -970,8 +1081,9 @@
     els.review.addEventListener("click", function () {
       drill.review = true;
       drill.words = false;
+      drill.kanji = false;
       drill.banner = dueList().length ? "" : t("kanaReviewNone");
-      if (view === "chart" || view === "words") view = "hira";
+      if (view === "chart" || view === "words" || view === "kanji") view = "hira";
       newPrompt();
     });
     els.close.addEventListener("click", close);
@@ -1002,6 +1114,9 @@
     badge: badge,
     guide: guide,
     knownKana: knownKana,
+    knownKanji: knownKanji,
+    kanjiList: function () { return kanjiList().list.slice(); },
+    townNudge: townNudge,
     isKnown: isKnown,
     knowsLine: knowsLine,
     romajiOf: romajiOf,
