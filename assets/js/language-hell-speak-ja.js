@@ -43,11 +43,14 @@
     "皆さん": "みなさん", "召し上がって": "めしあがって", "申し訳": "もうしわけ", "戻って": "もどって",
     "薬草": "やくそう", "休んで": "やすんで", "来週": "らいしゅう", "首": "くび", "終わり": "おわり",
     "待ち": "まち", "帰らない": "かえらない", "教えて": "おしえて", "来て": "きて", "要り": "いり", "有り": "あり",
-    "居ます": "います", "良い": "よい", "御機嫌": "ごきげん", "機嫌": "きげん", "注文": "ちゅうもん", "お釣り": "おつり",
+    "居ます": "います", "良い": "いい", "御機嫌": "ごきげん", "ご機嫌": "ごきげん", "機嫌": "きげん", "注文": "ちゅうもん", "お釣り": "おつり",
     "疲れ様": "つかれさま", "お疲れ": "おつかれ", "掛け": "かけ", "決まり": "きまり", "先に": "さきに", "件": "けん",
     "パン屋": "ぱんや", "失礼します": "しつれいします", "勤めて": "つとめて", "一緒に": "いっしょに",
     "何です": "なんです", "何の": "なんの", "何を": "なにを", "朝": "あさ", "英語": "えいご",
     "9時": "くじ", "4時": "よじ", "7時": "しちじ", "100": "ひゃく",
+    // Written forms a recognizer prints for the game's kana lines (ja-content's speak probe).
+    "天気": "てんき", "忙しい": "いそがしい", "早い": "はやい", "速い": "はやい", "剣": "けん",
+    "大事": "だいじ", "出て": "でて",
     "時": "じ", "分": "ふん", "円": "えん", "歳": "さい", "人": "ひと", "方": "かた", "大": "だい"
   };
   const READ_KEYS = Object.keys(READINGS).sort(function (a, b) { return b.length - a.length; });
@@ -97,10 +100,12 @@
   function readKanji(s) {
     learnAll();
     s = readRuby(s);
-    Object.keys(LEARNED).sort(function (a, b) { return b.length - a.length; }).forEach(function (k) {
-      if (s.indexOf(k) >= 0) s = s.split(k).join(LEARNED[k]);
+    // Readings learned from the lines (大[おお]きな) and the built-in list, longest first together:
+    // 大事 must win over a learned 大. A learned reading wins over a built-in one of the same length.
+    const keys = Object.keys(LEARNED).concat(READ_KEYS.filter(function (k) { return !(k in LEARNED); }));
+    keys.sort(function (a, b) { return b.length - a.length; }).forEach(function (k) {
+      if (s.indexOf(k) >= 0) s = s.split(k).join(k in LEARNED ? LEARNED[k] : READINGS[k]);
     });
-    READ_KEYS.forEach(function (k) { if (s.indexOf(k) >= 0) s = s.split(k).join(READINGS[k]); });
     return s.replace(/\d+/g, function (n) { return DIGITS[+n] || n; });
   }
   // Text -> comparable kana string: hiragana, kanji kept when unknown, everything else dropped.
@@ -180,11 +185,21 @@
     if (n <= 4) return score === 1;
     return score >= 0.85;
   }
+  // Kanji words with two everyday readings: a recognizer prints 良い for both いい and よい.
+  const EITHER = { "良い": ["いい", "よい"] };
   function score(heardText, goal) {
     const w = units(goal);
-    const h = heardUnits(heardText);
-    const sc = editScore(h, w);
-    return { score: sc, pass: pass(sc, w), heard: h.join(""), want: w.join("") };
+    let best = null;
+    [String(heardText || "")].concat(Object.keys(EITHER).reduce(function (alts, k) {
+      return String(heardText || "").indexOf(k) < 0 ? alts : alts.concat(EITHER[k].map(function (r) {
+        return String(heardText).split(k).join(r);
+      }));
+    }, [])).forEach(function (text) {
+      const h = heardUnits(text);
+      const sc = editScore(h, w);
+      if (!best || sc > best.score) best = { score: sc, pass: pass(sc, w), heard: h.join(""), want: w.join("") };
+    });
+    return best;
   }
 
   // Split a line into words of the model's kana list, for Vosk's grammar. Long words and
