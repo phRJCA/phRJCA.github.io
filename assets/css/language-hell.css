@@ -1613,6 +1613,14 @@
   visibility: hidden;
 }
 
+/* On phones the inventory and spellbook span the stage too. */
+@media (max-width: 560px) {
+  .hell-stage:has(#overlay-inv:not([hidden])) .hell-top,
+  .hell-stage:has(#overlay-book:not([hidden])) .hell-top {
+    visibility: hidden;
+  }
+}
+
 .hell-settings {
   display: flex;
   flex-wrap: wrap;
