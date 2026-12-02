@@ -143,6 +143,7 @@
   // misses, it was the IME-style "nn" after all and is dropped.
   let extraN = false;
   let toastTimer = 0;
+  let lastKeyAt = 0;
   let last = 0;
   let fx = [];
   let explored = [];
@@ -181,6 +182,15 @@
   try {
     const rm = localStorage.getItem(ROMAJI_HINT_KEY);
     romajiMode = rm === "0" ? "off" : rm === "always" ? "always" : "auto";
+  } catch (err) { /* ignore */ }
+  // Furigana over kanji words (study=ja), independent of the romaji hints: "auto" fades each
+  // word's reading as the player types it cleanly (see kanjiStage), "always" / "off" override.
+  const FURIGANA_KEY = "rjca-language-hell-furigana";
+  const FURIGANA_MODES = ["auto", "always", "off"];
+  let furiganaMode = "auto";
+  try {
+    const fm = localStorage.getItem(FURIGANA_KEY);
+    if (FURIGANA_MODES.indexOf(fm) >= 0) furiganaMode = fm;
   } catch (err) { /* ignore */ }
   // Japanese Speak mode (language-hell-speak-ja.js) routes by this.
   window.LANGUAGE_HELL_STUDY = function () { return study; };
@@ -1728,7 +1738,7 @@
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
         tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
-        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana,
+        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       }));
     } catch (err) { /* ignore */ }
@@ -1782,6 +1792,7 @@
       h.bossDefeated = !!raw.bossDefeated;
       if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
       if (raw.kana && typeof raw.kana === "object") h.kana = raw.kana;
+      if (raw.kanji && typeof raw.kanji === "object") h.kanji = raw.kanji;
       if (raw.stats && typeof raw.stats === "object") {
         h.stats = { lines: raw.stats.lines | 0, kills: raw.stats.kills | 0, spoken: raw.stats.spoken | 0 };
       }
@@ -1978,12 +1989,109 @@
   // Furigana: small kana over kanji words (学生[がくせい]). Shown by the Romaji hints setting:
   // on with Auto and Always (the kana school teaches no kanji), none with Off.
   function furiganaOn(raw) {
-    return romajiMode !== "off" && isKanaLine(raw) && ROMAJI.hasRuby(lineOf(raw, hero && hero.name));
+    return furiganaMode !== "off" && isKanaLine(raw) && ROMAJI.hasRuby(lineOf(raw, hero && hero.name));
+  }
+  // Per-word kanji progress in the hero save: hero.kanji["仕事[しごと]"] = { ok, miss, last, met }.
+  // ok counts clean typings (the whole reading with no wrong key and no stall inside it).
+  // Stages: 0-2 clean -> full reading, 3-5 -> faded, 6+ -> hidden. A wrong key or a stall on a word
+  // drops it back one stage. The word being typed next always shows its reading.
+  const KANJI_FADE = 3;
+  const KANJI_HIDE = 6;
+  const KANJI_STALL = 4;
+  function kanjiKey(seg) {
+    return seg.text + "[" + seg.reading + "]";
+  }
+  function kanjiRec(key) {
+    if (!hero.kanji) hero.kanji = {};
+    if (!hero.kanji[key]) hero.kanji[key] = { ok: 0, miss: 0, last: 0, met: false };
+    return hero.kanji[key];
+  }
+  function kanjiStage(key) {
+    const r = hero && hero.kanji && hero.kanji[key];
+    const ok = r ? r.ok || 0 : 0;
+    return ok >= KANJI_HIDE ? 2 : ok >= KANJI_FADE ? 1 : 0;
+  }
+  function kanjiDrop(key) {
+    const r = kanjiRec(key);
+    r.miss = (r.miss || 0) + 1;
+    r.ok = kanjiStage(key) === 2 ? KANJI_FADE : 0;
+    r.last = Date.now();
+  }
+  // This line's kanji words a monster has already been dropped back on (one drop per word per line).
+  function kanjiFlags(mon) {
+    if (mon.kanjiLine !== mon.raw) {
+      mon.kanjiLine = mon.raw;
+      mon.kanjiFlag = {};
+    }
+    return mon.kanjiFlag;
+  }
+  // The kanji word (segment) a monster's line has next, given what is typed, or null.
+  function kanjiNext(mon, typedText) {
+    if (!isKanaLine(mon.raw)) return null;
+    const line = lineOf(mon.raw, hero.name);
+    if (!ROMAJI.hasRuby(line)) return null;
+    const at = kanaSplit(line, typedText || "").done.length;
+    return ROMAJI.segments(line).find(function (g) { return g.reading && g.start === at; }) || null;
+  }
+  // A wrong key or a stall while a kanji word is next: drop it back one stage (once per line).
+  function kanjiSlip(mon, typedText) {
+    const g = kanjiNext(mon, typedText);
+    if (!g) return;
+    const flags = kanjiFlags(mon);
+    if (flags[g.start]) return;
+    flags[g.start] = true;
+    kanjiDrop(kanjiKey(g));
+  }
+  // Kanji words a key just finished (done grew past their end): count the clean ones.
+  function kanjiTyped(mon, before, after) {
+    if (!isKanaLine(mon.raw)) return;
+    if (!before) mon.kanjiLine = null; // a fresh start on this line: forget last time's slips
+    const line = lineOf(mon.raw, hero.name);
+    if (!ROMAJI.hasRuby(line)) return;
+    const a = kanaSplit(line, before).done.length;
+    const b = kanaSplit(line, after).done.length;
+    if (b <= a) return;
+    const flags = kanjiFlags(mon);
+    ROMAJI.segments(line).forEach(function (g) {
+      if (!g.reading || g.end <= a || g.end > b) return;
+      const r = kanjiRec(kanjiKey(g));
+      if (!flags[g.start]) r.ok = (r.ok || 0) + 1;
+      r.last = Date.now();
+    });
+  }
+  // How strongly to draw a word's reading on a label (0 = not at all).
+  function kanjiAlpha(mon, seg, isNext) {
+    if (furiganaMode === "off") return 0;
+    if (furiganaMode === "always" || isNext) return 1;
+    if (mon && mon.kanjiLine === mon.raw && mon.kanjiFlag && mon.kanjiFlag[seg.start]) return 1;
+    const st = kanjiStage(kanjiKey(seg));
+    return st === 0 ? 1 : st === 1 ? 0.4 : 0;
+  }
+  // First meeting with a kanji word: a one-time toast with its reading and meaning.
+  function kanjiMeaning(seg) {
+    const list = (DATA_JA && DATA_JA.kanji) || [];
+    const e = list.find(function (k) { return k.word === seg.text && k.reading === seg.reading; });
+    if (!e) return "";
+    return lang() === "kr" ? e.kr || e.en : lang() === "jp" ? "" : e.en;
+  }
+  function kanjiMeet(raw) {
+    if (furiganaMode === "off" || toastTimer > 0 || !isKanaLine(raw)) return;
+    const line = lineOf(raw, hero.name);
+    if (!ROMAJI.hasRuby(line)) return;
+    const g = ROMAJI.segments(line).find(function (sg) {
+      return sg.reading && !(hero.kanji && hero.kanji[kanjiKey(sg)] && hero.kanji[kanjiKey(sg)].met);
+    });
+    if (!g) return;
+    kanjiRec(kanjiKey(g)).met = true;
+    const mean = kanjiMeaning(g);
+    toast(g.text + "（" + g.reading + "）" + (mean ? " — " + mean : ""));
   }
   // Where each reading sits over a label drawn by drawKanaLine (x relative to the text's left
   // edge): centered on its kanji, pushed right so neighbours never touch, never left of 0.
   // Uses the current ctx font for the kana and rubyFont for the readings; returns the spots.
-  function furiganaSpots(line, typedText, rubyFont) {
+  // mon (optional): the monster, for per-word fading (kanjiAlpha); spots with alpha 0 are left out.
+  // showNext: the label is the target being typed, so its next word always shows its reading.
+  function furiganaSpots(line, typedText, rubyFont, mon, showNext) {
     const sp = kanaSplit(line, typedText);
     const disp = ROMAJI.displayText(line);
     const doneLen = sp.done.length;
@@ -1997,8 +2105,9 @@
     const mainFont = ctx.font;
     const spots = segs.map(function (g) {
       const mid = (xAt(g.start, true) + xAt(g.end, false)) / 2;
-      return { seg: g, mid: mid, done: g.end <= doneLen, next: g.start === doneLen };
-    });
+      const next = g.start === doneLen;
+      return { seg: g, mid: mid, done: g.end <= doneLen, next: next, alpha: kanjiAlpha(mon, g, next && showNext) };
+    }).filter(function (o) { return o.alpha > 0; });
     ctx.font = rubyFont;
     let right = -Infinity;
     spots.forEach(function (o) {
@@ -2011,11 +2120,14 @@
   }
   // Draw the readings over a kana label: done words green, the next word yellow (target), the rest pale.
   function drawFurigana(spots, x, y, maxW, colors) {
+    const a0 = ctx.globalAlpha;
     spots.forEach(function (o) {
       const left = Math.min(o.left, Math.max(0, maxW - o.w));
+      ctx.globalAlpha = a0 * o.alpha;
       ctx.fillStyle = o.done ? colors.done : o.next && colors.next ? colors.next : colors.rest;
       ctx.fillText(o.seg.reading, x + left, y);
     });
+    ctx.globalAlpha = a0;
   }
 
   function displayPrefix(shown, typed) {
@@ -4341,6 +4453,11 @@
           romajiMode = ROMAJI_MODES[(ROMAJI_MODES.indexOf(romajiMode) + 1) % ROMAJI_MODES.length];
           storeSetting(ROMAJI_HINT_KEY, romajiMode === "always" ? "always" : romajiMode === "off" ? "0" : "auto");
         }, t("romajiHelp")));
+        const furiLabel = { auto: t("romajiAuto"), always: t("hintAlways"), off: t("hintOff") };
+        box.appendChild(settingButton(t("furiganaLabel"), furiLabel[furiganaMode], function () {
+          furiganaMode = FURIGANA_MODES[(FURIGANA_MODES.indexOf(furiganaMode) + 1) % FURIGANA_MODES.length];
+          storeSetting(FURIGANA_KEY, furiganaMode);
+        }, t("furiganaHelp")));
       }
       box.appendChild(settingButton(t("voiceLabel"), voiceOnTarget ? t("on") : t("off"), function () {
         voiceOnTarget = !voiceOnTarget;
@@ -4577,6 +4694,7 @@
     if (!mon && !obj) {
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
       if (target && typed) kanaTip(target, typed);
+      if (target && typed && monsters.indexOf(target) >= 0) kanjiSlip(target, typed);
       if (target) target.hurt = 0.12;
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
         sfx.miss();
@@ -4593,8 +4711,11 @@
       if (!typed) lockOn(mon);
       target = mon;
       recordKey(mon, true);
+      const before = typed;
       typed += ch;
       mon.typed = typed;
+      lastKeyAt = performance.now();
+      kanjiTyped(mon, before, typed);
       addFx("spark", mon.px, mon.py, "");
       sfx.type();
       if (goalDone(mon, typed)) {
@@ -7596,10 +7717,11 @@
     const rubyFont = "500 10px \"Noto Sans JP\", DM Sans, sans-serif";
     const rubyH = 11;
     // Kanji label extras: the furigana row height and the text width the readings need.
-    function rubyFit(raw, typedText, textW) {
+    function rubyFit(raw, typedText, textW, mon, showNext) {
       if (!furiganaOn(raw)) return { rH: 0, textW: textW };
       ctx.font = mainFont;
-      const spots = furiganaSpots(lineOf(raw, hero.name), typedText, rubyFont);
+      const spots = furiganaSpots(lineOf(raw, hero.name), typedText, rubyFont, mon, showNext);
+      if (!spots.length) return { rH: 0, textW: textW };
       const need = spots.reduce(function (r, o) { return Math.max(r, o.left + o.w); }, 0);
       return { rH: rubyH, textW: Math.max(textW, need) };
     }
@@ -7712,7 +7834,8 @@
       ctx.font = mainFont;
       const kana = isKanaLine(m.raw);
       // Kana labels grow by the romaji letters still waiting to become kana.
-      const fit = rubyFit(m.raw, m.typed, ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0));
+      const fit = rubyFit(m.raw, m.typed, ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0), m, m === target && !!m.typed);
+      if (fit.rH) kanjiMeet(m.raw);
       const textW = fit.textW;
       const tb = boxH + fit.rH;
       const dots = left > 1 ? Math.min(left, 5) : 0;
@@ -7868,7 +7991,7 @@
           underline: L.isTarget ? (flash ? "#f87171" : "#fde68a") : ""
         });
         if (L.rH) {
-          const spots = furiganaSpots(lineOf(m.raw, hero.name), m.typed, rubyFont);
+          const spots = furiganaSpots(lineOf(m.raw, hero.name), m.typed, rubyFont, L.obj ? null : m, L.isTarget);
           ctx.font = rubyFont;
           drawFurigana(spots, x0 + pad, y0 + L.rH + 1, textRight - pad, {
             done: "#6ee7c5",
@@ -9667,6 +9790,8 @@
       if (toastTimer <= 0) els.toast.hidden = true;
     }
     if (mode === "play" && level) {
+      // Stalling on a kanji word (no key for a while while it is next) drops it back a stage.
+      if (target && target.typed && ts - lastKeyAt > KANJI_STALL * 1000 && monsters.indexOf(target) >= 0) kanjiSlip(target, target.typed);
       if (hold) {
         if (showMap) clickWorld(mouse.x, mouse.y);
         else {
