@@ -3875,14 +3875,27 @@
       ul.className = "hell-sum-list";
       review.forEach(function (raw) {
         const li = document.createElement("li");
-        li.innerHTML = trickyHtml(displayOf(raw, hero.name), hero.phrasebook[raw].pos);
+        const text = document.createElement("div");
+        text.innerHTML = trickyHtml(displayOf(raw, hero.name), hero.phrasebook[raw].pos);
         const g = glossOf(raw);
         if (g) {
           const gl = document.createElement("span");
           gl.className = "hell-pb-gloss";
           gl.textContent = g;
-          li.appendChild(gl);
+          text.appendChild(gl);
         }
+        li.appendChild(text);
+        // Hear the phrase again right here, as in the inn's phrasebook.
+        const play = document.createElement("button");
+        play.type = "button";
+        play.className = "quiz-btn hell-pb-play";
+        play.textContent = "▶";
+        play.setAttribute("aria-label", t("pbListen"));
+        play.addEventListener("click", function () {
+          unlockAudio();
+          speakLine(raw, hero.phrasebook[raw].talk || "zombie");
+        });
+        li.appendChild(play);
         ul.appendChild(li);
       });
       box.appendChild(ul);
