@@ -2475,6 +2475,56 @@
     font-size: 0.7rem;
     letter-spacing: -0.01em;
   }
+
+  /* The school is as tall as the game (about 450 px at 320 px wide): give the drill the room.
+     Title and count share a line, tabs stay one line (the new-words dot floats on the label). */
+  #overlay-kana {
+    padding: 0.5rem;
+  }
+
+  .hell-kana.hell-sheet {
+    padding: 0.75rem 0.7rem;
+  }
+
+  .hell-kana-head h2 {
+    flex: none;
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .hell-kana-count {
+    min-width: 0;
+    font-size: 0.72rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hell-kana-head {
+    gap: 0.3rem 0.4rem;
+  }
+
+  .hell-kana-tabs {
+    justify-content: space-between;
+    margin-bottom: 0.4rem;
+  }
+
+  .hell-kana-tabs button {
+    position: relative;
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .hell-kana-tabs button.is-new::after {
+    position: absolute;
+    top: 0.15rem;
+    right: -0.25rem;
+    margin: 0;
+  }
+
+  .hell-kana-body {
+    margin-bottom: 0.5rem;
+  }
 }
 
 /* Japanese study: romaji help and meaning under a town greeting. */
@@ -2591,6 +2641,8 @@
   border-radius: 50%;
   background: #fde68a;
   vertical-align: super;
+}
+
 /* Kanji card: a tapped kanji word's reading, meaning and example (showKanjiPeek). */
 .hell-kanji-tap {
   cursor: pointer;
