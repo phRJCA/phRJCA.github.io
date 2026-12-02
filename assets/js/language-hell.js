@@ -7107,32 +7107,63 @@
     const hintH = 18;
     const mainFont = "600 13px DM Sans, sans-serif";
     const hintFont = "500 12px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
-    // Visible world-space rect under the zoom transform.
-    const halfW = canvas.width / 2 / zoom;
-    const halfH = canvas.height / 2 / zoom;
-    const viewL = canvas.width / 2 - halfW + 4;
-    const viewR = canvas.width / 2 + halfW - 4;
-    const viewT = canvas.height / 2 - halfH + 4;
-    const viewB = canvas.height / 2 + halfH - 4;
+    // Labels draw in screen space at a fixed readable size (15-19 CSS px), whatever
+    // the zoom or stage size; k maps label units to canvas pixels.
+    const crect = canvas.getBoundingClientRect();
+    const cssScale = canvas.width / Math.max(1, crect.width);
+    const natural = 13 * zoom / cssScale;
+    const k = (Math.max(15, Math.min(19, natural)) / 13) * cssScale;
+    const vw = canvas.width / k;
+    const vh = canvas.height / k;
+    // Keep clear of the HUD: minimap, top info, side buttons, and the orbs/belt band.
+    const obstacles = [];
+    function domBox(el) {
+      if (!el || el.hidden || els.hud.hidden) return null;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      const f = cssScale / k;
+      return { x: (r.left - crect.left) * f, y: (r.top - crect.top) * f, w: r.width * f, h: r.height * f };
+    }
+    let bandTop = vh;
+    const panelBox = domBox(document.querySelector(".hell-panel"));
+    if (panelBox) bandTop = panelBox.y;
+    const wrapBox = domBox(document.querySelector(".hell-spell-wrap"));
+    if (wrapBox) {
+      if (wrapBox.w > vw * 0.6) bandTop = Math.min(bandTop, wrapBox.y);
+      else obstacles.push(wrapBox);
+    }
+    [document.querySelector(".hell-top"), document.querySelector(".hell-view")].forEach(function (el) {
+      const b = domBox(el);
+      if (b) obstacles.push(b);
+    });
+    if (miniMap) obstacles.push({ x: (miniMap.x0 - 6) / k, y: (miniMap.y0 - 6) / k, w: (miniMap.size + 12) / k, h: (miniMap.size + 12) / k });
+    const viewL = 4;
+    const viewR = vw - 4;
+    const viewT = 4;
+    const viewB = Math.max(vh * 0.4, bandTop - 4);
+    ctx.save();
+    ctx.setTransform(k, 0, 0, k, 0, 0);
     const labels = [];
     monsters.forEach(function (m) {
       if (!inReach(m)) return;
       noteBestiary(m);
       const p = iso(m.px, m.py);
-      const ax = p.x - cam.x + canvas.width / 2;
-      const ay = p.y - cam.y + canvas.height / 2 - 28;
+      const wx = p.x - cam.x + canvas.width / 2;
+      const wy = p.y - cam.y + canvas.height / 2 - 28;
+      const ax = (canvas.width / 2 + zoom * (wx - canvas.width / 2)) / k;
+      const ay = (canvas.height / 2 + zoom * (wy - canvas.height / 2)) / k;
       const shown = displayOf(m.raw, hero.name);
       const left = Math.max(1, (m.lines ? m.lines.length : 1) - (m.lineIndex || 0));
       ctx.font = mainFont;
       const textW = ctx.measureText(shown).width;
       const dots = left > 1 ? Math.min(left, 5) : 0;
       const badgeW = dots ? dots * 7 - 2 : 0;
-      const w = Math.min(canvas.width * 0.72 / zoom, pad * 2 + textW + (dots ? gap + badgeW : 0));
+      const w = Math.min(vw * 0.72, pad * 2 + textW + (dots ? gap + badgeW : 0));
       const hint = hintMode === "always" ? glossOf(m.raw) : "";
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
-        hw = Math.min(canvas.width * 0.72 / zoom, ctx.measureText(hint).width + pad * 2);
+        hw = Math.min(vw * 0.72, ctx.measureText(hint).width + pad * 2);
       }
       const bw = Math.max(w, hw);
       const bh = boxH + (hint ? hintH + 1 : 0);
@@ -7140,11 +7171,14 @@
       const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
       labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hw: hw, bw: bw, bh: bh, isTarget: isTarget, d2: d2 });
     });
-    if (!labels.length) return;
+    if (!labels.length) {
+      ctx.restore();
+      return;
+    }
     // Place the target first, then the nearest monsters; each label tries its natural
     // spot, then steps up or down until it no longer overlaps one already placed.
     labels.sort(function (a, b) { return (b.isTarget - a.isTarget) || a.d2 - b.d2; });
-    const placed = [];
+    const placed = obstacles.slice();
     function hits(x, y, w, h) {
       for (let i = 0; i < placed.length; i += 1) {
         const r = placed[i];
@@ -7157,14 +7191,14 @@
       const baseY = L.ay - 13;
       const step = L.bh + 3;
       let y = baseY;
-      for (let k = 0; k < 12; k += 1) {
-        const off = k === 0 ? 0 : (k % 2 ? -1 : 1) * Math.ceil(k / 2) * step;
+      for (let n = 0; n < 12; n += 1) {
+        const off = n === 0 ? 0 : (n % 2 ? -1 : 1) * Math.ceil(n / 2) * step;
         const ty = Math.max(viewT, Math.min(viewB - L.bh, baseY + off));
         if (!hits(cx - L.bw / 2, ty, L.bw, L.bh)) {
           y = ty;
           break;
         }
-        if (k === 11) y = Math.max(viewT, Math.min(viewB - L.bh, baseY));
+        if (n === 11) y = Math.max(viewT, Math.min(viewB - L.bh, baseY));
       }
       L.cx = cx;
       L.y = y;
@@ -7246,8 +7280,7 @@
         ctx.fillRect(x0, y0 + boxH - 3, L.w * Math.max(0, m.swapLeft / tot), 3);
       }
     });
-    ctx.font = mainFont;
-    ctx.textAlign = "center";
+    ctx.restore();
   }
 
   function render() {
@@ -7460,6 +7493,20 @@
       ctx.fillText(shown, x0 + pad, sy + 4);
       ctx.fillStyle = "#6ee7c5";
       ctx.fillText(prefix, x0 + pad, sy + 4);
+      // Meaning of the action word (Open, Smash, Pray...) for jp/kr players.
+      const wordKey = "word_" + o.raw;
+      if (hintMode === "always" && lang() !== "en" && UI.en[wordKey]) {
+        const hint = t(wordKey);
+        ctx.save();
+        ctx.font = "500 12px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+        ctx.textAlign = "center";
+        const hw = ctx.measureText(hint).width + pad * 2;
+        ctx.fillStyle = "rgba(8,8,12,0.78)";
+        ctx.fillRect(sx - hw / 2, sy + 10, hw, 18);
+        ctx.fillStyle = "#fde68a";
+        ctx.fillText(hint, sx, sy + 23);
+        ctx.restore();
+      }
     });
     if (casting) {
       const shown = displayOf(spellGoal || t("simplify"), hero.name);
@@ -7476,9 +7523,79 @@
       ctx.fillText(prefix, hsx - w / 2 + pad, hsy - 30);
     }
     ctx.restore();
+    drawTownGuide();
     drawMap();
     drawMiniMap();
     drawHoverHud();
+  }
+
+  // In town, an arrow at the screen edge points to the cathedral entrance whenever it
+  // is off screen: new players could not find where the adventure starts.
+  function drawTownGuide() {
+    if (!level || level.dlvl !== 0 || mode !== "play" || showMap || !hero) return;
+    if (level.guideEntry === undefined) {
+      level.guideEntry = null;
+      eachStair(function (x, y, down) {
+        if (down) level.guideEntry = { x: x, y: y };
+      });
+    }
+    const e = level.guideEntry;
+    if (!e) return;
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const p = iso(e.x, e.y);
+    const wx = p.x - cam.x + cw / 2;
+    const wy = p.y - cam.y + ch / 2;
+    const X = cw / 2 + zoom * (wx - cw / 2);
+    const Y = ch / 2 + zoom * (wy - ch / 2);
+    const rect = canvas.getBoundingClientRect();
+    const s = cw / Math.max(1, rect.width);
+    const m = 56 * s;
+    if (X > m && X < cw - m && Y > m && Y < ch - m) return;
+    const dx = X - cw / 2;
+    const dy = Y - ch / 2;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    // Walk the ray from the centre to an inset rectangle edge.
+    const insetX = cw / 2 - m;
+    const insetY = ch / 2 - 96 * s;
+    const tEdge = Math.min(ux ? insetX / Math.abs(ux) : 1e9, uy ? insetY / Math.abs(uy) : 1e9);
+    const ax = cw / 2 + ux * tEdge;
+    const ay = ch / 2 + uy * tEdge;
+    const pulse = 0.75 + 0.25 * Math.sin(performance.now() / 260);
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = "rgba(8,8,12,0.82)";
+    ctx.beginPath();
+    ctx.arc(0, 0, 17 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#d4a017";
+    ctx.lineWidth = 2 * s;
+    ctx.stroke();
+    ctx.rotate(Math.atan2(uy, ux));
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.moveTo(10 * s, 0);
+    ctx.lineTo(-6 * s, -7 * s);
+    ctx.lineTo(-2 * s, 0);
+    ctx.lineTo(-6 * s, 7 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    ctx.textAlign = "center";
+    const label = t("cathedral");
+    const tw = ctx.measureText(label).width + 14 * s;
+    const ly = ay + (uy > 0.5 ? -30 * s : 32 * s);
+    const lx = Math.max(tw / 2 + 4 * s, Math.min(cw - tw / 2 - 4 * s, ax));
+    ctx.fillStyle = "rgba(8,8,12,0.82)";
+    ctx.fillRect(lx - tw / 2, ly - 13 * s, tw, 19 * s);
+    ctx.fillStyle = "#fde68a";
+    ctx.fillText(label, lx, ly + 1 * s);
+    ctx.restore();
   }
 
   function layoutMap() {
@@ -7680,6 +7797,11 @@
       const kbd = document.createElement("kbd");
       kbd.textContent = String(i + 1);
       btn.appendChild(kbd);
+      // Screen readers and hover: slot number plus what is in it.
+      let slotName = String(i + 1) + ": " + t("beltEmpty");
+      try { if (item) slotName = String(i + 1) + ": " + labelOf(item); } catch (err) { /* keep number only */ }
+      btn.setAttribute("aria-label", slotName);
+      btn.title = slotName;
       if (item) {
         const ico = document.createElement("span");
         ico.innerHTML = iconSvg(item.id);
@@ -7697,7 +7819,10 @@
 
   // Static labels; runs before a hero exists (title and create screens).
   function applyLabels() {
-    if (els.restart) els.restart.textContent = t("restart");
+    if (els.restart) {
+      els.restart.textContent = t("restart");
+      els.restart.title = t("restartTip");
+    }
     speakIndicator();
     document.getElementById("btn-continue").textContent = t("continue");
     document.getElementById("btn-new").textContent = t("newHero");
@@ -7774,6 +7899,20 @@
           if (leftPanel === "char") fillCharSheet();
         });
         dd.appendChild(btn);
+      }
+      // On the create screen, say in plain words what each number does.
+      if (target === els.createStats && UI.en["help_" + label]) {
+        const cell = document.createElement("div");
+        cell.className = "hell-stat-cell";
+        const help = document.createElement("dd");
+        help.className = "hell-stat-help";
+        help.textContent = t("help_" + label);
+        cell.appendChild(dt);
+        cell.appendChild(dd);
+        cell.appendChild(help);
+        target.appendChild(cell);
+        target.classList.add("is-create");
+        return;
       }
       target.appendChild(dt);
       target.appendChild(dd);
