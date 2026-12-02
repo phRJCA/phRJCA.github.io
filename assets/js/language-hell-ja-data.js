@@ -42,10 +42,10 @@ window.LANGUAGE_HELL_DATA_JA = {
         { ja: "また がっこうで あいましょう。", romaji: "mata gakkou de aimashou", en: "See you at school.", kr: "학교에서 또 만나요." }
       ]
     },
-    // Boss Bub, a bad boss at work. Longer lines; opens with "bu" like the English "Back to work".
+    // Boss Bub, a bad boss at work. Longer lines; opens with "saa" (no other floor 2 opening starts with s).
     bub: {
       2: [
-        { ja: "ぶかの みなさん、しごとに もどって ください！", romaji: "buka no minasan shigoto ni modotte kudasai", en: "Everyone on my team, back to work!", kr: "부하 여러분, 일하러 돌아가세요!" },
+        { ja: "さあ、しごとに もどって ください！", romaji: "saa shigoto ni modotte kudasai", en: "Come on, back to work!", kr: "자, 일하러 돌아가세요!" },
         { ja: "ここの ボスは わたしです。", romaji: "koko no bosu ha watashi desu", en: "I am the boss here.", kr: "여기 보스는 저예요." },
         { ja: "あなたは また ちこくですね。", romaji: "anata ha mata chikoku desu ne", en: "You are late again.", kr: "또 지각이군요." },
         { ja: "レポートは どこですか。", romaji: "repo-to ha doko desu ka", en: "Where is your report?", kr: "보고서는 어디 있어요?" },
@@ -65,7 +65,7 @@ window.LANGUAGE_HELL_DATA_JA = {
         { ja: "びょういんで はたらいて います。", romaji: "byouin de hataraite imasu", en: "I work at a hospital.", kr: "병원에서 일해요." },
         { ja: "ひとを たすけます。", romaji: "hito wo tasukemasu", en: "I help people.", kr: "사람들을 도와요." },
         { ja: "あさから はたらきます。", romaji: "asa kara hatarakimasu", en: "I work from the morning.", kr: "아침부터 일해요." },
-        { ja: "せんせい、ありがとう ございます。", romaji: "sensei arigatou gozaimasu", en: "Thank you, doctor. (Doctors are sensei too.)", kr: "선생님, 감사합니다." },
+        { ja: "せんせい、ありがとう ございます。", romaji: "sensei arigatou gozaimasu", en: "Thank you, doctor. (Doctors are called sensei.)", kr: "선생님, 감사합니다." },
         { ja: "おやすみなさい。", romaji: "oyasuminasai", en: "Good night.", kr: "안녕히 주무세요." }
       ]
     },
@@ -73,10 +73,10 @@ window.LANGUAGE_HELL_DATA_JA = {
       1: [
         { ja: "どうも。", romaji: "doumo", en: "Hi. Thanks.", kr: "안녕하세요. 고마워요." },
         { ja: "おはよう ございます。", romaji: "ohayou gozaimasu", en: "Good morning.", kr: "좋은 아침이에요." },
-        { ja: "こんにちは。", romaji: "konnichiha", en: "Good afternoon. Hello.", kr: "안녕하세요. (낮 인사)" },
+        { ja: "いい てんきですね。", romaji: "ii tenki desu ne", en: "Nice weather, isn't it?", kr: "날씨가 좋네요." },
         { ja: "こんばんは。", romaji: "konbanha", en: "Good evening.", kr: "안녕하세요. (저녁 인사)" },
         { ja: "ありがとう ございます。", romaji: "arigatou gozaimasu", en: "Thank you.", kr: "감사합니다." },
-        { ja: "さようなら。", romaji: "sayounara", en: "Bye.", kr: "안녕히 가세요." }
+        { ja: "さようなら。", romaji: "sayounara", en: "Goodbye.", kr: "안녕히 가세요." }
       ],
       2: [
         { ja: "わたしは がくせいです。", romaji: "watashi ha gakusei desu", en: "I am a student.", kr: "저는 학생이에요." },
@@ -93,7 +93,7 @@ window.LANGUAGE_HELL_DATA_JA = {
         { ja: "わたしは ぎんこういんです。", romaji: "watashi ha ginkouin desu", en: "I am a bank clerk.", kr: "저는 은행원이에요." },
         { ja: "いらっしゃいませ。", romaji: "irasshaimase", en: "Welcome. (Can I help you?)", kr: "어서 오세요." },
         { ja: "しょうしょう おまちください。", romaji: "shoushou omachi kudasai", en: "Please wait a moment.", kr: "잠시만 기다려 주세요." },
-        { ja: "つぎの かた、どうぞ。", romaji: "tsugi no kata douzo", en: "Next, please.", kr: "다음 분, 오세요." },
+        { ja: "つぎの かた、どうぞ。", romaji: "tsugi no kata douzo", en: "Next, please.", kr: "다음 분 오세요." },
         { ja: "ありがとう ございます。", romaji: "arigatou gozaimasu", en: "Thank you.", kr: "감사합니다." },
         { ja: "よい いちにちを。", romaji: "yoi ichinichi wo", en: "Have a nice day.", kr: "좋은 하루 보내세요." }
       ]
@@ -124,7 +124,7 @@ window.LANGUAGE_HELL_DATA_JA = {
         { ja: "コックです。", romaji: "kokku desu", en: "I am a cook.", kr: "요리사예요." },
         { ja: "レストランで はたらいて います。", romaji: "resutoran de hataraite imasu", en: "I work at a restaurant.", kr: "식당에서 일해요." },
         { ja: "ごちゅうもんは おきまりですか。", romaji: "gochuumon ha okimari desu ka", en: "Are you ready to order?", kr: "주문하시겠어요?" },
-        { ja: "はい、どうぞ。", romaji: "hai douzo", en: "Here you are.", kr: "여기 있어요." },
+        { ja: "おまたせしました。", romaji: "omatase shimashita", en: "Here is your food. (Sorry to keep you waiting.)", kr: "오래 기다리셨습니다." },
         { ja: "ありがとう ございます。", romaji: "arigatou gozaimasu", en: "Thank you.", kr: "감사합니다." },
         { ja: "どうぞ めしあがって ください。", romaji: "douzo meshiagatte kudasai", en: "Enjoy your meal.", kr: "맛있게 드세요." },
         { ja: "また きて ください。", romaji: "mata kite kudasai", en: "Please come again.", kr: "또 오세요." }
@@ -132,8 +132,8 @@ window.LANGUAGE_HELL_DATA_JA = {
     },
     "skel-bow": {
       2: [
-        { ja: "うんてんしゅです。", romaji: "untenshu desu", en: "I am a driver.", kr: "운전기사예요." },
-        { ja: "えきで はたらいて います。", romaji: "eki de hataraite imasu", en: "I work at a station.", kr: "역에서 일해요." },
+        { ja: "タクシーの うんてんしゅです。", romaji: "takushi- no untenshu desu", en: "I am a taxi driver.", kr: "택시 기사예요." },
+        { ja: "えきで まって います。", romaji: "eki de matte imasu", en: "I wait at the station.", kr: "역에서 기다려요." },
         { ja: "のって ください。", romaji: "notte kudasai", en: "Please get in.", kr: "타세요." },
         { ja: "どちらまで ですか。", romaji: "dochira made desu ka", en: "Where to?", kr: "어디까지 가세요?" },
         { ja: "よい たびを。", romaji: "yoi tabi wo", en: "Have a good trip.", kr: "좋은 여행 되세요." },
@@ -183,8 +183,8 @@ window.LANGUAGE_HELL_DATA_JA = {
     fiend: {
       2: [
         { ja: "ちこくです。", romaji: "chikoku desu", en: "I am late.", kr: "지각이에요." },
-        { ja: "しごとが あります。", romaji: "shigoto ga arimasu", en: "I have a job.", kr: "일이 있어요." },
-        { ja: "はやく はたらきます。", romaji: "hayaku hatarakimasu", en: "I work fast.", kr: "빨리 일해요." },
+        { ja: "いそがしいです。", romaji: "isogashii desu", en: "I am busy.", kr: "바빠요." },
+        { ja: "しごとが はやいです。", romaji: "shigoto ga hayai desu", en: "I work fast.", kr: "일이 빨라요." },
         { ja: "また かいしゃで。", romaji: "mata kaisha de", en: "See you at work.", kr: "회사에서 봐요." },
         { ja: "バイバイ。", romaji: "baibai", en: "Bye.", kr: "바이바이." }
       ]
@@ -194,9 +194,9 @@ window.LANGUAGE_HELL_DATA_JA = {
   // Town NPC greetings, keyed like ui.en[npc + "Talk"] (shown and spoken, not typed).
   town: {
     smithTalk: { ja: "あたらしい けんは いりますか。", romaji: "atarashii ken ha irimasu ka", en: "Do you need a new sword?", kr: "새 검이 필요해요?" },
-    healerTalk: { ja: "よい いちにちを！", romaji: "yoi ichinichi wo", en: "Good day!", kr: "좋은 하루 보내세요!" },
+    healerTalk: { ja: "おだいじに！", romaji: "odaiji ni", en: "Take care of yourself! (Get well.)", kr: "몸조리 잘하세요!" },
     herbalistTalk: { ja: "やくそうを どうぞ！", romaji: "yakusou wo douzo", en: "Have some herbs!", kr: "약초 좀 드세요!" },
-    innTalk: { ja: "いらっしゃいませ！ すわって やすんで ください。", romaji: "irasshaimase suwatte yasunde kudasai", en: "Welcome! Sit down and rest.", kr: "어서 오세요! 앉아서 쉬세요." },
+    innTalk: { ja: "いらっしゃいませ！ ゆっくり やすんで ください。", romaji: "irasshaimase yukkuri yasunde kudasai", en: "Welcome! Have a good rest.", kr: "어서 오세요! 푹 쉬세요." },
     chroniclerTalk: { ja: "ようこそ、たびびとさん！", romaji: "youkoso tabibito san", en: "Welcome, traveler!", kr: "어서 오세요, 나그네님!" }
   },
 
