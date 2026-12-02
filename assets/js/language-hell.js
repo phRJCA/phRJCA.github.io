@@ -194,6 +194,7 @@
       });
     });
     add(DATA_JA.tutor);
+    Object.keys(DATA_JA.town || {}).forEach(function (key) { add(DATA_JA.town[key]); });
     Object.keys(DATA_JA.words || {}).forEach(function (w) { add(DATA_JA.words[w]); });
   })();
   const SPEAK = window.LANGUAGE_HELL_SPEAK || null;
@@ -3506,6 +3507,29 @@
     }
   }
 
+  // A town NPC's greeting in the study language: DATA_JA.town[npc + "Talk"] (kana) for
+  // study=ja, else the UI text. Returns { raw, speak } (speak: what the voice says).
+  function townGreeting(key) {
+    const ja = isJa() && DATA_JA && DATA_JA.town && DATA_JA.town[key];
+    if (ja && ja.ja) return { raw: ja.ja, speak: ja.ja };
+    return { raw: t(key), speak: (UI.en && UI.en[key]) || t(key) };
+  }
+  // Fill the talk card's greeting: the line, then (study=ja) romaji help and the meaning.
+  function showGreeting(key) {
+    const g = townGreeting(key);
+    els.talkBody.textContent = displayOf(g.raw, hero && hero.name);
+    if (isKanaLine(g.raw)) {
+      const bits = [helpRomaji(g.raw), hintMode !== "off" ? glossOf(g.raw) : ""].filter(Boolean);
+      if (bits.length) {
+        const hint = document.createElement("span");
+        hint.className = "hell-talk-hint";
+        hint.textContent = bits.join(" · ");
+        els.talkBody.appendChild(hint);
+      }
+    }
+    return g;
+  }
+
   function talkTo(npc) {
     if (!npc) return;
     if (KANA && npc.id === KANA.NPC) {
@@ -3522,9 +3546,9 @@
     showOverlay("talk");
     els.talkName.textContent = t(npc.id + "Name");
     els.talkBody.hidden = false;
-    els.talkBody.textContent = t(npc.id + "Talk");
+    const greet = showGreeting(npc.id + "Talk");
     sfx.talkOpen();
-    speakLine((UI.en && UI.en[npc.id + "Talk"]) || t(npc.id + "Talk"), npc.id);
+    speakLine(greet.speak, npc.id);
     fillTalk();
   }
 
@@ -4261,7 +4285,7 @@
     hero.moving = false;
     showOverlay("tutor");
     refreshTutor();
-    speakLine(UI.en.chroniclerTalk, "chronicler");
+    speakLine(townGreeting("chroniclerTalk").speak, "chronicler");
   }
   function refreshTutor() {
     const shown = displayOf(tutorLine(), hero.name);
