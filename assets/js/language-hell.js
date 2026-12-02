@@ -10182,7 +10182,7 @@
     e.preventDefault();
     e.stopPropagation();
     const r = el.getBoundingClientRect();
-    kanjiRec(m[1] + "[" + m[2] + "]").met = true;
+    if (hero) kanjiRec(m[1] + "[" + m[2] + "]").met = true;
     showKanjiPeek({ text: m[1], reading: m[2] }, r.left + r.width / 2, r.bottom - 6);
   }
   stage.addEventListener("click", kanjiTapDom);
