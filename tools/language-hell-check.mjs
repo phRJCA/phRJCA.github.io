@@ -530,6 +530,36 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   }
 }
 
+// --- CSS: braces balance (a merge once dropped a "}" and every rule after it was lost) ---
+{
+  const cssPath = path.join(ROOT, "assets", "css", "language-hell.css");
+  const css = fs.readFileSync(cssPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+  const open = [];
+  let line = 1;
+  for (const c of css) {
+    if (c === "\n") line += 1;
+    else if (c === "{") open.push(line);
+    else if (c === "}") {
+      check(open.length > 0, `css: extra "}" at language-hell.css:${line}`);
+      open.pop();
+    }
+  }
+  check(open.length === 0, `css: "{" at language-hell.css:${open.join(", ")} is never closed`);
+  // A rule's selector never sits inside another plain rule's declarations (the dropped-brace symptom).
+  let depth = 0;
+  const atDepth = [];
+  css.split("\n").forEach((l, i) => {
+    const t = l.trim();
+    if (depth > 0 && !atDepth[depth - 1] && /^[.#a-z*:\[][^;{}]*\{\s*$/i.test(t)) {
+      check(false, `css: rule "${t}" opens inside another rule at language-hell.css:${i + 1}`);
+    }
+    for (const c of l) {
+      if (c === "{") { atDepth[depth] = /^@/.test(t); depth += 1; }
+      else if (c === "}") depth = Math.max(0, depth - 1);
+    }
+  });
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));
