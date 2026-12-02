@@ -2312,6 +2312,11 @@
   border-color: rgba(110, 231, 197, 0.45);
 }
 
+.hell-kana-dot.is-more {
+  border-color: transparent;
+  background: none;
+}
+
 .hell-kana-dot.is-cur {
   box-shadow: 0 0 0 1px #fff inset;
 }
