@@ -281,6 +281,25 @@ if (DATA_JA && DATA_JA.talks) {
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
 }
 
+// --- Japanese clips (study=ja): manifests match the files ----------------------
+const AUDIO = path.dirname(CLIPS);
+const KANA = path.join(AUDIO, "kana");
+if (fs.existsSync(path.join(KANA, "manifest.json"))) {
+  const km = JSON.parse(fs.readFileSync(path.join(KANA, "manifest.json"), "utf8"));
+  for (const s of Object.keys(km.sounds)) check(fs.existsSync(path.join(KANA, s + ".mp3")), `kana: no clip ${s}.mp3`);
+  for (const [k, s] of Object.entries(km.kana)) check(s in km.sounds, `kana: ${k} -> ${s} has no sound entry`);
+  for (const k of "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん") {
+    check(k in km.kana, `kana: no clip for ${k}`);
+  }
+}
+const JA_CLIPS = path.join(AUDIO, "voice-lines-ja");
+if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
+  const jm = JSON.parse(fs.readFileSync(path.join(JA_CLIPS, "manifest.json"), "utf8"));
+  for (const [who, list] of Object.entries(jm.voices)) {
+    for (const s of list) check(fs.existsSync(path.join(JA_CLIPS, who, s + ".mp3")), `voice-lines-ja: no clip ${who}/${s}.mp3`);
+  }
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));
