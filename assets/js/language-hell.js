@@ -5169,8 +5169,13 @@
 
   // Calm mode: monsters walk at 60% speed and sentence timers last 1/0.6 as long.
   const CALM_FACTOR = 0.6;
+  // Seconds to finish a timed line (floor 2, Bub). Romaji spell a line with more letters than
+  // its English (about 22% more; Bub's longest 41 vs 27), and a learner reads kana slower, so in
+  // Japanese study a line longer than JA_SWAP_LETTERS gets proportionally more time.
+  const JA_SWAP_LETTERS = 18;
   function swapTime(m) {
-    return m.swap * (dexOf(hero) / T.dexRef) / (calm ? CALM_FACTOR : 1);
+    const long = isJa() && isKanaLine(m.raw) && m.goal ? Math.max(1, m.goal.length / JA_SWAP_LETTERS) : 1;
+    return m.swap * long * (dexOf(hero) / T.dexRef) / (calm ? CALM_FACTOR : 1);
   }
 
   // Seconds between a monster's attacks. A learner strikes once per typed line
@@ -5359,6 +5364,11 @@
       if (m.swap && lit[m.y] && lit[m.y][m.x]) {
         m.swapLeft -= dt;
         if (m.swapLeft <= 0) {
+          // Time's up: the line starts over. Flash it red so the reset doesn't look like a bug.
+          if (m.typed) {
+            missFlash = 0.35;
+            missMon = m;
+          }
           m.typed = "";
           if (target === m) typed = "";
           m.swapLeft = swapTime(m);
