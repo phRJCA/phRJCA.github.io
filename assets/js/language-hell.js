@@ -8114,6 +8114,8 @@
     document.getElementById("btn-summary").textContent = t("okBtn");
     const touch = document.getElementById("touch-note");
     if (touch) touch.textContent = t("touchNote");
+    const nameHint = document.getElementById("name-hint");
+    if (nameHint) nameHint.textContent = t("nameHint");
     // Say which saved hero Continue will load.
     const saveInfo = document.getElementById("title-save");
     if (saveInfo) {
