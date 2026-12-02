@@ -670,7 +670,8 @@
     const cramped = !!body && body.clientHeight < 300 && !!window.matchMedia && window.matchMedia("(max-width: 560px)").matches;
     els.banner.textContent = msg;
     els.banner.hidden = !msg || cramped;
-    if (msg && cramped && msg !== flashed) flash(msg, 3200);
+    // Long enough to read: about 15 characters a second, 3.2 to 8 s.
+    if (msg && cramped && msg !== flashed) flash(msg, Math.min(8000, Math.max(3200, msg.length * 65)));
     flashed = msg;
   }
 
