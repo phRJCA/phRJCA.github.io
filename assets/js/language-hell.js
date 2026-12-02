@@ -5929,7 +5929,8 @@
       ctx.fillText(text, s.x, y);
     }
     ctx.textAlign = "center";
-    pill(t(n.id + "Name"), s.y - 8, "#f5e6c8", "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
+    const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
+    pill(t(n.id + "Name") + badge, s.y - 8, "#f5e6c8", "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
     if (chebyshev(hero.x, hero.y, n.x, n.y) <= 2) {
       pill(t("talkHint"), s.y - 23, "#6ee7c5", "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
     }
