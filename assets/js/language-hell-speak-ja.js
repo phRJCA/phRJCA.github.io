@@ -152,6 +152,12 @@
     return want.filter(function (u) { return u !== "*"; }).length;
   }
   // Edit distance over morae, as English scores words; a "*" in the goal takes any morae for free.
+  // The small ja model drops the h of ひゃ/ひゅ/ひょ (百円 -> "や くえん"): those count half a mistake.
+  const NEAR = { "ひゃ": "や", "ひゅ": "ゆ", "ひょ": "よ" };
+  function subCost(a, b) {
+    if (a === b) return 0;
+    return NEAR[a] === b || NEAR[b] === a ? 0.5 : 1;
+  }
   function editScore(heard, want) {
     const d = [];
     for (let i = 0; i <= heard.length; i += 1) {
@@ -161,7 +167,7 @@
         if (j === 0) d[i][j] = i;
         else if (w === "*") d[i][j] = Math.min(d[i][j - 1], i ? d[i - 1][j] : Infinity);
         else if (i === 0) d[i][j] = d[i][j - 1] + 1;
-        else d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (heard[i - 1] === w ? 0 : 1));
+        else d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + subCost(heard[i - 1], w));
       }
     }
     return Math.max(0, 1 - d[heard.length][want.length] / Math.max(size(want), 1));
