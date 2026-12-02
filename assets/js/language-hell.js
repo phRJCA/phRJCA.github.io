@@ -225,11 +225,13 @@
   let voiceOnTarget = true;
   let calm = false;
   let speakOn = false;
+  let speakHands = false; // hands-free: no key, the game listens whenever you talk
   try {
     if (HINT_MODES.indexOf(localStorage.getItem(HINT_KEY)) >= 0) hintMode = localStorage.getItem(HINT_KEY);
     voiceOnTarget = localStorage.getItem(VOICE_KEY) !== "0";
     calm = localStorage.getItem(CALM_KEY) === "1";
-    speakOn = !!SPEAK && localStorage.getItem(SPEAK_KEY) === "1";
+    speakOn = !!SPEAK && (localStorage.getItem(SPEAK_KEY) === "1" || localStorage.getItem(SPEAK_KEY) === "2");
+    speakHands = speakOn && localStorage.getItem(SPEAK_KEY) === "2";
   } catch (err) { /* ignore */ }
   const VOL_KEY = "rjca-language-hell-vol";
   // Peak headroom for the vol slider; default mid (~0.5) lands near the old fixed loudness.
@@ -1074,6 +1076,8 @@
 
   function speakLine(text, who) {
     if (muted || !text) return;
+    // Hands-free must not hear the monsters say their own lines.
+    if (SPEAK && speakHands) SPEAK.hush(700 + text.length * 75);
     const conf = VOICE[who] || VOICE.warrior;
     window.clearTimeout(speakTimer);
     stopGrowl();
@@ -2957,16 +2961,10 @@
   }
 
   // --- Speak mode: say the monster's line instead of typing it ------------------
-  // Whisper (language-hell-speak.js) turns speech into text; here that text is
-  // matched against the lines of monsters in reach, word by word.
-  const NUM_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-    "eleven", "twelve"];
-  const SPOKEN_FORMS = [[/\bi'm\b/g, "i am"], [/\bit's\b/g, "it is"], [/\bthat's\b/g, "that is"],
-    [/\byou're\b/g, "you are"], [/\bdon't\b/g, "do not"], [/\bwhat's\b/g, "what is"],
-    [/\bwhere's\b/g, "where is"], [/\bcan't\b/g, "can not"], [/\bcannot\b/g, "can not"],
-    [/\bokay\b/g, "ok"], [/\bo\.k\.?/g, "ok"],
-    // Whisper doesn't know the boss's made-up name and writes "Bob" (tested).
-    [/\bbub\b/g, "bob"]];
+  // language-hell-speak.js turns speech into text; here that text is matched
+  // against the lines of monsters in reach, word by word.
+  // The English matcher itself is language-hell-speak-en.js (node checks use it too).
+  const EN = window.LANGUAGE_HELL_SPEAK_EN;
   let speakBusy = false;
   // study=ja: lines are matched as kana morae instead of words (language-hell-speak-ja.js).
   const SPEAK_JA = window.LANGUAGE_HELL_SPEAK_JA || null;
@@ -3003,64 +3001,19 @@
   // Words a learner said, in the same form as a monster's goal.
   function spokenWords(text) {
     if (jaSpeech()) return SPEAK_JA.heardUnits(text);
-    let s = String(text || "").toLowerCase().replace(/\$(\d+)/g, "$1 dollars");
-    s = s.replace(/\b(\d{1,2})(:00)?\b/g, function (m, n) { return NUM_WORDS[+n] || m; });
-    s = norm(s, hero.name);
-    SPOKEN_FORMS.forEach(function (f) { s = s.replace(f[0], f[1]); });
-    // Hesitations ("uh, hi") are not words of the line.
-    const words = s ? s.split(" ") : [];
-    return words.filter(function (w) { return ["uh", "um", "er", "erm", "ah", "hmm", "mm"].indexOf(w) < 0; });
+    return EN.spokenWords(text, function (s) { return norm(s, hero.name); });
   }
   function goalWords(goal) {
     if (jaSpeech()) return SPEAK_JA.units(jaShown(goal));
-    let s = goal;
-    SPOKEN_FORMS.forEach(function (f) { s = s.replace(f[0], f[1]); });
-    return s.split(" ");
+    return EN.goalWords(goal);
   }
-  // Words a recognizer writes for a short word said alone ("hi" comes back as "high").
-  // Only counted when the line wants that word, so "by five o'clock" stays "by".
-  const SOUNDS_LIKE = {
-    hi: ["high", "hai", "hy"], i: ["hi", "eye", "aye"], bye: ["by", "buy", "bi"],
-    yes: ["yeah", "yep", "yah"], hello: ["hallo", "hullo"], hey: ["hay", "hei"], there: ["their"],
-    you: ["ya", "u"], see: ["sea", "c"], to: ["too", "two"], here: ["hear"], night: ["knight"],
-    morning: ["mourning"], wait: ["weight"], ok: ["k", "kay"]
-  };
-  function sameWord(h, w) {
-    return h === w || (!!SOUNDS_LIKE[w] && SOUNDS_LIKE[w].indexOf(h) >= 0);
-  }
-  function hasWord(list, w) {
-    return list.some(function (h) { return sameWord(h, w); });
-  }
-  // 1 = every word right, in order; each missing, extra or wrong word costs 1/len.
-  function wordScore(heard, want) {
-    const d = [];
-    for (let i = 0; i <= heard.length; i += 1) {
-      d[i] = [i];
-      for (let j = 1; j <= want.length; j += 1) {
-        d[i][j] = i === 0 ? j : Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (sameWord(heard[i - 1], want[j - 1]) ? 0 : 1));
-      }
-    }
-    return Math.max(0, 1 - d[heard.length][want.length] / Math.max(want.length, 1));
-  }
-  // Small words a learner may drop or Whisper may mishear without changing the
-  // meaning. The lesson words (teacher, school, work...) are never in here.
-  const FUNCTION_WORDS = ["a", "an", "the", "at", "to", "in", "on", "of", "for", "by", "is", "am", "are", "do",
-    "does", "i", "you", "your", "my", "me", "we", "it", "this", "that", "and", "be", "very", "please",
-    "o'clock"]; // recognizers write "five o'clock" as "5:00"
-  // Short lines must be said exactly. Longer ones may miss about one word in four,
-  // but only small words: every content word of the line has to be heard, and no
-  // other content word may be said, or "I am a teacher" would pass for "I am a
-  // doctor" and "What do you study?" for "What do you do?".
+  const sameWord = EN.sameWord;
+  const hasWord = EN.hasWord;
+  const wordScore = EN.wordScore;
+  const FUNCTION_WORDS = EN.FUNCTION_WORDS;
   function speakPass(score, want, heard) {
     if (jaSpeech()) return SPEAK_JA.pass(score, want);
-    if (want.length <= 2) return score === 1;
-    const small = function (w) { return FUNCTION_WORDS.indexOf(w) >= 0; };
-    heard = heard || [];
-    const allSaid = want.every(function (w) { return small(w) || hasWord(heard, w); });
-    const nothingElse = heard.every(function (h) {
-      return small(h) || want.some(function (w) { return sameWord(h, w); });
-    });
-    return allSaid && nothingElse && score >= 0.75;
+    return EN.speakPass(score, want, heard);
   }
   function saysLine(said, line) {
     const want = goalWords(jaSpeech() ? line : norm(line, hero.name));
@@ -3074,21 +3027,21 @@
       return norm(raw, hero.name) !== mine && saysLine(said, raw);
     });
   }
-  function speakMatch(text) {
+  // What the player could be saying right now: monsters in reach, and barrels, chests,
+  // doors and shrines (they answer to their line too, like typing them).
+  function speakTargets() {
+    const out = [];
+    monsters.forEach(function (m) { if (inReach(m)) out.push({ mon: m, goal: m.goal }); });
+    objects.forEach(function (o) { if (inReachObj(o)) out.push({ obj: o, goal: o.goal }); });
+    return out;
+  }
+  function speakMatch(text, cands) {
     const heard = spokenWords(text);
     let best = null;
-    monsters.forEach(function (m) {
-      if (!inReach(m)) return;
-      const want = goalWords(m.goal);
+    (cands || speakTargets()).forEach(function (c) {
+      const want = goalWords(c.goal);
       const score = wordScore(heard, want);
-      if (!best || score > best.score) best = { mon: m, score: score, want: want };
-    });
-    // Barrels, chests, doors and shrines answer to their line too, like typing them.
-    objects.forEach(function (o) {
-      if (!inReachObj(o)) return;
-      const want = goalWords(o.goal);
-      const score = wordScore(heard, want);
-      if (!best || score > best.score) best = { obj: o, score: score, want: want };
+      if (!best || score > best.score) best = { mon: c.mon, obj: c.obj, goal: c.goal, score: score, want: want };
     });
     if (best) best.pass = speakPass(best.score, best.want, heard);
     return best;
@@ -3133,33 +3086,80 @@
     toast(t("speakHeard", { text: heardLabel(text) }) + " " + missLabel(text, best.mon));
     return { hit: false, score: best.score };
   }
+  // Vosk's word-for-word output when it isn't exactly a line ("have a nice to day"), used only
+  // if it passes like a typed answer would and Chrome heard at least one of its content words
+  // (Chrome alone mishears accents, Vosk alone can swap one lesson word for another).
+  function voskBacked(raw, web, alts, cands) {
+    if (!raw) return "";
+    const b = speakMatch(raw, cands);
+    if (!b || !b.pass) return "";
+    const heard = [].concat(spokenWords(web || ""), ...(alts || []).map(function (a) { return spokenWords(a); }));
+    const backed = b.want.some(function (w) { return FUNCTION_WORDS.indexOf(w) < 0 && hasWord(heard, w); });
+    return backed ? raw : "";
+  }
+  // Which of the recognizers' answers to believe.
+  function pickHeard(r, cands) {
+    let text = r.text;
+    let alts = r.alts || [];
+    // Vosk always picks one of the lines it was given. If Chrome's best guess is clearly a
+    // different game line ("bye" when Vosk chose "goodbye"), believe Chrome.
+    if (r.engine === "vosk" && r.web && r.web.text && heardOtherLine(r.web.text, r.text)) {
+      text = r.web.text;
+      alts = r.web.alts || [];
+    }
+    // The browser recognizer gives several guesses; take the first that strikes.
+    const struck = alts.some(function (alt) {
+      const b = speakMatch(alt, cands);
+      if (b && b.pass) text = alt;
+      return b && b.pass;
+    });
+    if (!struck && r.engine === "web" && r.voskRaw) {
+      const b = speakMatch(text, cands);
+      if (!b || !b.pass) text = voskBacked(r.voskRaw, r.text, r.alts, cands) || text;
+    }
+    return text;
+  }
   function speakIndicator() {
     if (!els.speakBtn) return;
     els.speakBtn.hidden = !speakOn || speakUnavailable();
-    els.speakBtn.classList.toggle("is-listening", !!(SPEAK && SPEAK.isListening()));
+    const listening = !!(SPEAK && SPEAK.isListening());
+    els.speakBtn.classList.toggle("is-listening", listening);
     els.speakBtn.classList.toggle("is-busy", speakBusy);
-    els.speakBtn.textContent = speakBusy ? t("speakThinking") : t("speakBtn");
+    els.speakBtn.classList.toggle("is-hands", speakHands);
+    if (speakBusy) els.speakBtn.textContent = t("speakThinking");
+    else if (listening && speakLive) els.speakBtn.textContent = "🎙 " + speakLive + "…";
+    else els.speakBtn.textContent = speakHands ? t("speakHandsBtn") : t("speakBtn");
   }
-  function setSpeak(on) {
+  function setSpeak(on, handsFree) {
     if (on && (!SPEAK || !SPEAK.supported())) {
       toast(t("speakUnsupported"));
       return;
     }
+    const wasOn = speakOn;
     speakOn = on;
-    storeSetting(SPEAK_KEY, on ? "1" : "0");
+    speakHands = on && !!handsFree;
+    storeSetting(SPEAK_KEY, !on ? "0" : speakHands ? "2" : "1");
+    if (!on && SPEAK) {
+      SPEAK.handsFree(false);
+      SPEAK.cool();
+    }
     speakIndicator();
-    if (on) loadSpeech();
+    if (on && !wasOn) loadSpeech();
+    else if (speakHands) toast(t("speakHandsReady"));
   }
   function loadSpeech() {
     if (SPEAK.isReady()) {
-      toast(t("speakReady"));
+      // Chrome's recognizer works at once, but Vosk (offline, better with accents and short
+      // lines) still has to download: start it in the background.
+      SPEAK.load();
+      toast(speakHands ? t("speakHandsReady") : t("speakReady"));
       return;
     }
     toast(t("speakLoading", { p: 0 }));
     SPEAK.load(function (frac) {
       toast(t("speakLoading", { p: Math.round(frac * 100) }));
     }).then(function () {
-      toast(t("speakReady"));
+      toast(speakHands ? t("speakHandsReady") : t("speakReady"));
     }, function (err) {
       toast(t(err && err.code === "ja-missing" ? "speakJaMissing" : "speakError"));
     });
@@ -3179,47 +3179,143 @@
     });
     return out;
   }
-  function beginListen() {
+
+  // Strike before the key is up. Vosk has to have heard exactly one of the lines in reach, the
+  // player has to have stopped talking (EARLY_QUIET_MS of quiet), and no line in reach may go on
+  // from it ("see you" while "see you later" is in reach waits). If Chrome is clearly hearing a
+  // different game line, wait for the key; if Chrome's finished answer strikes, use it.
+  const EARLY_QUIET_MS = +new URLSearchParams(location.search).get("speakquiet") || 180; // test knob
+  const EARLY_STABLE_MS = 450; // noisy rooms: the level never drops, but Vosk stops changing
+  function lineContinues(text, cands) {
+    const f = spokenWords(text).join(" ");
+    return cands.some(function (c) {
+      const g = goalWords(c.goal).join(" ");
+      return g !== f && g.indexOf(f + " ") === 0;
+    });
+  }
+  function earlyPick(st, cands) {
+    if (!st.voiced || !cands.length) return "";
+    const quiet = st.silentMs >= EARLY_QUIET_MS || (!!st.vosk && st.voskStableMs >= EARLY_STABLE_MS && st.silentMs > 0);
+    if (!quiet) return "";
+    let text = "";
+    if (st.vosk) {
+      if (st.web && heardOtherLine(st.web, st.vosk)) {
+        if (!st.webFinal) return "";
+        text = pickHeard({ text: st.web, alts: st.webAlts }, cands);
+      } else text = st.vosk;
+    } else if (st.webFinal && st.web) {
+      text = pickHeard({ text: st.web, alts: st.webAlts }, cands);
+    }
+    if (st.voskRaw && st.web && !st.vosk) {
+      const t0 = text ? speakMatch(text, cands) : null;
+      if (!t0 || !t0.pass) text = voskBacked(st.voskRaw, st.web, st.webAlts, cands) || text;
+    }
+    if (!text) return "";
+    const b = speakMatch(text, cands);
+    if (!b || !b.pass || lineContinues(text, cands)) return "";
+    return text;
+  }
+
+  let speakHeld = false;
+  let speakLive = "";
+  let speakAgain = false; // this listen follows a strike while the key stayed down
+  // Called on every partial result while listening (hold or hands-free).
+  function onSpeakUpdate(st) {
+    const live = st.vosk || st.web || "";
+    if (live !== speakLive) {
+      speakLive = live;
+      speakIndicator();
+    }
+    if (mode !== "play") return;
+    const text = earlyPick(st, speakTargets());
+    if (!text) return;
+    SPEAK.finish();
+    speakLive = "";
+    speakIndicator();
+    onHeard(text);
+    // Still holding: listen for the next line straight away (without the sound just said).
+    if (speakHeld && !st.handsFree) window.setTimeout(function () { if (speakHeld) beginListen(true); }, 0);
+  }
+  function beginListen(again) {
     if (!canSpeak() || SPEAK.isListening()) return;
     if (!SPEAK.isReady()) {
       loadSpeech();
       return;
     }
-    SPEAK.start(endListen, null, speakLines()).then(function () {
-      toast(t("speakListening"));
+    speakLive = "";
+    speakAgain = !!again;
+    SPEAK.start(endListen, null, speakLines(), onSpeakUpdate, { preroll: !again }).then(function () {
+      if (!again) toast(t("speakListening"));
       speakIndicator();
     }, function () {
       toast(t("speakMic"));
       speakIndicator();
     });
+    speakIndicator();
   }
   function endListen() {
-    if (!SPEAK || !SPEAK.isListening()) return;
+    speakHeld = false;
+    if (!SPEAK || !SPEAK.isListening()) {
+      speakLive = "";
+      speakIndicator();
+      return;
+    }
     speakBusy = true;
     speakIndicator();
     SPEAK.stop().then(function (r) {
       speakBusy = false;
+      speakLive = "";
       speakIndicator();
-      let text = r.text;
-      let alts = r.alts || [];
-      // Vosk always picks one of the lines it was given. If Chrome's best guess is clearly a
-      // different game line ("bye" when Vosk chose "goodbye"), believe Chrome.
-      if (r.engine === "vosk" && r.web && r.web.text && heardOtherLine(r.web.text, r.text)) {
-        text = r.web.text;
-        alts = r.web.alts || [];
-      }
-      // The browser recognizer gives several guesses; take the first that strikes.
-      alts.some(function (alt) {
-        const b = speakMatch(alt);
-        if (b && b.pass) text = alt;
-        return b && b.pass;
-      });
+      const text = pickHeard(r);
+      // Letting go after a strike, without saying more, is not a miss.
+      if (speakAgain && !text) return;
       if (mode === "play") onHeard(text);
     }, function () {
       speakBusy = false;
+      speakLive = "";
       speakIndicator();
       toast(t("speakError"));
     });
+  }
+  // Hands-free answers: strike if it is a line in reach, otherwise stay quiet (it may have
+  // been the room, not the player).
+  function onHandsDone(r) {
+    speakLive = "";
+    speakIndicator();
+    if (mode !== "play" || !r || !r.text) return;
+    const b = speakMatch(r.text);
+    if (b && b.pass) onHeard(r.text);
+  }
+  // Several times a second: keep the microphone open while Speak mode can be used, tell the
+  // engine which lines are in reach (it builds the recognizer before the press), and move the
+  // level meter.
+  let speakWarmFail = false;
+  let speakTickAt = 0;
+  let speakTest = false; // ?debug=1 speakLive drives the engine itself
+  function speakTick(ts) {
+    if (!SPEAK || !SPEAK.warm || speakTest) return;
+    const want = speakOn && !document.hidden && (mode === "play" || mode === "talk" || mode === "pause") && SPEAK.isReady();
+    if (!want) {
+      if (SPEAK.isWarm() && !SPEAK.isListening()) {
+        SPEAK.handsFree(false);
+        SPEAK.cool();
+      }
+      return;
+    }
+    if (ts - speakTickAt < 200) {
+      if (els.speakBtn) els.speakBtn.style.setProperty("--speak-level", SPEAK.level().toFixed(2));
+      return;
+    }
+    speakTickAt = ts;
+    if (!SPEAK.isWarm()) {
+      if (speakWarmFail) return;
+      SPEAK.warm().catch(function () {
+        speakWarmFail = true; // blocked: the press will ask again
+      });
+      return;
+    }
+    SPEAK.prepare(mode === "play" ? speakLines() : []);
+    SPEAK.handsFree(speakHands && mode === "play", { update: onSpeakUpdate, done: onHandsDone });
   }
 
   function hitMonster(mon) {
@@ -4521,9 +4617,19 @@
       }, t("calmHelp")));
       // Speak mode in Japanese needs language-hell-speak-ja.js.
       if (SPEAK && !speakUnavailable()) {
-        box.appendChild(settingButton(t("speakLabel"), speakOn ? t("on") : t("off"), function () {
-          setSpeak(!speakOn);
+        const speakState = !speakOn ? t("off") : speakHands ? t("speakHands") : t("speakHold");
+        box.appendChild(settingButton(t("speakLabel"), speakState, function () {
+          // Off -> hold to talk -> hands-free (where Vosk can run) -> off.
+          if (!speakOn) setSpeak(true, false);
+          else if (!speakHands && SPEAK.canHandsFree && SPEAK.canHandsFree()) setSpeak(true, true);
+          else setSpeak(false, false);
         }, t("speakHelp")));
+        if (speakOn) {
+          const note = document.createElement("p");
+          note.className = "hell-settings-note";
+          note.textContent = speakHands ? t("speakPrivacyHands") : t("speakPrivacy");
+          box.appendChild(note);
+        }
       }
     });
   }
@@ -9835,6 +9941,7 @@
   function loop(ts) {
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016);
     last = ts;
+    speakTick(ts);
     if (walkCool > 0) walkCool -= dt;
     if (missFlash > 0) missFlash -= dt;
     if (toastTimer > 0) {
@@ -9997,7 +10104,11 @@
   if (els.restart) els.restart.addEventListener("click", restartMap);
   // Speak mode: hold Ctrl (or the mic button), say the line, let go.
   window.addEventListener("keydown", function (e) {
-    if (e.key === "Control" && !e.repeat) beginListen();
+    if (e.key === "Control" && !e.repeat) {
+      speakHeld = true;
+      speakWarmFail = false;
+      beginListen();
+    }
   });
   window.addEventListener("keyup", function (e) {
     if (e.key === "Control") endListen();
@@ -10005,12 +10116,32 @@
   if (els.speakBtn) {
     els.speakBtn.addEventListener("pointerdown", function (e) {
       e.preventDefault();
+      speakHeld = true;
+      speakWarmFail = false;
       beginListen();
     });
     ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) {
       els.speakBtn.addEventListener(ev, endListen);
     });
   }
+  // Every English line in the game, as decoys for Vosk (see language-hell-speak.js).
+  function englishLines() {
+    const out = [];
+    const add = function (raw) {
+      if (typeof raw !== "string" || raw.indexOf("{") >= 0) return;
+      const g = norm(raw);
+      if (g && out.indexOf(g) < 0) out.push(g);
+    };
+    const talks = DATA.talks || {};
+    Object.keys(talks).forEach(function (k) {
+      Object.keys(talks[k]).forEach(function (f) { (talks[k][f] || []).forEach(add); });
+    });
+    Object.keys(DATA.spells || {}).forEach(function (k) { (DATA.spells[k].lines || []).forEach(add); });
+    Object.keys(DATA.containers || {}).forEach(function (k) { add(DATA.containers[k]); });
+    (DATA.shrines || []).forEach(function (sh) { add(sh.word); });
+    return out;
+  }
+  if (SPEAK && SPEAK.setDecoys) SPEAK.setDecoys(englishLines());
   if (speakOn && !speakUnavailable()) loadSpeech();
   document.getElementById("btn-calm").addEventListener("click", function () {
     calm = true;
@@ -10131,6 +10262,75 @@
         const score = wordScore(heard, want);
         return { score: score, pass: speakPass(score, want, heard) };
       },
+      // Speak-mode test through the live path: the engine listens to `track` (a test clip
+      // instead of the mic) for `lines`; resolves with what the game decided and when.
+      speakLive: function (track, lines, opts) {
+        opts = opts || {};
+        speakTest = true;
+        const cands = lines.map(function (l) { return { goal: norm(l, hero.name) }; });
+        let resolve;
+        const out = new Promise(function (r) { resolve = r; });
+        const res = { early: false };
+        const decide = function (text, early) {
+          const b = text ? speakMatch(text, cands) : null;
+          res.text = text;
+          res.goal = b ? b.goal : "";
+          res.pass = !!(b && b.pass);
+          res.early = early;
+          res.at = performance.now();
+          resolve(res);
+        };
+        const onUpdate = function (st) {
+          res.trace = res.trace || [];
+          const text = earlyPick(st, cands);
+          if (!text) return;
+          SPEAK.finish();
+          res.st = st;
+          decide(text, true);
+        };
+        return SPEAK.warm(track).then(function () {
+          SPEAK.prepare(lines);
+          return opts.prepWait ? new Promise(function (r) { setTimeout(r, opts.prepWait); }) : null;
+        }).then(function () {
+          res.t0 = performance.now();
+          if (opts.onPress) opts.onPress();
+          return SPEAK.start(null, track, lines, opts.noEarly ? null : onUpdate);
+        }).then(function () {
+          res.started = performance.now();
+          return {
+            done: out,
+            release: function () {
+              if (!SPEAK.isListening()) return out;
+              res.released = performance.now();
+              return SPEAK.stop().then(function (r) {
+                res.engine = r.engine;
+                res.web = r.web || (r.engine === "web" ? { text: r.text, alts: r.alts } : null);
+                res.voskRaw = r.voskRaw;
+                decide(pickHeard(r, cands), false);
+                return out;
+              });
+            }
+          };
+        });
+      },
+      // Speak-mode test: what the game would do with a recognizer answer, given the lines in reach.
+      speakDecide: function (r, lines) {
+        const cands = lines.map(function (l) { return { goal: norm(l, hero.name) }; });
+        const text = pickHeard(r, cands);
+        const b = text ? speakMatch(text, cands) : null;
+        return { text: text, goal: b ? b.goal : "", pass: !!(b && b.pass) };
+      },
+      // Offline Speak test: an audio file through Vosk (no Chrome) and the game's matcher, with
+      // `lines` in reach. decoys: true/false overrides the engine's default.
+      speakFile: function (url, lines, decoys) {
+        const cands = lines.map(function (l) { return { goal: norm(l, hero.name) }; });
+        return SPEAK.voskFile(url, lines.map(function (l) { return norm(l, hero.name); }), decoys).then(function (v) {
+          const b = v.line ? speakMatch(v.line, cands) : null;
+          const f = v.raw ? speakMatch(v.raw, cands) : null;
+          return { raw: v.raw, goal: b && b.pass ? b.goal : "", fuzzy: f && f.pass ? f.goal : "" };
+        });
+      },
+      englishLines: englishLines,
       speakMatch: function (text) {
         const b = speakMatch(text);
         if (!b) return null;

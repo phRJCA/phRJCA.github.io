@@ -458,6 +458,16 @@
   }
 }
 
+/* Mic level meter: the game sets --speak-level (0..1) while the mic is open. */
+.hell-speak {
+  box-shadow: 0 0 0 calc(var(--speak-level, 0) * 6px) rgba(110, 231, 197, 0.45);
+  transition: box-shadow 0.08s linear;
+}
+
+.hell-speak.is-listening {
+  box-shadow: 0 0 0 calc(var(--speak-level, 0) * 6px) rgba(252, 165, 165, 0.6);
+}
+
 .hell-spell.is-ready {
   background: #1d4ed8;
   color: #fff;
@@ -1750,6 +1760,14 @@
 
 .hell-setting {
   font-size: 0.8rem;
+}
+
+.hell-settings-note {
+  flex-basis: 100%;
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
 }
 
 .hell-calm-hint {
