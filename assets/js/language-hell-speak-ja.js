@@ -218,6 +218,16 @@
   }
 
   // --- Feedback for the learner ------------------------------------------------------------
+  // Vosk's words written like the game's lines: particles and endings join the word before
+  // ("おしごと は なんです か" -> "おしごとは なんですか").
+  function tidy(text) {
+    const out = [];
+    String(text || "").split(/\s+/).filter(Boolean).forEach(function (w) {
+      if (out.length && PARTICLES.indexOf(w) >= 0) out[out.length - 1] += w;
+      else out.push(w);
+    });
+    return out.join(" ");
+  }
   // A line as shown on screen: readings dropped (日本[にほん] -> 日本).
   function plain(text) {
     return String(text || "").replace(/\[[ぁ-ゖァ-ヺー]+\]/g, "");
@@ -280,8 +290,10 @@
       else { want[j - 1].ok = false; j -= 1; }
     }
     if (want.every(function (t) { return t.ok; })) return "";
-    // Under half the line heard: that was another line (or noise), so no part to point at.
-    if (want.filter(function (t) { return t.ok; }).length * 2 < want.length) return "";
+    // Most of what was heard fits no part of the line: that was another line (or noise), so
+    // there is no part to point at. A right first half ("だいがくで" of a longer line) still gets one.
+    const fit = want.filter(function (t) { return t.ok; }).length;
+    if (fit < 2 || fit * 2 < H.length) return "";
     toks.forEach(function (t) { if (t.group >= 0 && t.mora && !t.ok) groups[t.group].miss = true; });
     const missAt = toks.map(function (t) { return t.group >= 0 ? !!groups[t.group].miss : t.mora && !t.ok; });
     // A space or mark between two missed parts stays inside one bracket.
@@ -309,7 +321,7 @@
 
   const api = {
     kanaForm: kanaForm, units: units, heardUnits: heardUnits, editScore: editScore, pass: pass, score: score, segment: segment,
-    plain: plain, kanaText: kanaText, missHint: missHint,
+    plain: plain, kanaText: kanaText, missHint: missHint, tidy: tidy,
     READINGS: READINGS
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

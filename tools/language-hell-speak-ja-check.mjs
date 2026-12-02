@@ -54,6 +54,7 @@ const CASES = [
   ["東京に行きます", "東京[とうきょう]に いきます。", true],
   ["きょうとに いきます", "東京[とうきょう]に いきます。", false]
 ];
+if (J.tidy("おしごと は なんです か") !== "おしごとは なんですか") { console.error("FAIL tidy", J.tidy("おしごと は なんです か")); process.exitCode = 1; }
 // The hint on a miss brackets what was not heard.
 [["わたしはいぬです", "わたしは ねこです。", "わたしは ［ねこ］です。"],
   ["わたしは", "わたしは ねこです。", "わたしは ［ねこです］。"],
@@ -61,6 +62,7 @@ const CASES = [
   ["お仕事は なん", "お仕事[しごと]は 何[なん]ですか。", "お仕事は 何［ですか］。"],
   ["おしごとは", "お仕事[しごと]は 何[なん]ですか。", "お仕事は ［何（なん）ですか］。"],
   ["わたしは がっこうに", "私[わたし]は 学校[がっこう]に 行[い]きます。", "私は 学校に ［行（い）きます］。"],
+  ["だいがく で", "大学[だいがく]で おしえて います。", "大学で ［おしえて います］。"],
   // Another line entirely: no bracket hint (the plain miss message shows).
   ["さようなら", "お仕事[しごと]は 何[なん]ですか。", ""]].forEach(([heard, goal, want]) => {
   const got = J.missHint(heard, goal);
