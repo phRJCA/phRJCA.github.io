@@ -2730,6 +2730,9 @@
   color: #e8eaef;
   line-height: 1.9;
 }
+.hell-toast-ex ruby {
+  ruby-align: center;
+}
 .hell-toast-ex rt {
   font-size: max(0.6em, 10px);
   color: #c9b98f;
