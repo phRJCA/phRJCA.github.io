@@ -8083,6 +8083,16 @@
     document.getElementById("btn-summary").textContent = t("okBtn");
     const touch = document.getElementById("touch-note");
     if (touch) touch.textContent = t("touchNote");
+    // Say which saved hero Continue will load.
+    const saveInfo = document.getElementById("title-save");
+    if (saveInfo) {
+      const sv = loadSave();
+      saveInfo.hidden = !sv;
+      if (sv) {
+        const place = sv.dlvl > 0 ? t("floor", { n: sv.dlvl, theme: themeName(sv.dlvl) }) : t("town");
+        saveInfo.textContent = t("saveInfo", { name: sv.name, n: sv.level, place: place });
+      }
+    }
     fillSettings();
     els.tutor.querySelector("h2").textContent = t("chroniclerName");
     els.tutor.querySelector(".hell-card-lead").textContent = t(tutorStep === 2 ? "tutorStep2" : "tutorStep1");
@@ -9118,6 +9128,13 @@
     fitStage();
     showOverlay("create");
     statBlock(els.createStats, false);
+    // Starting over replaces the save: say so before it happens.
+    const warn = document.getElementById("create-warn");
+    if (warn) {
+      const sv = loadSave();
+      warn.hidden = !sv;
+      if (sv) warn.textContent = t("replaceSave", { name: sv.name, n: sv.level });
+    }
     els.name.focus();
   });
   document.getElementById("btn-create-back").addEventListener("click", function () {
