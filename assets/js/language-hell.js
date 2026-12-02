@@ -956,19 +956,17 @@
     });
   }
 
-  // One sound by URL (kana school); silent when muted or the file is missing.
+  // One sound by URL (kana school); silent when muted or the file is missing. Resolves to the
+  // clip's length in seconds once it starts (0 when nothing played), so the school can chain clips.
   function playUrl(url, vol) {
-    if (!url || muted || clipMiss[url]) return;
+    if (!url || muted || clipMiss[url]) return Promise.resolve(0);
     stopClipPlay();
     const tok = clipTok;
     const go = function (buf) {
-      if (buf && tok === clipTok && !muted) playClipBuf(buf, vol);
+      return buf && tok === clipTok && !muted && playClipBuf(buf, vol) ? buf.duration : 0;
     };
-    if (clipCache[url]) {
-      go(clipCache[url]);
-      return;
-    }
-    fetch(url).then(function (res) {
+    if (clipCache[url]) return Promise.resolve(go(clipCache[url]));
+    return fetch(url).then(function (res) {
       if (!res.ok) throw new Error("miss");
       return res.arrayBuffer();
     }).then(function (raw) {
@@ -976,9 +974,10 @@
       return audioCtx.decodeAudioData(raw.slice(0));
     }).then(function (buf) {
       if (buf) clipCache[url] = buf;
-      go(buf);
+      return go(buf);
     }).catch(function () {
       clipMiss[url] = true;
+      return 0;
     });
   }
 
@@ -10419,6 +10418,7 @@
       hero: function () { return hero; },
       save: save,
       playUrl: playUrl,
+      stopUrl: stopClipPlay,
       muted: function () { return muted; },
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       onClose: function () {

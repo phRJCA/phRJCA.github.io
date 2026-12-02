@@ -258,6 +258,12 @@ if (DATA_JA && DATA_JA.talks) {
     check(!!en && !!kr, `kanji ${k}: missing en or kr meaning`);
     check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.soundUrl(k)), `kanji ${k}: bad sound url ${KANA.soundUrl(k)}`);
   }
+  // Example sentences play kanji-ex/<clipSlug(ex.ja)>.mp3 (ja-voices' names) after the answer.
+  for (const e of DATA_JA.kanji || []) {
+    if (!e || !e.ex) continue;
+    const want = "/assets/audio/language-hell/kanji-ex/" + ROMAJI.clipSlug(e.ex.ja) + ".mp3";
+    check(KANA.exampleUrl(e.ex) === want && /\/[a-z][a-z-]*\.mp3$/.test(want), `kanji ${e.word}: example clip url ${KANA.exampleUrl(e.ex)} (want ${want})`);
+  }
   for (const [w] of KANA.WORDS) check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.wordSoundUrl(w)), `kana word ${w}: bad sound url ${KANA.wordSoundUrl(w)}`);
   for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `kana look-alike ${c} is not taught`);
   for (const [small, base] of Object.entries(KANA.TAUGHT_BY)) check(!!KANA.UNITS[base], `kana: ${small} taught by unknown ${base}`);

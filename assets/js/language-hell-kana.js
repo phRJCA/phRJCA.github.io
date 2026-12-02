@@ -8,6 +8,7 @@
   const NPC = "scribe";
   const SOUND_BASE = "/assets/audio/language-hell/kana/";
   const WORD_SOUND_BASE = "/assets/audio/language-hell/kana-words/";
+  const EX_SOUND_BASE = "/assets/audio/language-hell/kanji-ex/";
 
   // Hiragana rows in teaching order. Each kana: [kana, canonical Hepburn, other accepted spellings...].
   // The canonical romaji is also the sound clip name (kana/<romaji>.mp3).
@@ -252,6 +253,22 @@
     }
     // Without ja-engine (the node check): same shape, ー as the vowel before it.
     return wordRomaji(kana).replace(/([aeiou])-/g, "$1$1").replace(/[^a-z]/g, "");
+  }
+  // A kanji word's example sentence: kanji-ex/<clipSlug(ex.ja)>.mp3 (ja-voices bakes them).
+  // Needs ja-engine's clipSlug (the furigana form 私[わたし] reads as わたし); without it, none.
+  function exampleUrl(ex) {
+    const R = window.LANGUAGE_HELL_ROMAJI;
+    if (!ex || typeof ex.ja !== "string" || !R || typeof R.clipSlug !== "function") return "";
+    let slug = "";
+    try { slug = String(R.clipSlug(ex.ja) || ""); } catch (err) { return ""; }
+    return slug ? EX_SOUND_BASE + slug + ".mp3" : "";
+  }
+  // The example a kanji card shows this time (merged cards like 何 and 出 take turns).
+  function pickExample(kj) {
+    const list = (kj && kj[5]) || [];
+    if (!list.length) return null;
+    const s = peek(kj[0]);
+    return list[(((s && s.r) | 0) + ((s && s.w) | 0)) % list.length];
   }
   function progress() {
     const n = ALL.filter(learned).length;
@@ -602,7 +619,11 @@
   function newPrompt() {
     if (!drill) return;
     clearTimeout(busy);
+    stopExample();
     drill.cur = nextUnit();
+    // Picked once per prompt: the answer moves r/w, which would swap a merged card's example.
+    drill.ex = drill.kanji ? pickExample(kanjiOf(drill.cur)) : null;
+    drill.exSaid = false;
     const s = drill.words ? null : peek(drill.cur);
     drill.intro = !drill.words && (!s || !s.s);
     drill.missed = false;
@@ -615,7 +636,7 @@
       els.input.disabled = (drill.words || drill.kanji) && !drill.cur;
     }
     render();
-    if (drill.intro) play(drill.cur);
+    if (drill.intro) sayExample(play(drill.cur));
     focusInput();
   }
 
@@ -651,12 +672,57 @@
     flashed = msg;
   }
 
+  // Resolves to the clip's length in seconds (0 when nothing played).
   function play(unit) {
-    if (!unit) return;
+    if (!unit) return Promise.resolve(0);
     const url = drill && drill.words ? wordSoundUrl(unit) : soundUrl(unit);
-    if (url && host && host.playUrl) {
-      try { host.playUrl(url); } catch (err) { /* silent */ }
+    return playUrl(url);
+  }
+  function playUrl(url) {
+    if (!url || !host || !host.playUrl) return Promise.resolve(0);
+    try {
+      const p = host.playUrl(url);
+      // An older host gives nothing back: guess a short word.
+      return p && typeof p.then === "function" ? p.catch(function () { return 0; }) : Promise.resolve(0.8);
+    } catch (err) {
+      return Promise.resolve(0);
     }
+  }
+
+  // Once the example's reading shows (new card, a miss, a right answer), its sentence clip plays
+  // once, after the word's own clip. A right answer waits for it (any key still moves on).
+  let exTok = 0;
+  let exPlaying = false;
+  let exEnd = 0;
+  function sayExample(wordDone) {
+    if (!drill || !drill.kanji || drill.exSaid || !drill.ex) return false;
+    const url = exampleUrl(drill.ex);
+    if (!url || (host && host.muted && host.muted())) return false;
+    drill.exSaid = true;
+    const d = drill;
+    const cur = d.cur;
+    const tok = ++exTok;
+    const live = function () { return drill === d && d.cur === cur && tok === exTok && isOpen(); };
+    Promise.resolve(wordDone).then(function (sec) {
+      if (!live()) return 0;
+      return new Promise(function (res) {
+        setTimeout(function () { res(live() ? playUrl(url) : 0); }, (sec || 0) * 1000 + 250);
+      });
+    }).then(function (sec) {
+      if (!live()) return;
+      exPlaying = sec > 0;
+      exEnd = now() + (sec || 0) * 1000;
+      // Hold a right answer on screen while the sentence plays; a missing clip moves on now.
+      if (d.state === "right") waitNext(sec > 0 ? sec * 1000 + 600 : 300);
+    });
+    return true;
+  }
+  function stopExample() {
+    exTok += 1;
+    if (exPlaying && host && host.stopUrl) {
+      try { host.stopUrl(); } catch (err) { /* silent */ }
+    }
+    exPlaying = false;
   }
 
   function answerWord(ok) {
@@ -746,7 +812,9 @@
         drill.queue = (LOOK[unit] || []).slice(0, 2).concat([unit]);
       }
     }
-    play(unit);
+    // The sentence still playing (from the card's intro or a miss): let it finish, no word clip over it.
+    const left = exPlaying ? exEnd - now() : 0;
+    const saying = left > 0 ? false : sayExample(play(unit));
     if (rowDone) {
       const d = data();
       const nextRow = UNIT[unit].row + 1;
@@ -781,7 +849,8 @@
     if (host && host.save) host.save();
     render();
     if (ok) {
-      waitNext(rowDone ? 1400 : 650);
+      // Saying the example: wait for it (sayExample sets the real pause); typing still skips.
+      waitNext(saying ? 6000 : left > 0 ? Math.max(650, left + 400) : rowDone ? 1400 : 650);
     } else {
       els.input.value = "";
       shake();
@@ -998,11 +1067,9 @@
   const RUBY_PAIR = /([\u4e00-\u9fff々〆ヶ]+)\[([ぁ-ゖ]+)\]/g;
   function renderExample(kj, open) {
     if (!els.ex) return;
-    const list = kj[5] || [];
     els.ex.innerHTML = "";
-    if (!list.length) return;
-    const s = peek(kj[0]);
-    const ex = list[(((s && s.r) | 0) + ((s && s.w) | 0)) % list.length];
+    const ex = (drill && drill.ex) || pickExample(kj);
+    if (!ex) return;
     const ja = el("p", "hell-kana-ex-ja");
     ja.lang = "ja";
     let at = 0;
@@ -1209,6 +1276,7 @@
 
   function close() {
     clearTimeout(busy);
+    stopExample();
     drill = null;
     if (host && host.onClose) host.onClose();
   }
@@ -1359,6 +1427,7 @@
     wordRomaji: wordRomaji,
     judge: judge,
     soundUrl: soundUrl,
+    exampleUrl: exampleUrl,
     wordSoundUrl: wordSoundUrl,
     progress: progress
   };
