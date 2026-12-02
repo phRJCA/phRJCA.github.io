@@ -1496,7 +1496,7 @@
     const pre = it.prefix ? aff && aff.prefix && aff.prefix[it.prefix] && aff.prefix[it.prefix][l] : "";
     const suf = it.suffix ? aff && aff.suffix && aff.suffix[it.suffix] && aff.suffix[it.suffix][l] : "";
     if ((it.prefix && !pre) || (it.suffix && !suf)) return it.name;
-    if (l === "jp") return (suf ? suf + "の " : "") + (pre || "") + base;
+    if (l === "jp") return (suf ? suf + "の" : "") + (pre || "") + base;
     return (suf ? suf + "의 " : "") + (pre ? pre + " " : "") + base;
   }
   function labelOf(it) {
@@ -1906,6 +1906,29 @@
     els.toast.hidden = false;
     els.toast.textContent = msg;
     toastTimer = 3.2;
+    placeToast();
+  }
+  // On a phone the action buttons wrap into a band across the stage bottom and the labels
+  // need every free spot in between: the toast moves to the top, over the info panel and the
+  // minimap (which labels already keep clear of), just under the zoom/map buttons.
+  function placeToast() {
+    if (els.toast.hidden) return;
+    const wrap = document.querySelector(".hell-spell-wrap");
+    const view = document.querySelector(".hell-view");
+    const stageEl = els.toast.offsetParent;
+    let top = "";
+    if (wrap && stageEl && !els.hud.hidden) {
+      const sr = stageEl.getBoundingClientRect();
+      const wr = wrap.getBoundingClientRect();
+      if (wr.height && wr.width >= sr.width * 0.6) {
+        const vr = view ? view.getBoundingClientRect() : null;
+        top = Math.round((vr && vr.height ? vr.bottom - sr.top : 8) + 6) + "px";
+      }
+    }
+    if (els.toast.style.top !== top) {
+      els.toast.style.top = top;
+      els.toast.style.bottom = top ? "auto" : "";
+    }
   }
 
   // The line with the hero's name in it. Kana lines may carry kanji readings (日本[にほん]);
@@ -2214,6 +2237,7 @@
     els.toast.hidden = false;
     els.toast.innerHTML = html;
     toastTimer = e && e.ex ? 6 : 3.2;
+    placeToast();
   }
   // Where each reading sits over a label drawn by drawKanaLine (x relative to the text's left
   // edge): centered on its kanji, pushed right so neighbours never touch, never left of 0.
@@ -3111,6 +3135,7 @@
   // differs (kanji), and romaji by the Romaji hints setting.
   function heardLabel(text) {
     if (!jaSpeech()) return text;
+    if (SPEAK_JA.tidy) text = SPEAK_JA.tidy(text);
     const shown = SPEAK_JA.plain(text);
     const kana = SPEAK_JA.plain(SPEAK_JA.kanaText(text));
     const romaji = romajiMode === "off" || (romajiMode === "auto" && KANA && KANA.knowsLine(kana)) ? "" : ROMAJI.toRomaji(kana);
@@ -8057,13 +8082,19 @@
     const wrapBox = domBox(document.querySelector(".hell-spell-wrap"));
     if (wrapBox) {
       if (wrapBox.w > vw * 0.6) bandTop = Math.min(bandTop, wrapBox.y);
-      else obstacles.push(wrapBox);
+      else {
+        wrapBox.dom = true;
+        obstacles.push(wrapBox);
+      }
     }
     [document.querySelector(".hell-top"), document.querySelector(".hell-view"), els.toast].forEach(function (el) {
       const b = domBox(el);
-      if (b) obstacles.push(b);
+      if (b) {
+        b.dom = true;
+        obstacles.push(b);
+      }
     });
-    if (miniMap) obstacles.push({ x: (miniMap.x0 - 6) / k, y: (miniMap.y0 - 6) / k, w: (miniMap.size + 12) / k, h: (miniMap.size + 12) / k });
+    if (miniMap) obstacles.push({ x: (miniMap.x0 - 6) / k, y: (miniMap.y0 - 6) / k, w: (miniMap.size + 12) / k, h: (miniMap.size + 12) / k, dom: true });
     // The hero (sprite, weapon and shadow): lines should not hide your own character.
     // Weighted so a label would rather sit on another label than on the hero.
     let heroBox = null;
@@ -8260,10 +8291,12 @@
       });
       return best;
     }
-    labels.forEach(function (L) {
+    labels.forEach(function (L, li) {
       let best = bestSpot(L, L.bw, L.bh);
       // No room: a label other than the target drops its hint row (romaji/meaning) to fit.
-      if (best.area > 0.5 && L.hint && !L.isTarget) {
+      // The first label (the target, or the nearest line before any typing) always keeps its
+      // romaji: a player who can't read kana yet needs one line they can start on.
+      if (best.area > 0.5 && L.hint && !L.isTarget && li > 0) {
         const small = bestSpot(L, L.w, L.tb);
         if (small.area < best.area) {
           L.hint = "";
@@ -8276,8 +8309,9 @@
       L.y = best.y;
       placed.push({ x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh });
     });
-    labelBoxes = labels.map(function (L) { return { raw: L.m.raw, x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh }; });
+    labelBoxes = labels.map(function (L) { return { raw: L.m.raw, x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh, hint: L.hint }; });
     labelBoxes.hero = heroBox;
+    labelBoxes.obstacles = obstacles;
     kanjiHits = [];
     // Far labels first so the nearest and the target end up on top.
     labels.sort(function (a, b) { return (a.isTarget - b.isTarget) || b.d2 - a.d2; });
@@ -10141,6 +10175,7 @@
     if (toastTimer > 0) {
       toastTimer -= dt;
       if (toastTimer <= 0) els.toast.hidden = true;
+      else placeToast();
     }
     if (mode === "play" && level) {
       // Stalling on a kanji word (no key for a while while it is next) drops it back a stage.
@@ -10181,7 +10216,7 @@
     e.preventDefault();
     e.stopPropagation();
     const r = el.getBoundingClientRect();
-    kanjiRec(m[1] + "[" + m[2] + "]").met = true;
+    if (hero) kanjiRec(m[1] + "[" + m[2] + "]").met = true;
     showKanjiPeek({ text: m[1], reading: m[2] }, r.left + r.width / 2, r.bottom - 6);
   }
   stage.addEventListener("click", kanjiTapDom);
@@ -10454,6 +10489,7 @@
       talkTo: talkTo,
       showSummary: showSummary,
       showWon: showWon,
+      toast: toast,
       kill: kill,
       hurtHero: hurtHero,
       lineup: monsterLineup,

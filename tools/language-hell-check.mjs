@@ -446,22 +446,6 @@ if (DATA_JA && DATA_JA.talks) {
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
 }
 
-// --- Stylesheet: every rule closed (a brace lost in a merge nests every later rule) ---------
-{
-  const css = fs.readFileSync(path.join(ROOT, "assets", "css", "language-hell.css"), "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
-  let depth = 0;
-  let line = 1;
-  let bad = 0;
-  for (const ch of css) {
-    if (ch === "\n") line += 1;
-    else if (ch === "{") depth += 1;
-    else if (ch === "}") depth -= 1;
-    if (depth < 0 && !bad) bad = line;
-  }
-  check(!bad && depth === 0, `language-hell.css: unbalanced braces (depth ${depth}${bad ? ", extra } near line " + bad : ""})`);
-}
-
 // --- Speak mode probe (ja-content): each line as a recognizer writes it ----------------
 // tools/language-hell-ja-written.json holds every talk/town line in ordinary kanji spelling. A missing
 // one fails; a written form the Speak matcher would not pass is a note for ja-speak (a reading to add).
@@ -550,6 +534,36 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   for (const [who, list] of Object.entries(jm.voices)) {
     for (const s of list) check(fs.existsSync(path.join(JA_CLIPS, who, s + ".mp3")), `voice-lines-ja: no clip ${who}/${s}.mp3`);
   }
+}
+
+// --- CSS: braces balance (a merge once dropped a "}" and every rule after it was lost) ---
+{
+  const cssPath = path.join(ROOT, "assets", "css", "language-hell.css");
+  const css = fs.readFileSync(cssPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+  const open = [];
+  let line = 1;
+  for (const c of css) {
+    if (c === "\n") line += 1;
+    else if (c === "{") open.push(line);
+    else if (c === "}") {
+      check(open.length > 0, `css: extra "}" at language-hell.css:${line}`);
+      open.pop();
+    }
+  }
+  check(open.length === 0, `css: "{" at language-hell.css:${open.join(", ")} is never closed`);
+  // A rule's selector never sits inside another plain rule's declarations (the dropped-brace symptom).
+  let depth = 0;
+  const atDepth = [];
+  css.split("\n").forEach((l, i) => {
+    const t = l.trim();
+    if (depth > 0 && !atDepth[depth - 1] && /^[.#a-z*:\[][^;{}]*\{\s*$/i.test(t)) {
+      check(false, `css: rule "${t}" opens inside another rule at language-hell.css:${i + 1}`);
+    }
+    for (const c of l) {
+      if (c === "{") { atDepth[depth] = /^@/.test(t); depth += 1; }
+      else if (c === "}") depth = Math.max(0, depth - 1);
+    }
+  });
 }
 
 if (failures.length) {
