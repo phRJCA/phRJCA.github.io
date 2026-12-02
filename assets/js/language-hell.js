@@ -7807,14 +7807,17 @@
       if (b) obstacles.push(b);
     });
     if (miniMap) obstacles.push({ x: (miniMap.x0 - 6) / k, y: (miniMap.y0 - 6) / k, w: (miniMap.size + 12) / k, h: (miniMap.size + 12) / k });
-    // The hero: lines should not hide your own character.
+    // The hero (sprite, weapon and shadow): lines should not hide your own character.
+    // Weighted so a label would rather sit on another label than on the hero.
+    let heroBox = null;
     if (hero) {
       const hp = iso(hero.px, hero.py);
-      const h0x = (canvas.width / 2 + zoom * (hp.x - cam.x - 16)) / k;
-      const h0y = (canvas.height / 2 + zoom * (hp.y - cam.y - 40)) / k;
-      const h1x = (canvas.width / 2 + zoom * (hp.x - cam.x + 16)) / k;
-      const h1y = (canvas.height / 2 + zoom * (hp.y - cam.y + 6)) / k;
-      obstacles.push({ x: h0x, y: h0y, w: h1x - h0x, h: h1y - h0y });
+      const h0x = (canvas.width / 2 + zoom * (hp.x - cam.x - 18)) / k;
+      const h0y = (canvas.height / 2 + zoom * (hp.y - cam.y - 50)) / k;
+      const h1x = (canvas.width / 2 + zoom * (hp.x - cam.x + 18)) / k;
+      const h1y = (canvas.height / 2 + zoom * (hp.y - cam.y + 8)) / k;
+      heroBox = { x: h0x, y: h0y, w: h1x - h0x, h: h1y - h0y, weight: 40 };
+      obstacles.push(heroBox);
     }
     // The Simplify chant box over the hero (drawCastLabel uses the same anchor).
     if (casting && hero) {
@@ -7892,7 +7895,7 @@
       const tb = boxH + fit.rH;
       const dots = left > 1 ? Math.min(left, 5) : 0;
       const badgeW = dots ? dots * 7 - 2 : 0;
-      const w = Math.min(vw * 0.72, pad * 2 + textW + (dots ? gap + badgeW : 0));
+      const w = Math.min(vw - 8, pad * 2 + textW + (dots ? gap + badgeW : 0));
       const romaji = kana ? helpRomaji(m.raw) : "";
       const hint = kana ? [romaji, hintMode === "always" ? glossOf(m.raw) : ""].filter(Boolean).join(" · ")
         : hintMode === "always" ? glossOf(m.raw) : "";
@@ -7901,7 +7904,7 @@
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
-        hw = Math.min(vw * 0.72, ctx.measureText(hint).width + pad * 2);
+        hw = Math.min(vw - 8, ctx.measureText(hint).width + pad * 2);
       }
       const bw = Math.max(w, hw);
       const bh = tb + (hint ? hintH + 1 : 0);
@@ -7924,7 +7927,7 @@
       const fit = rubyFit(o.raw, o.typed, ctx.measureText(shown).width + (oKana && o.typed ? ctx.measureText(kanaSplit(lineOf(o.raw, hero.name), o.typed).pending).width : 0));
       const textW = fit.textW;
       const tb = boxH + fit.rH;
-      const w = Math.min(vw * 0.72, pad * 2 + textW);
+      const w = Math.min(vw - 8, pad * 2 + textW);
       const wordKey = "word_" + o.raw;
       const hint = isKanaLine(o.raw) ? [helpRomaji(o.raw), hintMode === "always" ? glossOf(o.raw) : ""].filter(Boolean).join(" · ")
         : hintMode !== "always" ? ""
@@ -7932,7 +7935,7 @@
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
-        hw = Math.min(vw * 0.72, ctx.measureText(hint).width + pad * 2);
+        hw = Math.min(vw - 8, ctx.measureText(hint).width + pad * 2);
       }
       const d2 = (o.x - hero.px) * (o.x - hero.px) + (o.y - hero.py) * (o.y - hero.py);
       const hintDone = isKanaLine(o.raw) && o.typed && helpRomaji(o.raw) ? ROMAJI.romajiDone(lineOf(o.raw, hero.name), o.typed) : "";
@@ -7954,7 +7957,7 @@
         const r = placed[i];
         const ox = Math.min(x + w + 3, r.x + r.w) - Math.max(x, r.x - 3);
         const oy = Math.min(y + h + 2, r.y + r.h) - Math.max(y, r.y - 2);
-        if (ox > 0 && oy > 0) sum += ox * oy;
+        if (ox > 0 && oy > 0) sum += ox * oy * (r.weight || 1);
       }
       return sum;
     }
@@ -8004,6 +8007,7 @@
       placed.push({ x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh });
     });
     labelBoxes = labels.map(function (L) { return { raw: L.m.raw, x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh }; });
+    labelBoxes.hero = heroBox;
     // Far labels first so the nearest and the target end up on top.
     labels.sort(function (a, b) { return (a.isTarget - b.isTarget) || b.d2 - a.d2; });
     labels.forEach(function (L) {
