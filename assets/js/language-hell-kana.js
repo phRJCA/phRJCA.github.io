@@ -84,6 +84,8 @@
   // kana counts as learned; after that each right answer pushes its next review further out.
   const LEARNED_BOX = 2;
   const MIN = 60 * 1000;
+  // Opening the school with this many due: review first.
+  const REVIEW_FIRST = 5;
   const INTERVAL = [0, 0, 10 * MIN, 60 * MIN, 24 * 60 * MIN, 4 * 24 * 60 * MIN];
 
   let host = null;
@@ -1284,7 +1286,11 @@
     data();
     lastLearned = -1;
     const f = frontier();
-    drill = { row: Math.max(0, f), review: f < 0, words: false, cur: null, banner: "", state: "ask" };
+    // Back with a pile of reviews: those first (in rounds of ten), then new kana. Learning mode
+    // mixes in only a few due ones, so the pile would keep growing.
+    const due = dueList().length;
+    const first = f >= 0 && due >= REVIEW_FIRST;
+    drill = { row: Math.max(0, f), review: f < 0 || first, words: false, cur: null, banner: first ? t("kanaReviewFirst", { n: due }) : "", state: "ask" };
     view = f < 0 ? "hira" : ROWS[f].script;
     newPrompt();
     render();
