@@ -562,6 +562,7 @@
     els.review.hidden = p.learned === 0;
     els.close.textContent = t("close");
     els.input.placeholder = t("kanaInput");
+    els.input.setAttribute("aria-label", t("kanaInput"));
     const chart = view === "chart";
     els.chart.hidden = !chart;
     els.drill.hidden = chart;
@@ -591,6 +592,7 @@
       const open = rowOpen(i);
       b.disabled = !open;
       if (!open) b.title = t("kanaLocked");
+      b.setAttribute("aria-label", rowLabel(i) + (open ? "" : " (" + t("kanaLocked") + ")"));
       if (rowMastered(i)) b.classList.add("is-done");
       if (drill && !drill.review && drill.row === i) b.classList.add("is-on");
       b.addEventListener("click", function () {
