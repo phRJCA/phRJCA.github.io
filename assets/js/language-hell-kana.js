@@ -1087,6 +1087,11 @@
       return all;
     });
     if (at < text.length) ja.appendChild(document.createTextNode(text.slice(at)));
+    // Open: tap the sentence to hear it again (only when there is a clip to play).
+    if (open && exampleUrl(ex)) {
+      ja.classList.add("is-hear");
+      ja.title = t("kanaHearEx");
+    }
     els.ex.appendChild(ja);
     if (open) {
       els.ex.appendChild(el("p", "hell-kana-ex-r", ex.romaji));
@@ -1325,6 +1330,19 @@
       }
     });
     els.big.addEventListener("click", function () { if (drill && drill.cur) hear(drill.cur); });
+    if (els.ex) {
+      els.ex.addEventListener("click", function (e) {
+        if (!drill || !drill.ex || !e.target.closest || !e.target.closest(".is-hear")) return;
+        if (host && host.muted && host.muted()) {
+          flash(t("kanaMuted"), 2600);
+          return;
+        }
+        stopExample();
+        drill.exSaid = true;
+        playUrl(exampleUrl(drill.ex));
+        focusInput();
+      });
+    }
     els.tabs.forEach(function (b) {
       b.addEventListener("click", function () {
         const k = b.getAttribute("data-kana-tab");
