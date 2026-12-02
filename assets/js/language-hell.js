@@ -7157,6 +7157,13 @@
       if (b) obstacles.push(b);
     });
     if (miniMap) obstacles.push({ x: (miniMap.x0 - 6) / k, y: (miniMap.y0 - 6) / k, w: (miniMap.size + 12) / k, h: (miniMap.size + 12) / k });
+    // The Simplify chant box over the hero (drawCastLabel uses the same anchor).
+    if (casting && hero) {
+      const hp = iso(hero.px, hero.py);
+      const hx = (canvas.width / 2 + zoom * (hp.x - cam.x - 0)) / k;
+      const hy = (canvas.height / 2 + zoom * (hp.y - cam.y - 46)) / k;
+      obstacles.push({ x: hx - 90, y: hy - 24, w: 180, h: 26 });
+    }
     // Town NPC name/talk pills are drawn in the world; keep word labels off them.
     if (level && level.npcs) {
       level.npcs.forEach(function (n) {
@@ -7531,25 +7538,54 @@
       ctx.globalAlpha = 1;
     });
     drawMonsterLabels();
-    if (casting) {
-      const shown = displayOf(spellGoal || t("simplify"), hero.name);
-      const prefix = displayPrefix(shown, chant);
-      const pad = 8;
-      const textW = ctx.measureText(shown).width;
-      const w = Math.min(canvas.width * 0.72, Math.max(120, pad * 2 + textW));
-      ctx.fillStyle = "rgba(30,58,138,0.9)";
-      ctx.fillRect(hsx - w / 2, hsy - 46, w, 22);
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#93c5fd";
-      ctx.fillText(shown, hsx - w / 2 + pad, hsy - 30);
-      ctx.fillStyle = "#fff";
-      ctx.fillText(prefix, hsx - w / 2 + pad, hsy - 30);
-    }
     ctx.restore();
+    drawCastLabel();
     drawTownGuide();
     drawMap();
     drawMiniMap();
     drawHoverHud();
+  }
+
+  // The Simplify chant over the hero, in screen space at the same steady size as the
+  // monster labels, with the next letter underlined.
+  function drawCastLabel() {
+    if (!casting || !level || !hero) return;
+    const crect = canvas.getBoundingClientRect();
+    const cssScale = canvas.width / Math.max(1, crect.width);
+    const k = (Math.max(15, Math.min(19, 13 * zoom / cssScale)) / 13) * cssScale;
+    const hp = iso(hero.px, hero.py);
+    const wx = hp.x - cam.x + canvas.width / 2;
+    const wy = hp.y - cam.y + canvas.height / 2 - 46;
+    const ax = (canvas.width / 2 + zoom * (wx - canvas.width / 2)) / k;
+    const ay = (canvas.height / 2 + zoom * (wy - canvas.height / 2)) / k;
+    const shown = displayOf(spellGoal || t("simplify"), hero.name);
+    const prefix = displayPrefix(shown, chant);
+    const pad = 8;
+    ctx.save();
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    ctx.font = "600 13px DM Sans, sans-serif";
+    const textW = ctx.measureText(shown).width;
+    const w = Math.max(120, pad * 2 + textW);
+    const x0 = Math.max(4, Math.min(canvas.width / k - w - 4, ax - w / 2));
+    const y0 = Math.max(4, ay - 22);
+    ctx.fillStyle = "rgba(30,58,138,0.94)";
+    ctx.fillRect(x0, y0, w, 22);
+    ctx.strokeStyle = "#93c5fd";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x0 + 0.75, y0 + 0.75, w - 1.5, 20.5);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#93c5fd";
+    ctx.fillText(shown, x0 + pad, y0 + 16);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(prefix, x0 + pad, y0 + 16);
+    let ni = prefix.length;
+    while (ni < shown.length && /[^A-Za-z'\s]/.test(shown.charAt(ni))) ni += 1;
+    if (ni < shown.length) {
+      const nx = x0 + pad + ctx.measureText(shown.slice(0, ni)).width;
+      ctx.fillStyle = "#fde68a";
+      ctx.fillRect(nx, y0 + 18, ctx.measureText(shown.charAt(ni)).width, 2);
+    }
+    ctx.restore();
   }
 
   // In town, an arrow at the screen edge points to the cathedral entrance whenever it
