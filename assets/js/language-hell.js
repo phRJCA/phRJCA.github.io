@@ -1484,8 +1484,8 @@
     if (it.kind === "gold") return it.amount + " " + t("gold");
     if (it.kind === "heal" || it.id === "heal") return t("healPot");
     if (it.kind === "mana" || it.id === "mana") return t("manaPot");
-    if (it.magical && !it.identified) return it.baseName || it.name || t("empty");
-    return it.name || t("empty");
+    if (it.magical && !it.identified) return it.baseName || it.name || t("emptyName");
+    return it.name || t("emptyName");
   }
   function isMagic(it) {
     return !!(it && it.magical);
@@ -4453,7 +4453,7 @@
     if (!met.length) return;
     const head = document.createElement("p");
     head.className = "hell-sum-head";
-    head.textContent = t("kanjiHead");
+    head.textContent = t("kanjiMetHead");
     box.appendChild(head);
     const stageName = [t("kanjiFull"), t("kanjiFaded"), t("kanjiHidden")];
     const ul = document.createElement("ul");
