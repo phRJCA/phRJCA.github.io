@@ -139,6 +139,16 @@ export function runRomajiChecks() {
     check(got === want, `romaji: romajiDone("${line}", "${typed}") is "${got}", want "${want}"`);
     check(R.toRomaji(line).startsWith(got), `romaji: romajiDone of "${line}" is not a prefix of toRomaji`);
   }
+  // Particles as said (opts.particles) and "ne" for ん + particle へ.
+  check(R.toRomaji("わたしは がくせいです。", { particles: true }) === "watashiwa gakuseidesu", `romaji: particles gave "${R.toRomaji("わたしは がくせいです。", { particles: true })}"`);
+  check(R.toRomaji("わたしは がくせいです。") === "watashiha gakuseidesu", "romaji: canonical toRomaji keeps ha");
+  check(R.toRomaji("うみへ いきます。", { particles: true }) === "umie ikimasu", "romaji: particle he -> e");
+  check(R.toRomaji("はな。", { particles: true }) === "hana", "romaji: は inside a word stays ha");
+  for (const typed of ["byouineikimasu", "byouinheikimasu", "byouinnheikimasu", "byouinneikimasu"]) {
+    check(R.isComplete("びょういんへ いきます。", typed), `romaji: "${typed}" should complete びょういんへ いきます。`);
+  }
+  check(R.accepts("びょういんで", "byouinde"), "romaji: single n before d still works");
+  check(R.romajiDone("わたしは がくせいです。", "watashiha", { particles: true }) === "watashiwa ", `romaji: romajiDone particles gave "${R.romajiDone("わたしは がくせいです。", "watashiha", { particles: true })}"`);
   // Kanji with readings: 日本[にほん]. Typed by the reading, shown as kanji, done only as a whole word.
   const ruby = "日本[にほん]から きました。";
   check(R.untypeable(ruby).length === 0, "romaji: kanji with a reading are typeable");
