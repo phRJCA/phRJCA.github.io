@@ -7438,12 +7438,15 @@
     }
     order.sort(function (a, b) { return a.s - b.s; });
     const actors = [];
-    function addActor(s, z, draw) {
-      actors.push({ s: s, z: z, draw: draw });
+    // tx/ty: the tile the actor stands on, so it draws right after that tile
+    // (not after the first tile of its diagonal, where its own stairs or door
+    // would then cover it).
+    function addActor(s, z, draw, tx, ty) {
+      actors.push({ s: s, z: z, draw: draw, tx: tx, ty: ty, done: false });
     }
     objects.forEach(function (o) {
       if (!explored[o.y] || !explored[o.y][o.x]) return;
-      addActor(o.x + o.y, 1, function () { drawProp(o); });
+      addActor(o.x + o.y, 1, function () { drawProp(o); }, o.x, o.y);
     });
     drops.forEach(function (d) {
       if (!explored[d.y] || !explored[d.y][d.x]) return;
@@ -7456,36 +7459,44 @@
           ctx.textAlign = "center";
           ctx.fillText(labelOf(d), p.x, p.y - 6);
         }
-      });
+      }, d.x, d.y);
     });
     monsters.forEach(function (m) {
       if (!explored[m.y] || !explored[m.y][m.x]) return;
-      addActor(m.px + m.py, 2, function () { drawMonster(m); });
+      addActor(m.px + m.py, 2, function () { drawMonster(m); }, m.px, m.py);
     });
-    let heroDrawn = false;
-    addActor(hero.px + hero.py, 3, function () { heroDrawn = true; drawHeroFigure(); });
+    addActor(hero.px + hero.py, 3, drawHeroFigure, hero.px, hero.py);
     if (level.npcs) {
       level.npcs.forEach(function (n) {
         // Chronicler sits on the well's south tile but renders above the well.
-        addActor(n.x + n.y, n.id === "chronicler" ? 6 : 3, function () { drawNpcFigure(n); });
+        addActor(n.x + n.y, n.id === "chronicler" ? 6 : 3, function () { drawNpcFigure(n); }, n.x, n.y);
       });
     }
     if (level.trees) {
       level.trees.forEach(function (pos) {
-        addActor(pos[0] + pos[1], 4, function () { drawTownTree(pos[0], pos[1]); });
+        addActor(pos[0] + pos[1], 4, function () { drawTownTree(pos[0], pos[1]); }, pos[0], pos[1]);
       });
     }
     if (level.dlvl === 0 && level.buildings) {
       level.buildings.forEach(function (b) {
-        addActor(b.x + b.w - 1 + b.y + b.h - 1, 5, b.label === "well" ? drawWell : function () { drawTownRoof(b); });
+        addActor(b.x + b.w - 1 + b.y + b.h - 1, 5, b.label === "well" ? drawWell : function () { drawTownRoof(b); }, b.x + b.w - 1, b.y + b.h - 1);
       });
     }
     actors.sort(function (a, b) { return a.s - b.s || a.z - b.z; });
     let ai = 0;
     function flushActors(upto) {
       while (ai < actors.length && actors[ai].s <= upto) {
-        actors[ai].draw();
+        if (!actors[ai].done) actors[ai].draw();
         ai += 1;
+      }
+    }
+    function flushTile(x, y, upto) {
+      for (let j = ai; j < actors.length && actors[j].s <= upto; j += 1) {
+        const a = actors[j];
+        if (!a.done && a.tx === x && a.ty === y) {
+          a.done = true;
+          a.draw();
+        }
       }
     }
     order.forEach(function (t) {
@@ -7520,9 +7531,6 @@
           }
         } else {
           drawStairs(t.x, t.y, k === KIND.stairsDown);
-          // Actors on a diagonal flush after its first tile, so the stairs under the
-          // hero (e.g. on arrival) would hide them: draw the hero again on top.
-          if (heroDrawn && Math.round(hero.px) === t.x && Math.round(hero.py) === t.y) drawHeroFigure();
         }
       } else if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
         const b = buildingAt(t.x, t.y);
@@ -7539,7 +7547,7 @@
         drawTownThicket(t.x, t.y);
         drawTownFence(t.x, t.y);
       }
-      flushActors(t.s);
+      flushTile(t.x, t.y, t.s);
     });
     flushActors(1e9);
     drawWorldLabels();
