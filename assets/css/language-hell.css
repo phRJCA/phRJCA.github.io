@@ -2539,3 +2539,56 @@
   font-size: max(0.5em, 10px);
   color: #c9b98f;
 }
+
+/* Kana school: a kanji word's example sentence (reading, romaji and meaning after the answer). */
+.hell-kana-ex {
+  width: 100%;
+  max-width: 24rem;
+  margin: 0.15rem 0 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  text-align: center;
+}
+
+.hell-kana .hell-kana-ex p {
+  margin: 0;
+}
+
+.hell-kana .hell-kana-ex-ja {
+  font: 500 1.05rem/1.9 "Noto Sans JP", sans-serif;
+  color: var(--text);
+}
+
+.hell-kana-ex-ja rt {
+  font-size: 0.55em;
+  color: var(--muted);
+}
+
+.hell-kana-ex-ja ruby.is-word {
+  color: var(--accent);
+}
+
+.hell-kana .hell-kana-ex-r {
+  font-size: 0.8rem;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.hell-kana .hell-kana-ex-m {
+  font-size: 0.8rem;
+  color: #fde68a;
+}
+
+/* Words tab: a dot while new words wait to be read. */
+.hell-kana-tabs button.is-new::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: #fde68a;
+  vertical-align: super;
+}
