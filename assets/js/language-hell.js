@@ -143,6 +143,7 @@
   // misses, it was the IME-style "nn" after all and is dropped.
   let extraN = false;
   let toastTimer = 0;
+  let lastKeyAt = 0;
   let last = 0;
   let fx = [];
   let explored = [];
@@ -181,6 +182,15 @@
   try {
     const rm = localStorage.getItem(ROMAJI_HINT_KEY);
     romajiMode = rm === "0" ? "off" : rm === "always" ? "always" : "auto";
+  } catch (err) { /* ignore */ }
+  // Furigana over kanji words (study=ja), independent of the romaji hints: "auto" fades each
+  // word's reading as the player types it cleanly (see kanjiStage), "always" / "off" override.
+  const FURIGANA_KEY = "rjca-language-hell-furigana";
+  const FURIGANA_MODES = ["auto", "always", "off"];
+  let furiganaMode = "auto";
+  try {
+    const fm = localStorage.getItem(FURIGANA_KEY);
+    if (FURIGANA_MODES.indexOf(fm) >= 0) furiganaMode = fm;
   } catch (err) { /* ignore */ }
   // Japanese Speak mode (language-hell-speak-ja.js) routes by this.
   window.LANGUAGE_HELL_STUDY = function () { return study; };
@@ -1728,7 +1738,7 @@
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
         tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
-        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana,
+        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       }));
     } catch (err) { /* ignore */ }
@@ -1782,6 +1792,7 @@
       h.bossDefeated = !!raw.bossDefeated;
       if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
       if (raw.kana && typeof raw.kana === "object") h.kana = raw.kana;
+      if (raw.kanji && typeof raw.kanji === "object") h.kanji = raw.kanji;
       if (raw.stats && typeof raw.stats === "object") {
         h.stats = { lines: raw.stats.lines | 0, kills: raw.stats.kills | 0, spoken: raw.stats.spoken | 0 };
       }
@@ -1973,6 +1984,150 @@
       ctx.fillRect(cx, y + 2, ctx.measureText(sp.next).width, 2);
     }
     return cx + ctx.measureText(sp.next + sp.rest).width - x;
+  }
+
+  // Furigana: small kana over kanji words (学生[がくせい]). Shown by the Romaji hints setting:
+  // on with Auto and Always (the kana school teaches no kanji), none with Off.
+  function furiganaOn(raw) {
+    return furiganaMode !== "off" && isKanaLine(raw) && ROMAJI.hasRuby(lineOf(raw, hero && hero.name));
+  }
+  // Per-word kanji progress in the hero save: hero.kanji["仕事[しごと]"] = { ok, miss, last, met }.
+  // ok counts clean typings (the whole reading with no wrong key and no stall inside it).
+  // Stages: 0-2 clean -> full reading, 3-5 -> faded, 6+ -> hidden. A wrong key or a stall on a word
+  // drops it back one stage. The word being typed next always shows its reading.
+  const KANJI_FADE = 3;
+  const KANJI_HIDE = 6;
+  const KANJI_STALL = 4;
+  function kanjiKey(seg) {
+    return seg.text + "[" + seg.reading + "]";
+  }
+  function kanjiRec(key) {
+    if (!hero.kanji) hero.kanji = {};
+    if (!hero.kanji[key]) hero.kanji[key] = { ok: 0, miss: 0, last: 0, met: false };
+    return hero.kanji[key];
+  }
+  function kanjiStage(key) {
+    const r = hero && hero.kanji && hero.kanji[key];
+    const ok = r ? r.ok || 0 : 0;
+    return ok >= KANJI_HIDE ? 2 : ok >= KANJI_FADE ? 1 : 0;
+  }
+  function kanjiDrop(key) {
+    const r = kanjiRec(key);
+    r.miss = (r.miss || 0) + 1;
+    r.ok = kanjiStage(key) === 2 ? KANJI_FADE : 0;
+    r.last = Date.now();
+  }
+  // This line's kanji words a monster has already been dropped back on (one drop per word per line).
+  function kanjiFlags(mon) {
+    if (mon.kanjiLine !== mon.raw) {
+      mon.kanjiLine = mon.raw;
+      mon.kanjiFlag = {};
+    }
+    return mon.kanjiFlag;
+  }
+  // The kanji word (segment) a monster's line has next, given what is typed, or null.
+  function kanjiNext(mon, typedText) {
+    if (!isKanaLine(mon.raw)) return null;
+    const line = lineOf(mon.raw, hero.name);
+    if (!ROMAJI.hasRuby(line)) return null;
+    const at = kanaSplit(line, typedText || "").done.length;
+    return ROMAJI.segments(line).find(function (g) { return g.reading && g.start === at; }) || null;
+  }
+  // A wrong key or a stall while a kanji word is next: drop it back one stage (once per line).
+  function kanjiSlip(mon, typedText) {
+    const g = kanjiNext(mon, typedText);
+    if (!g) return;
+    const flags = kanjiFlags(mon);
+    if (flags[g.start]) return;
+    flags[g.start] = true;
+    kanjiDrop(kanjiKey(g));
+  }
+  // Kanji words a key just finished (done grew past their end): count the clean ones.
+  function kanjiTyped(mon, before, after) {
+    if (!isKanaLine(mon.raw)) return;
+    if (!before) mon.kanjiLine = null; // a fresh start on this line: forget last time's slips
+    const line = lineOf(mon.raw, hero.name);
+    if (!ROMAJI.hasRuby(line)) return;
+    const a = kanaSplit(line, before).done.length;
+    const b = kanaSplit(line, after).done.length;
+    if (b <= a) return;
+    const flags = kanjiFlags(mon);
+    ROMAJI.segments(line).forEach(function (g) {
+      if (!g.reading || g.end <= a || g.end > b) return;
+      const r = kanjiRec(kanjiKey(g));
+      if (!flags[g.start]) r.ok = (r.ok || 0) + 1;
+      r.last = Date.now();
+    });
+  }
+  // How strongly to draw a word's reading on a label (0 = not at all).
+  function kanjiAlpha(mon, seg, isNext) {
+    if (furiganaMode === "off") return 0;
+    if (furiganaMode === "always" || isNext) return 1;
+    if (mon && mon.kanjiLine === mon.raw && mon.kanjiFlag && mon.kanjiFlag[seg.start]) return 1;
+    const st = kanjiStage(kanjiKey(seg));
+    return st === 0 ? 1 : st === 1 ? 0.4 : 0;
+  }
+  // First meeting with a kanji word: a one-time toast with its reading and meaning.
+  function kanjiMeaning(seg) {
+    const list = (DATA_JA && DATA_JA.kanji) || [];
+    const e = list.find(function (k) { return k.word === seg.text && k.reading === seg.reading; });
+    if (!e) return "";
+    return lang() === "kr" ? e.kr || e.en : lang() === "jp" ? "" : e.en;
+  }
+  function kanjiMeet(raw) {
+    if (furiganaMode === "off" || toastTimer > 0 || !isKanaLine(raw)) return;
+    const line = lineOf(raw, hero.name);
+    if (!ROMAJI.hasRuby(line)) return;
+    const g = ROMAJI.segments(line).find(function (sg) {
+      return sg.reading && !(hero.kanji && hero.kanji[kanjiKey(sg)] && hero.kanji[kanjiKey(sg)].met);
+    });
+    if (!g) return;
+    kanjiRec(kanjiKey(g)).met = true;
+    const mean = kanjiMeaning(g);
+    toast(g.text + "（" + g.reading + "）" + (mean ? " — " + mean : ""));
+  }
+  // Where each reading sits over a label drawn by drawKanaLine (x relative to the text's left
+  // edge): centered on its kanji, pushed right so neighbours never touch, never left of 0.
+  // Uses the current ctx font for the kana and rubyFont for the readings; returns the spots.
+  // mon (optional): the monster, for per-word fading (kanjiAlpha); spots with alpha 0 are left out.
+  // showNext: the label is the target being typed, so its next word always shows its reading.
+  function furiganaSpots(line, typedText, rubyFont, mon, showNext) {
+    const sp = kanaSplit(line, typedText);
+    const disp = ROMAJI.displayText(line);
+    const doneLen = sp.done.length;
+    const pendW = sp.pending ? ctx.measureText(sp.pending).width : 0;
+    // Pending romaji is drawn right after the done kana, so it pushes everything from there on.
+    const xAt = function (off, isStart) {
+      const w = ctx.measureText(disp.slice(0, off)).width;
+      return w + (pendW && (off > doneLen || (isStart && off === doneLen)) ? pendW : 0);
+    };
+    const segs = ROMAJI.segments(line).filter(function (g) { return g.reading; });
+    const mainFont = ctx.font;
+    const spots = segs.map(function (g) {
+      const mid = (xAt(g.start, true) + xAt(g.end, false)) / 2;
+      const next = g.start === doneLen;
+      return { seg: g, mid: mid, done: g.end <= doneLen, next: next, alpha: kanjiAlpha(mon, g, next && showNext) };
+    }).filter(function (o) { return o.alpha > 0; });
+    ctx.font = rubyFont;
+    let right = -Infinity;
+    spots.forEach(function (o) {
+      o.w = ctx.measureText(o.seg.reading).width;
+      o.left = Math.max(0, o.mid - o.w / 2, right + 3);
+      right = o.left + o.w;
+    });
+    ctx.font = mainFont;
+    return spots;
+  }
+  // Draw the readings over a kana label: done words green, the next word yellow (target), the rest pale.
+  function drawFurigana(spots, x, y, maxW, colors) {
+    const a0 = ctx.globalAlpha;
+    spots.forEach(function (o) {
+      const left = Math.min(o.left, Math.max(0, maxW - o.w));
+      ctx.globalAlpha = a0 * o.alpha;
+      ctx.fillStyle = o.done ? colors.done : o.next && colors.next ? colors.next : colors.rest;
+      ctx.fillText(o.seg.reading, x + left, y);
+    });
+    ctx.globalAlpha = a0;
   }
 
   function displayPrefix(shown, typed) {
@@ -3553,7 +3708,7 @@
   // Fill the talk card's greeting: the line, then (study=ja) romaji help and the meaning.
   function showGreeting(key) {
     const g = townGreeting(key);
-    els.talkBody.textContent = displayOf(g.raw, hero && hero.name);
+    els.talkBody.innerHTML = rubyHtml(lineOf(g.raw, hero && hero.name));
     if (isKanaLine(g.raw)) {
       const bits = [helpRomaji(g.raw), hintMode !== "off" ? glossOf(g.raw) : ""].filter(Boolean);
       if (bits.length) {
@@ -4089,14 +4244,10 @@
       .slice(0, count);
   }
   // Wrap the letters the player has missed in <mark>, mapping norm() indexes back onto the shown text.
+  // shown: lineOf(raw) (kana lines keep their readings, which become furigana).
   function trickyHtml(shown, pos) {
-    if (isKanaLine(shown)) {
-      // Kana lines record the index of the kana that was missed.
-      return Array.from(shown).map(function (c, i) {
-        const esc = c.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-        return pos && pos[i] ? "<mark>" + esc + "</mark>" : esc;
-      }).join("");
-    }
+    if (isKanaLine(shown)) return rubyHtml(shown, pos);
+
     const out = [];
     let ni = 0;
     let lastLetter = false;
@@ -4117,6 +4268,27 @@
     }
     return out.join("");
   }
+  // A kana line as HTML: kanji words get <ruby> furigana (when furiganaOn), and kana missed
+  // (pos: display index -> count, as missPos records) are wrapped in <mark>.
+  function rubyHtml(line, pos) {
+    const esc = function (c) { return c.replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
+    const marked = function (text, at) {
+      return Array.from(text).map(function (c, i) {
+        return pos && pos[at + i] ? "<mark>" + esc(c) + "</mark>" : esc(c);
+      }).join("");
+    };
+    if (!ROMAJI || !isKanaLine(line)) return esc(String(line || ""));
+    const ruby = furiganaOn(line);
+    return ROMAJI.segments(line).map(function (g) {
+      if (!g.reading) return marked(g.text, g.start);
+      // A miss inside a kanji word is recorded at its start: mark the whole word.
+      let miss = false;
+      for (let i = g.start; i < g.end; i += 1) if (pos && pos[i]) miss = true;
+      const base = miss ? "<mark>" + esc(g.text) + "</mark>" : esc(g.text);
+      if (!ruby) return base;
+      return "<ruby>" + base + "<rp>(</rp><rt>" + esc(g.reading) + "</rt><rp>)</rp></ruby>";
+    }).join("");
+  }
   function fillPhrasebook(box) {
     box.innerHTML = "";
     const pb = hero.phrasebook || {};
@@ -4135,7 +4307,7 @@
       const info = document.createElement("div");
       const en = document.createElement("span");
       en.className = "hell-pb-en";
-      en.innerHTML = trickyHtml(displayOf(raw, hero.name), e.pos);
+      en.innerHTML = trickyHtml(lineOf(raw, hero.name), e.pos);
       info.appendChild(en);
       const g = [romajiOf(raw), glossOf(raw)].filter(Boolean).join(" · ");
       if (g) {
@@ -4160,7 +4332,38 @@
       row.appendChild(info);
       row.appendChild(play);
       box.appendChild(row);
+    });    if (isJa()) fillKanjiList(box);
+  }
+  // The kanji words met so far (study=ja): reading, meaning and how far the furigana has faded.
+  function fillKanjiList(box) {
+    const met = (DATA_JA && DATA_JA.kanji || []).filter(function (k) {
+      const r = hero.kanji && hero.kanji[k.word + "[" + k.reading + "]"];
+      return r && (r.met || r.ok || r.miss);
     });
+    if (!met.length) return;
+    const head = document.createElement("p");
+    head.className = "hell-sum-head";
+    head.textContent = t("kanjiHead");
+    box.appendChild(head);
+    const stageName = [t("kanjiFull"), t("kanjiFaded"), t("kanjiHidden")];
+    const ul = document.createElement("ul");
+    ul.className = "hell-kanji-list";
+    met.forEach(function (k) {
+      const key = k.word + "[" + k.reading + "]";
+      const r = hero.kanji[key];
+      const li = document.createElement("li");
+      const w = document.createElement("span");
+      w.className = "hell-kanji-word";
+      w.innerHTML = "<ruby>" + k.word.replace(/</g, "&lt;") + "<rt>" + k.reading.replace(/</g, "&lt;") + "</rt></ruby>";
+      li.appendChild(w);
+      const mean = lang() === "kr" ? k.kr || k.en : lang() === "jp" ? "" : k.en;
+      const info = document.createElement("span");
+      info.className = "hell-pb-meta";
+      info.textContent = [mean, stageName[kanjiStage(key)] + " (" + (r.ok || 0) + ")"].filter(Boolean).join(" · ");
+      li.appendChild(info);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
   }
   function fillSummary(box) {
     if (!box) return;
@@ -4184,7 +4387,7 @@
       review.forEach(function (raw) {
         const li = document.createElement("li");
         const text = document.createElement("div");
-        text.innerHTML = trickyHtml(displayOf(raw, hero.name), hero.phrasebook[raw].pos);
+        text.innerHTML = trickyHtml(lineOf(raw, hero.name), hero.phrasebook[raw].pos);
         const g = [romajiOf(raw), glossOf(raw)].filter(Boolean).join(" · ");
         if (g) {
           const gl = document.createElement("span");
@@ -4288,6 +4491,11 @@
           romajiMode = ROMAJI_MODES[(ROMAJI_MODES.indexOf(romajiMode) + 1) % ROMAJI_MODES.length];
           storeSetting(ROMAJI_HINT_KEY, romajiMode === "always" ? "always" : romajiMode === "off" ? "0" : "auto");
         }, t("romajiHelp")));
+        const furiLabel = { auto: t("romajiAuto"), always: t("hintAlways"), off: t("hintOff") };
+        box.appendChild(settingButton(t("furiganaLabel"), furiLabel[furiganaMode], function () {
+          furiganaMode = FURIGANA_MODES[(FURIGANA_MODES.indexOf(furiganaMode) + 1) % FURIGANA_MODES.length];
+          storeSetting(FURIGANA_KEY, furiganaMode);
+        }, t("furiganaHelp")));
       }
       box.appendChild(settingButton(t("voiceLabel"), voiceOnTarget ? t("on") : t("off"), function () {
         voiceOnTarget = !voiceOnTarget;
@@ -4524,6 +4732,7 @@
     if (!mon && !obj) {
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
       if (target && typed) kanaTip(target, typed);
+      if (target && typed && monsters.indexOf(target) >= 0) kanjiSlip(target, typed);
       if (target) target.hurt = 0.12;
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
         sfx.miss();
@@ -4540,8 +4749,11 @@
       if (!typed) lockOn(mon);
       target = mon;
       recordKey(mon, true);
+      const before = typed;
       typed += ch;
       mon.typed = typed;
+      lastKeyAt = performance.now();
+      kanjiTyped(mon, before, typed);
       addFx("spark", mon.px, mon.py, "");
       sfx.type();
       if (goalDone(mon, typed)) {
@@ -7531,6 +7743,7 @@
   // other; this lays them out so none overlap, keeps them on screen, and draws the
   // current target last with an outline, a next-letter underline and a red flash on a
   // wrong key. Runs inside render()'s zoomed world transform.
+  let labelBoxes = [];
   function drawMonsterLabels() {
     const pad = 8;
     const gap = 10;
@@ -7538,6 +7751,18 @@
     const hintH = 18;
     const mainFont = "600 13px DM Sans, sans-serif";
     const hintFont = "500 12px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    // Furigana row over kanji words (furiganaOn): its own band on top of the text box.
+    const rubyFont = "500 10px \"Noto Sans JP\", DM Sans, sans-serif";
+    const rubyH = 11;
+    // Kanji label extras: the furigana row height and the text width the readings need.
+    function rubyFit(raw, typedText, textW, mon, showNext) {
+      if (!furiganaOn(raw)) return { rH: 0, textW: textW };
+      ctx.font = mainFont;
+      const spots = furiganaSpots(lineOf(raw, hero.name), typedText, rubyFont, mon, showNext);
+      if (!spots.length) return { rH: 0, textW: textW };
+      const need = spots.reduce(function (r, o) { return Math.max(r, o.left + o.w); }, 0);
+      return { rH: rubyH, textW: Math.max(textW, need) };
+    }
     // Labels draw in screen space at a fixed readable size (15-19 CSS px), whatever
     // the zoom or stage size; k maps label units to canvas pixels.
     const crect = canvas.getBoundingClientRect();
@@ -7647,7 +7872,10 @@
       ctx.font = mainFont;
       const kana = isKanaLine(m.raw);
       // Kana labels grow by the romaji letters still waiting to become kana.
-      const textW = ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0);
+      const fit = rubyFit(m.raw, m.typed, ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0), m, m === target && !!m.typed);
+      if (fit.rH) kanjiMeet(m.raw);
+      const textW = fit.textW;
+      const tb = boxH + fit.rH;
       const dots = left > 1 ? Math.min(left, 5) : 0;
       const badgeW = dots ? dots * 7 - 2 : 0;
       const w = Math.min(vw * 0.72, pad * 2 + textW + (dots ? gap + badgeW : 0));
@@ -7662,10 +7890,10 @@
         hw = Math.min(vw * 0.72, ctx.measureText(hint).width + pad * 2);
       }
       const bw = Math.max(w, hw);
-      const bh = boxH + (hint ? hintH + 1 : 0);
+      const bh = tb + (hint ? hintH + 1 : 0);
       const isTarget = m === target && !!m.typed;
       const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
-      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: bw, bh: bh, isTarget: isTarget, d2: d2 });
+      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, isTarget: isTarget, d2: d2 });
     });
     // Doors, chests, barrels and shrines share the same layout, so their words never
     // sit on top of a monster's line.
@@ -7678,7 +7906,10 @@
       const ay = (canvas.height / 2 + zoom * (wy - canvas.height / 2)) / k;
       const shown = displayOf(o.raw, hero.name);
       ctx.font = mainFont;
-      const textW = ctx.measureText(shown).width;
+      const oKana = isKanaLine(o.raw);
+      const fit = rubyFit(o.raw, o.typed, ctx.measureText(shown).width + (oKana && o.typed ? ctx.measureText(kanaSplit(lineOf(o.raw, hero.name), o.typed).pending).width : 0));
+      const textW = fit.textW;
+      const tb = boxH + fit.rH;
       const w = Math.min(vw * 0.72, pad * 2 + textW);
       const wordKey = "word_" + o.raw;
       const hint = isKanaLine(o.raw) ? [helpRomaji(o.raw), hintMode === "always" ? glossOf(o.raw) : ""].filter(Boolean).join(" · ")
@@ -7691,9 +7922,10 @@
       }
       const d2 = (o.x - hero.px) * (o.x - hero.px) + (o.y - hero.py) * (o.y - hero.py);
       const hintDone = isKanaLine(o.raw) && o.typed && helpRomaji(o.raw) ? ROMAJI.romajiDone(lineOf(o.raw, hero.name), o.typed) : "";
-      labels.push({ m: o, obj: true, ax: ax, ay: ay, shown: shown, textW: textW, dots: 0, badgeW: 0, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: Math.max(w, hw), bh: boxH + (hint ? hintH + 1 : 0), isTarget: o === objTarget && !!o.typed, d2: d2 + 0.5 });
+      labels.push({ m: o, obj: true, ax: ax, ay: ay, shown: shown, textW: textW, dots: 0, badgeW: 0, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: Math.max(w, hw), bh: tb + (hint ? hintH + 1 : 0), rH: fit.rH, tb: tb, isTarget: o === objTarget && !!o.typed, d2: d2 + 0.5 });
     });
     if (!labels.length) {
+      labelBoxes = [];
       ctx.restore();
       return;
     }
@@ -7701,31 +7933,63 @@
     // spot, then steps up or down until it no longer overlaps one already placed.
     labels.sort(function (a, b) { return (b.isTarget - a.isTarget) || a.d2 - b.d2; });
     const placed = obstacles.slice();
-    function hits(x, y, w, h) {
+    // How much of a box would sit on labels already placed (0 = free).
+    function overlapArea(x, y, w, h) {
+      let sum = 0;
       for (let i = 0; i < placed.length; i += 1) {
         const r = placed[i];
-        if (x < r.x + r.w + 3 && x + w + 3 > r.x && y < r.y + r.h + 2 && y + h + 2 > r.y) return true;
+        const ox = Math.min(x + w + 3, r.x + r.w) - Math.max(x, r.x - 3);
+        const oy = Math.min(y + h + 2, r.y + r.h) - Math.max(y, r.y - 2);
+        if (ox > 0 && oy > 0) sum += ox * oy;
       }
-      return false;
+      return sum;
+    }
+    // Candidate spots: the natural one, then just above or below each placed box, at the
+    // monster's x or slid sideways past a neighbour. The free spot closest to the
+    // monster wins; when none is free (a crowded phone screen), the least covered one.
+    function bestSpot(L, bw, bh) {
+      const clampX = function (x) { return Math.max(viewL + bw / 2, Math.min(viewR - bw / 2, x)); };
+      const clampY = function (y) { return Math.max(viewT, Math.min(viewB - bh, y)); };
+      const cx0 = clampX(L.ax);
+      const baseY = clampY(L.ay - 13 - (L.rH || 0));
+      const ys = [baseY];
+      const xs = [cx0];
+      placed.forEach(function (r) {
+        ys.push(clampY(r.y - bh - 3), clampY(r.y + r.h + 3));
+        xs.push(clampX(r.x - bw / 2 - 4), clampX(r.x + r.w + bw / 2 + 4));
+      });
+      for (let n = 1; n <= 6; n += 1) ys.push(clampY(baseY - n * (bh + 3)), clampY(baseY + n * (bh + 3)));
+      let best = null;
+      xs.forEach(function (x) {
+        const dx = Math.abs(x - cx0);
+        if (dx > Math.max(60, bw)) return;
+        ys.forEach(function (y) {
+          const cost = Math.abs(y - baseY) + dx * 1.5;
+          const area = overlapArea(x - bw / 2, y, bw, bh);
+          if (!best || (area < best.area - 0.5) || (Math.abs(area - best.area) <= 0.5 && cost < best.cost)) {
+            best = { x: x, y: y, cost: cost, area: area };
+          }
+        });
+      });
+      return best;
     }
     labels.forEach(function (L) {
-      const cx = Math.max(viewL + L.bw / 2, Math.min(viewR - L.bw / 2, L.ax));
-      const baseY = L.ay - 13;
-      const step = L.bh + 3;
-      let y = baseY;
-      for (let n = 0; n < 12; n += 1) {
-        const off = n === 0 ? 0 : (n % 2 ? -1 : 1) * Math.ceil(n / 2) * step;
-        const ty = Math.max(viewT, Math.min(viewB - L.bh, baseY + off));
-        if (!hits(cx - L.bw / 2, ty, L.bw, L.bh)) {
-          y = ty;
-          break;
+      let best = bestSpot(L, L.bw, L.bh);
+      // No room: a label other than the target drops its hint row (romaji/meaning) to fit.
+      if (best.area > 0.5 && L.hint && !L.isTarget) {
+        const small = bestSpot(L, L.w, L.tb);
+        if (small.area < best.area) {
+          L.hint = "";
+          L.bw = L.w;
+          L.bh = L.tb;
+          best = small;
         }
-        if (n === 11) y = Math.max(viewT, Math.min(viewB - L.bh, baseY));
       }
-      L.cx = cx;
-      L.y = y;
-      placed.push({ x: cx - L.bw / 2, y: y, w: L.bw, h: L.bh });
+      L.cx = best.x;
+      L.y = best.y;
+      placed.push({ x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh });
     });
+    labelBoxes = labels.map(function (L) { return { raw: L.m.raw, x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh }; });
     // Far labels first so the nearest and the target end up on top.
     labels.sort(function (a, b) { return (a.isTarget - b.isTarget) || b.d2 - a.d2; });
     labels.forEach(function (L) {
@@ -7734,40 +7998,52 @@
       const y0 = L.y;
       const flash = missFlash > 0 && (missMon === m || (!missMon && L.d2 < 9));
       // Leader line when the label had to move away from its monster.
-      if (Math.abs(y0 + 13 - L.ay) > 6 || Math.abs(L.cx - L.ax) > 6) {
+      const tb = L.tb;
+      const ty = y0 + L.rH + 17;
+      if (Math.abs(y0 + tb - 9 - L.ay) > 6 || Math.abs(L.cx - L.ax) > 6) {
         ctx.strokeStyle = "rgba(245,230,200,0.35)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(L.ax, L.ay + 14);
-        ctx.lineTo(Math.max(x0 + 4, Math.min(x0 + L.w - 4, L.ax)), y0 + (y0 + 11 < L.ay ? boxH : 0));
+        ctx.lineTo(Math.max(x0 + 4, Math.min(x0 + L.w - 4, L.ax)), y0 + (y0 + tb - 11 < L.ay ? tb : 0));
         ctx.stroke();
       }
       ctx.fillStyle = flash ? "rgba(90,10,10,0.92)" : L.isTarget ? "rgba(6,22,18,0.94)" : "rgba(8,8,12,0.84)";
-      ctx.fillRect(x0, y0, L.w, boxH);
+      ctx.fillRect(x0, y0, L.w, tb);
       if (L.isTarget || flash) {
         ctx.strokeStyle = flash ? "#f87171" : "#6ee7c5";
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(x0 + 0.75, y0 + 0.75, L.w - 1.5, boxH - 1.5);
+        ctx.strokeRect(x0 + 0.75, y0 + 0.75, L.w - 1.5, tb - 1.5);
       }
       const textRight = L.w - pad - (L.dots ? gap + L.badgeW : 0);
       ctx.save();
       ctx.beginPath();
-      ctx.rect(x0 + pad, y0, Math.max(0, textRight - pad), boxH);
+      ctx.rect(x0 + pad, y0, Math.max(0, textRight - pad), tb);
       ctx.clip();
       ctx.font = mainFont;
       ctx.textAlign = "left";
       if (isKanaLine(m.raw)) {
-        drawKanaLine(lineOf(m.raw, hero.name), m.typed, x0 + pad, y0 + 17, {
+        drawKanaLine(lineOf(m.raw, hero.name), m.typed, x0 + pad, ty, {
           done: "#6ee7c5",
           rest: L.isTarget ? "#e8eaef" : "#b4bccb",
           underline: L.isTarget ? (flash ? "#f87171" : "#fde68a") : ""
         });
+        if (L.rH) {
+          const spots = furiganaSpots(lineOf(m.raw, hero.name), m.typed, rubyFont, L.obj ? null : m, L.isTarget);
+          ctx.font = rubyFont;
+          drawFurigana(spots, x0 + pad, y0 + L.rH + 1, textRight - pad, {
+            done: "#6ee7c5",
+            next: L.isTarget ? "#fde68a" : "",
+            rest: L.isTarget ? "#d6dbe4" : "#9aa3b4"
+          });
+          ctx.font = mainFont;
+        }
       } else {
         const prefix = displayPrefix(L.shown, m.typed);
         ctx.fillStyle = L.isTarget ? "#e8eaef" : "#b4bccb";
-        ctx.fillText(L.shown, x0 + pad, y0 + 17);
+        ctx.fillText(L.shown, x0 + pad, ty);
         ctx.fillStyle = "#6ee7c5";
-        ctx.fillText(prefix, x0 + pad, y0 + 17);
+        ctx.fillText(prefix, x0 + pad, ty);
         if (L.isTarget && prefix.length < L.shown.length) {
           // Underline the next letter to type.
           let ni = prefix.length;
@@ -7776,7 +8052,7 @@
             const nx = x0 + pad + ctx.measureText(L.shown.slice(0, ni)).width;
             const nw = ctx.measureText(L.shown.charAt(ni)).width;
             ctx.fillStyle = flash ? "#f87171" : "#fde68a";
-            ctx.fillRect(nx, y0 + 19, nw, 2);
+            ctx.fillRect(nx, ty + 2, nw, 2);
           }
         }
       }
@@ -7787,7 +8063,7 @@
         let dx = x0 + L.w - pad - L.badgeW + 2.5;
         for (let i = 0; i < L.dots; i += 1) {
           ctx.beginPath();
-          ctx.arc(dx, y0 + boxH / 2, 2.5, 0, Math.PI * 2);
+          ctx.arc(dx, y0 + L.rH + boxH / 2, 2.5, 0, Math.PI * 2);
           ctx.fill();
           dx += 7;
         }
@@ -7797,22 +8073,22 @@
         ctx.font = hintFont;
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(8,8,12,0.78)";
-        ctx.fillRect(L.cx - L.hw / 2, y0 + boxH + 1, L.hw, hintH);
+        ctx.fillRect(L.cx - L.hw / 2, y0 + tb + 1, L.hw, hintH);
         ctx.fillStyle = "#fde68a";
-        ctx.fillText(L.hint, L.cx, y0 + boxH + 14);
+        ctx.fillText(L.hint, L.cx, y0 + tb + 14);
         if (L.hintDone && L.hint.indexOf(L.hintDone) === 0) {
           ctx.textAlign = "left";
           ctx.fillStyle = "#6ee7c5";
-          ctx.fillText(L.hintDone, L.cx - ctx.measureText(L.hint).width / 2, y0 + boxH + 14);
+          ctx.fillText(L.hintDone, L.cx - ctx.measureText(L.hint).width / 2, y0 + tb + 14);
         }
         ctx.restore();
       }
       if (m.swap && m.swapLeft > 0) {
         const tot = swapTime(m);
         ctx.fillStyle = "#7f1d1d";
-        ctx.fillRect(x0, y0 + boxH - 3, L.w, 3);
+        ctx.fillRect(x0, y0 + tb - 3, L.w, 3);
         ctx.fillStyle = "#f87171";
-        ctx.fillRect(x0, y0 + boxH - 3, L.w * Math.max(0, m.swapLeft / tot), 3);
+        ctx.fillRect(x0, y0 + tb - 3, L.w * Math.max(0, m.swapLeft / tot), 3);
       }
     });
     ctx.restore();
@@ -8936,7 +9212,7 @@
           li.className = "is-seen";
           const text = document.createElement("span");
           text.className = "hell-bestiary-text";
-          text.textContent = displayOf(line, hero.name);
+          text.innerHTML = rubyHtml(lineOf(line, hero.name));
           if (isKanaLine(line)) text.title = romajiOf(line);
           li.appendChild(text);
           // Hear a recorded line again in that monster's voice.
@@ -9552,6 +9828,8 @@
       if (toastTimer <= 0) els.toast.hidden = true;
     }
     if (mode === "play" && level) {
+      // Stalling on a kanji word (no key for a while while it is next) drops it back a stage.
+      if (target && target.typed && ts - lastKeyAt > KANJI_STALL * 1000 && monsters.indexOf(target) >= 0) kanjiSlip(target, target.typed);
       if (hold) {
         if (showMap) clickWorld(mouse.x, mouse.y);
         else {
@@ -9806,6 +10084,7 @@
     window.LH_DEBUG = {
       get hero() { return hero; },
       get monsters() { return monsters; },
+      get labelBoxes() { return labelBoxes; },
       get mode() { return mode; },
       get run() { return run; },
       get level() { return level; },
