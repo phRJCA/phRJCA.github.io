@@ -1993,6 +1993,61 @@
   font-size: 0.8rem;
 }
 
+.hell-kana-count.is-up {
+  animation: hell-kana-up 0.9s ease-out;
+}
+
+@keyframes hell-kana-up {
+  0% { color: var(--accent); transform: scale(1.25); }
+  100% { color: var(--muted); transform: scale(1); }
+}
+
+/* Whole-school progress: learned kana (green), then kana being learned (yellow). */
+.hell-kana-bar {
+  position: relative;
+  flex: 1 0 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.hell-kana-bar span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  transition: width 0.4s ease-out;
+}
+
+.hell-kana-bar-learned {
+  width: var(--learned, 0%);
+  background: var(--accent);
+}
+
+.hell-kana-bar-learning {
+  width: calc(var(--learned, 0%) + var(--learning, 0%));
+  background: rgba(253, 230, 138, 0.55);
+}
+
+/* Reviews are due: the Review button asks to be pressed. */
+.quiz-btn.is-due {
+  border-color: #fde68a;
+  color: #fde68a;
+  box-shadow: 0 0 0 2px rgba(253, 230, 138, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kana-count.is-up {
+    animation: none;
+  }
+
+  .hell-kana-bar span {
+    transition: none;
+  }
+}
+
 .hell-kana-tabs {
   display: flex;
   gap: 0.3rem;
@@ -2306,6 +2361,44 @@
     min-width: 2rem;
     min-height: 1.9rem;
     font-size: 0.9rem;
+  }
+
+  .hell-kana-head h2 {
+    font-size: 1.15rem;
+  }
+
+  .hell-kana-tabs button {
+    font-size: 0.8rem;
+  }
+
+  .hell-kana-banner {
+    padding: 0.2rem 0.6rem;
+    font-size: 0.78rem;
+  }
+}
+
+/* Small phones (320-375 px): the kana, the hint and the input must fit without scrolling. */
+@media (max-width: 380px) {
+  .hell-kana-big {
+    min-width: 4.4rem;
+    height: 4.4rem;
+    font-size: 2.8rem;
+  }
+
+  .hell-kana-big.is-combo {
+    font-size: 2.1rem;
+  }
+
+  .hell-kana-big.is-word {
+    font-size: 1.6rem;
+  }
+
+  .hell-kana-tabs {
+    gap: 0.5rem;
+  }
+
+  .hell-kana-tabs button {
+    font-size: 0.74rem;
   }
 }
 
