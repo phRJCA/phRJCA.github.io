@@ -433,7 +433,7 @@
       const due = dueList();
       if (due.length) return pickFrom(due.map(function (u) { return { u: u, w: 1 }; }), last);
       // Nothing due: practice the kana whose review is closest.
-      const known = ALL.filter(learned).sort(function (a, b) { return peek(a).d - peek(b).d; }).slice(0, 8);
+      const known = ALL.concat(kanjiChars()).filter(learned).sort(function (a, b) { return peek(a).d - peek(b).d; }).slice(0, 8);
       if (known.length) return pickFrom(known.map(function (u) { return { u: u, w: 1 }; }), last);
       drill.review = false;
       drill.row = Math.max(0, frontier());
@@ -486,13 +486,32 @@
   function hear(unit) {
     if (!soundUrl(unit)) return;
     if (host && host.muted && host.muted() && els) {
-      els.sound.textContent = t("kanaMuted");
-      els.sound.hidden = false;
-      clearTimeout(hear.t);
-      hear.t = setTimeout(function () { els.sound.hidden = true; }, 2600);
+      flash(t("kanaMuted"), 2600);
       return;
     }
     play(unit);
+  }
+
+  // A short floating note under the title (does not move the drill).
+  let flashTimer = 0;
+  function flash(msg, ms) {
+    els.sound.textContent = msg;
+    els.sound.hidden = false;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () { els.sound.hidden = true; }, ms);
+  }
+
+  // Banners ("Row learned!"): inline when there is room; on a cramped phone the drill
+  // scrolls to the kana and would hide them, so they show once as the floating note.
+  let flashed = "";
+  function showBanner() {
+    const msg = drill.banner || "";
+    const body = els.drill.parentNode;
+    const cramped = !!body && body.clientHeight < 300 && !!window.matchMedia && window.matchMedia("(max-width: 560px)").matches;
+    els.banner.textContent = msg;
+    els.banner.hidden = !msg || cramped;
+    if (msg && cramped && msg !== flashed) flash(msg, 3200);
+    flashed = msg;
   }
 
   function play(unit) {
@@ -812,8 +831,7 @@
     const open = openWords().length;
     const u = drill.cur;
     els.lesson.textContent = t("kanaWordsHead", { n: open });
-    els.banner.textContent = drill.banner || "";
-    els.banner.hidden = !drill.banner;
+    showBanner();
     els.dots.innerHTML = "";
     els.big.classList.remove("is-combo");
     els.big.classList.add("is-word");
@@ -891,8 +909,7 @@
     else hint = t(kj ? "kanjiAsk" : "kanaAsk");
     els.hint.textContent = hint;
     els.hint.className = "hell-kana-hint" + (drill.state === "right" ? " is-right" : drill.missed ? " is-wrong" : drill.intro ? " is-new" : "");
-    els.banner.textContent = drill.banner || "";
-    els.banner.hidden = !drill.banner;
+    showBanner();
     renderDots(drill.review ? [] : drill.kanji ? openKanji() : ROWS[drill.row].units, u);
   }
 
@@ -1050,8 +1067,8 @@
           drill.words = false;
           drill.kanji = false;
         }
-        if (k !== "chart" && drill.cur && !UNIT[drill.cur]) {
-          // Coming back from words: pick up the current kana row.
+        if (k !== "chart" && (!drill.cur || !UNIT[drill.cur])) {
+          // Coming back from words or kanji (even a locked tab with nothing asked): pick up the current kana row.
           if (ROWS[drill.row].script === k) {
             newPrompt();
             return;
