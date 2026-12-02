@@ -2984,6 +2984,7 @@
   // differs (kanji), and romaji by the Romaji hints setting.
   function heardLabel(text) {
     if (!jaSpeech()) return text;
+    if (SPEAK_JA.tidy) text = SPEAK_JA.tidy(text);
     const shown = SPEAK_JA.plain(text);
     const kana = SPEAK_JA.plain(SPEAK_JA.kanaText(text));
     const romaji = romajiMode === "off" || (romajiMode === "auto" && KANA && KANA.knowsLine(kana)) ? "" : ROMAJI.toRomaji(kana);
