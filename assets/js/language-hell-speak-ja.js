@@ -467,7 +467,11 @@
   // What Vosk said, as one of the lines, or "". [unk] at the very start or end is dropped
   // (the Japanese model often hears the breath or silence before a line as one, tested on
   // 5 of 12 clips); an [unk] between words means the player said something else.
-  function voskLine(segs, gram) {
+  function voskLine(segs, gram, timed, loudSec) {
+    // Vosk's words must explain most of what was said: a 2 s sentence decoded as one short word
+    // plus silence (はちじに いえを でます -> "あける") is no match. Offline, every right answer
+    // covered at least half the loud time; those sentence mix-ups covered about 0.3.
+    if (timed && timed.length && loudSec > 0.8 && wordSpan(timed) < 0.4 * loudSec) return "";
     const said = segs.join(" ").split(" ").filter(Boolean);
     while (said[0] === "[unk]") said.shift();
     while (said.length && said[said.length - 1] === "[unk]") said.pop();
