@@ -566,6 +566,21 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   });
 }
 
+// The labels' keep-clear box for the hero must cover the drawn figure (drawPerson: head
+// arc at y 1.4 r 5.2 over the feet point, shadow ellipse at +18 r 3.2; weapon to x 18).
+// When it sat at -50..+8, phone labels covered the hero's body.
+{
+  const game = fs.readFileSync(path.join(JS, "language-hell.js"), "utf8");
+  const m = game.match(/const HERO_BOX = \{ side: (-?[\d.]+), top: (-?[\d.]+), bottom: (-?[\d.]+) \}/);
+  check(!!m, "language-hell.js: HERO_BOX (the hero's label keep-clear box) not found");
+  if (m) {
+    const [side, top, bottom] = m.slice(1).map(Number);
+    check(top <= -4 && top >= -14, `HERO_BOX.top ${top}: should start at the head (about -4 to -14), not far above it`);
+    check(bottom >= 19 && bottom <= 26, `HERO_BOX.bottom ${bottom}: should reach the feet and shadow (19 to 26)`);
+    check(side >= 16 && side <= 24, `HERO_BOX.side ${side}: should reach the held weapon (16 to 24)`);
+  }
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));
