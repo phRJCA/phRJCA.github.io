@@ -7846,7 +7846,18 @@
     if (pauseLead) pauseLead.textContent = t("pauseLead");
     if (pauseHow) pauseHow.textContent = t("howTo");
     if (pauseKeys) pauseKeys.textContent = t("keysHelp");
-    if (titleHow) titleHow.textContent = t("howTo");
+    if (titleHow) {
+      // Three numbered steps read faster than one long sentence for a first-time learner.
+      titleHow.textContent = "";
+      const ol = document.createElement("ol");
+      ol.className = "hell-steps";
+      ["howStep1", "howStep2", "howStep3"].forEach(function (key) {
+        const li = document.createElement("li");
+        li.textContent = t(key);
+        ol.appendChild(li);
+      });
+      titleHow.appendChild(ol);
+    }
     els.create.querySelector(".hell-card-lead").textContent = t("warriorLead");
     els.create.querySelector("h2").textContent = t("warriorTitle");
     els.create.querySelector(".hell-name span").textContent = t("heroName");

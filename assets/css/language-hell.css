@@ -1730,3 +1730,37 @@
 #overlay-won h2 {
   color: #fde68a;
 }
+
+/* Title screen: how to play in three numbered steps. */
+.hell-steps {
+  margin: 0.2rem 0 1rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: hell-step;
+  display: grid;
+  gap: 0.45rem;
+}
+
+.hell-steps li {
+  counter-increment: hell-step;
+  display: grid;
+  grid-template-columns: 1.5rem 1fr;
+  align-items: start;
+  gap: 0.5rem;
+  color: var(--text);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.hell-steps li::before {
+  content: counter(hell-step);
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: rgba(110, 231, 197, 0.14);
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.75rem;
+}
