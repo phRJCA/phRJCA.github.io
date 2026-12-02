@@ -139,6 +139,9 @@
   let spellGoal = "";
   // A kana line ending in ん completes on a single "n"; swallow the second n of "nn".
   let swallowN = false;
+  // That second n also started a line beginning with n (な, に...): if the next key then
+  // misses, it was the IME-style "nn" after all and is dropped.
+  let extraN = false;
   let toastTimer = 0;
   let last = 0;
   let fx = [];
@@ -4453,8 +4456,11 @@
     ch = ch.toLowerCase();
     if (swallowN) {
       swallowN = false;
-      if (ch === "n" && !typed && !casting) return;
-    }
+      if (ch === "n" && !typed && !casting) {
+        if (!nearestPrefix("n") && !nearestObject("n")) return;
+        extraN = true;
+      }
+    } else if (extraN && typed !== "n") extraN = false;
     if (!casting && typed === "") {
       if (ch === "z" && !nearestPrefix("z") && !nearestObject("z")) {
         cycleZoom(e.shiftKey ? 1 : -1);
@@ -4493,8 +4499,17 @@
       }
       return;
     }
-    const mon = nearestPrefix(ch);
-    const obj = mon ? null : nearestObject(ch);
+    let mon = nearestPrefix(ch);
+    let obj = mon ? null : nearestObject(ch);
+    if (!mon && !obj && extraN && typed === "n") {
+      // "nn" ended the last line: forget the second n and read this key as a fresh start.
+      extraN = false;
+      if (target) target.typed = "";
+      if (objTarget) objTarget.typed = "";
+      typed = "";
+      mon = nearestPrefix(ch);
+      obj = mon ? null : nearestObject(ch);
+    }
     if (!mon && !obj) {
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
       if (target && typed) kanaTip(target, typed);
@@ -7625,8 +7640,11 @@
       const dots = left > 1 ? Math.min(left, 5) : 0;
       const badgeW = dots ? dots * 7 - 2 : 0;
       const w = Math.min(vw * 0.72, pad * 2 + textW + (dots ? gap + badgeW : 0));
-      const hint = kana ? [helpRomaji(m.raw), hintMode === "always" ? glossOf(m.raw) : ""].filter(Boolean).join(" · ")
+      const romaji = kana ? helpRomaji(m.raw) : "";
+      const hint = kana ? [romaji, hintMode === "always" ? glossOf(m.raw) : ""].filter(Boolean).join(" · ")
         : hintMode === "always" ? glossOf(m.raw) : "";
+      // The romaji already typed (canonical spelling), drawn green over the hint.
+      const hintDone = romaji && m.typed ? ROMAJI.romajiDone(lineOf(m.raw, hero.name), m.typed) : "";
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
@@ -7636,7 +7654,7 @@
       const bh = boxH + (hint ? hintH + 1 : 0);
       const isTarget = m === target && !!m.typed;
       const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
-      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hw: hw, bw: bw, bh: bh, isTarget: isTarget, d2: d2 });
+      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: bw, bh: bh, isTarget: isTarget, d2: d2 });
     });
     // Doors, chests, barrels and shrines share the same layout, so their words never
     // sit on top of a monster's line.
@@ -7661,7 +7679,8 @@
         hw = Math.min(vw * 0.72, ctx.measureText(hint).width + pad * 2);
       }
       const d2 = (o.x - hero.px) * (o.x - hero.px) + (o.y - hero.py) * (o.y - hero.py);
-      labels.push({ m: o, obj: true, ax: ax, ay: ay, shown: shown, textW: textW, dots: 0, badgeW: 0, w: w, hint: hint, hw: hw, bw: Math.max(w, hw), bh: boxH + (hint ? hintH + 1 : 0), isTarget: o === objTarget && !!o.typed, d2: d2 + 0.5 });
+      const hintDone = isKanaLine(o.raw) && o.typed && helpRomaji(o.raw) ? ROMAJI.romajiDone(lineOf(o.raw, hero.name), o.typed) : "";
+      labels.push({ m: o, obj: true, ax: ax, ay: ay, shown: shown, textW: textW, dots: 0, badgeW: 0, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: Math.max(w, hw), bh: boxH + (hint ? hintH + 1 : 0), isTarget: o === objTarget && !!o.typed, d2: d2 + 0.5 });
     });
     if (!labels.length) {
       ctx.restore();
@@ -7770,6 +7789,11 @@
         ctx.fillRect(L.cx - L.hw / 2, y0 + boxH + 1, L.hw, hintH);
         ctx.fillStyle = "#fde68a";
         ctx.fillText(L.hint, L.cx, y0 + boxH + 14);
+        if (L.hintDone && L.hint.indexOf(L.hintDone) === 0) {
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#6ee7c5";
+          ctx.fillText(L.hintDone, L.cx - ctx.measureText(L.hint).width / 2, y0 + boxH + 14);
+        }
         ctx.restore();
       }
       if (m.swap && m.swapLeft > 0) {
