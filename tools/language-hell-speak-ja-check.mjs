@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+// Checks the kana matcher of Japanese Speak mode (assets/js/language-hell-speak-ja.js):
+// what a recognizer may write for a line must pass, a different line must not.
+//   node tools/language-hell-speak-ja-check.mjs
+// With the kana word list built (tools/language-hell-ja-vosk-words.mjs) it also prints how
+// beginner lines are split for Vosk's grammar.
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const here = path.dirname(new URL(import.meta.url).pathname);
+const J = require(path.join(here, "..", "assets", "js", "language-hell-speak-ja.js"));
+
+// [heard, goal, should pass]
+const CASES = [
+  ["はじめまして", "はじめまして。", true],
+  ["初めまして", "はじめまして", true],
+  ["私は学生です", "わたしは がくせいです。", true],
+  ["わたしわがくせいです", "わたしは がくせいです", true],
+  ["えーと、わたしはねこです", "わたしは ねこです", true],
+  ["コーヒーがすきです", "コーヒーが すきです。", true],
+  ["こおひいがすきです", "コーヒーが すきです", true],
+  ["おとうさん", "おとーさん", true],
+  ["よろしくお願いします", "よろしく おねがいします", true],
+  ["よろしくおねがいしま", "よろしく おねがいします", true],
+  ["あのひとはせんせいです", "あのひとは せんせいです", true],
+  ["3時です", "さんじです", true],
+  ["今日は", "こんにちは", true],
+  ["ねこ", "ねこ", true],
+  ["わたしはいぬです", "わたしは ねこです", false],
+  ["はい", "いいえ", false],
+  ["ねご", "ねこ", false],
+  ["せんせいです", "がくせいです", false],
+  ["コーヒーがきらいです", "コーヒーが すきです", false],
+  ["", "はじめまして", false],
+  // The hero's name ({name}, or letters once filled in) takes whatever is said there.
+  ["こんにちは。わたしの なまえは アールジェイです", "こんにちは。わたしの なまえは {name}です。", true],
+  ["こんにちは。わたしの なまえは です", "こんにちは。わたしの なまえは Rjcaです。", true],
+  ["こんにちは。わたしの なまえは アールジェイでした", "こんにちは。わたしの なまえは Rjcaです。", true],
+  ["こんにちは。あなたの なまえは なんですか", "こんにちは。わたしの なまえは Rjcaです。", false],
+  // A goal with no kana (the game's romaji goal unresolved) never matches.
+  ["konnichiha", "konnichiha", false],
+  ["こんにちは", "konnichiha", false],
+  // Kanji a recognizer writes for content words.
+  ["仕事は9時からです", "しごとは くじからです。", true],
+  ["本日は大きな会議があります", "ほんじつは おおきな かいぎが あります。", true],
+  ["銀行で働いています", "ぎんこうで はたらいて います。", true],
+  ["何のお仕事ですか", "なんの おしごとですか。", true],
+  ["100円です", "ひゃくえんです。", true]
+];
+
+let bad = 0;
+// Every Japanese line of the game must match itself when said as shown.
+globalThis.window = {};
+const dataFile = path.join(here, "..", "assets", "js", "language-hell-ja-data.js");
+const LINES = new Set();
+if (fs.existsSync(dataFile)) {
+  require(dataFile);
+  (function walk(o) {
+    if (Array.isArray(o)) o.forEach(walk);
+    else if (o && typeof o === "object") {
+      if (typeof o.ja === "string") LINES.add(o.ja);
+      Object.values(o).forEach(walk);
+    }
+  })(globalThis.window.LANGUAGE_HELL_DATA_JA);
+}
+delete globalThis.window;
+LINES.forEach((l) => {
+  const shown = l.replace(/\{name\}/g, "Rjca");
+  if (!J.score(shown, l).pass) {
+    bad += 1;
+    console.error("FAIL line does not match itself:", l);
+  }
+});
+CASES.forEach(([heard, goal, want]) => {
+  const r = J.score(heard, goal);
+  if (r.pass !== want) {
+    bad += 1;
+    console.error("FAIL", JSON.stringify(heard), "vs", JSON.stringify(goal), "score", r.score.toFixed(2), "want pass", want);
+  }
+});
+const words = path.join(here, "..", "assets", "models", "vosk-model-small-ja-0.22.kana.txt");
+if (fs.existsSync(words)) {
+  const set = new Set(fs.readFileSync(words, "utf8").split("\n"));
+  ["わたしは ねこです。", "よろしく おねがいします！", "ぶちょうは こわいです"].concat([...LINES]).forEach((l) => {
+    const seg = J.segment(l, (w) => set.has(w)).filter((w) => w !== "[unk]");
+    if (seg.join("") !== l.replace(/\{name\}/g, "").replace(/[^ぁ-ゖァ-ヺー]/g, "")) {
+      bad += 1;
+      console.error("FAIL segment", l, "->", seg.join(" "));
+    }
+  });
+}
+if (bad) process.exit(1);
+console.log("ok: " + CASES.length + " kana matcher checks, " + LINES.size + " game lines" + (fs.existsSync(words) ? " + grammar splits" : "") + ".");
