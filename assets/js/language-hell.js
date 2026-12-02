@@ -114,6 +114,7 @@
   // Wrong-key flash on the targeted label (null target = the nearest labels).
   let missFlash = 0;
   let keyBusyShown = false;
+  let lowLifeHinted = false;
   let missMon = null;
   let leftPanel = null;
   let rightPanel = null;
@@ -4411,7 +4412,17 @@
       fillSummary(els.dead.querySelector(".hell-summary"));
       fillCalmHint();
       save();
-    } else sfx.hurt();
+    } else {
+      sfx.hurt();
+      // Once per visit: when life gets low, say which key drinks a healing potion.
+      if (!lowLifeHinted && hero.life < hero.maxLife * 0.35 && Array.isArray(hero.belt)) {
+        const slot = hero.belt.findIndex(function (it) { return it && it.id === "heal"; });
+        if (slot >= 0) {
+          lowLifeHinted = true;
+          toast(t("lowLifeHint", { n: slot + 1 }));
+        }
+      }
+    }
     refreshHud();
     return stun;
   }
