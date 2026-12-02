@@ -6,7 +6,8 @@
  * Shape (read by language-hell.js, checked by tools/language-hell-check.mjs):
  *   talks[talk][floor] = [{ ja, romaji, en, kr }]   same talk ids and floors as DATA.talks
  *   tutor              = { ja, romaji, en, kr }       the Chronicler's practice line ({name} allowed)
- *   words[English]     = { ja, romaji, en, kr }       object words (Open, Smash, Close, Drink, Pray)
+ *   words[English]     = { ja, romaji, en, kr }       object words (Open, Smash, Close, Drink, Pray) and
+ *                                                    the Simplify spell chant
  * ja: kana only on floor 1 (spaces between words are fine, punctuation is skipped).
  * romaji: Hepburn as the learner types it (spaces allowed); it must complete the kana line.
  * en / kr: the meaning shown in the UI language.
@@ -19,7 +20,8 @@ window.LANGUAGE_HELL_DATA_JA = {
     Close: { ja: "しめる", romaji: "shimeru", en: "close", kr: "닫다" },
     Smash: { ja: "わる", romaji: "waru", en: "smash", kr: "부수다" },
     Drink: { ja: "のむ", romaji: "nomu", en: "drink", kr: "마시다" },
-    Pray: { ja: "いのる", romaji: "inoru", en: "pray", kr: "기도하다" }
+    Pray: { ja: "いのる", romaji: "inoru", en: "pray", kr: "기도하다" },
+    Simplify: { ja: "かんたんに", romaji: "kantanni", en: "simply", kr: "간단하게" }
   },
   talks: {
     zombie: {
