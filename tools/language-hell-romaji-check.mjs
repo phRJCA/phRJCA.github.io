@@ -52,7 +52,10 @@ export function runRomajiChecks() {
     ["いってきます", "ittekimasu"], ["いってらっしゃい", "itterasshai"], ["いってらっしゃい", "itterassyai"],
     ["ちょっと", "chotto"], ["ちょっと", "tyotto"], ["きっぷ", "kippu"], ["ろっぴゃく", "roppyaku"],
     ["おねえさん", "oneesan"], ["おとうさん", "otousan"], ["せんせい", "sensei"], ["せんせい", "sennsei"],
-    ["を", "o"], ["を", "wo"], ["へ", "he"], ["は", "ha"]
+    ["を", "o"], ["を", "wo"], ["へ", "he"], ["は", "ha"],
+    // Word-final particles also take wa / e.
+    ["こんにちは。", "konnichiwa"], ["わたしは ボブです。", "watashiwabobudesu"], ["がっこうへ いきます。", "gakkoueikimasu"],
+    ["は", "wa"], ["へ", "e"], ["こんばんは", "konbanwa"]
   ];
   for (const [line, typed] of complete) {
     check(R.isComplete(line, typed.replace(/,/g, "")), `romaji: "${typed}" should complete "${line}"`);
@@ -67,7 +70,7 @@ export function runRomajiChecks() {
   const wrong = [
     ["こんにちは", "konich"], ["こんにちは", "kx"], ["しんぶん", "shimbun"], ["げんいん", "genin"],
     ["ほんや", "honya"], ["きんようび", "kinyoubi"], ["ほんを", "hono"], ["がっこう", "gakou"], ["きって", "kite"],
-    ["コーヒー", "kohi"], ["コーヒー", "kooh"], ["は", "wa"], ["へ", "e"], ["つ", "tsa"],
+    ["コーヒー", "kohi"], ["コーヒー", "kooh"], ["はい", "wai"], ["へや", "eya"], ["ハ", "wa"], ["はな", "wana"], ["つ", "tsa"],
     ["ちゃ", "chya"], ["しゃ", "shya"], ["ふ", "pu"], ["ん", "m"], ["あ", "b"], ["はい", "haii"]
   ];
   for (const [line, typed] of wrong) {
