@@ -492,7 +492,35 @@
   function newRecognizer(rate, gram) {
     const grammar = gram.map(function (g) { return g.phrase; });
     grammar.push("[unk]");
-    return new voskModel.KaldiRecognizer(rate, JSON.stringify(grammar));
+    const rec = new voskModel.KaldiRecognizer(rate, JSON.stringify(grammar));
+    // Word timings: how long an [unk] at the edge lasted (an onset blip or a whole sentence).
+    try { rec.setWords(true); } catch (err) { /* older vosk-browser: no timings */ }
+    return rec;
+  }
+
+  // How long the press was loud: 4096-sample blocks whose level is at least a quarter of the
+  // loudest block. Vosk's answer must explain most of that (a sentence decoded as one short word
+  // plus silence is no match).
+  function loudness() {
+    const blocks = [];
+    return {
+      add: function (data, rate) {
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) sum += data[i] * data[i];
+        blocks.push({ rms: Math.sqrt(sum / Math.max(1, data.length)), sec: data.length / rate });
+      },
+      seconds: function () {
+        let peak = 0;
+        blocks.forEach(function (b) { peak = Math.max(peak, b.rms); });
+        if (!peak) return 0;
+        return blocks.reduce(function (a, b) { return a + (b.rms >= peak / 4 ? b.sec : 0); }, 0);
+      }
+    };
+  }
+  // Seconds from the first to the last word Vosk heard (not [unk]).
+  function wordSpan(words) {
+    const w = (words || []).filter(function (x) { return x.word !== "[unk]"; });
+    return w.length ? w[w.length - 1].end - w[0].start : 0;
   }
 
   function voskStart(track, gram) {
@@ -500,17 +528,19 @@
     const Ctx = window.AudioContext || window.webkitAudioContext;
     const ctx = new Ctx();
     const rec = newRecognizer(ctx.sampleRate, gram);
-    const v = { ctx: ctx, rec: rec, segs: [], waiters: [] };
+    const v = { ctx: ctx, rec: rec, segs: [], words: [], waiters: [], loud: loudness() };
     rec.on("result", function (m) {
       if (v.dead) return; // a late answer must not leak into the next press
       const t = (m && m.result && m.result.text) || "";
       if (t) v.segs.push(t);
+      if (m && m.result && m.result.result) v.words = v.words.concat(m.result.result);
       v.waiters.splice(0).forEach(function (w) { w(); });
     });
     const src = ctx.createMediaStreamSource(new MediaStream([track]));
     const node = ctx.createScriptProcessor(4096, 1, 1);
     node.onaudioprocess = function (e) {
       try { rec.acceptWaveform(e.inputBuffer); } catch (err) { /* recognizer gone */ }
+      v.loud.add(e.inputBuffer.getChannelData(0), e.inputBuffer.sampleRate);
     };
     src.connect(node);
     node.connect(ctx.destination);
@@ -529,7 +559,7 @@
     try { v.node.disconnect(); v.src.disconnect(); } catch (err) { /* ignore */ }
     try { v.rec.remove(); } catch (err) { /* ignore */ }
     v.ctx.close();
-    return voskLine(v.segs, gram);
+    return voskLine(v.segs, gram, v.words, v.loud.seconds());
   }
 
   let web = null;
@@ -657,12 +687,15 @@
     const gram = grammarOf(lines);
     const rec = newRecognizer(audio.sampleRate, gram);
     const segs = [];
+    let words = [];
+    const loud = loudness();
     let final = false;
     let finish = null;
     const done = new Promise(function (resolve) { finish = resolve; });
     rec.on("result", function (m) {
       const t = (m && m.result && m.result.text) || "";
       if (t) segs.push(t);
+      if (m && m.result && m.result.result) words = words.concat(m.result.result);
       if (final) finish();
     });
     // Fed in 4096-sample blocks like the microphone path (one big buffer loses the start of
@@ -673,6 +706,7 @@
       const n = Math.min(4096, total - i);
       const blk = new AudioBuffer({ length: n, sampleRate: audio.sampleRate, numberOfChannels: 1 });
       if (i < data.length) blk.copyToChannel(data.subarray(i, Math.min(data.length, i + n)), 0);
+      loud.add(blk.getChannelData(0), audio.sampleRate);
       rec.acceptWaveform(blk);
     }
     const t0 = performance.now();
@@ -681,7 +715,8 @@
     await Promise.race([done, new Promise(function (r) { setTimeout(r, 10000); })]);
     const finalMs = Math.round(performance.now() - t0);
     try { rec.remove(); } catch (err) { /* ignore */ }
-    return { text: voskLine(segs, gram), raw: segs.join(" | "), finalMs: finalMs, grammar: gram.length };
+    const loudSec = loud.seconds();
+    return { text: voskLine(segs, gram, words, loudSec), raw: segs.join(" | "), words: words, loudSec: loudSec, span: wordSpan(words), finalMs: finalMs, grammar: gram.length };
   }
 
   Object.assign(api, {
