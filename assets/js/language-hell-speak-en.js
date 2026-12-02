@@ -77,15 +77,22 @@
   }
   // Vosk's own words, read leniently for one goal (hands-free, when it named no line exactly):
   // "[unk]" dropped, "good bye" joined to "goodbye", small words the line does not have dropped
-  // ("i am a sorry"), and a line word said more times than the line has it ("good morning good").
+  // ("i am a sorry"), a line word said more times than the line has it ("good morning good"),
+  // a false start ("good goodbye") and a two-word line turned round ("morning good").
   // One-word lines only get the joining ("you are welcome" is not "welcome").
   function looseWords(heard, want) {
     const joined = [];
     for (let i = 0; i < heard.length; i += 1) {
       const pair = i + 1 < heard.length ? heard[i] + heard[i + 1] : "";
-      if (pair && want.indexOf(pair) >= 0) { joined.push(pair); i += 1; } else joined.push(heard[i]);
+      const next = heard[i + 1] || "";
+      if (pair && want.indexOf(pair) >= 0) { joined.push(pair); i += 1; }
+      // A false start: "good goodbye".
+      else if (next.length > heard[i].length && next.indexOf(heard[i]) === 0 && want.indexOf(heard[i]) < 0) continue;
+      else joined.push(heard[i]);
     }
     if (want.length < 2) return joined;
+    // Vosk's grammar is a word list, so a two-word line can come back turned round ("morning good").
+    if (want.length === 2 && joined.length === 2 && joined[0] === want[1] && joined[1] === want[0]) return want.slice();
     const used = {};
     return joined.filter(function (h) {
       if (h === "unk") return false;

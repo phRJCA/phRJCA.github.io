@@ -3364,13 +3364,36 @@
   // is not in reach, the plain recognizer (which only knows the lines in reach) forced it onto
   // one that is: strike nothing.
   let allLineCands = null;
-  function outOfReach(checkRaw, cands) {
-    if (!checkRaw) return false;
+  function checkStrike(checkRaw, cands) {
+    if (!checkRaw) return null;
     if (!allLineCands) allLineCands = englishLines().map(function (g) { return { goal: g, other: true }; });
     const mine = cands.map(function (c) { return norm(c.goal); });
     const pool = cands.concat(allLineCands.filter(function (c) { return mine.indexOf(c.goal) < 0; }));
     const b = speakMatch(checkRaw, pool);
-    return !!(b && b.pass && !b.mon && !b.obj);
+    return b && b.pass ? b : null;
+  }
+  function outOfReach(checkRaw, cands) {
+    const b = checkStrike(checkRaw, cands);
+    return !!(b && !b.mon && !b.obj);
+  }
+  // A one-word line ("hi") when the all-lines recognizer heard none of it ("hey", "night"):
+  // accented "bye" comes back as "hi" (240 accented clips, hands-free: wrong 5 -> 1,
+  // out-of-reach 10 -> 2, struck 174 -> 168).
+  function checkDisagrees(checkRaw, goal) {
+    const want = goalWords(goal);
+    if (want.length > 1) return false;
+    const heard = spokenWords(checkRaw || "").filter(function (w) { return w !== "unk"; });
+    if (!heard.length) return false;
+    return !heard.some(function (h) { return want.some(function (w) { return sameWord(h, w) || w.indexOf(h) === 0; }); });
+  }
+  // May hands-free strike `text` now? Not when the all-lines recognizer heard another line or
+  // disagrees; early (before the end of the utterance), only once it names the same line.
+  function handsOk(text, checkRaw, cands, early) {
+    const b = speakMatch(text, cands);
+    if (!b || !b.pass || outOfReach(checkRaw, cands) || checkDisagrees(checkRaw, b.goal)) return false;
+    if (!early) return true;
+    const c = checkStrike(checkRaw, cands);
+    return !!(c && c.goal === b.goal);
   }
 
   function earlyPick(st, cands) {
@@ -3393,7 +3416,7 @@
     if (!text) return "";
     const b = speakMatch(text, cands);
     if (!b || !b.pass || lineContinues(text, cands)) return "";
-    if (st.handsFree && outOfReach(st.checkRaw, cands)) return "";
+    if (st.handsFree && !handsOk(text, st.checkRaw, cands, true)) return "";
     return text;
   }
 
@@ -3465,11 +3488,10 @@
     speakIndicator();
     if (mode !== "play" || !r || !(r.text || r.voskRaw)) return;
     const cands = speakTargets();
-    if (outOfReach(r.checkRaw, cands)) return;
     // No exact line: what Vosk heard, read leniently (240 accented clips: 158 -> 172 struck,
     // wrong 5 -> 5, out-of-reach 8 -> 9).
     const b = r.text ? speakMatch(r.text, cands) : speakMatch(r.voskRaw, cands, true);
-    if (b && b.pass) onHeard(r.text || b.goal);
+    if (b && b.pass && handsOk(b.goal, r.checkRaw, cands, false)) onHeard(r.text || b.goal);
   }
   // Several times a second: keep the microphone open while Speak mode can be used, tell the
   // engine which lines are in reach (it builds the recognizer before the press), and move the
@@ -10701,6 +10723,37 @@
           const b = v.line && !veto ? speakMatch(v.line, cands) : null;
           const f = v.raw && !veto ? speakMatch(v.raw, cands, decoys === "check") : null;
           return { raw: v.raw, checkRaw: vs[1] ? vs[1].raw : "", goal: b && b.pass ? b.goal : "", fuzzy: f && f.pass ? f.goal : "" };
+        });
+      },
+      // Hands-free test: listen on `track` for `lines` and decide as the game does; resolves with
+      // the first decision ({ text, goal, pass, early, at }) or null after `ms`.
+      speakHands: function (track, lines, ms) {
+        const cands = lines.map(function (l) { return { goal: norm(l, hero.name), obj: true }; });
+        speakTest = true;
+        return SPEAK.warm(track).then(function () {
+          SPEAK.prepare(lines);
+          return new Promise(function (resolve) {
+            let over = false;
+            const decide = function (text, early, st) {
+              if (over) return;
+              over = true;
+              const b = text ? speakMatch(text, cands) : null;
+              SPEAK.handsFree(false);
+              resolve({ text: text, goal: b ? b.goal : "", pass: !!(b && b.pass), early: early, at: performance.now(), raw: st ? st.voskRaw : "", checkRaw: st ? st.checkRaw : "" });
+            };
+            SPEAK.handsFree(true, {
+              update: function (st) {
+                const text = earlyPick(st, cands);
+                if (text) { SPEAK.finish(); decide(text, true, st); }
+              },
+              done: function (r) {
+                if (!r) return;
+                const b = r.text ? speakMatch(r.text, cands) : (r.voskRaw ? speakMatch(r.voskRaw, cands, true) : null);
+                if (b && b.pass && handsOk(b.goal, r.checkRaw, cands, false)) decide(r.text || b.goal, false, { voskRaw: r.voskRaw, checkRaw: r.checkRaw });
+              }
+            });
+            setTimeout(function () { decide("", false, null); }, ms || 4000);
+          });
         });
       },
       englishLines: englishLines,
