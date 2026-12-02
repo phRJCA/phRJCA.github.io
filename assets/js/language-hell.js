@@ -1497,7 +1497,7 @@
     const pre = it.prefix ? aff && aff.prefix && aff.prefix[it.prefix] && aff.prefix[it.prefix][l] : "";
     const suf = it.suffix ? aff && aff.suffix && aff.suffix[it.suffix] && aff.suffix[it.suffix][l] : "";
     if ((it.prefix && !pre) || (it.suffix && !suf)) return it.name;
-    if (l === "jp") return (suf ? suf + "の " : "") + (pre || "") + base;
+    if (l === "jp") return (suf ? suf + "の" : "") + (pre || "") + base;
     return (suf ? suf + "의 " : "") + (pre ? pre + " " : "") + base;
   }
   function labelOf(it) {
