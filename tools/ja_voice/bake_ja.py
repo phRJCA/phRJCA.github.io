@@ -5,7 +5,8 @@
   lines  every Japanese line per voice -> assets/audio/language-hell/voice-lines-ja/<who>/<slug>.mp3
          + manifest.json. Lines come from assets/js/language-hell-ja-data.js
          (DATA_JA.talks[talk][floor] = [{ja, romaji, en, kr}], plus the warrior echo of every line);
-         until that file exists, a few SAMPLE lines are used.
+         until that file exists, a few SAMPLE lines are used ($LH_DATA_JA points at another copy).
+         Town greetings (DATA_JA.town.<npc>Talk) are baked for the town voices too.
 
 Slugs come from the game's own romaji module (LANGUAGE_HELL_ROMAJI.clipSlug in
 assets/js/language-hell-romaji.js, or $LH_ROMAJI_JS), so the bake and the game always agree.
@@ -17,7 +18,8 @@ voice swapped. Clips no line uses any more are removed.
 
 usage (from the site checkout; needs Metal, so run outside a sandbox):
   /Users/rjca/RJCA/RJCA-projects/voice-lines/.venv-ai/bin/python tools/ja_voice/bake_ja.py [kana] [lines] [who ...] [--check]
-  --check  transcribe each new clip with the local whisper-small and report mismatches (slow)
+  --check  transcribe each new clip with the local whisper-small (slow, ~10 s a clip on CPU)
+  check [who ...] [--per=2]   whisper the first few baked clips per voice and print line -> heard
 """
 import json
 import os
@@ -36,7 +38,7 @@ import creature_voices as cv  # noqa: E402
 AUDIO = os.path.join(SITE, "assets", "audio", "language-hell")
 KANA_DIR = os.path.join(AUDIO, "kana")
 LINES_DIR = os.path.join(AUDIO, "voice-lines-ja")
-DATA_JA = os.path.join(SITE, "assets", "js", "language-hell-ja-data.js")
+DATA_JA = os.environ.get("LH_DATA_JA") or os.path.join(SITE, "assets", "js", "language-hell-ja-data.js")
 ROMAJI_JS = os.environ.get("LH_ROMAJI_JS") or os.path.join(SITE, "assets", "js", "language-hell-romaji.js")
 
 MONSTER_DB, TOWN_DB, KANA_DB = -20.0, -22.0, -20.0
@@ -155,7 +157,7 @@ def ja_lines():
                 "const D=Object.values(c.window).find(v=>v&&v.talks);const o={};"
                 "const say=l=>typeof l==='string'?l:(l.kana||l.ja);"
                 "for(const k in D.talks)o[k]=[...new Set([].concat(...Object.values(D.talks[k])).map(say))];"
-                "if(D.town)for(const k in D.town){const v=D.town[k];o[k]=[].concat(v).map(say);}"
+                "if(D.town)for(const k in D.town){o[k.replace(/Talk$/,'')]=[].concat(D.town[k]).map(say);}"
                 "console.log(JSON.stringify(o))")
         lines = node_json(code, DATA_JA)
     lines["warrior"] = sorted({x for w, v in lines.items() if w not in TOWN for x in v})
@@ -253,9 +255,24 @@ def bake_lines(only, check):
         print("silent per whisper:", bad)
 
 
+def check_baked(only, per):
+    """Whisper a few baked clips per voice; prints line -> heard for a human to compare."""
+    lines = ja_lines()
+    sl = slugs(sorted({x for v in lines.values() for x in v}))
+    for who in sorted(lines):
+        if only and who not in only:
+            continue
+        for text in lines[who][:per]:
+            f = os.path.join(LINES_DIR, who, sl[text] + ".mp3")
+            print(f"  {who:10s} {text}  ->  {js.hear(f) if os.path.exists(f) else 'MISSING'}", flush=True)
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     check = "--check" in sys.argv
+    if args and args[0] == "check":
+        per = int(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--per=")), 2))
+        return check_baked(set(args[1:]), per)
     modes = {a for a in args if a in ("kana", "lines")} or {"kana", "lines"}
     only = {a for a in args if a not in ("kana", "lines")}
     if "kana" in modes:
