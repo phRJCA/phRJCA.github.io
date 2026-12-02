@@ -187,7 +187,8 @@
       if (u.kind !== "kana" || (u.text !== "は" && u.text !== "へ")) continue;
       const nx = raw[k + 1];
       if (nx && nx.kind !== "skip") continue;
-      u.spell = u.spell.concat(u.text === "は" ? ["wa"] : ["e"]);
+      u.particle = u.text === "は" ? "wa" : "e";
+      u.spell = u.spell.concat([u.particle]);
     }
     // っ joins the next typed unit: "kka", "tchi"/"cchi", or x/l small tsu + the unit.
     const units = [];
@@ -256,7 +257,8 @@
         const u = units[ii];
         for (let s = 0; s < u.spell.length; s += 1) {
           const sp = u.spell[s];
-          if (needCons && /^[aiueoy']/.test(sp)) continue;
+          // ん + particle へ: "ne" (a single n, then the particle as said) is fine too.
+          if (needCons && /^[aiueoy']/.test(sp) && !(u.particle === "e" && sp === "e")) continue;
           let r = null;
           if (rest.length >= sp.length) {
             if (rest.slice(0, sp.length) === sp) {
@@ -317,20 +319,21 @@
     return matchPrefix(line, typed).complete;
   }
 
-  function toRomaji(line) {
-    return romajiOfUnits(tokenize(line), Infinity);
+  // opts.particles: spell word-final は / へ as said ("wa" / "e"), as the learner romaji in the data does.
+  function toRomaji(line, opts) {
+    return romajiOfUnits(tokenize(line), Infinity, opts && opts.particles);
   }
   // The canonical romaji of the part of a line already typed (whatever spelling was used),
   // as a prefix of toRomaji(line): lets a hint show how far the player is.
-  function romajiDone(line, typed) {
+  function romajiDone(line, typed, opts) {
     const m = matchPrefix(line, typed);
     if (!m.ok || !m.units) return "";
-    const full = toRomaji(line);
-    const part = romajiOfUnits(tokenize(line), m.units);
+    const full = toRomaji(line, opts);
+    const part = romajiOfUnits(tokenize(line), m.units, opts && opts.particles);
     // Keep a trailing word break only if the full romaji has it there.
     return full.slice(0, part.length + (full.charAt(part.length) === " " ? 1 : 0));
   }
-  function romajiOfUnits(units, count) {
+  function romajiOfUnits(units, count, particles) {
     let out = "";
     units.slice(0, count).forEach(function (u) {
       if (u.kind === "skip") {
@@ -339,7 +342,7 @@
         return;
       }
       if (u.kind === "unknown") return;
-      out += u.canon || u.spell[0] || "";
+      out += (particles && u.particle) || u.canon || u.spell[0] || "";
     });
     return out.replace(/\s+/g, " ").trim();
   }
@@ -359,6 +362,37 @@
     return tokenize(line).filter(function (u) { return u.kind === "unknown"; }).map(function (u) { return u.text; });
   }
 
+  // A line cut into display pieces for furigana: [{ text, reading, start, end }], where reading
+  // is the kana of a kanji word (null for plain text) and start/end are display offsets.
+  // 私[わたし]は 学生[がくせい]。 -> [私/わたし 0-1] [は  1-3] [学生/がくせい 3-5] [。 5-6]
+  const segCache = new Map();
+  function segments(line) {
+    const key = String(line || "");
+    let segs = segCache.get(key);
+    if (segs) return segs;
+    segs = [];
+    let at = 0;
+    let last = 0;
+    const push = function (text, reading) {
+      if (!text) return;
+      segs.push({ text: text, reading: reading, start: at, end: at + text.length });
+      at += text.length;
+    };
+    key.replace(RUBY, function (all, base, kana, pos) {
+      push(key.slice(last, pos), null);
+      push(base, kana);
+      last = pos + all.length;
+      return all;
+    });
+    push(key.slice(last), null);
+    if (segCache.size > 2000) segCache.clear();
+    segCache.set(key, segs);
+    return segs;
+  }
+  function hasRuby(line) {
+    return segments(line).some(function (sg) { return sg.reading; });
+  }
+
   // Can typed (a prefix being built) still match line? Cheap wrapper for targeting.
   function accepts(line, typed) {
     return matchPrefix(line, typed).ok;
@@ -375,6 +409,8 @@
     untypeable: untypeable,
     displayText: displayText,
     readingText: readingText,
+    segments: segments,
+    hasRuby: hasRuby,
     tokenize: tokenize
   };
   if (root) root.LANGUAGE_HELL_ROMAJI = API;

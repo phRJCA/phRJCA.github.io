@@ -47,8 +47,28 @@ const CASES = [
   ["本日は大きな会議があります", "ほんじつは おおきな かいぎが あります。", true],
   ["銀行で働いています", "ぎんこうで はたらいて います。", true],
   ["何のお仕事ですか", "なんの おしごとですか。", true],
-  ["100円です", "ひゃくえんです。", true]
+  ["100円です", "ひゃくえんです。", true],
+  // Lines with their own readings (日本[にほん]): kana or the same kanji both match.
+  ["日本人です", "日本人[にほんじん]です。", true],
+  ["にほんじんです", "日本人[にほんじん]です。", true],
+  ["東京に行きます", "東京[とうきょう]に いきます。", true],
+  ["きょうとに いきます", "東京[とうきょう]に いきます。", false]
 ];
+// The hint on a miss brackets what was not heard.
+[["わたしはいぬです", "わたしは ねこです。", "わたしは ［ねこ］です。"],
+  ["わたしは", "わたしは ねこです。", "わたしは ［ねこです］。"],
+  ["はじめまして", "はじめまして。", ""],
+  ["お仕事は なん", "お仕事[しごと]は 何[なん]ですか。", "お仕事は 何［ですか］。"],
+  ["おしごとは", "お仕事[しごと]は 何[なん]ですか。", "お仕事は ［何（なん）ですか］。"],
+  ["わたしは がっこうに", "私[わたし]は 学校[がっこう]に 行[い]きます。", "私は 学校に ［行（い）きます］。"],
+  // Another line entirely: no bracket hint (the plain miss message shows).
+  ["さようなら", "お仕事[しごと]は 何[なん]ですか。", ""]].forEach(([heard, goal, want]) => {
+  const got = J.missHint(heard, goal);
+  if (got !== want) {
+    console.error("FAIL missHint", heard, goal, "->", JSON.stringify(got), "want", JSON.stringify(want));
+    process.exitCode = 1;
+  }
+});
 
 let bad = 0;
 // Every Japanese line of the game must match itself when said as shown.
