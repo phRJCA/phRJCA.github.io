@@ -2161,7 +2161,7 @@
     if (mean) html += "<p class=\"hell-peek-mean\">" + esc(mean) + "</p>";
     if (e && e.ex && e.ex.ja) {
       html += "<p class=\"hell-peek-ex\">" + rubyHtml(e.ex.ja, null, true) + "</p>";
-      const exg = [romajiMode !== "off" ? (e.ex.romaji || ROMAJI.toRomaji(e.ex.ja)) : "", gl(e.ex)].filter(Boolean).join(" · ");
+      const exg = [romajiMode !== "off" ? (e.ex.romaji || ROMAJI.toRomaji(e.ex.ja, { particles: true })) : "", gl(e.ex)].filter(Boolean).join(" · ");
       if (exg) html += "<p class=\"hell-peek-gloss\">" + esc(exg) + "</p>";
     }
     return html;
@@ -3139,7 +3139,7 @@
     if (SPEAK_JA.tidy) text = SPEAK_JA.tidy(text);
     const shown = SPEAK_JA.plain(text);
     const kana = SPEAK_JA.plain(SPEAK_JA.kanaText(text));
-    const romaji = romajiMode === "off" || (romajiMode === "auto" && KANA && KANA.knowsLine(kana)) ? "" : ROMAJI.toRomaji(kana);
+    const romaji = romajiMode === "off" || (romajiMode === "auto" && KANA && KANA.knowsLine(kana)) ? "" : ROMAJI.toRomaji(kana, { particles: true });
     return shown + (kana !== shown ? " (" + kana + ")" : "") + (romaji ? " · " + romaji : "");
   }
   // A miss in Japanese: the target line with the part not heard in ［ ］.
@@ -9532,7 +9532,7 @@
     // The chant to type: "Simplify", or in Japanese study its kana word with romaji.
     const chant = objWord("Simplify");
     const chantWord = isJa() && DATA_JA && DATA_JA.words && DATA_JA.words.Simplify;
-    const chantRomaji = !isKanaLine(chant) ? "" : (chantWord && chantWord.romaji) || ROMAJI.toRomaji(chant);
+    const chantRomaji = !isKanaLine(chant) ? "" : (chantWord && chantWord.romaji) || ROMAJI.toRomaji(chant, { particles: true });
     how.appendChild(document.createTextNode(t("spellCastHow", {
       s: t("simplify"),
       w: chantRomaji ? chant + " (" + chantRomaji + ")" : chant
