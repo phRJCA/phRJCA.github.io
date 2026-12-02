@@ -1742,6 +1742,19 @@
       ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
+      // Death, trial-complete and talk cards: put focus on the main button so Enter
+      // works without reaching for the mouse (the game ignores keys there).
+      // Half a second later, so an Enter already on its way during a fight doesn't
+      // skip the card (the death card carries the Calm-mode hint).
+      if ((id === "dead" || id === "won" || id === "talk") && els[id]) {
+        const card = els[id];
+        setTimeout(function () {
+          const main = card.querySelector(".quiz-btn.primary");
+          if (main && !card.hidden) {
+            try { main.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+          }
+        }, id === "talk" ? 0 : 500);
+      }
     } else {
       modals.forEach(function (k) {
         if (els[k]) els[k].hidden = true;
