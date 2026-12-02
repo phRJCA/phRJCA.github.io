@@ -423,7 +423,7 @@ if (DATA_JA && DATA_JA.talks) {
   const jaLinesAll = new Set();
   for (const packs of Object.values(DATA_JA.talks)) for (const list of Object.values(packs)) (list || []).forEach((e) => e && e.ja && jaLinesAll.add(e.ja));
   Object.values(DATA_JA.town || {}).forEach((e) => e && e.ja && jaLinesAll.add(e.ja));
-  for (const l of jaLinesAll) check(typeof WRITTEN[l] === "string", `ja-written: no written form for "${l}" (add it to tools/language-hell-ja-written.json)`);
+  for (const l of jaLinesAll) check(typeof WRITTEN[l] === "string" || Array.isArray(WRITTEN[l]), `ja-written: no written form for "${l}" (add it to tools/language-hell-ja-written.json)`);
   for (const k of Object.keys(WRITTEN)) check(jaLinesAll.has(k), `ja-written: "${k}" is not a DATA_JA line any more`);
   const prevWindow = globalThis.window;
   globalThis.window = window;
@@ -432,10 +432,12 @@ if (DATA_JA && DATA_JA.talks) {
   globalThis.window = prevWindow;
   if (SJ && SJ.score) {
     const misses = [];
-    for (const [goal, heard] of Object.entries(WRITTEN)) {
+    for (const [goal, forms] of Object.entries(WRITTEN)) {
       if (!jaLinesAll.has(goal)) continue;
-      const r = SJ.score(heard, goal);
-      if (!r.pass) misses.push(`${heard} (read ${r.heard}, want ${r.want})`);
+      for (const heard of [].concat(forms)) {
+        const r = SJ.score(heard, goal);
+        if (!r.pass) misses.push(`${heard} (read ${r.heard}, want ${r.want})`);
+      }
     }
     if (misses.length) console.log(`note speak-ja: ${misses.length} lines fail as a recognizer writes them: ` + misses.join("; "));
   }
