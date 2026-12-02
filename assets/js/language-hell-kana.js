@@ -1368,7 +1368,9 @@
     // mixes in only a few due ones, so the pile would keep growing.
     const due = dueList().length;
     const first = f >= 0 && due >= REVIEW_FIRST;
-    drill = { row: Math.max(0, f), review: f < 0 || first, words: false, cur: null, banner: first ? t("kanaReviewFirst", { n: due }) : "", state: "ask" };
+    // Very first visit: one line on how the school works (cleared by the first answer).
+    const fresh = !ALL.some(function (u) { const s = peek(u); return s && s.s; });
+    drill = { row: Math.max(0, f), review: f < 0 || first, words: false, cur: null, banner: first ? t("kanaReviewFirst", { n: due }) : fresh ? t("kanaWelcome") : "", state: "ask" };
     view = f < 0 ? "hira" : ROWS[f].script;
     newPrompt();
     render();
