@@ -9065,8 +9065,13 @@
   function resize() {
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.max(640, Math.floor(rect.width * dpr));
-    canvas.height = Math.max(360, Math.floor(rect.height * dpr));
+    // One scale for both sides: a minimum bitmap size applied to only one side
+    // stretched the picture on narrow phones (circles drawn as ovals).
+    const w = Math.max(1, rect.width);
+    const h = Math.max(1, rect.height);
+    const sc = Math.max(dpr, 640 / w, 360 / h);
+    canvas.width = Math.floor(w * sc);
+    canvas.height = Math.floor(h * sc);
     zoom = zoomSteps()[nearestZoomIndex()];
   }
 
