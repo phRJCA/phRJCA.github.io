@@ -1100,6 +1100,8 @@
     if (open && exampleUrl(ex)) {
       ja.classList.add("is-hear");
       ja.title = t("kanaHearEx");
+      ja.setAttribute("role", "button");
+      ja.tabIndex = 0;
     }
     els.ex.appendChild(ja);
     if (open) {
@@ -1358,7 +1360,7 @@
     });
     els.big.addEventListener("click", function () { if (drill && drill.cur) hear(drill.cur); });
     if (els.ex) {
-      els.ex.addEventListener("click", function (e) {
+      const hearEx = function (e) {
         if (!drill || !drill.ex || !e.target.closest || !e.target.closest(".is-hear")) return;
         if (host && host.muted && host.muted()) {
           flash(t("kanaMuted"), 2600);
@@ -1368,6 +1370,12 @@
         drill.exSaid = true;
         playUrl(exampleUrl(drill.ex));
         focusInput();
+      };
+      els.ex.addEventListener("click", hearEx);
+      els.ex.addEventListener("keydown", function (e) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        hearEx(e);
       });
     }
     els.tabs.forEach(function (b) {
