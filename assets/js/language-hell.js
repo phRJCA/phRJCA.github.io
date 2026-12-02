@@ -7186,7 +7186,7 @@
     const crect = canvas.getBoundingClientRect();
     const cssScale = canvas.width / Math.max(1, crect.width);
     const natural = 13 * zoom / cssScale;
-    const k = (Math.max(15, Math.min(19, natural)) / 13) * cssScale;
+    const k = (Math.max(labelMinPx(crect), Math.min(19, natural)) / 13) * cssScale;
     const vw = canvas.width / k;
     const vh = canvas.height / k;
     // Keep clear of the HUD: minimap, top info, side buttons, and the orbs/belt band.
@@ -7668,11 +7668,17 @@
 
   // The Simplify chant over the hero, in screen space at the same steady size as the
   // monster labels, with the next letter underlined.
+  // Smallest on-screen size (CSS px) for word labels: a bit smaller on very narrow
+  // phones, where 15px boxes have nowhere to go.
+  function labelMinPx(crect) {
+    return crect && crect.width < 400 ? 13 : 15;
+  }
+
   function drawCastLabel() {
     if (!casting || !level || !hero) return;
     const crect = canvas.getBoundingClientRect();
     const cssScale = canvas.width / Math.max(1, crect.width);
-    const k = (Math.max(15, Math.min(19, 13 * zoom / cssScale)) / 13) * cssScale;
+    const k = (Math.max(labelMinPx(crect), Math.min(19, 13 * zoom / cssScale)) / 13) * cssScale;
     const hp = iso(hero.px, hero.py);
     const wx = hp.x - cam.x + canvas.width / 2;
     const wy = hp.y - cam.y + canvas.height / 2 - 46;
@@ -7917,7 +7923,8 @@
     const span = range * 2 + 1;
     const rect = canvas.getBoundingClientRect();
     const scale = canvas.width / Math.max(1, rect.width);
-    const size = Math.round(Math.min(148, Math.max(112, rect.width * 0.16)) * scale);
+    // Very narrow phones: a smaller minimap so it clears the place box.
+    const size = Math.round(Math.min(148, Math.max(rect.width < 400 ? 90 : 112, rect.width * 0.16)) * scale);
     const cell = size / span;
     const x0 = canvas.width - size - Math.round(12 * scale);
     const y0 = Math.round(46 * scale);
