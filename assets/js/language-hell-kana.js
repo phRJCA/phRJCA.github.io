@@ -1202,14 +1202,26 @@
   }
 
   // The row's kana (or the open kanji) as dots: new, learning, learned.
+  // Kana rows have 3-9 dots; the open kanji can be 30+. Show a window of DOT_MAX around the
+  // current one ("…" where it is cut): the heading counts them all and the Chart lists them.
+  const DOT_MAX = 10;
   function renderDots(units, u) {
     els.dots.innerHTML = "";
-    units.forEach(function (k) {
+    let from = 0;
+    let to = units.length;
+    if (units.length > DOT_MAX) {
+      const at = Math.max(0, units.indexOf(u));
+      from = Math.max(0, Math.min(units.length - DOT_MAX, at - Math.floor(DOT_MAX / 2)));
+      to = from + DOT_MAX;
+    }
+    if (from > 0) els.dots.appendChild(el("span", "hell-kana-dot is-more", "…"));
+    units.slice(from, to).forEach(function (k) {
       const s = peek(k);
       const d = el("span", "hell-kana-dot" + (s && s.k ? " is-known" : s && s.s ? " is-learning" : "") + (k === u ? " is-cur" : ""), k);
       d.lang = "ja";
       els.dots.appendChild(d);
     });
+    if (to < units.length) els.dots.appendChild(el("span", "hell-kana-dot is-more", "…"));
   }
 
   // Gojūon layout: five columns with gaps where a row has fewer kana.
