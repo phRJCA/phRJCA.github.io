@@ -2451,7 +2451,7 @@
 .hell-pb-en rt,
 .hell-sum-list rt,
 .hell-bestiary-lines rt {
-  font-size: 0.58em;
+  font-size: max(0.6em, 10px);
   font-weight: 500;
   letter-spacing: 0;
   color: #c9b98f;
@@ -2462,6 +2462,7 @@
 .hell-sum-list ruby,
 .hell-bestiary-lines ruby {
   ruby-position: over;
+  ruby-align: center;
 }
 #talk-body:has(ruby),
 .hell-pb-en:has(ruby),
