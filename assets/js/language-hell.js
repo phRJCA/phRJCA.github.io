@@ -8160,13 +8160,22 @@
     }
     row(t("spellLevel"), lvl);
     row(t("mana"), mana);
-    row(t("damage"), t("spellNone"));
-    row(t("spellType"), t("magicSchool"));
-    row(t("spellCast"), t("simplify"));
     const help = document.createElement("p");
     help.className = "hell-book-help";
     help.textContent = t("simplifyHelp");
     els.bookInfo.appendChild(help);
+    // Say how to cast in plain steps rather than a stat row.
+    const how = document.createElement("p");
+    how.className = "hell-book-help hell-book-how";
+    const howK = document.createElement("strong");
+    howK.textContent = t("spellCast") + ": ";
+    how.appendChild(howK);
+    how.appendChild(document.createTextNode(t("spellCastHow", { s: t("simplify") })));
+    els.bookInfo.appendChild(how);
+    const where = document.createElement("p");
+    where.className = "hell-book-help";
+    where.textContent = t("spellWhere");
+    els.bookInfo.appendChild(where);
   }
 
   function openBook() {

@@ -733,7 +733,8 @@
   min-height: 12.5rem;
   padding: 0.55rem;
   background:
-    linear-gradient(90deg, #c4ae86 0 49%, #3a2410 49.5% 50.5%, #b89a72 51% 100%);
+    /* The fold sits in the gap between the slot page and the info page. */
+    linear-gradient(90deg, #c4ae86 0 8.02rem, #3a2410 8.02rem 8.18rem, #b89a72 8.18rem 100%);
   border: 1px solid #6a4a24;
   box-shadow: inset 0 0 18px rgba(60, 32, 8, 0.28);
 }
