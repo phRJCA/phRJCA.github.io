@@ -3347,6 +3347,19 @@
       return g !== f && g.indexOf(f + " ") === 0;
     });
   }
+  // Hands-free: the engine's second recognizer knows every game line. When it heard a line that
+  // is not in reach, the plain recognizer (which only knows the lines in reach) forced it onto
+  // one that is: strike nothing.
+  let allLineCands = null;
+  function outOfReach(checkRaw, cands) {
+    if (!checkRaw) return false;
+    if (!allLineCands) allLineCands = englishLines().map(function (g) { return { goal: g, other: true }; });
+    const mine = cands.map(function (c) { return norm(c.goal); });
+    const pool = cands.concat(allLineCands.filter(function (c) { return mine.indexOf(c.goal) < 0; }));
+    const b = speakMatch(checkRaw, pool);
+    return !!(b && b.pass && !b.mon && !b.obj);
+  }
+
   function earlyPick(st, cands) {
     if (!st.voiced || !cands.length) return "";
     const quiet = st.silentMs >= EARLY_QUIET_MS || (!!st.vosk && st.voskStableMs >= EARLY_STABLE_MS && st.silentMs > 0);
@@ -3367,6 +3380,7 @@
     if (!text) return "";
     const b = speakMatch(text, cands);
     if (!b || !b.pass || lineContinues(text, cands)) return "";
+    if (st.handsFree && outOfReach(st.checkRaw, cands)) return "";
     return text;
   }
 
@@ -3436,9 +3450,14 @@
   function onHandsDone(r) {
     speakLive = "";
     speakIndicator();
-    if (mode !== "play" || !r || !r.text) return;
-    const b = speakMatch(r.text);
-    if (b && b.pass) onHeard(r.text);
+    if (mode !== "play" || !r || !(r.text || r.voskRaw)) return;
+    const cands = speakTargets();
+    if (outOfReach(r.checkRaw, cands)) return;
+    // No exact line: what Vosk heard, matched loosely (240 accented clips: 141 -> 158 struck,
+    // no more wrong or out-of-reach strikes).
+    const text = r.text || r.voskRaw;
+    const b = speakMatch(text, cands);
+    if (b && b.pass) onHeard(text);
   }
   // Several times a second: keep the microphone open while Speak mode can be used, tell the
   // engine which lines are in reach (it builds the recognizer before the press), and move the
@@ -10576,12 +10595,17 @@
       },
       // Offline Speak test: an audio file through Vosk (no Chrome) and the game's matcher, with
       // `lines` in reach. decoys: true/false overrides the engine's default.
+      // decoys "check": the hands-free pair (plain picks, all-lines recognizer vetoes).
       speakFile: function (url, lines, decoys) {
-        const cands = lines.map(function (l) { return { goal: norm(l, hero.name) }; });
-        return SPEAK.voskFile(url, lines.map(function (l) { return norm(l, hero.name); }), decoys).then(function (v) {
-          const b = v.line ? speakMatch(v.line, cands) : null;
-          const f = v.raw ? speakMatch(v.raw, cands) : null;
-          return { raw: v.raw, goal: b && b.pass ? b.goal : "", fuzzy: f && f.pass ? f.goal : "" };
+        const cands = lines.map(function (l) { return { goal: norm(l, hero.name), obj: true }; });
+        const goals = lines.map(function (l) { return norm(l, hero.name); });
+        const check = decoys === "check" ? SPEAK.voskFile(url, goals, true) : Promise.resolve(null);
+        return Promise.all([SPEAK.voskFile(url, goals, decoys === "check" ? false : decoys), check]).then(function (vs) {
+          const v = vs[0];
+          const veto = !!(vs[1] && outOfReach(vs[1].raw, cands));
+          const b = v.line && !veto ? speakMatch(v.line, cands) : null;
+          const f = v.raw && !veto ? speakMatch(v.raw, cands) : null;
+          return { raw: v.raw, checkRaw: vs[1] ? vs[1].raw : "", goal: b && b.pass ? b.goal : "", fuzzy: f && f.pass ? f.goal : "" };
         });
       },
       englishLines: englishLines,
