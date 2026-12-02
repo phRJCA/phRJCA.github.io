@@ -5024,6 +5024,7 @@
     ch = ch.toLowerCase();
     if (swallowN) {
       swallowN = false;
+      if (ch === "'" && !typed && !casting) return;
       if (ch === "n" && !typed && !casting) {
         if (!nearestPrefix("n") && !nearestObject("n")) return;
         extraN = true;
@@ -5115,7 +5116,7 @@
       addFx("spark", mon.px, mon.py, "");
       sfx.type();
       if (goalDone(mon, typed)) {
-        swallowN = isKanaLine(mon.raw) && /n$/.test(typed) && /ん[^ぁ-んァ-ヶー]*$/.test(displayOf(mon.raw, hero.name)) && !/nn$/.test(typed);
+        swallowN = endsOnSingleN(mon.raw, typed);
         typed = "";
         mon.typed = "";
         hitMonster(mon);
@@ -5128,7 +5129,15 @@
     obj.typed = typed;
     addFx("spark", obj.x, obj.y, "");
     sfx.type();
-    if (goalDone(obj, typed)) openObject(obj);
+    if (goalDone(obj, typed)) {
+      swallowN = endsOnSingleN(obj.raw, typed);
+      openObject(obj);
+    }
+  }
+  // A line ending in ん finishes on a single "n"; the "n" or "'" a learner adds out of habit
+  // (nn / n') right after is swallowed instead of missing or starting a new line.
+  function endsOnSingleN(raw, typedText) {
+    return isKanaLine(raw) && /n$/.test(typedText) && !/nn$/.test(typedText) && /[んン][^ぁ-んァ-ヶー]*$/.test(displayOf(raw, hero.name));
   }
 
   function stepWalk(dt) {
