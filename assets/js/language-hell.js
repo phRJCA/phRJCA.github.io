@@ -5039,8 +5039,10 @@
     let ch = e.key;
     if (ch === " ") ch = " ";
     else if (ch.length !== 1) return;
-    if (!(isJa() ? /[a-zA-Z'-]/ : /[a-zA-Z' ]/).test(ch)) return;
+    if (!(isJa() ? /[a-zA-Z'-]/ : /[a-zA-Z' -]/).test(ch)) return;
     if (ch === "-") e.preventDefault();
+    // English lines turn "-" into a space (norm), so a typed "-" stands for that space: Ann-Marie, well-known.
+    if (!isJa() && ch === "-") ch = " ";
     ch = ch.toLowerCase();
     if (swallowN) {
       swallowN = false;
