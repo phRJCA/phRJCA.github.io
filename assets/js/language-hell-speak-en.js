@@ -75,17 +75,38 @@
     });
     return allSaid && nothingElse && score >= 0.75;
   }
+  // Vosk's own words, read leniently for one goal (hands-free, when it named no line exactly):
+  // "[unk]" dropped, "good bye" joined to "goodbye", small words the line does not have dropped
+  // ("i am a sorry"), and a line word said more times than the line has it ("good morning good").
+  // One-word lines only get the joining ("you are welcome" is not "welcome").
+  function looseWords(heard, want) {
+    const joined = [];
+    for (let i = 0; i < heard.length; i += 1) {
+      const pair = i + 1 < heard.length ? heard[i] + heard[i + 1] : "";
+      if (pair && want.indexOf(pair) >= 0) { joined.push(pair); i += 1; } else joined.push(heard[i]);
+    }
+    if (want.length < 2) return joined;
+    const used = {};
+    return joined.filter(function (h) {
+      if (h === "unk") return false;
+      const n = want.filter(function (w) { return sameWord(h, w); }).length;
+      if (!n) return !small(h);
+      used[h] = (used[h] || 0) + 1;
+      return used[h] <= n;
+    });
+  }
   // Does `said` (recognizer text) strike `goal`?
-  function says(said, goal, normFn) {
+  function says(said, goal, normFn, loose) {
     const want = goalWords(goal);
-    const heard = spokenWords(said, normFn);
+    let heard = spokenWords(said, normFn);
+    if (loose) heard = looseWords(heard, want);
     return speakPass(wordScore(heard, want), want, heard);
   }
 
   const api = {
     FUNCTION_WORDS: FUNCTION_WORDS, SOUNDS_LIKE: SOUNDS_LIKE, normBasic: normBasic,
     spokenWords: spokenWords, goalWords: goalWords, sameWord: sameWord, hasWord: hasWord,
-    wordScore: wordScore, speakPass: speakPass, says: says
+    wordScore: wordScore, speakPass: speakPass, looseWords: looseWords, says: says
   };
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.LANGUAGE_HELL_SPEAK_EN = api;
