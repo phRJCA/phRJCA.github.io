@@ -143,6 +143,9 @@
   // misses, it was the IME-style "nn" after all and is dropped.
   let extraN = false;
   let toastTimer = 0;
+  // A panel key (I, C, B, L, M, Z) this soon after another letter is typing, not a shortcut.
+  const LETTER_BURST_MS = 1200;
+  let lastLetterAt = -1e9;
   let lastKeyAt = 0;
   let last = 0;
   let fx = [];
@@ -2200,6 +2203,10 @@
     }
     peekEl.innerHTML = kanjiCardHtml(seg);
     peekEl.hidden = false;
+    // The card the player asked for wins over a passing toast (often the last kanji met),
+    // which would otherwise sit half under it.
+    els.toast.hidden = true;
+    toastTimer = 0;
     const sr = stage.getBoundingClientRect();
     const w = Math.min(280, sr.width - 16);
     peekEl.style.width = w + "px";
@@ -5057,6 +5064,11 @@
     // English lines turn "-" into a space (norm), so a typed "-" stands for that space: Ann-Marie, well-known.
     if (!isJa() && ch === "-") ch = " ";
     ch = ch.toLowerCase();
+    // Letters arriving in a burst are the rest of a word, even when the line just reset (its
+    // timer ran out, or a hit knocked it back): they never open panels, the map or the zoom.
+    const keyAt = performance.now();
+    const inBurst = keyAt - lastLetterAt < LETTER_BURST_MS;
+    lastLetterAt = keyAt;
     if (swallowN) {
       swallowN = false;
       if (ch === "'" && !typed && !casting) return;
@@ -5065,7 +5077,7 @@
         extraN = true;
       }
     } else if (extraN && typed !== "n") extraN = false;
-    if (!casting && typed === "") {
+    if (!casting && typed === "" && !inBurst) {
       if (ch === "z" && !nearestPrefix("z") && !nearestObject("z")) {
         cycleZoom(e.shiftKey ? 1 : -1);
         return;
@@ -10867,6 +10879,7 @@
         hero.py = y;
         path = [];
         updateLight();
+        rebuildDist(); // monsters path to the hero's new tile
       }
     };
   }
