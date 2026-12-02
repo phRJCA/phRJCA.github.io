@@ -660,6 +660,14 @@
   color: #b8963a;
 }
 
+/* Class title is translated (戦士 / 전사): Cinzel has no CJK, and 0.68rem is too small for it. */
+.lang-jp .hell-d1-class,
+.lang-kr .hell-d1-class {
+  font-family: "Noto Sans JP", "Noto Sans KR", sans-serif;
+  font-size: 0.8rem;
+  letter-spacing: 0.3em;
+}
+
 .hell-d1-x {
   position: absolute;
   top: 0.35rem;

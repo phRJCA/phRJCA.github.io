@@ -8245,7 +8245,7 @@
 
   function fillCharSheet() {
     els.charTitle.textContent = hero.name;
-    if (els.charClass) els.charClass.textContent = DATA.warrior.name;
+    if (els.charClass) els.charClass.textContent = t("warriorTitle");
     els.charLeft.innerHTML = "";
     els.charRight.innerHTML = "";
     const w = DATA.warrior;
