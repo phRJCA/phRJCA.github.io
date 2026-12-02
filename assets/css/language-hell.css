@@ -1720,6 +1720,18 @@
   font-size: 0.9rem;
 }
 
+/* The plain quiz-btn style reads as disabled here (grey on transparent). */
+.hell-calm-hint .quiz-btn {
+  color: #d1fae5;
+  border-color: rgba(110, 231, 197, 0.55);
+  background: rgba(110, 231, 197, 0.14);
+}
+
+.hell-calm-hint .quiz-btn:hover,
+.hell-calm-hint .quiz-btn:focus-visible {
+  background: rgba(110, 231, 197, 0.24);
+}
+
 .hell-touch-note {
   color: #fbbf24;
 }
