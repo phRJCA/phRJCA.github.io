@@ -123,6 +123,24 @@ for (const npc of TOWN_NPCS) {
   check(!!line, `ui.en: no ${npc}Talk greeting`);
   if (line) check(fs.existsSync(path.join(CLIPS, npc, slug(line) + ".mp3")), `${npc}: no voice clip for "${line}"`);
 }
+// The hero also says the tutorial line (default name "Hero") and the Simplify spell word.
+{
+  const game = fs.readFileSync(path.join(ROOT, "assets/js/language-hell.js"), "utf8");
+  const tutor = (game.match(/const TUTOR_LINE = "([^"]+)"/) || [])[1];
+  check(!!tutor, "language-hell.js: TUTOR_LINE not found");
+  for (const line of [tutor && tutor.replace(/\{name\}/g, "Hero"), "Simplify"].filter(Boolean)) {
+    check(fs.existsSync(path.join(CLIPS, "warrior", slug(line) + ".mp3")), `warrior: no voice clip for "${line}"`);
+  }
+}
+// English clip manifest lists exactly the clips on disk.
+{
+  const em = JSON.parse(fs.readFileSync(path.join(CLIPS, "manifest.json"), "utf8")).voices || {};
+  const dirs = fs.readdirSync(CLIPS).filter((d) => fs.statSync(path.join(CLIPS, d)).isDirectory());
+  for (const who of new Set([...dirs, ...Object.keys(em)])) {
+    const disk = dirs.includes(who) ? fs.readdirSync(path.join(CLIPS, who)).filter((f) => f.endsWith(".mp3")).map((f) => f.slice(0, -4)).sort() : [];
+    check(JSON.stringify(disk) === JSON.stringify([...(em[who] || [])].sort()), `voice-lines manifest: ${who} differs from the files on disk`);
+  }
+}
 
 // --- i18n: no key defined twice in one language pack (the later copy silently wins) ---
 {
@@ -306,6 +324,9 @@ if (DATA_JA && DATA_JA.talks) {
     const asWrittenData = sub(e.romaji).split(" ").map((w) => (w === "wa" ? "ha" : w === "e" ? "he" : w.replace(/^(konnichi|konban)wa$/, "$1ha"))).join("");
     const asWritten = ROMAJI.toRomaji(sub(e.ja)).replace(/\s+/g, "");
     check([hint, asWritten].some((h) => h === said || h === asWrittenData), `${where}: romaji "${e.romaji}" is not the canonical hint "${hint}" (particles as said: wa, e)`);
+    // The game shows e.romaji as the hint only when it spells the same letters as the hint (romajiOf);
+    // otherwise the learner sees the glued fallback ("shigotoni"), so every data line must match.
+    check(hint === said, `${where}: romaji "${e.romaji}" is not shown as the hint (letters differ from "${hint}"), so the glued form shows`);
     check(!/(^| )(ha|he)( |$)/.test(e.romaji) && !/(konnichi|konban)ha/.test(e.romaji), `${where}: romaji "${e.romaji}" spells the particle は/へ as written; use wa / e`);
   };
   const jaWarnings = [];
@@ -564,6 +585,21 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
       else if (c === "}") depth = Math.max(0, depth - 1);
     }
   });
+}
+
+// The labels' keep-clear box for the hero must cover the drawn figure (drawPerson: head
+// arc at y 1.4 r 5.2 over the feet point, shadow ellipse at +18 r 3.2; weapon to x 18).
+// When it sat at -50..+8, phone labels covered the hero's body.
+{
+  const game = fs.readFileSync(path.join(JS, "language-hell.js"), "utf8");
+  const m = game.match(/const HERO_BOX = \{ side: (-?[\d.]+), top: (-?[\d.]+), bottom: (-?[\d.]+) \}/);
+  check(!!m, "language-hell.js: HERO_BOX (the hero's label keep-clear box) not found");
+  if (m) {
+    const [side, top, bottom] = m.slice(1).map(Number);
+    check(top <= -4 && top >= -14, `HERO_BOX.top ${top}: should start at the head (about -4 to -14), not far above it`);
+    check(bottom >= 19 && bottom <= 26, `HERO_BOX.bottom ${bottom}: should reach the feet and shadow (19 to 26)`);
+    check(side >= 16 && side <= 24, `HERO_BOX.side ${side}: should reach the held weapon (16 to 24)`);
+  }
 }
 
 if (failures.length) {
