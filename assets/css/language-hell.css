@@ -1657,8 +1657,12 @@
   }
 }
 
-/* Resume stays in reach while the pause card scrolls on small screens. */
-#overlay-pause .quiz-actions {
+/* Resume (and the new hero's Back / To town, the death and win cards' buttons) stay in reach
+   while the card scrolls on small screens. */
+#overlay-pause .quiz-actions,
+#overlay-create .quiz-actions,
+#overlay-dead .quiz-actions,
+#overlay-won .quiz-actions {
   position: sticky;
   bottom: -1.2rem;
   margin: 0.8rem -1.35rem -1.2rem;
