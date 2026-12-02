@@ -258,7 +258,8 @@
         for (let s = 0; s < u.spell.length; s += 1) {
           const sp = u.spell[s];
           // ん + particle へ: "ne" (a single n, then the particle as said) is fine too.
-          if (needCons && /^[aiueoy']/.test(sp) && !(u.particle === "e" && sp === "e")) continue;
+          // ん + を: "no" (a single n, then を as "o") is fine too, as は/へ are.
+          if (needCons && /^[aiueoy']/.test(sp) && !(u.particle === "e" && sp === "e") && !(u.text === "を" && sp === "o")) continue;
           let r = null;
           if (rest.length >= sp.length) {
             if (rest.slice(0, sp.length) === sp) {
@@ -347,8 +348,9 @@
     return out.replace(/\s+/g, " ").trim();
   }
 
+  // The letters a line is typed with, particles as said (konnichiwa, umi e), like the data romaji.
   function hintRomaji(line) {
-    return toRomaji(line).replace(/\s+/g, "");
+    return toRomaji(line, { particles: true }).replace(/\s+/g, "");
   }
 
   function clipSlug(line) {
