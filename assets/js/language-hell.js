@@ -8982,6 +8982,7 @@
       get level() { return level; },
       talkTo: talkTo,
       showSummary: showSummary,
+      showWon: showWon,
       kill: kill,
       hurtHero: hurtHero,
       lineup: monsterLineup,

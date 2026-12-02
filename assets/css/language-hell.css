@@ -1720,3 +1720,13 @@
     gap: 0.45rem 0.7rem;
   }
 }
+
+/* Trial complete: mark the win. */
+#overlay-won .hell-card {
+  border-color: rgba(212, 160, 23, 0.55);
+  box-shadow: 0 0 0 1px rgba(212, 160, 23, 0.2), 0 0 40px rgba(212, 160, 23, 0.18), var(--shadow);
+}
+
+#overlay-won h2 {
+  color: #fde68a;
+}
