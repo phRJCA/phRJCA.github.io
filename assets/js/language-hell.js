@@ -2797,9 +2797,13 @@
     // Whisper doesn't know the boss's made-up name and writes "Bob" (tested).
     [/\bbub\b/g, "bob"]];
   let speakBusy = false;
+  // study=ja: lines are matched as kana morae instead of words (language-hell-speak-ja.js).
+  const SPEAK_JA = window.LANGUAGE_HELL_SPEAK_JA || null;
+  function jaSpeech() { return !!SPEAK_JA && SPEAK_JA.active(); }
 
   // Words a learner said, in the same form as a monster's goal.
   function spokenWords(text) {
+    if (jaSpeech()) return SPEAK_JA.heardUnits(text);
     let s = String(text || "").toLowerCase().replace(/\$(\d+)/g, "$1 dollars");
     s = s.replace(/\b(\d{1,2})(:00)?\b/g, function (m, n) { return NUM_WORDS[+n] || m; });
     s = norm(s, hero.name);
@@ -2809,6 +2813,7 @@
     return words.filter(function (w) { return ["uh", "um", "er", "erm", "ah", "hmm", "mm"].indexOf(w) < 0; });
   }
   function goalWords(goal) {
+    if (jaSpeech()) return SPEAK_JA.units(goal);
     let s = goal;
     SPOKEN_FORMS.forEach(function (f) { s = s.replace(f[0], f[1]); });
     return s.split(" ");
@@ -2848,6 +2853,7 @@
   // other content word may be said, or "I am a teacher" would pass for "I am a
   // doctor" and "What do you study?" for "What do you do?".
   function speakPass(score, want, heard) {
+    if (jaSpeech()) return SPEAK_JA.pass(score, want);
     if (want.length <= 2) return score === 1;
     const small = function (w) { return FUNCTION_WORDS.indexOf(w) >= 0; };
     heard = heard || [];
@@ -2858,7 +2864,7 @@
     return allSaid && nothingElse && score >= 0.75;
   }
   function saysLine(said, line) {
-    const want = goalWords(norm(line, hero.name));
+    const want = goalWords(jaSpeech() ? line : norm(line, hero.name));
     const heard = spokenWords(said);
     return speakPass(wordScore(heard, want), want, heard);
   }
