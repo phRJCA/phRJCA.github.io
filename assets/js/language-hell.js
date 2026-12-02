@@ -225,6 +225,7 @@
   let voiceOnTarget = true;
   let calm = false;
   let speakOn = false;
+  let kanaSpeakLoading = false;
   let speakHands = false; // hands-free: no key, the game listens whenever you talk
   try {
     if (HINT_MODES.indexOf(localStorage.getItem(HINT_KEY)) >= 0) hintMode = localStorage.getItem(HINT_KEY);
@@ -3347,6 +3348,19 @@
       return g !== f && g.indexOf(f + " ") === 0;
     });
   }
+  // Hands-free: the engine's second recognizer knows every game line. When it heard a line that
+  // is not in reach, the plain recognizer (which only knows the lines in reach) forced it onto
+  // one that is: strike nothing.
+  let allLineCands = null;
+  function outOfReach(checkRaw, cands) {
+    if (!checkRaw) return false;
+    if (!allLineCands) allLineCands = englishLines().map(function (g) { return { goal: g, other: true }; });
+    const mine = cands.map(function (c) { return norm(c.goal); });
+    const pool = cands.concat(allLineCands.filter(function (c) { return mine.indexOf(c.goal) < 0; }));
+    const b = speakMatch(checkRaw, pool);
+    return !!(b && b.pass && !b.mon && !b.obj);
+  }
+
   function earlyPick(st, cands) {
     if (!st.voiced || !cands.length) return "";
     const quiet = st.silentMs >= EARLY_QUIET_MS || (!!st.vosk && st.voskStableMs >= EARLY_STABLE_MS && st.silentMs > 0);
@@ -3367,6 +3381,7 @@
     if (!text) return "";
     const b = speakMatch(text, cands);
     if (!b || !b.pass || lineContinues(text, cands)) return "";
+    if (st.handsFree && outOfReach(st.checkRaw, cands)) return "";
     return text;
   }
 
@@ -3436,9 +3451,14 @@
   function onHandsDone(r) {
     speakLive = "";
     speakIndicator();
-    if (mode !== "play" || !r || !r.text) return;
-    const b = speakMatch(r.text);
-    if (b && b.pass) onHeard(r.text);
+    if (mode !== "play" || !r || !(r.text || r.voskRaw)) return;
+    const cands = speakTargets();
+    if (outOfReach(r.checkRaw, cands)) return;
+    // No exact line: what Vosk heard, matched loosely (240 accented clips: 141 -> 158 struck,
+    // no more wrong or out-of-reach strikes).
+    const text = r.text || r.voskRaw;
+    const b = speakMatch(text, cands);
+    if (b && b.pass) onHeard(text);
   }
   // Several times a second: keep the microphone open while Speak mode can be used, tell the
   // engine which lines are in reach (it builds the recognizer before the press), and move the
@@ -5169,8 +5189,13 @@
 
   // Calm mode: monsters walk at 60% speed and sentence timers last 1/0.6 as long.
   const CALM_FACTOR = 0.6;
+  // Seconds to finish a timed line (floor 2, Bub). Romaji spell a line with more letters than
+  // its English (about 22% more; Bub's longest 41 vs 27), and a learner reads kana slower, so in
+  // Japanese study a line longer than JA_SWAP_LETTERS gets proportionally more time.
+  const JA_SWAP_LETTERS = 18;
   function swapTime(m) {
-    return m.swap * (dexOf(hero) / T.dexRef) / (calm ? CALM_FACTOR : 1);
+    const long = isJa() && isKanaLine(m.raw) && m.goal ? Math.max(1, m.goal.length / JA_SWAP_LETTERS) : 1;
+    return m.swap * long * (dexOf(hero) / T.dexRef) / (calm ? CALM_FACTOR : 1);
   }
 
   // Seconds between a monster's attacks. A learner strikes once per typed line
@@ -5359,6 +5384,11 @@
       if (m.swap && lit[m.y] && lit[m.y][m.x]) {
         m.swapLeft -= dt;
         if (m.swapLeft <= 0) {
+          // Time's up: the line starts over. Flash it red so the reset doesn't look like a bug.
+          if (m.typed) {
+            missFlash = 0.35;
+            missMon = m;
+          }
           m.typed = "";
           if (target === m) typed = "";
           m.swapLeft = swapTime(m);
@@ -10455,6 +10485,25 @@
       stopUrl: stopClipPlay,
       muted: function () { return muted; },
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
+      // Speak in the school's Words/Kanji drills (Japanese study, Speak mode on).
+      speak: {
+        ready: function () {
+          if (!speakOn || !SPEAK || speakUnavailable() || !jaSpeech()) return false;
+          if (SPEAK.isReady()) return true;
+          if (!kanaSpeakLoading) {
+            kanaSpeakLoading = true;
+            Promise.resolve(SPEAK.load()).then(function () {
+              if (KANA.speakRefresh) KANA.speakRefresh();
+            }, function () { /* the game's own Speak messages cover a missing model */ });
+          }
+          return false;
+        },
+        start: function (goals, onEnd) { return SPEAK.start(onEnd, null, goals); },
+        stop: function () { return SPEAK.stop(); },
+        pass: function (text, goal) { return SPEAK_JA.score(text, goal).pass; },
+        hint: function (text, goal) { return SPEAK_JA.missHint(text, goal); },
+        label: function (text) { return heardLabel(text); }
+      },
       onClose: function () {
         mode = "play";
         showOverlay(null);
@@ -10487,6 +10536,7 @@
       get run() { return run; },
       get level() { return level; },
       talkTo: talkTo,
+      openKana: openKanaSchool,
       showSummary: showSummary,
       showWon: showWon,
       toast: toast,
@@ -10576,12 +10626,17 @@
       },
       // Offline Speak test: an audio file through Vosk (no Chrome) and the game's matcher, with
       // `lines` in reach. decoys: true/false overrides the engine's default.
+      // decoys "check": the hands-free pair (plain picks, all-lines recognizer vetoes).
       speakFile: function (url, lines, decoys) {
-        const cands = lines.map(function (l) { return { goal: norm(l, hero.name) }; });
-        return SPEAK.voskFile(url, lines.map(function (l) { return norm(l, hero.name); }), decoys).then(function (v) {
-          const b = v.line ? speakMatch(v.line, cands) : null;
-          const f = v.raw ? speakMatch(v.raw, cands) : null;
-          return { raw: v.raw, goal: b && b.pass ? b.goal : "", fuzzy: f && f.pass ? f.goal : "" };
+        const cands = lines.map(function (l) { return { goal: norm(l, hero.name), obj: true }; });
+        const goals = lines.map(function (l) { return norm(l, hero.name); });
+        const check = decoys === "check" ? SPEAK.voskFile(url, goals, true) : Promise.resolve(null);
+        return Promise.all([SPEAK.voskFile(url, goals, decoys === "check" ? false : decoys), check]).then(function (vs) {
+          const v = vs[0];
+          const veto = !!(vs[1] && outOfReach(vs[1].raw, cands));
+          const b = v.line && !veto ? speakMatch(v.line, cands) : null;
+          const f = v.raw && !veto ? speakMatch(v.raw, cands) : null;
+          return { raw: v.raw, checkRaw: vs[1] ? vs[1].raw : "", goal: b && b.pass ? b.goal : "", fuzzy: f && f.pass ? f.goal : "" };
         });
       },
       englishLines: englishLines,
