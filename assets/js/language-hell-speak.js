@@ -653,7 +653,9 @@
   }
 
   const combo = useWeb || useVosk;
-  let useDecoys = true;
+  // Off: with decoys Vosk wanders onto other lines' words for accented speech (240 accented
+  // clips: 78% -> 65% struck). The offline clip test can still turn them on (voskFile).
+  let useDecoys = false;
 
   // Offline test (?debug=1): one audio file through a fresh Vosk recognizer for `lines`.
   async function voskFile(url, lines, withDecoys) {
