@@ -389,6 +389,7 @@
     const s = sess;
     if (s && s.v) {
       try { s.v.rec.acceptWaveformFloat(data, m.rate); } catch (err) { /* recognizer gone */ }
+      if (s.vc) { try { s.vc.rec.acceptWaveformFloat(data, m.rate); } catch (err) { /* gone */ } }
       if (m.run >= 2) s.voiced = true;
       if (s.voiced) s.silentMs = m.sinceVoice;
       update(s);
@@ -433,9 +434,9 @@
     return grammar;
   }
 
-  function makeVosk(lines) {
+  function makeVosk(lines, withDecoys) {
     if (!voskModel || !mic || !lines.length) return null;
-    const grammar = grammarFor(lines, useDecoys);
+    const grammar = grammarFor(lines, withDecoys == null ? useDecoys : withDecoys);
     const rec = new voskModel.KaldiRecognizer(mic.rate, JSON.stringify(grammar));
     const v = { rec: rec, key: linesKey(lines), lines: lines, partial: "", partialAt: 0, finals: [], waiters: [], s: null };
     rec.on("result", function (msg) {
@@ -462,15 +463,36 @@
   function dropPrepared() {
     dropVosk(prepared);
     prepared = null;
+    dropVosk(preparedCheck);
+    preparedCheck = null;
+  }
+
+  // Hands-free also runs a second recognizer whose grammar holds every game line. It does not
+  // pick the line (the plain one does); the game uses it to drop a line that this one heard as
+  // a line out of reach (240 accented clips, out-of-reach lines struck: 23 -> 9, struck 161 -> 158).
+  let preparedCheck = null;
+  function takeCheck(lines) {
+    if (!decoys.length) return null;
+    let v = null;
+    if (preparedCheck && preparedCheck.key === linesKey(lines)) {
+      v = preparedCheck;
+      preparedCheck = null;
+    } else v = makeVosk(lines, true);
+    return v;
   }
 
   function prepare(lines) {
     wantLines = cleanLines(lines);
     if (!mic || !voskModel) return;
     const key = linesKey(wantLines);
-    if (prepared && prepared.key === key) return;
-    dropPrepared();
-    prepared = makeVosk(wantLines);
+    if (!(prepared && prepared.key === key)) {
+      dropVosk(prepared);
+      prepared = makeVosk(wantLines);
+    }
+    if (hands && decoys.length && !(preparedCheck && preparedCheck.key === key)) {
+      dropVosk(preparedCheck);
+      preparedCheck = makeVosk(wantLines, true);
+    }
   }
 
   function takeVosk(lines) {
@@ -480,7 +502,7 @@
       prepared = null;
     } else v = makeVosk(lines);
     // The next press gets its own, built now.
-    setTimeout(function () { if (mic && !prepared) prepare(wantLines); }, 0);
+    setTimeout(function () { if (mic && (!prepared || (hands && !preparedCheck))) prepare(wantLines); }, 0);
     return v;
   }
 
@@ -511,7 +533,8 @@
       voiced: !!s.voiced,
       silentMs: s.voiced ? Math.round(s.silentMs) : 0,
       level: mic ? mic.level : 0,
-      handsFree: !!s.hands
+      handsFree: !!s.hands,
+      checkRaw: s.vc ? s.vc.finals.concat(s.vc.partial ? [s.vc.partial] : []).join(" ").trim() : ""
     };
   }
 
@@ -566,6 +589,7 @@
     clearTimeout(stopTimer);
     if (!s) return;
     dropVosk(s.v);
+    dropVosk(s.vc);
     if (s.web) { try { s.web.rec.abort(); } catch (err) { /* ignore */ } }
   }
 
@@ -589,6 +613,12 @@
       try { v.rec.retrieveFinalResult(); } catch (err) { /* ignore */ }
       vDone = Promise.race([vDone, wait(1200).then(function () { return voskLine(v.finals.join(" "), s.lines); })]);
     }
+    let cDone = Promise.resolve();
+    if (s.vc) {
+      const vc = s.vc;
+      cDone = Promise.race([new Promise(function (r) { vc.waiters.push(r); }), wait(1200)]);
+      try { vc.rec.retrieveFinalResult(); } catch (err) { /* ignore */ }
+    }
     let wDone = Promise.resolve(null);
     if (s.web) {
       const st = s.web;
@@ -599,8 +629,11 @@
       });
     }
     const line = await vDone;
+    await cDone;
     const voskRaw = s.v ? s.v.finals.join(" ").trim() : "";
+    const checkRaw = s.vc ? s.vc.finals.join(" ").trim() : "";
     dropVosk(s.v);
+    dropVosk(s.vc);
     let out = null;
     if (line) {
       out = { text: line, alts: [], engine: "vosk" };
@@ -622,6 +655,7 @@
     out = out || { text: "", alts: [], engine: s.v ? "vosk" : "web" };
     out.ms = Math.round(performance.now() - t0);
     out.voskRaw = voskRaw;
+    if (s.vc) out.checkRaw = checkRaw;
     return out;
   }
 
@@ -635,12 +669,16 @@
     const s = { lines: wantLines.slice(), v: takeVosk(wantLines), web: null, onUpdate: null, voiced: true, silentMs: 0, hands: true, t0: performance.now() };
     if (!s.v) return;
     s.v.s = s;
+    s.vc = takeCheck(wantLines);
+    if (s.vc) s.vc.s = s;
     s.onUpdate = function (st) {
       if (handsCb && handsCb.update) handsCb.update(st);
       if (sess === s && st.silentMs >= HANDS_END_MS) handsEnd(s);
     };
     sess = s;
-    try { s.v.rec.acceptWaveformFloat(preroll(mic, PREROLL_MS), mic.rate); } catch (err) { /* ignore */ }
+    const pre = preroll(mic, PREROLL_MS);
+    try { s.v.rec.acceptWaveformFloat(pre, mic.rate); } catch (err) { /* ignore */ }
+    if (s.vc) { try { s.vc.rec.acceptWaveformFloat(pre, mic.rate); } catch (err) { /* ignore */ } }
     clearTimeout(stopTimer);
     stopTimer = setTimeout(function () { if (sess === s) handsEnd(s); }, MAX_SECONDS * 1000);
   }
@@ -730,6 +768,7 @@
     handsFree: function (on, cb) {
       hands = !!on && !!useVosk;
       handsCb = cb || null;
+      if (hands && mic) prepare(wantLines);
       if (!hands && sess && sess.hands) finish();
       return hands;
     },
