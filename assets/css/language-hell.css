@@ -2562,3 +2562,15 @@
   font-size: 0.8rem;
   color: #fde68a;
 }
+
+/* Words tab: a dot while new words wait to be read. */
+.hell-kana-tabs button.is-new::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: #fde68a;
+  vertical-align: super;
+}
