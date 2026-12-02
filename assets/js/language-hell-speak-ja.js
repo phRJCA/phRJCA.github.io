@@ -31,6 +31,23 @@
     "行きます": "いきます", "来ます": "きます", "帰ります": "かえります", "食べます": "たべます",
     "飲みます": "のみます", "見ます": "みます", "読みます": "よみます", "書きます": "かきます",
     "働きます": "はたらきます", "休みます": "やすみます", "分かります": "わかります", "分かりました": "わかりました",
+    // Words of the beginner content (ja-content), as a recognizer may write them.
+    "会議": "かいぎ", "銀行員": "ぎんこういん", "銀行": "ぎんこう", "病院": "びょういん", "学校": "がっこう",
+    "大学": "だいがく", "教授": "きょうじゅ", "運転手": "うんてんしゅ", "勉強": "べんきょう", "一日": "いちにち",
+    "一緒": "いっしょ", "頑張り": "がんばり", "会い": "あい", "新しい": "あたらしい", "大きな": "おおきな",
+    "開ける": "あける", "閉める": "しめる", "壊す": "こわす", "祈る": "いのる", "飲む": "のむ", "助け": "たすけ",
+    "旅人": "たびびと", "旅": "たび", "次": "つぎ", "質問": "しつもん", "少々": "しょうしょう", "授業": "じゅぎょう",
+    "座って": "すわって", "出して": "だして", "出て": "でて", "駄目": "だめ", "遅刻": "ちこく", "電話": "でんわ",
+    "長い": "ながい", "後ほど": "のちほど", "乗って": "のって", "働いて": "はたらいて", "働き": "はたらき",
+    "早く": "はやく", "百円": "ひゃくえん", "昼休み": "ひるやすみ", "部下": "ぶか", "本日": "ほんじつ",
+    "皆さん": "みなさん", "召し上がって": "めしあがって", "申し訳": "もうしわけ", "戻って": "もどって",
+    "薬草": "やくそう", "休んで": "やすんで", "来週": "らいしゅう", "首": "くび", "終わり": "おわり",
+    "待ち": "まち", "帰らない": "かえらない", "教えて": "おしえて", "来て": "きて", "要り": "いり", "有り": "あり",
+    "居ます": "います", "良い": "よい", "御機嫌": "ごきげん", "機嫌": "きげん", "注文": "ちゅうもん", "お釣り": "おつり",
+    "疲れ様": "つかれさま", "お疲れ": "おつかれ", "掛け": "かけ", "決まり": "きまり", "先に": "さきに", "件": "けん",
+    "パン屋": "ぱんや", "失礼します": "しつれいします", "勤めて": "つとめて", "一緒に": "いっしょに",
+    "何です": "なんです", "何の": "なんの", "何を": "なにを", "朝": "あさ", "英語": "えいご",
+    "9時": "くじ", "4時": "よじ", "7時": "しちじ", "100": "ひゃく",
     "時": "じ", "分": "ふん", "円": "えん", "歳": "さい", "人": "ひと", "方": "かた", "大": "だい"
   };
   const READ_KEYS = Object.keys(READINGS).sort(function (a, b) { return b.length - a.length; });
@@ -60,10 +77,11 @@
     return s.replace(/\d+/g, function (n) { return DIGITS[+n] || n; });
   }
   // Text -> comparable kana string: hiragana, kanji kept when unknown, everything else dropped.
+  // Letters (the hero's name in a line, or a word written in romaji) become one "*".
   function kanaForm(text) {
     let s = String(text || "").normalize("NFKC");
-    s = toHira(readKanji(s));
-    s = s.replace(/[^ぁ-ゖー㐀-鿿々]/g, "");
+    s = toHira(readKanji(s)).replace(/\{name\}/g, "*").replace(/[A-Za-z][A-Za-z'.-]*/g, "*");
+    s = s.replace(/[^ぁ-ゖー\u3400-\u9fff々*]/g, "");
     // Particles and twin kana spelled one way (both sides get the same folding).
     s = s.replace(/は/g, "わ").replace(/へ/g, "え").replace(/を/g, "お").replace(/づ/g, "ず").replace(/ぢ/g, "じ");
     // Long vowels: drop ー and a vowel kana that repeats the previous kana's vowel
@@ -91,9 +109,11 @@
     }
     return units;
   }
-  // Morae of a goal line.
+  // Morae of a goal line. "*" (the hero's name) matches anything said there. A goal with
+  // no kana at all (romaji, an English word) gives no units, so nothing can match it.
   function units(text) {
-    return splitUnits(kanaForm(text));
+    const s = kanaForm(text);
+    return s.replace(/\*/g, "") ? splitUnits(s) : [];
   }
   // Morae of what was heard, hesitations at the start dropped.
   function heardUnits(text) {
@@ -101,21 +121,30 @@
     const rest = raw.replace(FILLER_RE, "");
     return units(rest || raw);
   }
+  function size(want) {
+    return want.filter(function (u) { return u !== "*"; }).length;
+  }
+  // Edit distance over morae, as English scores words; a "*" in the goal takes any morae for free.
   function editScore(heard, want) {
     const d = [];
     for (let i = 0; i <= heard.length; i += 1) {
-      d[i] = [i];
-      for (let j = 1; j <= want.length; j += 1) {
-        d[i][j] = i === 0 ? j : Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (heard[i - 1] === want[j - 1] ? 0 : 1));
+      d[i] = [];
+      for (let j = 0; j <= want.length; j += 1) {
+        const w = want[j - 1];
+        if (j === 0) d[i][j] = i;
+        else if (w === "*") d[i][j] = Math.min(d[i][j - 1], i ? d[i - 1][j] : Infinity);
+        else if (i === 0) d[i][j] = d[i][j - 1] + 1;
+        else d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (heard[i - 1] === w ? 0 : 1));
       }
     }
-    return Math.max(0, 1 - d[heard.length][want.length] / Math.max(want.length, 1));
+    return Math.max(0, 1 - d[heard.length][want.length] / Math.max(size(want), 1));
   }
   // Short lines (up to 4 morae: はい, ねこ, どうも) must be said exactly; longer ones may be off
   // by about one mora in eight (a recognizer that writes きょう for きょ, or drops a っ).
   function pass(score, want) {
-    if (!want || !want.length) return false;
-    if (want.length <= 4) return score === 1;
+    const n = want ? size(want) : 0;
+    if (!n) return false;
+    if (n <= 4) return score === 1;
     return score >= 0.85;
   }
   function score(heardText, goal) {
@@ -128,9 +157,20 @@
   // Split a line into words of the model's kana list, for Vosk's grammar. Long words and
   // particles win ("わたし は", not "わた しは"): the split with the largest sum of squared
   // word lengths, plus a bonus per particle.
-  const PARTICLES = ["は", "が", "を", "に", "で", "と", "も", "の", "か", "ね", "よ", "へ", "です", "ます", "ですか"];
+  const PARTICLES = ["は", "が", "を", "に", "で", "と", "も", "の", "か", "ね", "よ", "へ", "から", "まで", "です", "ます", "ですか", "ますか"];
+  // Spaces and punctuation in the line are word boundaries (the content puts a space after
+  // each word + particle, like beginner readers), so each chunk is split on its own.
   function segment(line, has) {
-    const s = String(line || "").normalize("NFKC").replace(/[^ぁ-ゖァ-ヺー]/g, "");
+    const out = [];
+    const text = String(line || "").normalize("NFKC").replace(/\{name\}|[A-Za-z][A-Za-z'-]*/g, "\u0001");
+    text.split(/([^ぁ-ゖァ-ヺー\u0001]+|\u0001)/).forEach(function (chunk) {
+      // The hero's name: Vosk can't know it, so the grammar takes any sound ([unk]) there.
+      if (chunk === "\u0001") out.push("[unk]");
+      else if (/^[ぁ-ゖァ-ヺー]+$/.test(chunk)) segmentChunk(chunk, has).forEach(function (w) { out.push(w); });
+    });
+    return out;
+  }
+  function segmentChunk(s, has) {
     const n = s.length;
     const best = [{ val: 0, words: [] }];
     for (let i = 1; i <= n; i += 1) {
@@ -139,7 +179,7 @@
         if (!best[k]) continue;
         const w = s.slice(k, i);
         if (!has(w)) continue;
-        const v = best[k].val + w.length * w.length + (PARTICLES.indexOf(w) >= 0 ? 2 : 0);
+        const v = best[k].val + w.length * w.length + (PARTICLES.indexOf(w) >= 0 ? 3 : 0);
         if (!best[i] || v > best[i].val) best[i] = { val: v, words: best[k].words.concat([w]) };
       }
       // A kana no word covers: skip it rather than lose the whole line.
@@ -153,7 +193,7 @@
     READINGS: READINGS
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || typeof location === "undefined") return;
 
   // --- Study switch --------------------------------------------------------------------
   const STUDY_KEY = "rjca-language-hell-study";
@@ -175,6 +215,7 @@
   const VOSK_WORDS = "/assets/models/vosk-model-small-ja-0.22.kana.txt";
   const MAX_SECONDS = 8;
   const TAIL_MS = 350;
+  const FINAL_MS = 4000;
 
   let voskModel = null;
   let voskLoad = null;
@@ -214,11 +255,42 @@
   }
 
   // Each wanted line -> its grammar phrase (model words joined by spaces).
+  // Every Japanese line of the game (window.LANGUAGE_HELL_DATA_JA), as decoys: given only
+  // the lines in reach, Vosk forces any sentence onto one of them (こんばんは came back as
+  // はじめまして in a play-test). With the other lines in its grammar too, a line out of reach
+  // wins instead and the press is a miss.
+  let decoyCache = null;
+  function decoys() {
+    if (decoyCache) return decoyCache;
+    const out = [];
+    (function walk(o) {
+      if (Array.isArray(o)) o.forEach(walk);
+      else if (o && typeof o === "object") {
+        if (typeof o.ja === "string" && out.indexOf(o.ja) < 0) out.push(o.ja);
+        Object.keys(o).forEach(function (k) { walk(o[k]); });
+      }
+    })(window.LANGUAGE_HELL_DATA_JA);
+    decoyCache = out;
+    return out;
+  }
+  function gramEntry(shown, decoy) {
+    const words = segment(shown, hasWord);
+    const kana = words.filter(function (w) { return w !== "[unk]"; });
+    if (!kana.length) return null;
+    return { line: shown, phrase: words.join(" "), key: kanaForm(kana.join("")), name: kana.length < words.length, decoy: decoy };
+  }
+  // Lines come as the game's goals (romaji); api.resolve (set by the game) gives the kana shown.
   function grammarOf(lines) {
     const out = [];
+    const keys = {};
     lines.forEach(function (l) {
-      const words = segment(l, hasWord);
-      if (words.length) out.push({ line: l, phrase: words.join(" "), key: kanaForm(words.join("")) });
+      const g = gramEntry(api.resolve ? api.resolve(l) : l, false);
+      if (g && !keys[g.key]) { keys[g.key] = 1; out.push(g); }
+    });
+    if (!out.length) return out;
+    decoys().forEach(function (l) {
+      const g = gramEntry(l, true);
+      if (g && !keys[g.key]) { keys[g.key] = 1; out.push(g); }
     });
     return out;
   }
@@ -230,10 +302,12 @@
     const said = segs.join(" ").split(" ").filter(Boolean);
     while (said[0] === "[unk]") said.shift();
     while (said.length && said[said.length - 1] === "[unk]") said.pop();
-    if (said.indexOf("[unk]") >= 0 || !said.length) return "";
-    const key = kanaForm(said.join(""));
-    const hit = gram.filter(function (g) { return g.key === key; })[0];
-    return hit ? hit.line : "";
+    if (!said.length) return "";
+    const unk = said.indexOf("[unk]") >= 0;
+    const key = kanaForm(said.filter(function (w) { return w !== "[unk]"; }).join(""));
+    // An [unk] inside is fine only where a line has the hero's name.
+    const hit = gram.filter(function (g) { return g.key === key && (!unk || g.name); })[0];
+    return hit && !hit.decoy ? hit.line : "";
   }
 
   function newRecognizer(rate, gram) {
@@ -249,6 +323,7 @@
     const rec = newRecognizer(ctx.sampleRate, gram);
     const v = { ctx: ctx, rec: rec, segs: [], waiters: [] };
     rec.on("result", function (m) {
+      if (v.dead) return; // a late answer must not leak into the next press
       const t = (m && m.result && m.result.text) || "";
       if (t) v.segs.push(t);
       v.waiters.splice(0).forEach(function (w) { w(); });
@@ -269,7 +344,9 @@
   async function voskStop(v, gram) {
     const done = new Promise(function (r) { v.waiters.push(r); });
     try { v.rec.retrieveFinalResult(); } catch (err) { /* ignore */ }
-    await Promise.race([done, new Promise(function (r) { setTimeout(r, 1200); })]);
+    // The final result usually comes in a few hundred ms; a big grammar can take longer.
+    await Promise.race([done, new Promise(function (r) { setTimeout(r, FINAL_MS); })]);
+    v.dead = true;
     try { v.node.disconnect(); v.src.disconnect(); } catch (err) { /* ignore */ }
     try { v.rec.remove(); } catch (err) { /* ignore */ }
     v.ctx.close();
@@ -328,6 +405,7 @@
 
   async function start(onMax, track, lines) {
     if (sess) return;
+    if (!voskModel) loadVosk();
     const want = [];
     (lines || []).forEach(function (l) { if (l && want.indexOf(l) < 0) want.push(l); });
     let mic = null;
@@ -381,6 +459,8 @@
     }
     if (s.mic) s.mic.getTracks().forEach(function (tr) { tr.stop(); });
     out = out || { text: "", alts: [], engine: s.vosk ? "vosk" : "web" };
+    // What Vosk heard, word by word (for play-tests and the debug overlay).
+    if (s.vosk) out.voskRaw = s.vosk.segs.join(" | ");
     out.ms = Math.round(performance.now() - t0);
     return out;
   }
@@ -398,21 +478,25 @@
     const gram = grammarOf(lines);
     const rec = newRecognizer(audio.sampleRate, gram);
     const segs = [];
-    const done = new Promise(function (resolve) {
-      rec.on("result", function (m) {
-        const t = (m && m.result && m.result.text) || "";
-        if (t) segs.push(t);
-      });
-      setTimeout(resolve, 2500);
+    let final = false;
+    let finish = null;
+    const done = new Promise(function (resolve) { finish = resolve; });
+    rec.on("result", function (m) {
+      const t = (m && m.result && m.result.text) || "";
+      if (t) segs.push(t);
+      if (final) finish();
     });
     // Half a second of silence after the clip ends the utterance like a released key.
     const pad = new AudioBuffer({ length: audio.length + Math.round(audio.sampleRate / 2), sampleRate: audio.sampleRate, numberOfChannels: 1 });
     pad.copyToChannel(audio.getChannelData(0), 0);
     rec.acceptWaveform(pad);
+    const t0 = performance.now();
+    final = true;
     rec.retrieveFinalResult();
-    await done;
+    await Promise.race([done, new Promise(function (r) { setTimeout(r, 10000); })]);
+    const finalMs = Math.round(performance.now() - t0);
     try { rec.remove(); } catch (err) { /* ignore */ }
-    return { text: voskLine(segs, gram), raw: segs.join(" | "), grammar: gram.map(function (g) { return g.phrase; }) };
+    return { text: voskLine(segs, gram), raw: segs.join(" | "), finalMs: finalMs, grammar: gram.length };
   }
 
   Object.assign(api, {
@@ -426,7 +510,12 @@
       if (useWeb) return Promise.resolve();
       return v.then(function (m) { if (!m) throw new Error("no japanese recognizer"); });
     },
-    isReady: function () { return useWeb || !!voskModel; },
+    // The game only calls load() when not ready, and the browser recognizer is ready at once,
+    // so asking also starts the Vosk download in the background.
+    isReady: function () {
+      if (!voskModel) loadVosk();
+      return useWeb || !!voskModel;
+    },
     isListening: function () { return !!sess; },
     supported: function () {
       return !!SR || !!(window.AudioContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);

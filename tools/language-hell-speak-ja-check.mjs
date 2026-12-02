@@ -33,10 +33,46 @@ const CASES = [
   ["ねご", "ねこ", false],
   ["せんせいです", "がくせいです", false],
   ["コーヒーがきらいです", "コーヒーが すきです", false],
-  ["", "はじめまして", false]
+  ["", "はじめまして", false],
+  // The hero's name ({name}, or letters once filled in) takes whatever is said there.
+  ["こんにちは。わたしの なまえは アールジェイです", "こんにちは。わたしの なまえは {name}です。", true],
+  ["こんにちは。わたしの なまえは です", "こんにちは。わたしの なまえは Rjcaです。", true],
+  ["こんにちは。わたしの なまえは アールジェイでした", "こんにちは。わたしの なまえは Rjcaです。", true],
+  ["こんにちは。あなたの なまえは なんですか", "こんにちは。わたしの なまえは Rjcaです。", false],
+  // A goal with no kana (the game's romaji goal unresolved) never matches.
+  ["konnichiha", "konnichiha", false],
+  ["こんにちは", "konnichiha", false],
+  // Kanji a recognizer writes for content words.
+  ["仕事は9時からです", "しごとは くじからです。", true],
+  ["本日は大きな会議があります", "ほんじつは おおきな かいぎが あります。", true],
+  ["銀行で働いています", "ぎんこうで はたらいて います。", true],
+  ["何のお仕事ですか", "なんの おしごとですか。", true],
+  ["100円です", "ひゃくえんです。", true]
 ];
 
 let bad = 0;
+// Every Japanese line of the game must match itself when said as shown.
+globalThis.window = {};
+const dataFile = path.join(here, "..", "assets", "js", "language-hell-ja-data.js");
+const LINES = new Set();
+if (fs.existsSync(dataFile)) {
+  require(dataFile);
+  (function walk(o) {
+    if (Array.isArray(o)) o.forEach(walk);
+    else if (o && typeof o === "object") {
+      if (typeof o.ja === "string") LINES.add(o.ja);
+      Object.values(o).forEach(walk);
+    }
+  })(globalThis.window.LANGUAGE_HELL_DATA_JA);
+}
+delete globalThis.window;
+LINES.forEach((l) => {
+  const shown = l.replace(/\{name\}/g, "Rjca");
+  if (!J.score(shown, l).pass) {
+    bad += 1;
+    console.error("FAIL line does not match itself:", l);
+  }
+});
 CASES.forEach(([heard, goal, want]) => {
   const r = J.score(heard, goal);
   if (r.pass !== want) {
@@ -47,13 +83,13 @@ CASES.forEach(([heard, goal, want]) => {
 const words = path.join(here, "..", "assets", "models", "vosk-model-small-ja-0.22.kana.txt");
 if (fs.existsSync(words)) {
   const set = new Set(fs.readFileSync(words, "utf8").split("\n"));
-  ["わたしは ねこです。", "よろしく おねがいします！", "ぶちょうは こわいです"].forEach((l) => {
-    const seg = J.segment(l, (w) => set.has(w));
-    if (seg.join("") !== l.replace(/[^ぁ-ゖァ-ヺー]/g, "")) {
+  ["わたしは ねこです。", "よろしく おねがいします！", "ぶちょうは こわいです"].concat([...LINES]).forEach((l) => {
+    const seg = J.segment(l, (w) => set.has(w)).filter((w) => w !== "[unk]");
+    if (seg.join("") !== l.replace(/\{name\}/g, "").replace(/[^ぁ-ゖァ-ヺー]/g, "")) {
       bad += 1;
       console.error("FAIL segment", l, "->", seg.join(" "));
     }
   });
 }
 if (bad) process.exit(1);
-console.log("ok: " + CASES.length + " kana matcher checks" + (fs.existsSync(words) ? " + grammar splits" : "") + ".");
+console.log("ok: " + CASES.length + " kana matcher checks, " + LINES.size + " game lines" + (fs.existsSync(words) ? " + grammar splits" : "") + ".");
