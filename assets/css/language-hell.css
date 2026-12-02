@@ -1764,3 +1764,10 @@
   font-weight: 700;
   font-size: 0.75rem;
 }
+
+/* Keyboard focus is visible on every control in the game. */
+.hell-stage button:focus-visible,
+.hell-stage input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
