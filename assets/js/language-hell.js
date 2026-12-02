@@ -4325,7 +4325,38 @@
       row.appendChild(info);
       row.appendChild(play);
       box.appendChild(row);
+    });    if (isJa()) fillKanjiList(box);
+  }
+  // The kanji words met so far (study=ja): reading, meaning and how far the furigana has faded.
+  function fillKanjiList(box) {
+    const met = (DATA_JA && DATA_JA.kanji || []).filter(function (k) {
+      const r = hero.kanji && hero.kanji[k.word + "[" + k.reading + "]"];
+      return r && (r.met || r.ok || r.miss);
     });
+    if (!met.length) return;
+    const head = document.createElement("p");
+    head.className = "hell-sum-head";
+    head.textContent = t("kanjiHead");
+    box.appendChild(head);
+    const stageName = [t("kanjiFull"), t("kanjiFaded"), t("kanjiHidden")];
+    const ul = document.createElement("ul");
+    ul.className = "hell-kanji-list";
+    met.forEach(function (k) {
+      const key = k.word + "[" + k.reading + "]";
+      const r = hero.kanji[key];
+      const li = document.createElement("li");
+      const w = document.createElement("span");
+      w.className = "hell-kanji-word";
+      w.innerHTML = "<ruby>" + k.word.replace(/</g, "&lt;") + "<rt>" + k.reading.replace(/</g, "&lt;") + "</rt></ruby>";
+      li.appendChild(w);
+      const mean = lang() === "kr" ? k.kr || k.en : lang() === "jp" ? "" : k.en;
+      const info = document.createElement("span");
+      info.className = "hell-pb-meta";
+      info.textContent = [mean, stageName[kanjiStage(key)] + " (" + (r.ok || 0) + ")"].filter(Boolean).join(" · ");
+      li.appendChild(info);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
   }
   function fillSummary(box) {
     if (!box) return;
