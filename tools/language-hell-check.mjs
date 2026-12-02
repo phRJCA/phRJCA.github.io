@@ -446,6 +446,15 @@ if (DATA_JA && DATA_JA.talks) {
       check(!!n && typeof n.jp === "string" && n.jp.length > 0 && typeof n.kr === "string" && n.kr.length > 0, `i18n names: no jp/kr name for "${id}"`);
     }
   }
+  // Every magic prefix and suffix has a jp and kr name (I18N.affixes, keyed by the English name).
+  if (I18N && I18N.affixes) {
+    for (const [k, list] of [["prefix", DATA.prefixes], ["suffix", DATA.suffixes]]) {
+      for (const a of list || []) {
+        const n = I18N.affixes[k] && I18N.affixes[k][a.name];
+        check(!!n && !!n.jp && !!n.kr, `i18n affixes: no jp/kr ${k} for "${a.name}"`);
+      }
+    }
+  }
 }
 
 // --- Japanese clips (study=ja): manifests match the files ----------------------
