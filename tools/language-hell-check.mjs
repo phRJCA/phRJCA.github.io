@@ -283,10 +283,10 @@ if (DATA_JA && DATA_JA.talks) {
 
 // --- Japanese clips (study=ja): manifests match the files ----------------------
 const AUDIO = path.dirname(CLIPS);
-const KANA = path.join(AUDIO, "kana");
-if (fs.existsSync(path.join(KANA, "manifest.json"))) {
-  const km = JSON.parse(fs.readFileSync(path.join(KANA, "manifest.json"), "utf8"));
-  for (const s of Object.keys(km.sounds)) check(fs.existsSync(path.join(KANA, s + ".mp3")), `kana: no clip ${s}.mp3`);
+const KANA_DIR = path.join(AUDIO, "kana");
+if (fs.existsSync(path.join(KANA_DIR, "manifest.json"))) {
+  const km = JSON.parse(fs.readFileSync(path.join(KANA_DIR, "manifest.json"), "utf8"));
+  for (const s of Object.keys(km.sounds)) check(fs.existsSync(path.join(KANA_DIR, s + ".mp3")), `kana: no clip ${s}.mp3`);
   for (const [k, s] of Object.entries(km.kana)) check(s in km.sounds, `kana: ${k} -> ${s} has no sound entry`);
   for (const k of "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん") {
     check(k in km.kana, `kana: no clip for ${k}`);
