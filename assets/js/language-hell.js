@@ -4823,6 +4823,15 @@
       }
       return;
     }
+    // The line being typed went out of reach (the hero walked off, the monster fled): forget the
+    // half-typed letters so this key can start a new line instead of missing forever.
+    if (typed && ((target && (monsters.indexOf(target) < 0 || !inReach(target))) || (!target && objTarget && !inReachObj(objTarget)))) {
+      if (target) target.typed = "";
+      if (objTarget) objTarget.typed = "";
+      target = null;
+      objTarget = null;
+      typed = "";
+    }
     let mon = nearestPrefix(ch);
     let obj = mon ? null : nearestObject(ch);
     if (!mon && !obj && extraN && typed === "n") {
