@@ -1560,6 +1560,21 @@
   font-size: 0.95rem;
 }
 
+.hell-tutor-romaji,
+.hell-tutor-gloss {
+  display: block;
+}
+
+.hell-tutor-romaji .is-done {
+  color: #6ee7c5;
+}
+
+.hell-tutor-gloss {
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .hell-tutor-note {
   margin: 0 0 1rem;
 }

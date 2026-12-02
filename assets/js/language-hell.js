@@ -4919,19 +4919,29 @@
       line.querySelector(".is-done").textContent = sp.done + sp.pending;
       line.querySelector(".is-next").textContent = sp.next;
       line.querySelector(".is-left").textContent = sp.rest;
+      // The romaji to type (letters typed so far in green, as on fight labels) and, on its own
+      // line in a quieter colour, the meaning: run together, the meaning read like more to type.
       const jm = els.tutor.querySelector(".hell-tutor-meaning");
-      const romaji = tutorStep === 1 ? helpRomaji(tutorLine()) : "";
-      const bits = tutorStep === 1 ? [romaji, glossOf(tutorLine())].filter(Boolean) : [];
-      jm.hidden = !bits.length;
-      jm.textContent = bits.join(" · ");
-      // The romaji already typed turns green, as on the fight labels.
-      const doneR = romaji && tutorTyped ? romajiDoneIn(romaji, tutorLine(), tutorTyped) : "";
-      if (doneR && jm.textContent.indexOf(doneR) === 0) {
-        const mark = document.createElement("span");
-        mark.style.color = "#6ee7c5";
-        mark.textContent = doneR;
-        jm.textContent = jm.textContent.slice(doneR.length);
-        jm.insertBefore(mark, jm.firstChild);
+      const roma = tutorStep === 1 ? helpRomaji(tutorLine()) : "";
+      const gloss = tutorStep === 1 ? glossOf(tutorLine()) : "";
+      jm.hidden = !roma && !gloss;
+      jm.textContent = "";
+      if (roma) {
+        const rd = romajiDoneIn(roma, tutorLine(), tutorTyped);
+        const r = document.createElement("span");
+        r.className = "hell-tutor-romaji";
+        const d = document.createElement("span");
+        d.className = "is-done";
+        d.textContent = rd;
+        r.appendChild(d);
+        r.appendChild(document.createTextNode(roma.slice(rd.length)));
+        jm.appendChild(r);
+      }
+      if (gloss) {
+        const g = document.createElement("span");
+        g.className = "hell-tutor-gloss";
+        g.textContent = gloss;
+        jm.appendChild(g);
       }
       const jn = els.tutor.querySelector(".hell-tutor-note");
       jn.hidden = tutorStep !== 1;
