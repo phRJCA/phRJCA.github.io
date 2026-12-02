@@ -1621,6 +1621,43 @@
   }
 }
 
+/* Resume stays in reach while the pause card scrolls on small screens. */
+#overlay-pause .quiz-actions {
+  position: sticky;
+  bottom: -1.2rem;
+  margin: 0.8rem -1.35rem -1.2rem;
+  padding: 0.7rem 1.35rem 0.9rem;
+  background: linear-gradient(to bottom, rgba(18, 18, 22, 0), rgba(18, 18, 22, 0.96) 35%);
+}
+
+.hell-setting-row {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.hell-setting-row .hell-setting {
+  flex: 0 0 auto;
+  min-width: 10.5rem;
+  text-align: left;
+}
+
+.hell-setting-help {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--text-muted, #a8a29e);
+}
+
+@media (max-width: 560px) {
+  .hell-setting-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+  }
+}
+
 .hell-settings {
   display: flex;
   flex-wrap: wrap;
