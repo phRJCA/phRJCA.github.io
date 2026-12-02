@@ -197,23 +197,14 @@
   }
 
   // Typed romaji against one kana: "ok" (complete), "part" (still a prefix) or "no".
-  // The shared converter (ja-engine) wins when present; the table here is the fallback.
+  // Only the school's table: the shared matcher also takes particle readings (は = wa),
+  // which would teach the wrong sound for a kana on its own.
   function judge(unit, typed) {
     const v = String(typed || "").toLowerCase().replace(/[^a-z'-]/g, "");
     if (!v) return "part";
-    const R = window.LANGUAGE_HELL_ROMAJI;
     const acc = accepts(unit);
     if (acc.indexOf(v) >= 0) return "ok";
-    if (R && typeof R.isComplete === "function") {
-      try { if (R.isComplete(unit, v)) return "ok"; } catch (err) { /* fall back */ }
-    }
     if (acc.some(function (a) { return a.indexOf(v) === 0; })) return "part";
-    if (R && typeof R.matchPrefix === "function") {
-      try {
-        const m = R.matchPrefix(unit, v);
-        if (m && m.ok) return "part";
-      } catch (err) { /* fall back */ }
-    }
     return "no";
   }
 
@@ -278,13 +269,18 @@
     return accepts(tk);
   }
 
-  // Typed romaji against a whole kana word: "ok", "part" or "no".
+  // Typed romaji against a whole kana word: "ok", "part" or "no". The shared matcher
+  // (language-hell-romaji.js) decides when it is loaded; the table below is only a fallback.
   function judgeWord(word, typed) {
     const v = String(typed || "").toLowerCase().replace(/[^a-z'-]/g, "");
     if (!v) return "part";
     const R = window.LANGUAGE_HELL_ROMAJI;
-    if (R && typeof R.isComplete === "function") {
-      try { if (R.isComplete(word, v)) return "ok"; } catch (err) { /* fall back */ }
+    if (R && typeof R.isComplete === "function" && typeof R.matchPrefix === "function") {
+      try {
+        if (R.isComplete(word, v)) return "ok";
+        const pm = R.matchPrefix(word, v);
+        return pm && pm.ok ? "part" : "no";
+      } catch (err) { /* fall back */ }
     }
     const toks = tokens(word);
     const memo = {};
@@ -306,12 +302,6 @@
       return best;
     }
     const r = m(0, 0);
-    if (r === 0 && R && typeof R.matchPrefix === "function") {
-      try {
-        const pm = R.matchPrefix(word, v);
-        if (pm && pm.ok) return "part";
-      } catch (err) { /* fall back */ }
-    }
     return r === 2 ? "ok" : r === 1 ? "part" : "no";
   }
 
@@ -327,6 +317,11 @@
       else out += romajiOf(tk);
     });
     return out;
+  }
+
+  // True when every kana in a line is learned (ASCII such as the hero's name is ignored).
+  function knowsLine(text) {
+    return tokens(text).every(isKnown);
   }
 
   function wordKnown(word) {
@@ -883,6 +878,7 @@
     guide: guide,
     knownKana: knownKana,
     isKnown: isKnown,
+    knowsLine: knowsLine,
     romajiOf: romajiOf,
     accepts: accepts,
     WORDS: WORDS,

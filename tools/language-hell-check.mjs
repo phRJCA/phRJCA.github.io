@@ -163,6 +163,8 @@ if (DATA_JA && DATA_JA.talks) {
   }
   if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
+}
+
 // --- Kana school (Learn Japanese) ------------------------------------------------
 {
   const scripts = { hira: /^[\u3041-\u3096]+$/, kata: /^[\u30a1-\u30f6]+$/ };
