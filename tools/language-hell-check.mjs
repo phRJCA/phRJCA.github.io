@@ -228,16 +228,21 @@ if (DATA_JA && DATA_JA.talks) {
       check((opened[r.index] || 0) >= 2, `kana words: row ${r.id} opens ${opened[r.index] || 0} words (want 2+)`);
     }
   }
-  // Kanji tab: each kanji has a kana reading the school teaches, its romaji is accepted, meanings exist.
+  // Kanji tab: built from DATA_JA.kanji (one card per word, readings merged); every reading is
+  // kana the school teaches and accepted as typed, meanings exist, sound URL is a kana-words clip.
   const kanji = KANA.kanjiList();
   check(kanji.length > 0, "kanji: the list is empty");
-  for (const [k, reading, en, kr] of kanji) {
-    check(!KANA.UNITS[k] && k.length === 1, `kanji ${k}: not a single kanji`);
-    check(KANA.tokens(reading).join("") === reading, `kanji ${k}: reading ${reading} has kana the school does not teach`);
-    check(KANA.judgeWord(reading, KANA.wordRomaji(reading)) === "ok", `kanji ${k}: reading romaji "${KANA.wordRomaji(reading)}" is not accepted`);
+  for (const [k, reading, en, kr, readings] of kanji) {
+    check(!KANA.UNITS[k] && /^[\u4e00-\u9fff々]+$/.test(k), `kanji ${k}: not a kanji word`);
+    for (const r of readings) {
+      check(KANA.tokens(r).join("") === r, `kanji ${k}: reading ${r} has kana the school does not teach`);
+      check(KANA.judgeWord(r, KANA.wordRomaji(r)) === "ok", `kanji ${k}: reading romaji "${KANA.wordRomaji(r)}" is not accepted`);
+    }
+    check(readings[0] === reading, `kanji ${k}: first reading mismatch`);
     check(!!en && !!kr, `kanji ${k}: missing en or kr meaning`);
-    check(/^\/assets\/audio\/language-hell\/kana\/words\/[a-z]+\.mp3$/.test(KANA.soundUrl(k)), `kanji ${k}: bad sound url ${KANA.soundUrl(k)}`);
+    check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.soundUrl(k)), `kanji ${k}: bad sound url ${KANA.soundUrl(k)}`);
   }
+  for (const [w] of KANA.WORDS) check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.wordSoundUrl(w)), `kana word ${w}: bad sound url ${KANA.wordSoundUrl(w)}`);
   for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `kana look-alike ${c} is not taught`);
   for (const [small, base] of Object.entries(KANA.TAUGHT_BY)) check(!!KANA.UNITS[base], `kana: ${small} taught by unknown ${base}`);
   // The school hut and scribe exist only when asked for, and the scribe can be reached.

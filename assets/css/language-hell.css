@@ -2323,6 +2323,19 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* Kanji words (up to three kanji, readings up to six kana): wider cells, one line each. */
+.hell-kana-grid.is-kanji {
+  grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr));
+}
+
+.hell-kana-grid.is-kanji .hell-kana-cell-k,
+.hell-kana-grid.is-kanji .hell-kana-cell-r {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .hell-kana-cell {
   display: grid;
   justify-items: center;
