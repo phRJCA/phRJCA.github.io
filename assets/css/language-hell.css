@@ -905,6 +905,41 @@
   white-space: normal;
 }
 
+.hell-bestiary-lines li.is-seen::marker {
+  color: #5c4318;
+}
+
+.hell-bestiary-lines li.is-seen > .hell-bestiary-text {
+  display: inline;
+}
+
+.hell-bestiary-lines .hell-pb-gloss {
+  display: block;
+  font-weight: 500;
+  color: #5c4318;
+}
+
+.hell-bestiary-play {
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  min-height: 1.4rem;
+  border: 1px solid #8a6a2e;
+  border-radius: 999px;
+  background: rgba(92, 67, 24, 0.1);
+  color: #3d2b0e;
+  font-size: 0.68rem;
+  line-height: 1.3rem;
+  vertical-align: 0.05em;
+  cursor: pointer;
+}
+
+.hell-bestiary-play:hover,
+.hell-bestiary-play:focus-visible {
+  background: rgba(92, 67, 24, 0.22);
+  outline: 2px solid #8a6a2e;
+  outline-offset: 1px;
+}
+
 .hell-bestiary-lines li.is-unknown {
   color: #6a5340;
   letter-spacing: 0.08em;
