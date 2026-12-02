@@ -1747,14 +1747,14 @@
       // works without reaching for the mouse (the game ignores keys there).
       // Half a second later, so an Enter already on its way during a fight doesn't
       // skip the card (the death card carries the Calm-mode hint).
-      if ((id === "dead" || id === "won" || id === "talk") && els[id]) {
+      if ((id === "dead" || id === "won" || id === "talk" || id === "pause") && els[id]) {
         const card = els[id];
         setTimeout(function () {
           const main = card.querySelector(".quiz-btn.primary");
           if (main && !card.hidden) {
             try { main.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
           }
-        }, id === "talk" ? 0 : 500);
+        }, id === "talk" || id === "pause" ? 0 : 500);
       }
     } else {
       modals.forEach(function (k) {
@@ -3930,7 +3930,19 @@
     showOverlay(null);
     refreshHud();
   }
-  function settingButton(label, value, onClick) {
+  function pauseGame() {
+    if (mode !== "play") return;
+    mode = "pause";
+    hold = false;
+    showOverlay("pause");
+  }
+  function resumeGame() {
+    if (mode !== "pause") return;
+    mode = "play";
+    showOverlay(null);
+    refreshHud();
+  }
+  function settingButton(label, value, onClick, help) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "quiz-btn hell-setting";
@@ -3939,7 +3951,16 @@
       onClick();
       fillSettings();
     });
-    return b;
+    if (!help) return b;
+    // A plain line under each switch says what it does (tooltips never show on phones).
+    const row = document.createElement("div");
+    row.className = "hell-setting-row";
+    row.appendChild(b);
+    const p = document.createElement("p");
+    p.className = "hell-setting-help";
+    p.textContent = help;
+    row.appendChild(p);
+    return row;
   }
   // Death screen: offer Calm mode to players who are not using it yet.
   function fillCalmHint() {
@@ -3965,20 +3986,20 @@
         box.appendChild(settingButton(t("hintsLabel"), hintLabel[hintMode], function () {
           hintMode = HINT_MODES[(HINT_MODES.indexOf(hintMode) + 1) % HINT_MODES.length];
           storeSetting(HINT_KEY, hintMode);
-        }));
+        }, t("hintsHelp")));
       }
       box.appendChild(settingButton(t("voiceLabel"), voiceOnTarget ? t("on") : t("off"), function () {
         voiceOnTarget = !voiceOnTarget;
         storeSetting(VOICE_KEY, voiceOnTarget ? "1" : "0");
-      }));
+      }, t("voiceHelp")));
       box.appendChild(settingButton(t("calmLabel"), calm ? t("on") : t("off"), function () {
         calm = !calm;
         storeSetting(CALM_KEY, calm ? "1" : "0");
-      }));
+      }, t("calmHelp")));
       if (SPEAK) {
         box.appendChild(settingButton(t("speakLabel"), speakOn ? t("on") : t("off"), function () {
           setSpeak(!speakOn);
-        }));
+        }, t("speakHelp")));
       }
     });
   }
@@ -4079,16 +4100,10 @@
       e.preventDefault();
       if (closePanels()) return;
       if (mode === "pause") {
-        mode = "play";
-        showOverlay(null);
-        refreshHud();
+        resumeGame();
         return;
       }
-      if (mode === "play") {
-        mode = "pause";
-        hold = false;
-        showOverlay("pause");
-      }
+      pauseGame();
       return;
     }
     if (mode === "pause" || mode === "talk") return;
@@ -7906,6 +7921,13 @@
     }
     els.mapBtn.textContent = t("map");
     els.mapBtn.title = t("map") + " (Tab)";
+    const pauseBtnEl = document.getElementById("hell-pause-btn");
+    if (pauseBtnEl) {
+      pauseBtnEl.textContent = t("pauseBtn");
+      pauseBtnEl.title = t("pauseBtnTip");
+    }
+    const resumeEl = document.getElementById("btn-resume");
+    if (resumeEl) resumeEl.textContent = t("resume");
     els.mapBtn.setAttribute("aria-pressed", showMap ? "true" : "false");
     els.zoomIn.title = "Z";
     els.zoomOut.title = "Shift+Z";
@@ -9067,6 +9089,16 @@
   els.zoomOut.addEventListener("click", function () { cycleZoom(1); });
   els.zoomIn.addEventListener("click", function () { cycleZoom(-1); });
   els.mapBtn.addEventListener("click", toggleMap);
+  const pauseBtn = document.getElementById("hell-pause-btn");
+  if (pauseBtn) {
+    pauseBtn.addEventListener("click", function () {
+      pauseBtn.blur();
+      closePanels();
+      pauseGame();
+    });
+  }
+  const resumeBtn = document.getElementById("btn-resume");
+  if (resumeBtn) resumeBtn.addEventListener("click", resumeGame);
   if (els.restart) els.restart.addEventListener("click", restartMap);
   // Speak mode: hold Ctrl (or the mic button), say the line, let go.
   window.addEventListener("keydown", function (e) {
