@@ -8,6 +8,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
+import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const JS = path.join(ROOT, "assets", "js");
@@ -121,6 +122,21 @@ for (const npc of TOWN_NPCS) {
   const line = ui.en[npc + "Talk"];
   check(!!line, `ui.en: no ${npc}Talk greeting`);
   if (line) check(fs.existsSync(path.join(CLIPS, npc, slug(line) + ".mp3")), `${npc}: no voice clip for "${line}"`);
+}
+
+// --- i18n: no key defined twice in one language pack (the later copy silently wins) ---
+{
+  const src = fs.readFileSync(path.join(ROOT, "assets/js/language-hell-i18n.js"), "utf8").split("\n");
+  let pack = null;
+  let seen = null;
+  src.forEach((line, i) => {
+    const head = /^    ([a-z]{2}): \{/.exec(line);
+    if (head) { pack = head[1]; seen = new Map(); return; }
+    const key = /^      ([A-Za-z0-9_]+):/.exec(line);
+    if (!pack || !key) return;
+    check(!seen.has(key[1]), `i18n ${pack}: key "${key[1]}" defined twice (lines ${seen.get(key[1])} and ${i + 1})`);
+    seen.set(key[1], i + 1);
+  });
 }
 
 // --- Japanese study (study=ja): romaji matcher and DATA_JA lines -------------
@@ -242,6 +258,12 @@ if (DATA_JA && DATA_JA.talks) {
     check(!!en && !!kr, `kanji ${k}: missing en or kr meaning`);
     check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.soundUrl(k)), `kanji ${k}: bad sound url ${KANA.soundUrl(k)}`);
   }
+  // Example sentences play kanji-ex/<clipSlug(ex.ja)>.mp3 (ja-voices' names) after the answer.
+  for (const e of DATA_JA.kanji || []) {
+    if (!e || !e.ex) continue;
+    const want = "/assets/audio/language-hell/kanji-ex/" + ROMAJI.clipSlug(e.ex.ja) + ".mp3";
+    check(KANA.exampleUrl(e.ex) === want && /\/[a-z][a-z-]*\.mp3$/.test(want), `kanji ${e.word}: example clip url ${KANA.exampleUrl(e.ex)} (want ${want})`);
+  }
   for (const [w] of KANA.WORDS) check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.wordSoundUrl(w)), `kana word ${w}: bad sound url ${KANA.wordSoundUrl(w)}`);
   for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `kana look-alike ${c} is not taught`);
   for (const [small, base] of Object.entries(KANA.TAUGHT_BY)) check(!!KANA.UNITS[base], `kana: ${small} taught by unknown ${base}`);
@@ -278,7 +300,13 @@ if (DATA_JA && DATA_JA.talks) {
     check(/^[a-z' -]+$/.test(e.romaji.split("{name}").join("")), `${where}: romaji "${e.romaji}" has characters other than a-z ' - and spaces`);
     const sub = (x) => x.split("{name}").join("bob");
     const hint = ROMAJI.hintRomaji(sub(e.ja));
-    check(hint === sub(e.romaji).replace(/\s+/g, ""), `${where}: romaji "${e.romaji}" is not the canonical hint "${hint}"`);
+    // Particles are spelled as said (watashi wa, eki e, byouin e, konnichiwa). The hint may spell them
+    // as said or as written (ha, he); either matches.
+    const said = sub(e.romaji).split(" ").join("");
+    const asWrittenData = sub(e.romaji).split(" ").map((w) => (w === "wa" ? "ha" : w === "e" ? "he" : w.replace(/^(konnichi|konban)wa$/, "$1ha"))).join("");
+    const asWritten = ROMAJI.toRomaji(sub(e.ja)).replace(/\s+/g, "");
+    check([hint, asWritten].some((h) => h === said || h === asWrittenData), `${where}: romaji "${e.romaji}" is not the canonical hint "${hint}" (particles as said: wa, e)`);
+    check(!/(^| )(ha|he)( |$)/.test(e.romaji) && !/(konnichi|konban)ha/.test(e.romaji), `${where}: romaji "${e.romaji}" spells the particle は/へ as written; use wa / e`);
   };
   const jaWarnings = [];
   // Polite form: every sentence ends in a polite ending or is a set phrase beginners learn whole.
@@ -407,7 +435,86 @@ if (DATA_JA && DATA_JA.talks) {
     check(!/[\[\]]/.test(stripped) && !KANJI_CH.test(stripped), `${where}: "${k.ex.ja}" has a malformed reading or bare kanji`);
     check(ROMAJI.hintRomaji(k.ex.ja).length <= 40, `${where}: "${k.ex.ja}" is long for a beginner example`);
   }
+  // Kanji example clips live at kanji-ex/<clipSlug(ex.ja)>.mp3: two examples must not share a slug.
+  const exSlugs = {};
+  for (const k of DATA_JA.kanji || []) {
+    if (!k || !k.ex || typeof k.ex.ja !== "string") continue;
+    const sl = ROMAJI.clipSlug(k.ex.ja);
+    check(!exSlugs[sl], `DATA_JA kanji ${k.word}: example clip slug "${sl}" is also ${exSlugs[sl]}'s`);
+    exSlugs[sl] = exSlugs[sl] || k.word + "[" + k.reading + "]";
+  }
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
+}
+
+// --- Speak mode probe (ja-content): each line as a recognizer writes it ----------------
+// tools/language-hell-ja-written.json holds every talk/town line in ordinary kanji spelling. A missing
+// one fails; a written form the Speak matcher would not pass is a note for ja-speak (a reading to add).
+if (DATA_JA && DATA_JA.talks) {
+  const WRITTEN = JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "language-hell-ja-written.json"), "utf8")).lines;
+  const jaLinesAll = new Set();
+  for (const packs of Object.values(DATA_JA.talks)) for (const list of Object.values(packs)) (list || []).forEach((e) => e && e.ja && jaLinesAll.add(e.ja));
+  Object.values(DATA_JA.town || {}).forEach((e) => e && e.ja && jaLinesAll.add(e.ja));
+  for (const l of jaLinesAll) check(typeof WRITTEN[l] === "string" || Array.isArray(WRITTEN[l]), `ja-written: no written form for "${l}" (add it to tools/language-hell-ja-written.json)`);
+  for (const k of Object.keys(WRITTEN)) check(jaLinesAll.has(k), `ja-written: "${k}" is not a DATA_JA line any more`);
+  const prevWindow = globalThis.window;
+  globalThis.window = window;
+  let SJ = null;
+  try { SJ = createRequire(import.meta.url)(path.join(JS, "language-hell-speak-ja.js")); } catch (err) { SJ = null; }
+  globalThis.window = prevWindow;
+  if (SJ && SJ.score) {
+    const misses = [];
+    for (const [goal, forms] of Object.entries(WRITTEN)) {
+      if (!jaLinesAll.has(goal)) continue;
+      for (const heard of [].concat(forms)) {
+        const r = SJ.score(heard, goal);
+        if (!r.pass) misses.push(`${heard} (read ${r.heard}, want ${r.want})`);
+      }
+    }
+    if (misses.length) console.log(`note speak-ja: ${misses.length} lines fail as a recognizer writes them: ` + misses.join("; "));
+  }
+}
+
+// --- i18n: a key defined twice in one language pack (the later copy silently wins) ---
+// A note, not a failure: renaming a key needs a code change by its owner.
+{
+  const lines = fs.readFileSync(path.join(JS, "language-hell-i18n.js"), "utf8").split("\n");
+  let pack = "", seen = {};
+  const dups = [];
+  lines.forEach((l, i) => {
+    const p = l.match(/^\s{4}([a-z]{2})\s*:\s*\{/);
+    if (p) { pack = p[1]; seen = {}; return; }
+    const m = l.match(/^\s{6}([A-Za-z0-9_]+)\s*:/);
+    if (!m || !pack) return;
+    if (seen[m[1]]) dups.push(`${pack}.${m[1]} (lines ${seen[m[1]]} and ${i + 1})`);
+    seen[m[1]] = i + 1;
+  });
+  if (dups.length) console.log("note i18n: key defined twice, the later copy wins: " + dups.join(", "));
+  // Every English UI key has a jp and a kr text (a missing one shows English in that UI).
+  const U = I18N && I18N.ui;
+  if (U && U.en) {
+    for (const l of ["jp", "kr"]) {
+      const miss = Object.keys(U.en).filter((k) => !U[l] || !(k in U[l]));
+      check(miss.length === 0, `i18n ${l}: no text for ${miss.join(", ")}`);
+    }
+  }
+  // Every base item and monster has a jp and kr name (I18N.names, keyed by data id).
+  if (I18N && I18N.names) {
+    const ids = [];
+    for (const k of ["shields", "helms", "armors", "rings", "amulets", "weapons", "monsters"]) (DATA[k] || []).forEach((x) => x && x.id && ids.push(x.id));
+    for (const id of ids) {
+      const n = I18N.names[id];
+      check(!!n && typeof n.jp === "string" && n.jp.length > 0 && typeof n.kr === "string" && n.kr.length > 0, `i18n names: no jp/kr name for "${id}"`);
+    }
+  }
+  // Every magic prefix and suffix has a jp and kr name (I18N.affixes, keyed by the English name).
+  if (I18N && I18N.affixes) {
+    for (const [k, list] of [["prefix", DATA.prefixes], ["suffix", DATA.suffixes]]) {
+      for (const a of list || []) {
+        const n = I18N.affixes[k] && I18N.affixes[k][a.name];
+        check(!!n && !!n.jp && !!n.kr, `i18n affixes: no jp/kr ${k} for "${a.name}"`);
+      }
+    }
+  }
 }
 
 // --- Japanese clips (study=ja): manifests match the files ----------------------
@@ -427,6 +534,36 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   for (const [who, list] of Object.entries(jm.voices)) {
     for (const s of list) check(fs.existsSync(path.join(JA_CLIPS, who, s + ".mp3")), `voice-lines-ja: no clip ${who}/${s}.mp3`);
   }
+}
+
+// --- CSS: braces balance (a merge once dropped a "}" and every rule after it was lost) ---
+{
+  const cssPath = path.join(ROOT, "assets", "css", "language-hell.css");
+  const css = fs.readFileSync(cssPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+  const open = [];
+  let line = 1;
+  for (const c of css) {
+    if (c === "\n") line += 1;
+    else if (c === "{") open.push(line);
+    else if (c === "}") {
+      check(open.length > 0, `css: extra "}" at language-hell.css:${line}`);
+      open.pop();
+    }
+  }
+  check(open.length === 0, `css: "{" at language-hell.css:${open.join(", ")} is never closed`);
+  // A rule's selector never sits inside another plain rule's declarations (the dropped-brace symptom).
+  let depth = 0;
+  const atDepth = [];
+  css.split("\n").forEach((l, i) => {
+    const t = l.trim();
+    if (depth > 0 && !atDepth[depth - 1] && /^[.#a-z*:\[][^;{}]*\{\s*$/i.test(t)) {
+      check(false, `css: rule "${t}" opens inside another rule at language-hell.css:${i + 1}`);
+    }
+    for (const c of l) {
+      if (c === "{") { atDepth[depth] = /^@/.test(t); depth += 1; }
+      else if (c === "}") depth = Math.max(0, depth - 1);
+    }
+  });
 }
 
 if (failures.length) {

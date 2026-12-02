@@ -225,6 +225,7 @@
   let voiceOnTarget = true;
   let calm = false;
   let speakOn = false;
+  let kanaSpeakLoading = false;
   let speakHands = false; // hands-free: no key, the game listens whenever you talk
   try {
     if (HINT_MODES.indexOf(localStorage.getItem(HINT_KEY)) >= 0) hintMode = localStorage.getItem(HINT_KEY);
@@ -956,19 +957,17 @@
     });
   }
 
-  // One sound by URL (kana school); silent when muted or the file is missing.
+  // One sound by URL (kana school); silent when muted or the file is missing. Resolves to the
+  // clip's length in seconds once it starts (0 when nothing played), so the school can chain clips.
   function playUrl(url, vol) {
-    if (!url || muted || clipMiss[url]) return;
+    if (!url || muted || clipMiss[url]) return Promise.resolve(0);
     stopClipPlay();
     const tok = clipTok;
     const go = function (buf) {
-      if (buf && tok === clipTok && !muted) playClipBuf(buf, vol);
+      return buf && tok === clipTok && !muted && playClipBuf(buf, vol) ? buf.duration : 0;
     };
-    if (clipCache[url]) {
-      go(clipCache[url]);
-      return;
-    }
-    fetch(url).then(function (res) {
+    if (clipCache[url]) return Promise.resolve(go(clipCache[url]));
+    return fetch(url).then(function (res) {
       if (!res.ok) throw new Error("miss");
       return res.arrayBuffer();
     }).then(function (raw) {
@@ -976,9 +975,10 @@
       return audioCtx.decodeAudioData(raw.slice(0));
     }).then(function (buf) {
       if (buf) clipCache[url] = buf;
-      go(buf);
+      return go(buf);
     }).catch(function () {
       clipMiss[url] = true;
+      return 0;
     });
   }
 
@@ -1480,12 +1480,31 @@
   function randRange(a, b) {
     return a + Math.floor(Math.random() * (b - a + 1));
   }
+  // Item and monster names in the UI language (I18N.names by data id); English is the data's own name.
+  function localName(id, en) {
+    const l = lang();
+    const n = l !== "en" && I18N && I18N.names && I18N.names[id];
+    return (n && n[l]) || en;
+  }
+  // A magic item's name is composed at display time: it.name keeps the English one (save data).
+  function localItemName(it) {
+    const l = lang();
+    const base = localName(it.id, it.baseName || it.name);
+    if (it.magical && !it.identified) return base;
+    if (!it.magical) return it.baseName && it.name && it.name !== it.baseName ? it.name : base; // a renamed (unique) item keeps its name
+    if (l === "en") return it.name;
+    const aff = I18N && I18N.affixes;
+    const pre = it.prefix ? aff && aff.prefix && aff.prefix[it.prefix] && aff.prefix[it.prefix][l] : "";
+    const suf = it.suffix ? aff && aff.suffix && aff.suffix[it.suffix] && aff.suffix[it.suffix][l] : "";
+    if ((it.prefix && !pre) || (it.suffix && !suf)) return it.name;
+    if (l === "jp") return (suf ? suf + "の" : "") + (pre || "") + base;
+    return (suf ? suf + "의 " : "") + (pre ? pre + " " : "") + base;
+  }
   function labelOf(it) {
     if (it.kind === "gold") return it.amount + " " + t("gold");
     if (it.kind === "heal" || it.id === "heal") return t("healPot");
     if (it.kind === "mana" || it.id === "mana") return t("manaPot");
-    if (it.magical && !it.identified) return it.baseName || it.name || t("empty");
-    return it.name || t("empty");
+    return localItemName(it) || t("emptyName");
   }
   function isMagic(it) {
     return !!(it && it.magical);
@@ -1888,6 +1907,29 @@
     els.toast.hidden = false;
     els.toast.textContent = msg;
     toastTimer = 3.2;
+    placeToast();
+  }
+  // On a phone the action buttons wrap into a band across the stage bottom and the labels
+  // need every free spot in between: the toast moves to the top, over the info panel and the
+  // minimap (which labels already keep clear of), just under the zoom/map buttons.
+  function placeToast() {
+    if (els.toast.hidden) return;
+    const wrap = document.querySelector(".hell-spell-wrap");
+    const view = document.querySelector(".hell-view");
+    const stageEl = els.toast.offsetParent;
+    let top = "";
+    if (wrap && stageEl && !els.hud.hidden) {
+      const sr = stageEl.getBoundingClientRect();
+      const wr = wrap.getBoundingClientRect();
+      if (wr.height && wr.width >= sr.width * 0.6) {
+        const vr = view ? view.getBoundingClientRect() : null;
+        top = Math.round((vr && vr.height ? vr.bottom - sr.top : 8) + 6) + "px";
+      }
+    }
+    if (els.toast.style.top !== top) {
+      els.toast.style.top = top;
+      els.toast.style.bottom = top ? "auto" : "";
+    }
   }
 
   // The line with the hero's name in it. Kana lines may carry kanji readings (日本[にほん]);
@@ -1945,9 +1987,32 @@
     return en;
   }
   // Romaji the player can read under a kana line (hint setting on).
+  // Learner romaji: the data line's own word-spaced romaji ("saa shigoto ni modotte kudasai",
+  // particles as said: wa / e) when it spells the same letters as the line; otherwise the
+  // matcher's romaji with particles as said. Typing is unaffected (both spellings are accepted).
+  function romajiLetters(r) {
+    return String(r || "").toLowerCase().replace(/[^a-z-]/g, "");
+  }
   function romajiOf(raw) {
     if (!isKanaLine(raw)) return "";
-    return ROMAJI.toRomaji(lineOf(raw, hero && hero.name));
+    const line = lineOf(raw, hero && hero.name);
+    const said = ROMAJI.toRomaji(line, { particles: true });
+    const e = jaEntry(raw);
+    if (e && e.romaji) {
+      const data = lineOf(e.romaji, hero && hero.name);
+      if (romajiLetters(data) === romajiLetters(said)) return data;
+    }
+    return said;
+  }
+  // The part of hint (romajiOf) already typed: as many letters as the typed kana spell.
+  function romajiDoneIn(hint, raw, typedText) {
+    if (!hint || !typedText) return "";
+    const done = romajiLetters(ROMAJI.romajiDone(lineOf(raw, hero && hero.name), typedText, { particles: true }));
+    if (!done) return "";
+    let n = 0;
+    let i = 0;
+    for (; i < hint.length && n < done.length; i += 1) if (/[a-z-]/i.test(hint.charAt(i))) n += 1;
+    return hint.slice(0, i);
   }
   // Romaji on fight, object and tutor labels, by the Romaji hints setting (romajiMode).
   // Auto: only while the line has kana the player has not learned at the kana school.
@@ -2078,6 +2143,80 @@
     if (!e) return "";
     return lang() === "kr" ? e.kr || e.en : lang() === "jp" ? "" : e.en;
   }
+  function kanjiEntry(seg) {
+    const list = (DATA_JA && DATA_JA.kanji) || [];
+    return list.find(function (k) { return k.word === seg.text && k.reading === seg.reading; }) || null;
+  }
+  // A small card with a kanji word's reading, meaning and example sentence, near (cx, cy) in
+  // client coordinates. Closes on the next tap, a key, or after a while.
+  let peekEl = null;
+  let peekTimer = 0;
+  function kanjiCardHtml(seg) {
+    const e = kanjiEntry(seg);
+    const esc = function (x) { return String(x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
+    const gl = function (o) { return o ? (lang() === "kr" ? o.kr || o.en : lang() === "jp" ? "" : o.en) : ""; };
+    let html = "<p class=\"hell-peek-word\"><span lang=\"ja\">" + esc(seg.text) + "</span>" +
+      "<span class=\"hell-peek-read\">" + esc(seg.reading) + "</span></p>";
+    const mean = gl(e);
+    if (mean) html += "<p class=\"hell-peek-mean\">" + esc(mean) + "</p>";
+    if (e && e.ex && e.ex.ja) {
+      html += "<p class=\"hell-peek-ex\">" + rubyHtml(e.ex.ja, null, true) + "</p>";
+      const exg = [romajiMode !== "off" ? (e.ex.romaji || ROMAJI.toRomaji(e.ex.ja)) : "", gl(e.ex)].filter(Boolean).join(" · ");
+      if (exg) html += "<p class=\"hell-peek-gloss\">" + esc(exg) + "</p>";
+    }
+    return html;
+  }
+  let peekMode = "";
+  function showKanjiPeek(seg, cx, cy) {
+    peekMode = mode;
+    if (!peekEl) {
+      peekEl = document.createElement("div");
+      peekEl.className = "hell-kanji-peek";
+      peekEl.setAttribute("role", "status");
+      peekEl.addEventListener("mousedown", function (ev) { ev.stopPropagation(); hideKanjiPeek(); });
+      stage.appendChild(peekEl);
+    }
+    peekEl.innerHTML = kanjiCardHtml(seg);
+    peekEl.hidden = false;
+    const sr = stage.getBoundingClientRect();
+    const w = Math.min(280, sr.width - 16);
+    peekEl.style.width = w + "px";
+    const left = Math.max(8, Math.min(sr.width - w - 8, cx - sr.left - w / 2));
+    peekEl.style.left = left + "px";
+    const h = peekEl.offsetHeight;
+    let top = cy - sr.top + 18;
+    if (top + h > sr.height - 8) top = Math.max(8, cy - sr.top - h - 18);
+    peekEl.style.top = top + "px";
+    peekTimer = 7;
+  }
+  function hideKanjiPeek() {
+    if (peekEl) peekEl.hidden = true;
+    peekTimer = 0;
+  }
+  // A tap on a label's kanji word (client coordinates): show the card. Peeking at a word
+  // while fighting its line counts as a slip, like a stall. Returns true when it hit one.
+  function tapKanji(clientX, clientY) {
+    if (!kanjiHits.length || !isJa()) return false;
+    const r = canvas.getBoundingClientRect();
+    const px = (clientX - r.left) * canvas.width / Math.max(1, r.width);
+    const py = (clientY - r.top) * canvas.height / Math.max(1, r.height);
+    for (let i = kanjiHits.length - 1; i >= 0; i -= 1) {
+      const h = kanjiHits[i];
+      if (px >= h.x - 4 && px <= h.x + h.w + 4 && py >= h.y && py <= h.y + h.h) {
+        if (h.mon) {
+          const flags = kanjiFlags(h.mon);
+          if (!flags[h.seg.start]) {
+            flags[h.seg.start] = true;
+            kanjiDrop(kanjiKey(h.seg));
+          }
+        }
+        kanjiRec(kanjiKey(h.seg)).met = true;
+        showKanjiPeek(h.seg, clientX, clientY);
+        return true;
+      }
+    }
+    return false;
+  }
   function kanjiMeet(raw) {
     if (furiganaMode === "off" || toastTimer > 0 || !isKanaLine(raw)) return;
     const line = lineOf(raw, hero.name);
@@ -2088,14 +2227,27 @@
     if (!g) return;
     kanjiRec(kanjiKey(g)).met = true;
     const mean = kanjiMeaning(g);
-    toast(g.text + "（" + g.reading + "）" + (mean ? " — " + mean : ""));
+    const e = kanjiEntry(g);
+    const esc = function (x) { return String(x || "").replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
+    // The word, then its example sentence (with readings) and the example's meaning.
+    let html = "<span class=\"hell-toast-kanji\">" + esc(g.text) + "（" + esc(g.reading) + "）" + (mean ? " — " + esc(mean) : "") + "</span>";
+    if (e && e.ex && e.ex.ja) {
+      const exMean = lang() === "kr" ? e.ex.kr || e.ex.en : lang() === "jp" ? "" : e.ex.en;
+      html += "<span class=\"hell-toast-ex\">" + rubyHtml(e.ex.ja, null, true) + (exMean ? "<small>" + esc(exMean) + "</small>" : "") + "</span>";
+    }
+    els.toast.hidden = false;
+    els.toast.innerHTML = html;
+    toastTimer = e && e.ex ? 6 : 3.2;
+    placeToast();
   }
   // Where each reading sits over a label drawn by drawKanaLine (x relative to the text's left
   // edge): centered on its kanji, pushed right so neighbours never touch, never left of 0.
   // Uses the current ctx font for the kana and rubyFont for the readings; returns the spots.
   // mon (optional): the monster, for per-word fading (kanjiAlpha); spots with alpha 0 are left out.
   // showNext: the label is the target being typed, so its next word always shows its reading.
-  function furiganaSpots(line, typedText, rubyFont, mon, showNext) {
+  // Where each kanji word of a label drawn by drawKanaLine sits (x relative to the text's left
+  // edge, current ctx font): [{ seg, a, b, done, next }].
+  function kanjiSpans(line, typedText) {
     const sp = kanaSplit(line, typedText);
     const disp = ROMAJI.displayText(line);
     const doneLen = sp.done.length;
@@ -2105,12 +2257,14 @@
       const w = ctx.measureText(disp.slice(0, off)).width;
       return w + (pendW && (off > doneLen || (isStart && off === doneLen)) ? pendW : 0);
     };
-    const segs = ROMAJI.segments(line).filter(function (g) { return g.reading; });
+    return ROMAJI.segments(line).filter(function (g) { return g.reading; }).map(function (g) {
+      return { seg: g, a: xAt(g.start, true), b: xAt(g.end, false), done: g.end <= doneLen, next: g.start === doneLen };
+    });
+  }
+  function furiganaSpots(line, typedText, rubyFont, mon, showNext) {
     const mainFont = ctx.font;
-    const spots = segs.map(function (g) {
-      const mid = (xAt(g.start, true) + xAt(g.end, false)) / 2;
-      const next = g.start === doneLen;
-      return { seg: g, mid: mid, done: g.end <= doneLen, next: next, alpha: kanjiAlpha(mon, g, next && showNext) };
+    const spots = kanjiSpans(line, typedText).map(function (o) {
+      return { seg: o.seg, mid: (o.a + o.b) / 2, done: o.done, next: o.next, alpha: kanjiAlpha(mon, o.seg, o.next && showNext) };
     }).filter(function (o) { return o.alpha > 0; });
     ctx.font = rubyFont;
     let right = -Infinity;
@@ -2678,7 +2832,7 @@
       chestLoot(o.x, o.y);
       toast(t(o.kind === "chest" ? "opened" : "smashed"));
     } else {
-      toast(t("empty"));
+      toast(t("emptyInside"));
     }
     save();
     refreshHud();
@@ -2982,6 +3136,7 @@
   // differs (kanji), and romaji by the Romaji hints setting.
   function heardLabel(text) {
     if (!jaSpeech()) return text;
+    if (SPEAK_JA.tidy) text = SPEAK_JA.tidy(text);
     const shown = SPEAK_JA.plain(text);
     const kana = SPEAK_JA.plain(SPEAK_JA.kanaText(text));
     const romaji = romajiMode === "off" || (romajiMode === "auto" && KANA && KANA.knowsLine(kana)) ? "" : ROMAJI.toRomaji(kana);
@@ -3733,7 +3888,7 @@
     hero.gold -= ID_COST;
     it.identified = true;
     it.name = magicName(it);
-    toast(t("identified", { name: it.name }));
+    toast(t("identified", { name: labelOf(it) }));
     sfx.identify();
     save();
     refreshHud();
@@ -4432,7 +4587,7 @@
   }
   // A kana line as HTML: kanji words get <ruby> furigana (when furiganaOn), and kana missed
   // (pos: display index -> count, as missPos records) are wrapped in <mark>.
-  function rubyHtml(line, pos) {
+  function rubyHtml(line, pos, noTap) {
     const esc = function (c) { return c.replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
     const marked = function (text, at) {
       return Array.from(text).map(function (c, i) {
@@ -4440,7 +4595,8 @@
       }).join("");
     };
     if (!ROMAJI || !isKanaLine(line)) return esc(String(line || ""));
-    const ruby = furiganaOn(line);
+    // noTap (the kanji card's own example): plain ruby, always with readings.
+    const ruby = noTap ? isKanaLine(line) : furiganaOn(line);
     return ROMAJI.segments(line).map(function (g) {
       if (!g.reading) return marked(g.text, g.start);
       // A miss inside a kanji word is recorded at its start: mark the whole word.
@@ -4448,7 +4604,9 @@
       for (let i = g.start; i < g.end; i += 1) if (pos && pos[i]) miss = true;
       const base = miss ? "<mark>" + esc(g.text) + "</mark>" : esc(g.text);
       if (!ruby) return base;
-      return "<ruby>" + base + "<rp>(</rp><rt>" + esc(g.reading) + "</rt><rp>)</rp></ruby>";
+      if (noTap) return "<ruby>" + base + "<rp>(</rp><rt>" + esc(g.reading) + "</rt><rp>)</rp></ruby>";
+      return "<ruby class=\"hell-kanji-tap\" data-kanji=\"" + esc(g.text) + "[" + esc(g.reading) + "]\" tabindex=\"0\">" + base +
+        "<rp>(</rp><rt>" + esc(g.reading) + "</rt><rp>)</rp></ruby>";
     }).join("");
   }
   function fillPhrasebook(box) {
@@ -4505,7 +4663,7 @@
     if (!met.length) return;
     const head = document.createElement("p");
     head.className = "hell-sum-head";
-    head.textContent = t("kanjiHead");
+    head.textContent = t("kanjiMetHead");
     box.appendChild(head);
     const stageName = [t("kanjiFull"), t("kanjiFaded"), t("kanjiHidden")];
     const ul = document.createElement("ul");
@@ -4890,6 +5048,15 @@
       }
       return;
     }
+    // The line being typed went out of reach (the hero walked off, the monster fled): forget the
+    // half-typed letters so this key can start a new line instead of missing forever.
+    if (typed && ((target && (monsters.indexOf(target) < 0 || !inReach(target))) || (!target && objTarget && !inReachObj(objTarget)))) {
+      if (target) target.typed = "";
+      if (objTarget) objTarget.typed = "";
+      target = null;
+      objTarget = null;
+      typed = "";
+    }
     let mon = nearestPrefix(ch);
     let obj = mon ? null : nearestObject(ch);
     if (!mon && !obj && extraN && typed === "n") {
@@ -5055,8 +5222,13 @@
 
   // Calm mode: monsters walk at 60% speed and sentence timers last 1/0.6 as long.
   const CALM_FACTOR = 0.6;
+  // Seconds to finish a timed line (floor 2, Bub). Romaji spell a line with more letters than
+  // its English (about 22% more; Bub's longest 41 vs 27), and a learner reads kana slower, so in
+  // Japanese study a line longer than JA_SWAP_LETTERS gets proportionally more time.
+  const JA_SWAP_LETTERS = 18;
   function swapTime(m) {
-    return m.swap * (dexOf(hero) / T.dexRef) / (calm ? CALM_FACTOR : 1);
+    const long = isJa() && isKanaLine(m.raw) && m.goal ? Math.max(1, m.goal.length / JA_SWAP_LETTERS) : 1;
+    return m.swap * long * (dexOf(hero) / T.dexRef) / (calm ? CALM_FACTOR : 1);
   }
 
   // Seconds between a monster's attacks. A learner strikes once per typed line
@@ -5245,6 +5417,11 @@
       if (m.swap && lit[m.y] && lit[m.y][m.x]) {
         m.swapLeft -= dt;
         if (m.swapLeft <= 0) {
+          // Time's up: the line starts over. Flash it red so the reset doesn't look like a bug.
+          if (m.typed) {
+            missFlash = 0.35;
+            missMon = m;
+          }
           m.typed = "";
           if (target === m) typed = "";
           m.swapLeft = swapTime(m);
@@ -7481,7 +7658,7 @@
       ctx.fillStyle = "#f5e6c8";
       ctx.font = "700 11px DM Sans, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(m.type.name || "Bub", s.x, s.y - 36);
+      ctx.fillText(localName(m.type.id, m.type.name || "Bub"), s.x, s.y - 36);
     }
     if (target === m && light) {
       ctx.beginPath();
@@ -7845,7 +8022,7 @@
     const npc = npcAt(tx, ty);
     if (npc) return { name: t(npc.id + "Name"), kind: "npc", pointer: true };
     const mon = monsterAt(tx, ty);
-    if (mon && lit[ty] && lit[ty][tx]) return { name: mon.type.name, kind: "mon", pointer: true };
+    if (mon && lit[ty] && lit[ty][tx]) return { name: localName(mon.type.id, mon.type.name), kind: "mon", pointer: true };
     const drop = groundAt(tx, ty);
     if (drop && lit[ty] && lit[ty][tx]) return { name: labelOf(drop), kind: "drop", pointer: true, magical: isMagic(drop) };
     const obj = objectAt(tx, ty);
@@ -7916,6 +8093,7 @@
   // current target last with an outline, a next-letter underline and a red flash on a
   // wrong key. Runs inside render()'s zoomed world transform.
   let labelBoxes = [];
+  let kanjiHits = [];
   function drawMonsterLabels() {
     const pad = 8;
     const gap = 10;
@@ -7926,10 +8104,19 @@
     // Furigana row over kanji words (furiganaOn): its own band on top of the text box.
     const rubyFont = "500 10px \"Noto Sans JP\", DM Sans, sans-serif";
     const rubyH = 11;
+    // A hint row wider than the screen (a phone): drop the meaning after " · ", keeping the romaji
+    // the player types by. (Still too wide: the row is clipped to the screen when drawn.)
+    function fitHint(h) {
+      if (!h) return h;
+      ctx.font = hintFont;
+      if (ctx.measureText(h).width + pad * 2 <= vw - 8) return h;
+      const cut = h.lastIndexOf(" · ");
+      return cut > 0 ? h.slice(0, cut) : h;
+    }
     // Kanji label extras: the furigana row height and the text width the readings need.
-    function rubyFit(raw, typedText, textW, mon, showNext) {
+    function rubyFit(raw, typedText, textW, mon, showNext, font) {
       if (!furiganaOn(raw)) return { rH: 0, textW: textW };
-      ctx.font = mainFont;
+      ctx.font = font || mainFont;
       const spots = furiganaSpots(lineOf(raw, hero.name), typedText, rubyFont, mon, showNext);
       if (!spots.length) return { rH: 0, textW: textW };
       const need = spots.reduce(function (r, o) { return Math.max(r, o.left + o.w); }, 0);
@@ -7958,28 +8145,39 @@
     const wrapBox = domBox(document.querySelector(".hell-spell-wrap"));
     if (wrapBox) {
       if (wrapBox.w > vw * 0.6) bandTop = Math.min(bandTop, wrapBox.y);
-      else obstacles.push(wrapBox);
+      else {
+        wrapBox.dom = true;
+        obstacles.push(wrapBox);
+      }
     }
     [document.querySelector(".hell-top"), document.querySelector(".hell-view"), els.toast].forEach(function (el) {
       const b = domBox(el);
-      if (b) obstacles.push(b);
+      if (b) {
+        b.dom = true;
+        obstacles.push(b);
+      }
     });
-    if (miniMap) obstacles.push({ x: (miniMap.x0 - 6) / k, y: (miniMap.y0 - 6) / k, w: (miniMap.size + 12) / k, h: (miniMap.size + 12) / k });
-    // The hero: lines should not hide your own character.
+    if (miniMap) obstacles.push({ x: (miniMap.x0 - 6) / k, y: (miniMap.y0 - 6) / k, w: (miniMap.size + 12) / k, h: (miniMap.size + 12) / k, dom: true });
+    // The hero (sprite, weapon and shadow): lines should not hide your own character.
+    // Weighted so a label would rather sit on another label than on the hero.
+    let heroBox = null;
     if (hero) {
       const hp = iso(hero.px, hero.py);
-      const h0x = (canvas.width / 2 + zoom * (hp.x - cam.x - 16)) / k;
-      const h0y = (canvas.height / 2 + zoom * (hp.y - cam.y - 40)) / k;
-      const h1x = (canvas.width / 2 + zoom * (hp.x - cam.x + 16)) / k;
-      const h1y = (canvas.height / 2 + zoom * (hp.y - cam.y + 6)) / k;
-      obstacles.push({ x: h0x, y: h0y, w: h1x - h0x, h: h1y - h0y });
+      const h0x = (canvas.width / 2 + zoom * (hp.x - cam.x - 18)) / k;
+      const h0y = (canvas.height / 2 + zoom * (hp.y - cam.y - 50)) / k;
+      const h1x = (canvas.width / 2 + zoom * (hp.x - cam.x + 18)) / k;
+      const h1y = (canvas.height / 2 + zoom * (hp.y - cam.y + 8)) / k;
+      heroBox = { x: h0x, y: h0y, w: h1x - h0x, h: h1y - h0y, weight: 40 };
+      obstacles.push(heroBox);
     }
     // The Simplify chant box over the hero (drawCastLabel uses the same anchor).
     if (casting && hero) {
       const hp = iso(hero.px, hero.py);
       const hx = (canvas.width / 2 + zoom * (hp.x - cam.x - 0)) / k;
       const hy = (canvas.height / 2 + zoom * (hp.y - cam.y - 46)) / k;
-      obstacles.push({ x: hx - 90, y: hy - 24, w: 180, h: 26 });
+      // (plus the romaji row over a kana chant)
+      const chantHint = isKanaLine(spellGoal) && helpRomaji(spellGoal) ? 19 : 0;
+      obstacles.push({ x: hx - 90, y: hy - 24 - chantHint, w: 180, h: 26 + chantHint });
     }
     // Names of items lying on the floor.
     drops.forEach(function (d) {
@@ -8036,36 +8234,48 @@
       noteBestiary(m);
       const p = iso(m.px, m.py);
       const wx = p.x - cam.x + canvas.width / 2;
-      const wy = p.y - cam.y + canvas.height / 2 - 28;
+      const wy = p.y - cam.y + canvas.height / 2 - 28 - (m.type.boss ? 24 : 0); // above the boss's name tag
       const ax = (canvas.width / 2 + zoom * (wx - canvas.width / 2)) / k;
       const ay = (canvas.height / 2 + zoom * (wy - canvas.height / 2)) / k;
       const shown = displayOf(m.raw, hero.name);
       const left = Math.max(1, (m.lines ? m.lines.length : 1) - (m.lineIndex || 0));
-      ctx.font = mainFont;
       const kana = isKanaLine(m.raw);
+      const dots = left > 1 ? Math.min(left, 5) : 0;
+      const badgeW = dots ? dots * 7 - 2 : 0;
       // Kana labels grow by the romaji letters still waiting to become kana.
-      const fit = rubyFit(m.raw, m.typed, ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0), m, m === target && !!m.typed);
+      const measure = function (font) {
+        ctx.font = font;
+        return rubyFit(m.raw, m.typed, ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0), m, m === target && !!m.typed, font);
+      };
+      let font = mainFont;
+      let fit = measure(font);
+      // A line wider than the screen (a long line on a phone): a smaller font, down to 75%.
+      const avail = vw - 8 - pad * 2 - (dots ? gap + badgeW : 0);
+      if (fit.textW > avail) {
+        const sc = Math.max(0.75, avail / fit.textW);
+        font = "600 " + (13 * sc).toFixed(1) + "px DM Sans, sans-serif";
+        fit = measure(font);
+      }
       if (fit.rH) kanjiMeet(m.raw);
       const textW = fit.textW;
       const tb = boxH + fit.rH;
-      const dots = left > 1 ? Math.min(left, 5) : 0;
-      const badgeW = dots ? dots * 7 - 2 : 0;
-      const w = Math.min(vw * 0.72, pad * 2 + textW + (dots ? gap + badgeW : 0));
+      const w = Math.min(vw - 8, pad * 2 + textW + (dots ? gap + badgeW : 0));
       const romaji = kana ? helpRomaji(m.raw) : "";
-      const hint = kana ? [romaji, hintMode === "always" ? glossOf(m.raw) : ""].filter(Boolean).join(" · ")
+      const hint0 = kana ? [romaji, hintMode === "always" ? glossOf(m.raw) : ""].filter(Boolean).join(" · ")
         : hintMode === "always" ? glossOf(m.raw) : "";
       // The romaji already typed (canonical spelling), drawn green over the hint.
-      const hintDone = romaji && m.typed ? ROMAJI.romajiDone(lineOf(m.raw, hero.name), m.typed) : "";
+      const hintDone = romaji && m.typed ? romajiDoneIn(romaji, m.raw, m.typed) : "";
+      const hint = fitHint(hint0);
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
-        hw = Math.min(vw * 0.72, ctx.measureText(hint).width + pad * 2);
+        hw = Math.min(vw - 8, ctx.measureText(hint).width + pad * 2);
       }
       const bw = Math.max(w, hw);
       const bh = tb + (hint ? hintH + 1 : 0);
       const isTarget = m === target && !!m.typed;
       const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
-      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, isTarget: isTarget, d2: d2 });
+      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, font: font, isTarget: isTarget, d2: d2 });
     });
     // Doors, chests, barrels and shrines share the same layout, so their words never
     // sit on top of a monster's line.
@@ -8082,22 +8292,23 @@
       const fit = rubyFit(o.raw, o.typed, ctx.measureText(shown).width + (oKana && o.typed ? ctx.measureText(kanaSplit(lineOf(o.raw, hero.name), o.typed).pending).width : 0));
       const textW = fit.textW;
       const tb = boxH + fit.rH;
-      const w = Math.min(vw * 0.72, pad * 2 + textW);
+      const w = Math.min(vw - 8, pad * 2 + textW);
       const wordKey = "word_" + o.raw;
-      const hint = isKanaLine(o.raw) ? [helpRomaji(o.raw), hintMode === "always" ? glossOf(o.raw) : ""].filter(Boolean).join(" · ")
+      const hint = fitHint(isKanaLine(o.raw) ? [helpRomaji(o.raw), hintMode === "always" ? glossOf(o.raw) : ""].filter(Boolean).join(" · ")
         : hintMode !== "always" ? ""
-        : lang() !== "en" && UI.en[wordKey] ? t(wordKey) : "";
+        : lang() !== "en" && UI.en[wordKey] ? t(wordKey) : "");
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
-        hw = Math.min(vw * 0.72, ctx.measureText(hint).width + pad * 2);
+        hw = Math.min(vw - 8, ctx.measureText(hint).width + pad * 2);
       }
       const d2 = (o.x - hero.px) * (o.x - hero.px) + (o.y - hero.py) * (o.y - hero.py);
-      const hintDone = isKanaLine(o.raw) && o.typed && helpRomaji(o.raw) ? ROMAJI.romajiDone(lineOf(o.raw, hero.name), o.typed) : "";
+      const hintDone = isKanaLine(o.raw) && o.typed && helpRomaji(o.raw) ? romajiDoneIn(helpRomaji(o.raw), o.raw, o.typed) : "";
       labels.push({ m: o, obj: true, ax: ax, ay: ay, shown: shown, textW: textW, dots: 0, badgeW: 0, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: Math.max(w, hw), bh: tb + (hint ? hintH + 1 : 0), rH: fit.rH, tb: tb, isTarget: o === objTarget && !!o.typed, d2: d2 + 0.5 });
     });
     if (!labels.length) {
       labelBoxes = [];
+      kanjiHits = [];
       ctx.restore();
       return;
     }
@@ -8112,7 +8323,7 @@
         const r = placed[i];
         const ox = Math.min(x + w + 3, r.x + r.w) - Math.max(x, r.x - 3);
         const oy = Math.min(y + h + 2, r.y + r.h) - Math.max(y, r.y - 2);
-        if (ox > 0 && oy > 0) sum += ox * oy;
+        if (ox > 0 && oy > 0) sum += ox * oy * (r.weight || 1);
       }
       return sum;
     }
@@ -8145,10 +8356,12 @@
       });
       return best;
     }
-    labels.forEach(function (L) {
+    labels.forEach(function (L, li) {
       let best = bestSpot(L, L.bw, L.bh);
       // No room: a label other than the target drops its hint row (romaji/meaning) to fit.
-      if (best.area > 0.5 && L.hint && !L.isTarget) {
+      // The first label (the target, or the nearest line before any typing) always keeps its
+      // romaji: a player who can't read kana yet needs one line they can start on.
+      if (best.area > 0.5 && L.hint && !L.isTarget && li > 0) {
         const small = bestSpot(L, L.w, L.tb);
         if (small.area < best.area) {
           L.hint = "";
@@ -8161,7 +8374,10 @@
       L.y = best.y;
       placed.push({ x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh });
     });
-    labelBoxes = labels.map(function (L) { return { raw: L.m.raw, x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh }; });
+    labelBoxes = labels.map(function (L) { return { raw: L.m.raw, x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh, hint: L.hint }; });
+    labelBoxes.hero = heroBox;
+    labelBoxes.obstacles = obstacles;
+    kanjiHits = [];
     // Far labels first so the nearest and the target end up on top.
     labels.sort(function (a, b) { return (a.isTarget - b.isTarget) || b.d2 - a.d2; });
     labels.forEach(function (L) {
@@ -8192,9 +8408,17 @@
       ctx.beginPath();
       ctx.rect(x0 + pad, y0, Math.max(0, textRight - pad), tb);
       ctx.clip();
-      ctx.font = mainFont;
+      ctx.font = L.font || mainFont;
       ctx.textAlign = "left";
       if (isKanaLine(m.raw)) {
+        // Tap targets for the kanji words (canvas pixels): tapping one shows its reading and meaning.
+        if (ROMAJI.hasRuby(lineOf(m.raw, hero.name))) {
+          kanjiSpans(lineOf(m.raw, hero.name), m.typed).forEach(function (o) {
+            const left = x0 + pad + o.a;
+            const right = Math.min(x0 + textRight, x0 + pad + o.b);
+            if (right > left) kanjiHits.push({ x: left * k, y: y0 * k, w: (right - left) * k, h: tb * k, seg: o.seg, mon: L.obj ? null : m });
+          });
+        }
         drawKanaLine(lineOf(m.raw, hero.name), m.typed, x0 + pad, ty, {
           done: "#6ee7c5",
           rest: L.isTarget ? "#e8eaef" : "#b4bccb",
@@ -8208,7 +8432,7 @@
             next: L.isTarget ? "#fde68a" : "",
             rest: L.isTarget ? "#d6dbe4" : "#9aa3b4"
           });
-          ctx.font = mainFont;
+          ctx.font = L.font || mainFont;
         }
       } else {
         const prefix = displayPrefix(L.shown, m.typed);
@@ -8246,6 +8470,9 @@
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(8,8,12,0.78)";
         ctx.fillRect(L.cx - L.hw / 2, y0 + tb + 1, L.hw, hintH);
+        ctx.beginPath();
+        ctx.rect(L.cx - L.hw / 2, y0 + tb + 1, L.hw, hintH);
+        ctx.clip();
         ctx.fillStyle = "#fde68a";
         ctx.fillText(L.hint, L.cx, y0 + tb + 14);
         if (L.hintDone && L.hint.indexOf(L.hintDone) === 0) {
@@ -8530,6 +8757,27 @@
     ctx.textAlign = "left";
     if (kanaChant) {
       drawKanaLine(lineOf(spellGoal, hero.name), chant, x0 + pad, y0 + 16, { done: "#fff", rest: "#93c5fd", underline: "#fde68a" });
+      // Romaji (and meaning) over the chant, like a word label's hint row: a learner who can't
+      // read かんたんに yet still needs to know what to type. Above the box, off the hero's head.
+      const romaji = helpRomaji(spellGoal);
+      const hint = [romaji, hintMode === "always" ? glossOf(spellGoal) : ""].filter(Boolean).join(" · ");
+      if (hint) {
+        ctx.font = "500 12px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+        const hw = ctx.measureText(hint).width + pad * 2;
+        const cx = Math.max(4 + hw / 2, Math.min(canvas.width / k - hw / 2 - 4, x0 + w / 2));
+        const hy = y0 - 19;
+        ctx.fillStyle = "rgba(8,8,12,0.78)";
+        ctx.fillRect(cx - hw / 2, hy, hw, 18);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#fde68a";
+        ctx.fillText(hint, cx, hy + 13);
+        const done = romaji && chant ? romajiDoneIn(romaji, spellGoal, chant) : "";
+        if (done && hint.indexOf(done) === 0) {
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#6ee7c5";
+          ctx.fillText(done, cx - ctx.measureText(hint).width / 2, hy + 13);
+        }
+      }
       ctx.restore();
       return;
     }
@@ -8580,6 +8828,19 @@
     if (!e) return null;
     const cw = canvas.width;
     const ch = canvas.height;
+    // The destination's building sign is on screen (a phone often shows the sign but not the
+    // NPC inside): the sign already says where to go, and an edge arrow would sit right on it.
+    if (level.dlvl === 0 && level.buildings) {
+      const signId = e === level.guideEntry ? "cathedral" : "schoolSign";
+      const bd = level.buildings.filter(function (b) { return b.label === signId && !b.nosign; })[0];
+      if (bd) {
+        const sp = screenOf(bd.x + bd.w / 2, bd.y + bd.h / 2);
+        const sy = sp.y - (bd.label === "cathedral" ? 130 : townWallH(bd.label) + 18);
+        const sx = cw / 2 + zoom * (sp.x - cw / 2);
+        const syz = ch / 2 + zoom * (sy - ch / 2);
+        if (sx > 0 && sx < cw && syz > 0 && syz < ch * 0.8) return null;
+      }
+    }
     const p = iso(e.x, e.y);
     const wx = p.x - cam.x + cw / 2;
     const wy = p.y - cam.y + ch / 2;
@@ -8588,7 +8849,10 @@
     const rect = canvas.getBoundingClientRect();
     const s = cw / Math.max(1, rect.width);
     const m = 56 * s;
-    if (X > m && X < cw - m && Y > m && Y < ch - m) return null;
+    // On screen (even near an edge): its own sign/name pill shows where it is, and an arrow at
+    // the inset edge would land right on top of it (a phone's narrow stage).
+    const e0 = 10 * s;
+    if (X > e0 && X < cw - e0 && Y > e0 && Y < ch - 120 * s) return null;
     const dx = X - cw / 2;
     const dy = Y - ch / 2;
     const len = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -8600,6 +8864,16 @@
     const tEdge = Math.min(ux ? insetX / Math.abs(ux) : 1e9, uy ? insetY / Math.abs(uy) : 1e9);
     const ax = cw / 2 + ux * tEdge;
     let ay = ch / 2 + uy * tEdge;
+    // A phone's button band across the stage bottom: keep the arrow and its label above it.
+    const wrapEl = document.querySelector(".hell-spell-wrap");
+    if (wrapEl && !els.hud.hidden) {
+      const wr = wrapEl.getBoundingClientRect();
+      if (wr.height && wr.width >= rect.width * 0.6) {
+        const bandY = (wr.top - rect.top) * s;
+        const lim = bandY - (uy > 0.5 ? 22 : 54) * s;
+        if (ay > lim) ay = lim;
+      }
+    }
     // The minimap sits in the top-right corner: slide the arrow down below it.
     if (miniMap) {
       const pad = 22 * s;
@@ -8875,8 +9149,8 @@
     const resumeEl = document.getElementById("btn-resume");
     if (resumeEl) resumeEl.textContent = t("resume");
     els.mapBtn.setAttribute("aria-pressed", showMap ? "true" : "false");
-    els.zoomIn.title = "Z";
-    els.zoomOut.title = "Shift+Z";
+    els.zoomIn.title = t("zoomIn") + " (Z)";
+    els.zoomOut.title = t("zoomOut") + " (Shift+Z)";
     refreshDurIcons();
     els.belt.innerHTML = "";
     hero.belt.forEach(function (item, i) {
@@ -8987,8 +9261,18 @@
     document.getElementById("btn-create-back").textContent = t("back");
     document.getElementById("btn-char-close").setAttribute("aria-label", t("close"));
     document.getElementById("btn-inv-close").setAttribute("aria-label", t("close"));
-    const bookClose = document.getElementById("btn-book-close");
-    if (bookClose) bookClose.setAttribute("aria-label", t("close"));
+    ["btn-book-close", "btn-bestiary-close"].forEach(function (id) {
+      const b = document.getElementById(id);
+      if (b) b.setAttribute("aria-label", t("close"));
+    });
+    // Screen readers in jp/kr should hear the same words the page shows.
+    [["hell-vol", "aria-label", "volumeLabel"], ["hell-zoom-out", "aria-label", "zoomOut"], ["hell-zoom-in", "aria-label", "zoomIn"],
+      ["hell-life", "title", "life"], ["hell-mana", "title", "mana"]].forEach(function (a) {
+      const el = document.getElementById(a[0]);
+      if (el) el.setAttribute(a[1], t(a[2]));
+    });
+    const volLabel = document.querySelector(".hell-vol");
+    if (volLabel) volLabel.title = t("volumeLabel");
     document.getElementById("btn-talk-close").textContent = t("leave");
     document.getElementById("btn-town").textContent = t("returnTown");
     const pauseTitle = document.getElementById("pause-title");
@@ -9286,8 +9570,8 @@
   }
 
   function bestiaryName(type) {
-    if ((type.talk || type.id) === "skel-bow") return "Skeleton Archer";
-    return type.name;
+    if ((type.talk || type.id) === "skel-bow") return localName("skeleton-archer", "Skeleton Archer");
+    return localName(type.id, type.name);
   }
 
   function lineCount(talk) {
@@ -9969,7 +10253,7 @@
     statBlock(els.createStats, false);
     if (els.createKit) {
       els.createKit.innerHTML = "";
-      [DATA.weapon.name, DATA.shield.name, "2× " + t("healPot")].forEach(function (label) {
+      [localName(DATA.weapon.id, DATA.weapon.name), localName(DATA.shield.id, DATA.shield.name), "2× " + t("healPot")].forEach(function (label) {
         const li = document.createElement("li");
         li.textContent = label;
         els.createKit.appendChild(li);
@@ -9996,9 +10280,14 @@
     speakTick(ts);
     if (walkCool > 0) walkCool -= dt;
     if (missFlash > 0) missFlash -= dt;
+    if (peekTimer > 0) {
+      peekTimer -= dt;
+      if (peekTimer <= 0 || mode !== peekMode) hideKanjiPeek();
+    }
     if (toastTimer > 0) {
       toastTimer -= dt;
       if (toastTimer <= 0) els.toast.hidden = true;
+      else placeToast();
     }
     if (mode === "play" && level) {
       // Stalling on a kanji word (no key for a while while it is next) drops it back a stage.
@@ -10025,8 +10314,29 @@
     window.requestAnimationFrame(loop);
   }
 
+  // Kanji words in the talk card, phrasebook, summary and bestiary: tap (or Enter) for the card.
+  function kanjiTapDom(e) {
+    if (e.target === canvas) return; // the canvas handles its own taps (tapKanji)
+    const el = e.target && e.target.closest ? e.target.closest(".hell-kanji-tap") : null;
+    if (!el) {
+      if (e.type === "click" && peekEl && !peekEl.hidden && !(peekEl.contains(e.target))) hideKanjiPeek();
+      return;
+    }
+    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+    const m = /^(.+)\[(.+)\]$/.exec(el.getAttribute("data-kanji") || "");
+    if (!m) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = el.getBoundingClientRect();
+    if (hero) kanjiRec(m[1] + "[" + m[2] + "]").met = true;
+    showKanjiPeek({ text: m[1], reading: m[2] }, r.left + r.width / 2, r.bottom - 6);
+  }
+  stage.addEventListener("click", kanjiTapDom);
+  stage.addEventListener("keydown", kanjiTapDom);
   canvas.addEventListener("mousedown", function (e) {
     unlockAudio();
+    if (e.button === 0 && peekEl && !peekEl.hidden) hideKanjiPeek();
+    if (e.button === 0 && mode === "play" && tapKanji(e.clientX, e.clientY)) return;
     if (e.button === 0) {
       hold = true;
       mouse.x = e.clientX;
@@ -10050,6 +10360,7 @@
   });
   window.addEventListener("keydown", function (e) {
     unlockAudio();
+    if (peekEl && !peekEl.hidden) hideKanjiPeek();
     onKey(e);
   });
   window.addEventListener("blur", function () {
@@ -10253,12 +10564,34 @@
       hero: function () { return hero; },
       save: save,
       playUrl: playUrl,
+      stopUrl: stopClipPlay,
       muted: function () { return muted; },
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
+      // Speak in the school's Words/Kanji drills (Japanese study, Speak mode on).
+      speak: {
+        ready: function () {
+          if (!speakOn || !SPEAK || speakUnavailable() || !jaSpeech()) return false;
+          if (SPEAK.isReady()) return true;
+          if (!kanaSpeakLoading) {
+            kanaSpeakLoading = true;
+            Promise.resolve(SPEAK.load()).then(function () {
+              if (KANA.speakRefresh) KANA.speakRefresh();
+            }, function () { /* the game's own Speak messages cover a missing model */ });
+          }
+          return false;
+        },
+        start: function (goals, onEnd) { return SPEAK.start(onEnd, null, goals); },
+        stop: function () { return SPEAK.stop(); },
+        pass: function (text, goal) { return SPEAK_JA.score(text, goal).pass; },
+        hint: function (text, goal) { return SPEAK_JA.missHint(text, goal); },
+        label: function (text) { return heardLabel(text); }
+      },
       onClose: function () {
         mode = "play";
         showOverlay(null);
         refreshHud();
+        const recap = KANA.recap ? KANA.recap() : "";
+        if (recap) toast(recap);
       }
     });
   }
@@ -10282,12 +10615,16 @@
       get hero() { return hero; },
       get monsters() { return monsters; },
       get labelBoxes() { return labelBoxes; },
+      get kanjiHits() { return kanjiHits; },
       get mode() { return mode; },
       get run() { return run; },
       get level() { return level; },
       talkTo: talkTo,
+      openKana: openKanaSchool,
       showSummary: showSummary,
       showWon: showWon,
+      toast: toast,
+      save: save,
       kill: kill,
       hurtHero: hurtHero,
       lineup: monsterLineup,
