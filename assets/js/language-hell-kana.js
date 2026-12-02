@@ -288,6 +288,28 @@
     return badgeText;
   }
   // The town calls this once per visit; a message only when reviews are due.
+  // After a lesson: what it did and when the next review comes ("Lesson done: 3 learned,
+  // 10 reviewed. Next review in 10 minutes."). The game shows it once the school closes (recap()).
+  let lastRecap = "";
+  function recapText(d) {
+    const l = d.nLearned | 0;
+    const r = d.reviewed | 0;
+    if (!l && !r) return "";
+    const n = now();
+    let next = Infinity;
+    ALL.concat(kanjiChars()).forEach(function (u) {
+      const s = peek(u);
+      if (s && s.k && s.d > n && s.d < next) next = s.d;
+    });
+    const msg = t("kanaRecap", { l: l, r: r });
+    return next < Infinity ? joinText(msg, t("kanaGainReview", { w: whenText(next - n) })) : msg;
+  }
+  function recap() {
+    const m = lastRecap;
+    lastRecap = "";
+    return m;
+  }
+
   function townNudge() {
     if (!studyJa() || !hero()) return "";
     const n = dueList().length;
@@ -887,6 +909,7 @@
         if (s.b >= LEARNED_BOX && !s.k) {
           s.k = 1;
           drill.gain = "learned";
+          drill.nLearned = (drill.nLearned | 0) + 1;
           if (!drill.review && UNIT[unit] && rowMastered(UNIT[unit].row)) rowDone = true;
         } else if (wasDue) {
           drill.gain = "review";
@@ -1434,6 +1457,7 @@
   function close() {
     clearTimeout(busy);
     stopExample();
+    lastRecap = drill ? recapText(drill) : "";
     if (speaking) {
       // Closed mid-press: let the recognizer go, drop what it heard.
       speaking = false;
@@ -1637,6 +1661,7 @@
     knownKanji: knownKanji,
     kanjiList: function () { return kanjiList().list.slice(); },
     townNudge: townNudge,
+    recap: recap,
     isKnown: isKnown,
     knowsLine: knowsLine,
     readable: readable,
