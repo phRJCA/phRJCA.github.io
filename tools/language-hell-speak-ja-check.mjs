@@ -80,6 +80,17 @@ CASES.forEach(([heard, goal, want]) => {
     console.error("FAIL", JSON.stringify(heard), "vs", JSON.stringify(goal), "score", r.score.toFixed(2), "want pass", want);
   }
 });
+// No game line may pass as another one (lines that differ only in punctuation are the same line).
+const ALL = [...LINES];
+let pairs = 0;
+ALL.forEach((a) => ALL.forEach((b) => {
+  if (a === b || J.units(a).join("") === J.units(b).join("")) return;
+  pairs += 1;
+  if (J.score(a.replace(/\{name\}/g, "Rjca"), b).pass) {
+    bad += 1;
+    console.error("FAIL", JSON.stringify(a), "passes as", JSON.stringify(b));
+  }
+}));
 const words = path.join(here, "..", "assets", "models", "vosk-model-small-ja-0.22.kana.txt");
 if (fs.existsSync(words)) {
   const set = new Set(fs.readFileSync(words, "utf8").split("\n"));
@@ -92,4 +103,4 @@ if (fs.existsSync(words)) {
   });
 }
 if (bad) process.exit(1);
-console.log("ok: " + CASES.length + " kana matcher checks, " + LINES.size + " game lines" + (fs.existsSync(words) ? " + grammar splits" : "") + ".");
+console.log("ok: " + CASES.length + " kana matcher checks, " + LINES.size + " game lines (" + pairs + " pairs apart)" + (fs.existsSync(words) ? " + grammar splits" : "") + ".");
