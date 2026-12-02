@@ -228,7 +228,7 @@ window.LANGUAGE_HELL_DATA_JA = {
     { word: "銀行員", reading: "ぎんこういん", en: "bank clerk", kr: "은행원",
       ex: { ja: "ちちは 銀行員[ぎんこういん]です。", romaji: "chichi wa ginkouin desu", en: "My father is a bank clerk.", kr: "아버지는 은행원이에요." } },
     { word: "病院", reading: "びょういん", en: "hospital", kr: "병원",
-      ex: { ja: "病院[びょういん]へ いきます。", romaji: "byouin he ikimasu", en: "I am going to the hospital.", kr: "병원에 가요." } },
+      ex: { ja: "病院[びょういん]へ いきます。", romaji: "byouin e ikimasu", en: "I am going to the hospital.", kr: "병원에 가요." } },
     { word: "医者", reading: "いしゃ", en: "doctor", kr: "의사",
       ex: { ja: "ともだちは 医者[いしゃ]です。", romaji: "tomodachi wa isha desu", en: "My friend is a doctor.", kr: "친구는 의사예요." } },
     { word: "英語", reading: "えいご", en: "English", kr: "영어",
