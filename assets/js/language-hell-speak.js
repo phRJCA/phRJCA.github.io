@@ -1,14 +1,35 @@
-/* Speak mode engine: Whisper (openai/whisper-base.en, ONNX build by onnx-community)
-   running in the browser through Hugging Face transformers.js, inside a Web Worker
-   so the game keeps drawing while it listens. The model (~77 MB) downloads from
-   Hugging Face the first time and is then served from the browser cache.
-   The game only calls: load(onProgress), start(onMax), stop() -> text, transcribeUrl(url). */
+/* Speak mode engine. Two recognizers listen to the same press of the talk key:
+   - Vosk (vosk-browser, small English model, ~41 MB once, then browser cache), offline. It is
+     given only the lines in reach (plus "um"/"uh" and [unk]) and picks one or none, which is
+     what makes lone short words like "Hi" work. A match strikes as soon as the key is up.
+   - The browser's SpeechRecognition (Chrome/Edge/Safari) for everything Vosk can't place.
+     Chrome sends that audio to Google.
+   Measured on 240 simulated push-to-talk clips: Chrome 71%, Vosk 78%, both 83%.
+   ?asr=whisper or ?asr=moonshine switch to the older in-browser transformers.js models.
+   The game calls: load(onProgress), start(onMax, track, lines), stop() -> {text, alts}. */
 (function () {
   // The self-contained build (transformers.web.js imports onnxruntime-web by bare name).
   const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.1/dist/transformers.min.js";
-  const MODEL = "onnx-community/whisper-base.en";
+  // ?asr=moonshine (test switch): Moonshine Tiny (~30 MB q8, MIT). Its cost scales with the
+  // length of what you say, where Whisper always encodes a padded 30 s window.
+  const PARAM = new URLSearchParams(location.search).get("asr");
+  const ASR = PARAM === "moonshine" ? "moonshine" : "whisper";
+  // The browser's own recognizer (Chrome/Edge/Safari) answers in a few hundred ms with no
+  // download, but Chrome sends the audio to Google. It is the default where it exists;
+  // ?asr=whisper or ?asr=moonshine forces the local model, which is also the fallback.
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  let useWeb = !!SR && (PARAM === null || PARAM === "web" || PARAM === "vosk");
+  const useVosk = PARAM === null || PARAM === "vosk";
+  if (PARAM === "vosk") useWeb = false;
+  const VOSK_LIB = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js";
+  const VOSK_MODEL = "/assets/models/vosk-model-small-en-us-0.15.tar.gz";
+  const FILLERS = ["um", "uh"];
+  const MODEL = ASR === "moonshine" ? "onnx-community/moonshine-tiny-ONNX" : "onnx-community/whisper-base.en";
   const RATE = 16000; // Whisper hears 16 kHz mono
   const MAX_SECONDS = 8;
+  // Keep listening this long after the key comes up: a quick "Hi" is often released
+  // before its end reaches the recognizer, which then hears nothing.
+  const TAIL_MS = 350;
 
   const WORKER_SRC = [
     'import { pipeline, env } from "' + LIB + '";',
@@ -26,7 +47,12 @@
     '      self.postMessage({ id, type: "done" });',
     '    } else if (type === "run") {',
     "      const t0 = performance.now();",
-    "      const out = await asr(audio);",
+    // Moonshine caps its output length by the audio length, so a short "Hi" comes back
+    // cut off; half a second of silence on each side (2 s minimum) gives it room.
+    ASR === "moonshine"
+      ? "      const pad = Math.max(8000, Math.ceil((32000 - audio.length) / 2)); const a = new Float32Array(audio.length + pad * 2); a.set(audio, pad);" +
+        " const out = await asr(a, { max_new_tokens: 40 });"
+      : "      const out = await asr(audio);",
     '      self.postMessage({ id, type: "done", text: out.text || "", ms: performance.now() - t0 });',
     "    }",
     "  } catch (err) {",
@@ -142,9 +168,10 @@
   let stopTimer = 0;
 
   // onMax runs if the player is still talking after MAX_SECONDS (the game then calls stop()).
-  async function start(onMax) {
+  async function start(onMax, track) {
     if (recorder) return;
-    stream = await navigator.mediaDevices.getUserMedia({
+    // A test can pass an audio track (?debug=1 play-tests); players always use the microphone.
+    stream = track ? new MediaStream([track]) : await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
     });
     chunks = [];
@@ -160,6 +187,7 @@
   async function stop() {
     if (!recorder) return { text: "", ms: 0 };
     clearTimeout(stopTimer);
+    await new Promise(function (r) { setTimeout(r, TAIL_MS); });
     const rec = recorder;
     recorder = null;
     const done = new Promise(function (resolve) { rec.onstop = resolve; });
@@ -174,16 +202,256 @@
     return transcribe(audio);
   }
 
+  // --- Browser recognizer -------------------------------------------------------------
+  let web = null;
+
+  function webStart(onMax, track) {
+    return new Promise(function (resolve, reject) {
+      const rec = new SR();
+      rec.lang = "en-US";
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 5;
+      const st = { rec: rec, finals: [], interim: "", alts: [], conf: 0, error: "", started: false };
+      st.ended = new Promise(function (done) { rec.onend = done; });
+      rec.onstart = function () {
+        st.started = true;
+        resolve();
+      };
+      rec.onresult = function (e) {
+        st.finals = [];
+        st.interim = "";
+        st.alts = [];
+        for (let i = 0; i < e.results.length; i += 1) {
+          const res = e.results[i];
+          if (res.isFinal) st.finals.push(res[0].transcript);
+          else st.interim += res[0].transcript;
+        }
+        // One finished phrase (the usual case): keep every guess, so "high" can lose to "hi".
+        if (e.results.length === 1 && e.results[0].isFinal) {
+          for (let j = 0; j < e.results[0].length; j += 1) st.alts.push(e.results[0][j].transcript.trim());
+          st.conf = e.results[0][0].confidence || 0;
+        }
+      };
+      rec.onerror = function (e) {
+        st.error = e.error || "error";
+        // No service (offline, or a browser without Google's backend): use Whisper from now on.
+        if (st.error === "network" || st.error === "service-not-allowed" || st.error === "language-not-supported") useWeb = false;
+        if (!st.started) {
+          web = null;
+          reject(new Error(st.error));
+        }
+      };
+      web = st;
+      try {
+        // Chrome 135+ takes the track (one microphone for both recognizers); others open their own.
+        if (track) {
+          try { rec.start(track); } catch (err) { rec.start(); }
+        } else rec.start();
+      } catch (err) {
+        web = null;
+        reject(err);
+        return;
+      }
+      stopTimer = setTimeout(function () { if (web === st && onMax) onMax(); }, MAX_SECONDS * 1000);
+    });
+  }
+
+  async function webStop(noTail) {
+    const st = web;
+    web = null;
+    clearTimeout(stopTimer);
+    const t0 = performance.now();
+    if (!noTail) await new Promise(function (r) { setTimeout(r, TAIL_MS); });
+    st.rec.stop();
+    await st.ended;
+    if (st.error && st.error !== "no-speech" && st.error !== "aborted") throw new Error(st.error);
+    const text = (st.finals.join(" ") || st.interim).trim();
+    return { text: text, alts: st.alts.length ? st.alts : [], conf: st.conf, ms: Math.round(performance.now() - t0), engine: "web" };
+  }
+
+  // --- Vosk -------------------------------------------------------------------------------
+  let voskModel = null;
+  let voskLoad = null;
+  let voskFail = false;
+
+  function loadVosk() {
+    if (!useVosk || voskFail) return Promise.resolve(null);
+    if (voskModel) return Promise.resolve(voskModel);
+    if (voskLoad) return voskLoad;
+    voskLoad = new Promise(function (resolve, reject) {
+      if (window.Vosk) { resolve(); return; }
+      const tag = document.createElement("script");
+      tag.src = VOSK_LIB;
+      tag.onload = resolve;
+      tag.onerror = function () { reject(new Error("vosk library")); };
+      document.head.appendChild(tag);
+    }).then(function () {
+      return window.Vosk.createModel(VOSK_MODEL);
+    }).then(function (m) {
+      voskModel = m;
+      return m;
+    }, function () {
+      voskFail = true;
+      voskLoad = null;
+      return null;
+    });
+    return voskLoad;
+  }
+
+  function lineForm(text) {
+    return String(text || "").toLowerCase().replace(/[^a-z'\s]/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  // What Vosk said, as one of the lines, or "" (fillers dropped; any [unk] means no).
+  function voskLine(segs, lines) {
+    const words = segs.join(" ").split(" ").filter(function (w) { return w && FILLERS.indexOf(w) < 0; });
+    if (words.indexOf("[unk]") >= 0) return "";
+    const said = words.join(" ");
+    return lines.indexOf(said) >= 0 ? said : "";
+  }
+
+  function voskStart(track, lines) {
+    if (!voskModel || !lines.length) return null;
+    const grammar = lines.slice();
+    FILLERS.forEach(function (f) { lines.forEach(function (l) { grammar.push(f + " " + l); }); });
+    grammar.push("[unk]");
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const rec = new voskModel.KaldiRecognizer(ctx.sampleRate, JSON.stringify(grammar));
+    const v = { ctx: ctx, rec: rec, segs: [], waiters: [] };
+    rec.on("result", function (m) {
+      const t = (m && m.result && m.result.text) || "";
+      if (t) v.segs.push(t);
+      v.waiters.splice(0).forEach(function (w) { w(); });
+    });
+    const src = ctx.createMediaStreamSource(new MediaStream([track]));
+    const node = ctx.createScriptProcessor(4096, 1, 1);
+    node.onaudioprocess = function (e) {
+      try { rec.acceptWaveform(e.inputBuffer); } catch (err) { /* recognizer gone */ }
+    };
+    src.connect(node);
+    node.connect(ctx.destination);
+    v.src = src;
+    v.node = node;
+    if (ctx.state === "suspended") ctx.resume();
+    return v;
+  }
+
+  async function voskStop(v, lines) {
+    const done = new Promise(function (r) { v.waiters.push(r); });
+    try { v.rec.retrieveFinalResult(); } catch (err) { /* ignore */ }
+    await Promise.race([done, new Promise(function (r) { setTimeout(r, 1200); })]);
+    try { v.node.disconnect(); v.src.disconnect(); } catch (err) { /* ignore */ }
+    try { v.rec.remove(); } catch (err) { /* ignore */ }
+    v.ctx.close();
+    return voskLine(v.segs, lines);
+  }
+
+  // --- One press of the talk key: Vosk and the browser recognizer together ----------------
+  let sess = null;
+
+  async function comboStart(onMax, track, lines) {
+    if (sess) return;
+    const want = [];
+    (lines || []).forEach(function (l) { const f = lineForm(l); if (f && want.indexOf(f) < 0) want.push(f); });
+    let mic = null;
+    if (!track) {
+      mic = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      track = mic.getAudioTracks()[0];
+    }
+    const s = { mic: mic, lines: want, vosk: voskStart(track, want), web: null };
+    sess = s;
+    if (useWeb) {
+      try {
+        await webStart(null, track);
+        s.web = web;
+      } catch (err) {
+        if (!s.vosk) {
+          sess = null;
+          if (mic) mic.getTracks().forEach(function (tr) { tr.stop(); });
+          throw err;
+        }
+      }
+    } else if (!s.vosk) {
+      sess = null;
+      if (mic) mic.getTracks().forEach(function (tr) { tr.stop(); });
+      throw new Error("no recognizer");
+    }
+    clearTimeout(stopTimer);
+    stopTimer = setTimeout(function () { if (sess === s && onMax) onMax(); }, MAX_SECONDS * 1000);
+  }
+
+  async function comboStop() {
+    const s = sess;
+    sess = null;
+    clearTimeout(stopTimer);
+    const t0 = performance.now();
+    await new Promise(function (r) { setTimeout(r, TAIL_MS); });
+    let out = null;
+    if (s.vosk) {
+      const line = await voskStop(s.vosk, s.lines);
+      if (line) {
+        out = { text: line, alts: [], engine: "vosk" };
+        // Vosk always picks one of the lines it was given, even for a different sentence.
+        // Chrome's answer (if it comes within 0.4 s) lets the game catch that.
+        if (s.web) {
+          web = s.web;
+          const second = await Promise.race([
+            webStop(true).catch(function () { return null; }),
+            new Promise(function (r) { setTimeout(function () { r(null); }, 400); })
+          ]);
+          if (second) out.web = { text: second.text, alts: second.alts, conf: second.conf };
+          else { try { s.web.rec.abort(); } catch (err) { /* ignore */ } }
+          if (web === s.web) web = null;
+        }
+      }
+    }
+    if (!out && s.web) {
+      web = s.web;
+      try { out = await webStop(true); } catch (err) { if (!s.vosk) { stopMic(s); throw err; } }
+    }
+    stopMic(s);
+    out = out || { text: "", alts: [], engine: s.vosk ? "vosk" : "web" };
+    out.ms = Math.round(performance.now() - t0);
+    return out;
+  }
+
+  function stopMic(s) {
+    if (s.mic) s.mic.getTracks().forEach(function (tr) { tr.stop(); });
+  }
+
+  const combo = useWeb || useVosk;
+
   window.LANGUAGE_HELL_SPEAK = {
     model: MODEL,
-    load: load,
-    isReady: function () { return ready; },
-    isListening: function () { return !!recorder; },
-    supported: function () {
-      return !!(window.Worker && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    engine: function () {
+      if (!combo) return ASR;
+      return [voskModel ? "vosk" : "", useWeb ? "web" : ""].filter(Boolean).join("+") || "loading";
     },
-    start: start,
-    stop: stop,
+    // Chrome answers at once; Vosk downloads in the background and joins when ready.
+    // Without a browser recognizer (Firefox) Speak mode waits for Vosk, then Whisper if Vosk fails.
+    load: function (onProgress) {
+      if (!combo) return load(onProgress);
+      const v = loadVosk();
+      if (useWeb) return Promise.resolve();
+      return v.then(function (m) { return m ? null : load(onProgress); });
+    },
+    isReady: function () { return combo ? (useWeb || !!voskModel || (voskFail && ready)) : ready; },
+    isListening: function () { return !!recorder || !!web || !!sess; },
+    supported: function () {
+      return !!SR || !!(window.Worker && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    },
+    start: function (onMax, track, lines) {
+      if (combo && (useWeb || voskModel)) return comboStart(onMax, track, lines);
+      return start(onMax, track);
+    },
+    stop: function () {
+      if (sess) return comboStop();
+      return web ? webStop() : stop();
+    },
     transcribeUrl: transcribeUrl
   };
 })();
