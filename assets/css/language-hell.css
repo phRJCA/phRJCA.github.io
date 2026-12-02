@@ -2470,3 +2470,7 @@
 .hell-bestiary-lines li:has(ruby) {
   line-height: 1.9;
 }
+/* The bestiary is parchment: darker readings. */
+.hell-bestiary-lines rt {
+  color: #6f5a34;
+}
