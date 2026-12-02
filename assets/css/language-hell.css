@@ -556,6 +556,15 @@
   padding-right: 0.55rem;
 }
 
+/* On wide stages keep the inventory and spellbook left of the panel buttons
+   (Simplify, Character, Inventory...) so they never cover the backpack. */
+@media (min-width: 900px) {
+  #overlay-inv.is-sheet,
+  #overlay-book.is-sheet {
+    padding-right: 7.9rem;
+  }
+}
+
 .hell-overlay.is-sheet > .hell-d1 {
   max-height: 100%;
   overflow: auto;
