@@ -89,6 +89,7 @@
   let view = "hira";
   let drill = null;
   let busy = 0;
+  let lastLearned = -1;
 
   function now() { return Date.now(); }
   function t(key, vars) { return host ? host.t(key, vars) : key; }
@@ -407,6 +408,8 @@
     const s = drill.words ? null : peek(drill.cur);
     drill.intro = !drill.words && (!s || !s.s);
     drill.missed = false;
+    drill.typed = "";
+    drill.gain = "";
     drill.state = "ask";
     if (els) {
       els.input.value = "";
@@ -469,19 +472,28 @@
     const s = st(unit);
     const n = now();
     let rowDone = false;
+    const wasDue = s.k && s.d <= n;
     drill.banner = "";
+    drill.gain = "";
     if (ok) {
       if (drill.missed) {
         // Typed after seeing the answer: practice only.
       } else if (drill.intro) {
         s.s = 1;
+      } else if (s.k && s.d > n) {
+        // Learned and not due yet: practice only. Moving the box up here would send a kana
+        // to the 4-day box after one sitting, and its review would never come back soon.
+        s.r = (s.r | 0) + 1;
       } else {
         s.s = 1;
         s.r = (s.r | 0) + 1;
         s.b = Math.min(5, (s.b | 0) + 1);
         if (s.b >= LEARNED_BOX && !s.k) {
           s.k = 1;
+          drill.gain = "learned";
           if (!drill.review && rowMastered(UNIT[unit].row)) rowDone = true;
+        } else if (wasDue) {
+          drill.gain = "review";
         }
         s.d = n + INTERVAL[s.b];
       }
@@ -515,6 +527,14 @@
         drill.banner = t("kanaAllDone");
         drill.review = true;
       }
+    } else if (ok && wasDue && drill.review && !dueList().length) {
+      // Last due kana done: say so, then go back to learning new ones.
+      drill.banner = t("kanaReviewDone");
+      if (frontier() >= 0) {
+        drill.review = false;
+        drill.row = frontier();
+        view = ROWS[drill.row].script;
+      }
     }
     if (host && host.save) host.save();
     render();
@@ -537,11 +557,13 @@
       return;
     }
     if (j === "no") {
+      drill.typed = v.trim();
       if (drill.missed || drill.intro) {
         // Already shown the answer (or the hint): just ask again.
         els.input.value = "";
         shake();
         if (host && host.sfx) host.sfx("miss");
+        if (drill.missed) render();
         return;
       }
       answer(false);
@@ -560,6 +582,19 @@
     // Phones: only focus on open when a hardware keyboard is likely, so the on-screen
     // keyboard doesn't cover the kana before the player has seen it.
     try { els.input.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+    keepInputInView();
+  }
+
+  // Small screens: the drill body scrolls. Keep the input (and the hint and kana above it)
+  // in view so the player never types blind; the row buttons below stay a scroll away.
+  function keepInputInView() {
+    const body = els.input.closest(".hell-kana-body");
+    if (!body || body.scrollHeight <= body.clientHeight) return;
+    const b = body.getBoundingClientRect();
+    const i = els.input.getBoundingClientRect();
+    const big = els.big.getBoundingClientRect();
+    if (i.bottom + 6 > b.bottom) body.scrollTop += i.bottom + 6 - b.bottom;
+    else if (big.top < b.top) body.scrollTop -= Math.min(b.top - big.top, b.bottom - i.bottom - 6);
   }
 
   // --- Overlay -----------------------------------------------------------------
@@ -579,14 +614,32 @@
     const p = progress();
     els.title.textContent = t("kanaTitle");
     els.count.textContent = t("kanaCount", { n: p.learned, m: p.total });
+    if (els.bar) {
+      // Learned kana fill the bar; kana being learned show as a lighter part after it.
+      const part = ALL.filter(function (u) { const s = peek(u); return s && s.s && !s.k; }).length;
+      els.bar.style.setProperty("--learned", (100 * p.learned / p.total).toFixed(2) + "%");
+      els.bar.style.setProperty("--learning", (100 * part / p.total).toFixed(2) + "%");
+      els.bar.setAttribute("aria-valuenow", String(p.learned));
+      els.bar.setAttribute("aria-valuemax", String(p.total));
+      els.bar.setAttribute("aria-valuetext", els.count.textContent);
+      els.bar.setAttribute("aria-label", t("kanaTitle"));
+      if (lastLearned >= 0 && p.learned > lastLearned) {
+        els.count.classList.remove("is-up");
+        void els.count.offsetWidth;
+        els.count.classList.add("is-up");
+      }
+      lastLearned = p.learned;
+    }
     els.tabs.forEach(function (b) {
       const k = b.getAttribute("data-kana-tab");
       b.textContent = t({ hira: "kanaHira", kata: "kanaKata", words: "kanaWords", chart: "kanaChart" }[k]);
       b.setAttribute("aria-selected", k === view ? "true" : "false");
+      b.tabIndex = k === view ? 0 : -1;
       b.classList.toggle("is-on", k === view);
     });
     els.review.textContent = t("kanaReview", { n: p.due });
     els.review.hidden = p.learned === 0;
+    els.review.classList.toggle("is-due", p.due > 0 && !(drill && drill.review));
     els.close.textContent = t("close");
     els.input.placeholder = t("kanaInput");
     els.input.setAttribute("aria-label", t("kanaInput"));
@@ -632,6 +685,25 @@
     });
   }
 
+  // "in 1 hour" / "1 時間後" / "1시간 후" for the next review.
+  function whenText(ms) {
+    const l = host && host.lang ? host.lang() : "en";
+    const loc = l === "jp" ? "ja" : l === "kr" ? "ko" : "en";
+    const min = Math.round(ms / MIN);
+    const parts = min >= 1440 ? [Math.round(min / 1440), "day"] : min >= 60 ? [Math.round(min / 60), "hour"] : [min, "minute"];
+    try {
+      return new Intl.RelativeTimeFormat(loc, { numeric: "always" }).format(parts[0], parts[1]);
+    } catch (err) {
+      return parts[0] + " " + parts[1] + (parts[0] === 1 ? "" : "s");
+    }
+  }
+
+  // "Not "ra". It is ru. Type ru to go on." (what the player typed, when there was something).
+  function missText(r, k) {
+    const said = drill.typed ? t("kanaTyped", { t: drill.typed }) + " " : "";
+    return said + t("kanaMiss", { r: r, k: k });
+  }
+
   function altText(unit) {
     return accepts(unit).join(" / ");
   }
@@ -652,6 +724,8 @@
     els.dots.innerHTML = "";
     els.big.classList.remove("is-combo");
     els.big.classList.add("is-word");
+    els.big.removeAttribute("title");
+    els.big.removeAttribute("aria-label");
     if (!u) {
       els.big.textContent = "…";
       els.big.classList.remove("is-right", "is-wrong");
@@ -667,7 +741,7 @@
     els.meaning.textContent = meaningOf(u);
     let hint = t("kanaWordAsk");
     if (drill.state === "right") hint = t("kanaRight", { r: r });
-    else if (drill.missed) hint = t("kanaMiss", { r: r, k: r });
+    else if (drill.missed) hint = missText(r, r);
     els.hint.textContent = hint;
     els.hint.className = "hell-kana-hint" + (drill.state === "right" ? " is-right" : drill.missed ? " is-wrong" : "");
   }
@@ -685,12 +759,17 @@
     const info = UNIT[u];
     els.lesson.textContent = drill.review ? t("kanaReviewHead") : t("kanaLearning", { row: rowLabel(drill.row) });
     els.big.textContent = u;
+    els.big.title = t("kanaHear");
+    els.big.setAttribute("aria-label", u + " · " + t("kanaHear"));
     els.big.classList.toggle("is-combo", u.length > 1);
     els.big.classList.toggle("is-right", drill.state === "right");
     els.big.classList.toggle("is-wrong", drill.state === "miss");
     let hint = "";
-    if (drill.state === "right") hint = t("kanaRight", { r: altText(u) });
-    else if (drill.missed) hint = t("kanaMiss", { r: altText(u), k: info.romaji });
+    if (drill.state === "right") {
+      hint = t("kanaRight", { r: altText(u) });
+      if (drill.gain === "learned") hint += " " + t("kanaGainLearned", { k: u });
+      else if (drill.gain === "review") hint += " " + t("kanaGainReview", { w: whenText(INTERVAL[peek(u).b]) });
+    } else if (drill.missed) hint = missText(altText(u), info.romaji);
     else if (drill.intro) hint = t("kanaNew", { r: info.romaji, k: info.romaji });
     else hint = t("kanaAsk");
     els.hint.textContent = hint;
@@ -758,6 +837,7 @@
   function open() {
     if (!els) return;
     data();
+    lastLearned = -1;
     const f = frontier();
     drill = { row: Math.max(0, f), review: f < 0, words: false, cur: null, banner: "", state: "ask" };
     view = f < 0 ? "hira" : ROWS[f].script;
@@ -780,6 +860,7 @@
       root: root,
       title: root.querySelector("#kana-title"),
       count: root.querySelector("#kana-count"),
+      bar: root.querySelector("#kana-bar"),
       tabs: Array.prototype.slice.call(root.querySelectorAll("[data-kana-tab]")),
       rows: root.querySelector("#kana-rows"),
       drill: root.querySelector("#kana-drill"),
@@ -796,7 +877,14 @@
     };
     els.input.addEventListener("input", onInput);
     els.input.addEventListener("keydown", function (e) {
-      if (!drill || drill.state !== "right") return;
+      if (!drill) return;
+      if (e.key === " " || e.key === "Spacebar") {
+        // Space hears the kana again (romaji answers never need a space).
+        e.preventDefault();
+        if (drill.cur) play(drill.cur);
+        return;
+      }
+      if (drill.state !== "right") return;
       if (e.key === "Enter") {
         e.preventDefault();
         newPrompt();
@@ -840,6 +928,18 @@
         }
         render();
         focusInput();
+      });
+    });
+    // Tab row: Left/Right (and Home/End) move between tabs, as in any tab list.
+    els.tabs.forEach(function (b, i) {
+      b.addEventListener("keydown", function (e) {
+        const n = els.tabs.length;
+        const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i + n - 1) % n :
+          e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+        if (j < 0) return;
+        e.preventDefault();
+        els.tabs[j].click();
+        els.tabs[j].focus();
       });
     });
     els.review.addEventListener("click", function () {
