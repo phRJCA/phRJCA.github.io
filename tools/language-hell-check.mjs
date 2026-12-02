@@ -414,6 +414,31 @@ if (DATA_JA && DATA_JA.talks) {
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
 }
 
+// --- i18n: a key defined twice in one language pack (the later copy silently wins) ---
+// A note, not a failure: renaming a key needs a code change by its owner.
+{
+  const lines = fs.readFileSync(path.join(JS, "language-hell-i18n.js"), "utf8").split("\n");
+  let pack = "", seen = {};
+  const dups = [];
+  lines.forEach((l, i) => {
+    const p = l.match(/^\s{4}([a-z]{2})\s*:\s*\{/);
+    if (p) { pack = p[1]; seen = {}; return; }
+    const m = l.match(/^\s{6}([A-Za-z0-9_]+)\s*:/);
+    if (!m || !pack) return;
+    if (seen[m[1]]) dups.push(`${pack}.${m[1]} (lines ${seen[m[1]]} and ${i + 1})`);
+    seen[m[1]] = i + 1;
+  });
+  if (dups.length) console.log("note i18n: key defined twice, the later copy wins: " + dups.join(", "));
+  // Every English UI key has a jp and a kr text (a missing one shows English in that UI).
+  const U = I18N && I18N.ui;
+  if (U && U.en) {
+    for (const l of ["jp", "kr"]) {
+      const miss = Object.keys(U.en).filter((k) => !U[l] || !(k in U[l]));
+      check(miss.length === 0, `i18n ${l}: no text for ${miss.join(", ")}`);
+    }
+  }
+}
+
 // --- Japanese clips (study=ja): manifests match the files ----------------------
 const AUDIO = path.dirname(CLIPS);
 const KANA_DIR = path.join(AUDIO, "kana");
