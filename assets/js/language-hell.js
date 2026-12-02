@@ -5593,15 +5593,22 @@
     ctx.fillText(t(b.label), p.x, p.y - (b.label === "cathedral" ? 130 : wallH + 18));
   }
 
+  // NPC name on a dark pill so it reads over grass, roofs and other labels; when the
+  // hero is close, a second pill says how to talk (click, not type).
   function drawNpcLabel(n) {
     const s = screenOf(n.x, n.y);
-    ctx.font = "600 11px DM Sans, sans-serif";
+    function pill(text, y, color, font) {
+      ctx.font = font;
+      const w = ctx.measureText(text).width + 10;
+      ctx.fillStyle = "rgba(8,8,12,0.66)";
+      ctx.fillRect(s.x - w / 2, y - 10, w, 13);
+      ctx.fillStyle = color;
+      ctx.fillText(text, s.x, y);
+    }
     ctx.textAlign = "center";
-    ctx.fillStyle = "#f5e6c8";
-    ctx.fillText(t(n.id + "Name"), s.x, s.y - 8);
+    pill(t(n.id + "Name"), s.y - 8, "#f5e6c8", "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
     if (chebyshev(hero.x, hero.y, n.x, n.y) <= 2) {
-      ctx.fillStyle = "#6ee7c5";
-      ctx.fillText(t("talkHint"), s.x, s.y - 20);
+      pill(t("talkHint"), s.y - 23, "#6ee7c5", "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
     }
   }
 
@@ -7150,6 +7157,19 @@
       if (b) obstacles.push(b);
     });
     if (miniMap) obstacles.push({ x: (miniMap.x0 - 6) / k, y: (miniMap.y0 - 6) / k, w: (miniMap.size + 12) / k, h: (miniMap.size + 12) / k });
+    // Town NPC name/talk pills are drawn in the world; keep word labels off them.
+    if (level && level.npcs) {
+      level.npcs.forEach(function (n) {
+        const sp = screenOf(n.x, n.y);
+        const near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
+        const toScreen = function (x, y) {
+          return { x: (canvas.width / 2 + zoom * (x - canvas.width / 2)) / k, y: (canvas.height / 2 + zoom * (y - canvas.height / 2)) / k };
+        };
+        const a0 = toScreen(sp.x - 42, sp.y - (near ? 35 : 20));
+        const a1 = toScreen(sp.x + 42, sp.y + 6);
+        obstacles.push({ x: a0.x, y: a0.y, w: a1.x - a0.x, h: a1.y - a0.y });
+      });
+    }
     const viewL = 4;
     const viewR = vw - 4;
     const viewT = 4;
