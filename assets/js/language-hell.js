@@ -1945,9 +1945,32 @@
     return en;
   }
   // Romaji the player can read under a kana line (hint setting on).
+  // Learner romaji: the data line's own word-spaced romaji ("saa shigoto ni modotte kudasai",
+  // particles as said: wa / e) when it spells the same letters as the line; otherwise the
+  // matcher's romaji with particles as said. Typing is unaffected (both spellings are accepted).
+  function romajiLetters(r) {
+    return String(r || "").toLowerCase().replace(/[^a-z-]/g, "");
+  }
   function romajiOf(raw) {
     if (!isKanaLine(raw)) return "";
-    return ROMAJI.toRomaji(lineOf(raw, hero && hero.name));
+    const line = lineOf(raw, hero && hero.name);
+    const said = ROMAJI.toRomaji(line, { particles: true });
+    const e = jaEntry(raw);
+    if (e && e.romaji) {
+      const data = lineOf(e.romaji, hero && hero.name);
+      if (romajiLetters(data) === romajiLetters(said)) return data;
+    }
+    return said;
+  }
+  // The part of hint (romajiOf) already typed: as many letters as the typed kana spell.
+  function romajiDoneIn(hint, raw, typedText) {
+    if (!hint || !typedText) return "";
+    const done = romajiLetters(ROMAJI.romajiDone(lineOf(raw, hero && hero.name), typedText, { particles: true }));
+    if (!done) return "";
+    let n = 0;
+    let i = 0;
+    for (; i < hint.length && n < done.length; i += 1) if (/[a-z-]/i.test(hint.charAt(i))) n += 1;
+    return hint.slice(0, i);
   }
   // Romaji on fight, object and tutor labels, by the Romaji hints setting (romajiMode).
   // Auto: only while the line has kana the player has not learned at the kana school.
@@ -8127,7 +8150,7 @@
       const hint0 = kana ? [romaji, hintMode === "always" ? glossOf(m.raw) : ""].filter(Boolean).join(" · ")
         : hintMode === "always" ? glossOf(m.raw) : "";
       // The romaji already typed (canonical spelling), drawn green over the hint.
-      const hintDone = romaji && m.typed ? ROMAJI.romajiDone(lineOf(m.raw, hero.name), m.typed) : "";
+      const hintDone = romaji && m.typed ? romajiDoneIn(romaji, m.raw, m.typed) : "";
       const hint = fitHint(hint0);
       let hw = 0;
       if (hint) {
@@ -8166,7 +8189,7 @@
         hw = Math.min(vw - 8, ctx.measureText(hint).width + pad * 2);
       }
       const d2 = (o.x - hero.px) * (o.x - hero.px) + (o.y - hero.py) * (o.y - hero.py);
-      const hintDone = isKanaLine(o.raw) && o.typed && helpRomaji(o.raw) ? ROMAJI.romajiDone(lineOf(o.raw, hero.name), o.typed) : "";
+      const hintDone = isKanaLine(o.raw) && o.typed && helpRomaji(o.raw) ? romajiDoneIn(helpRomaji(o.raw), o.raw, o.typed) : "";
       labels.push({ m: o, obj: true, ax: ax, ay: ay, shown: shown, textW: textW, dots: 0, badgeW: 0, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: Math.max(w, hw), bh: tb + (hint ? hintH + 1 : 0), rH: fit.rH, tb: tb, isTarget: o === objTarget && !!o.typed, d2: d2 + 0.5 });
     });
     if (!labels.length) {
