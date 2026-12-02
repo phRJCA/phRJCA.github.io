@@ -422,6 +422,18 @@
     focusInput();
   }
 
+  // Asked to hear a kana (click, Space) while the game is muted: say why it is silent.
+  function hear(unit) {
+    if (host && host.muted && host.muted() && els) {
+      els.sound.textContent = t("kanaMuted");
+      els.sound.hidden = false;
+      clearTimeout(hear.t);
+      hear.t = setTimeout(function () { els.sound.hidden = true; }, 2600);
+      return;
+    }
+    play(unit);
+  }
+
   function play(unit) {
     if (!unit || !UNIT[unit]) return;
     const url = soundUrl(unit);
@@ -838,7 +850,7 @@
     k.lang = "ja";
     b.appendChild(k);
     b.appendChild(el("span", "hell-kana-cell-r", UNIT[u].romaji));
-    b.addEventListener("click", function () { play(u); });
+    b.addEventListener("click", function () { hear(u); });
     return b;
   }
 
@@ -873,6 +885,7 @@
       title: root.querySelector("#kana-title"),
       count: root.querySelector("#kana-count"),
       bar: root.querySelector("#kana-bar"),
+      sound: root.querySelector("#kana-sound"),
       tabs: Array.prototype.slice.call(root.querySelectorAll("[data-kana-tab]")),
       rows: root.querySelector("#kana-rows"),
       drill: root.querySelector("#kana-drill"),
@@ -893,7 +906,7 @@
       if (e.key === " " || e.key === "Spacebar") {
         // Space hears the kana again (romaji answers never need a space).
         e.preventDefault();
-        if (drill.cur) play(drill.cur);
+        if (drill.cur) hear(drill.cur);
         return;
       }
       if (drill.state !== "right") return;
@@ -905,7 +918,7 @@
         newPrompt();
       }
     });
-    els.big.addEventListener("click", function () { if (drill && drill.cur) play(drill.cur); });
+    els.big.addEventListener("click", function () { if (drill && drill.cur) hear(drill.cur); });
     els.tabs.forEach(function (b) {
       b.addEventListener("click", function () {
         const k = b.getAttribute("data-kana-tab");
