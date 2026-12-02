@@ -95,6 +95,10 @@ for (const dlvl of TRIAL_FLOORS) {
 // Rule 9: every line has a meaning in each learner language and a warrior echo.
 for (const line of allLines) {
   for (const l of ["jp", "kr"]) check(!!(gloss[line] && gloss[line][l]), `gloss: no ${l} meaning for "${line}"`);
+  // One short meaning in the right script (it sits under a monster label).
+  const gj = (gloss[line] || {}).jp || "", gk = (gloss[line] || {}).kr || "";
+  check(/[\u3040-\u30ff\u4e00-\u9fff]/.test(gj) && /[\uac00-\ud7a3]/.test(gk), `gloss: "${line}" needs Japanese jp and Korean kr text`);
+  check(!/[／/]/.test(gj + gk) && gj.length <= 30 && gk.length <= 30, `gloss: "${line}" should be one short meaning (no "／" options, 30 characters max)`);
   check(fs.existsSync(path.join(CLIPS, "warrior", slug(line) + ".mp3")), `warrior: no echo clip for "${line}"`);
 }
 for (const line of Object.keys(gloss)) {
