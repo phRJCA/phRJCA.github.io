@@ -153,7 +153,7 @@
   // --- Kanji -----------------------------------------------------------------------
   // Kanji words from the floor-2 lines: LANGUAGE_HELL_DATA_JA.kanji = [{ word, reading, en, kr }]
   // (ja-mode/KANJI.md). One entry per (word, reading) pair there; here a word with two readings
-  // (何 なに / なん, 出 で / だ) is one card that accepts either. Entry: [word, reading, en, kr, readings].
+  // (何 なに / なん, 出 で / だ) is one card that accepts either. Entry: [word, reading, en, kr, readings, examples].
   // Verb and adjective stems (働 はたら) are listed as the kanji part only; the meaning names the
   // whole word (work (働く)).
   let kanjiCache = null;
@@ -169,7 +169,7 @@
       if (typeof word !== "string" || !word || typeof reading !== "string" || !reading || UNIT[word]) return;
       let row = by[word];
       if (!row) {
-        row = [word, reading, e.en || "", e.kr || "", []];
+        row = [word, reading, e.en || "", e.kr || "", [], []];
         by[word] = row;
         list.push(row);
       } else {
@@ -177,6 +177,8 @@
         if (e.kr && row[3].split(" / ").indexOf(e.kr) < 0) row[3] += " / " + e.kr;
       }
       if (row[4].indexOf(reading) < 0) row[4].push(reading);
+      // Example sentences (ex: { ja, romaji, en, kr }), one per listed pair.
+      if (e.ex && typeof e.ex.ja === "string" && e.ex.ja) row[5].push(e.ex);
     });
     kanjiCache = { list: list, by: by };
     return kanjiCache;
@@ -930,6 +932,44 @@
     return l === "jp" ? "" : (l === "kr" ? kj[3] : kj[2]) || "";
   }
 
+  // A kanji word's example sentence. While asking, only the Japanese shows (kanji without their
+  // reading, so it never gives the answer away); after the answer, the reading over each kanji,
+  // the romaji and the meaning.
+  const RUBY_PAIR = /([\u4e00-\u9fff々〆ヶ]+)\[([ぁ-ゖ]+)\]/g;
+  function renderExample(kj, open) {
+    if (!els.ex) return;
+    const list = kj[5] || [];
+    els.ex.innerHTML = "";
+    if (!list.length) return;
+    const s = peek(kj[0]);
+    const ex = list[(((s && s.r) | 0) + ((s && s.w) | 0)) % list.length];
+    const ja = el("p", "hell-kana-ex-ja");
+    ja.lang = "ja";
+    let at = 0;
+    const text = ex.ja;
+    text.replace(RUBY_PAIR, function (all, base, reading, pos) {
+      if (pos > at) ja.appendChild(document.createTextNode(text.slice(at, pos)));
+      const rb = document.createElement("ruby");
+      rb.appendChild(document.createTextNode(base));
+      const rt = document.createElement("rt");
+      rt.textContent = open ? reading : "";
+      rb.appendChild(rt);
+      if (base === kj[0]) rb.className = "is-word";
+      ja.appendChild(rb);
+      at = pos + all.length;
+      return all;
+    });
+    if (at < text.length) ja.appendChild(document.createTextNode(text.slice(at)));
+    els.ex.appendChild(ja);
+    if (open) {
+      els.ex.appendChild(el("p", "hell-kana-ex-r", ex.romaji));
+      const l = host && host.lang ? host.lang() : "en";
+      const gloss = l === "jp" ? "" : l === "kr" ? ex.kr : ex.en;
+      if (gloss) els.ex.appendChild(el("p", "hell-kana-ex-m", gloss));
+    }
+    els.ex.hidden = false;
+  }
+
   function renderWords() {
     const open = openWords().length;
     const u = drill.cur;
@@ -962,6 +1002,7 @@
 
   function renderDrill() {
     if (!drill) return;
+    if (els.ex) els.ex.hidden = true;
     els.big.classList.remove("is-word");
     els.meaning.textContent = "";
     if (drill.words) {
@@ -998,6 +1039,7 @@
       els.big.setAttribute("aria-label", u + " · " + t("kanaHear"));
     }
     els.big.classList.toggle("is-combo", u.length > 1);
+    if (kj) renderExample(kj, drill.intro || drill.missed || drill.state === "right");
     els.big.classList.toggle("is-right", drill.state === "right");
     els.big.classList.toggle("is-wrong", drill.state === "miss");
     let hint = "";
@@ -1130,6 +1172,7 @@
       banner: root.querySelector("#kana-banner"),
       dots: root.querySelector("#kana-dots"),
       meaning: root.querySelector("#kana-meaning"),
+      ex: root.querySelector("#kana-ex"),
       chart: root.querySelector("#kana-chart"),
       review: root.querySelector("#btn-kana-review"),
       close: root.querySelector("#btn-kana-close")
