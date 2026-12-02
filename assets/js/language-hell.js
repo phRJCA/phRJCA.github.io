@@ -179,6 +179,12 @@
     const rm = localStorage.getItem(ROMAJI_HINT_KEY);
     romajiMode = rm === "0" ? "off" : rm === "always" ? "always" : "auto";
   } catch (err) { /* ignore */ }
+  // Japanese Speak mode (language-hell-speak-ja.js) routes by this.
+  window.LANGUAGE_HELL_STUDY = function () { return study; };
+  // Speak mode in Japanese needs language-hell-speak-ja.js.
+  function speakUnavailable() {
+    return isJa() && !window.LANGUAGE_HELL_SPEAK_JA;
+  }
   // Japanese talk packs as kana strings (the same shape as DATA.talks) plus an index from
   // each kana line to its { ja, romaji, en, kr } entry, for meanings and romaji hints.
   const JA_TALKS = {};
@@ -2799,7 +2805,17 @@
   let speakBusy = false;
   // study=ja: lines are matched as kana morae instead of words (language-hell-speak-ja.js).
   const SPEAK_JA = window.LANGUAGE_HELL_SPEAK_JA || null;
-  function jaSpeech() { return !!SPEAK_JA && SPEAK_JA.active(); }
+  function jaSpeech() { return !!SPEAK_JA && isJa(); }
+  // A goal is the romaji to type; Japanese speech is matched against the kana line shown.
+  function jaShown(goal) {
+    let shown = "";
+    monsters.concat(objects).some(function (o) {
+      if (o.goal === goal && o.raw) shown = displayOf(o.raw, hero.name);
+      return !!shown;
+    });
+    return shown || goal;
+  }
+  if (SPEAK_JA) SPEAK_JA.resolve = jaShown;
 
   // Words a learner said, in the same form as a monster's goal.
   function spokenWords(text) {
@@ -2813,7 +2829,7 @@
     return words.filter(function (w) { return ["uh", "um", "er", "erm", "ah", "hmm", "mm"].indexOf(w) < 0; });
   }
   function goalWords(goal) {
-    if (jaSpeech()) return SPEAK_JA.units(goal);
+    if (jaSpeech()) return SPEAK_JA.units(jaShown(goal));
     let s = goal;
     SPOKEN_FORMS.forEach(function (f) { s = s.replace(f[0], f[1]); });
     return s.split(" ");
@@ -2936,7 +2952,7 @@
   }
   function speakIndicator() {
     if (!els.speakBtn) return;
-    els.speakBtn.hidden = !speakOn || isJa();
+    els.speakBtn.hidden = !speakOn || speakUnavailable();
     els.speakBtn.classList.toggle("is-listening", !!(SPEAK && SPEAK.isListening()));
     els.speakBtn.classList.toggle("is-busy", speakBusy);
     els.speakBtn.textContent = speakBusy ? t("speakThinking") : t("speakBtn");
@@ -2966,7 +2982,7 @@
     });
   }
   function canSpeak() {
-    return speakOn && SPEAK && !isJa() && mode === "play" && !speakBusy && !stunned();
+    return speakOn && SPEAK && !speakUnavailable() && mode === "play" && !speakBusy && !stunned();
   }
   // The lines the player could be saying: monsters a step beyond reach (they close in while
   // you talk) and nearby barrels, chests, doors and shrines. Vosk only listens for these.
@@ -4267,8 +4283,8 @@
         calm = !calm;
         storeSetting(CALM_KEY, calm ? "1" : "0");
       }, t("calmHelp")));
-      // Speak mode only knows English for now.
-      if (SPEAK && !isJa()) {
+      // Speak mode in Japanese needs language-hell-speak-ja.js.
+      if (SPEAK && !speakUnavailable()) {
         box.appendChild(settingButton(t("speakLabel"), speakOn ? t("on") : t("off"), function () {
           setSpeak(!speakOn);
         }, t("speakHelp")));
@@ -9661,7 +9677,7 @@
       els.speakBtn.addEventListener(ev, endListen);
     });
   }
-  if (speakOn && !isJa()) loadSpeech();
+  if (speakOn && !speakUnavailable()) loadSpeech();
   document.getElementById("btn-calm").addEventListener("click", function () {
     calm = true;
     storeSetting(CALM_KEY, "1");
