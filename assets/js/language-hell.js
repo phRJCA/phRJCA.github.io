@@ -7216,6 +7216,20 @@
       const hy = (canvas.height / 2 + zoom * (hp.y - cam.y - 46)) / k;
       obstacles.push({ x: hx - 90, y: hy - 24, w: 180, h: 26 });
     }
+    // Names of items lying on the floor.
+    drops.forEach(function (d) {
+      if (!lit[d.y] || !lit[d.y][d.x]) return;
+      const sp = screenOf(d.x, d.y);
+      const nm = labelOf(d);
+      let wide = 0;
+      for (let i = 0; i < nm.length; i += 1) wide += nm.charCodeAt(i) > 255 ? 10 : 5.6;
+      const nw = (wide + 8) / 2;
+      const c0x = (canvas.width / 2 + zoom * (sp.x - nw - canvas.width / 2)) / k;
+      const c0y = (canvas.height / 2 + zoom * (sp.y - 16 - canvas.height / 2)) / k;
+      const c1x = (canvas.width / 2 + zoom * (sp.x + nw - canvas.width / 2)) / k;
+      const c1y = (canvas.height / 2 + zoom * (sp.y - 3 - canvas.height / 2)) / k;
+      obstacles.push({ x: c0x, y: c0y, w: c1x - c0x, h: c1y - c0y });
+    });
     // The cathedral arrow at the screen edge.
     const guide = townGuidePlace();
     if (guide) obstacles.push({ x: guide.box.x / k, y: guide.box.y / k, w: guide.box.w / k, h: guide.box.h / k });
@@ -7455,10 +7469,15 @@
         const p = screenOf(d.x, d.y);
         drawGroundItem(p.x, p.y, d);
         if (lit[d.y][d.x]) {
-          ctx.fillStyle = isMagic(d) ? "#8888ff" : "#f5e6c8";
-          ctx.font = "600 10px DM Sans, sans-serif";
+          ctx.font = "600 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
           ctx.textAlign = "center";
-          ctx.fillText(labelOf(d), p.x, p.y - 6);
+          const name = labelOf(d);
+          const nw = ctx.measureText(name).width + 8;
+          // A dark backing keeps the name readable on bright floors.
+          ctx.fillStyle = "rgba(8, 8, 12, 0.7)";
+          ctx.fillRect(p.x - nw / 2, p.y - 16, nw, 13);
+          ctx.fillStyle = isMagic(d) ? "#a5a5ff" : "#f5e6c8";
+          ctx.fillText(name, p.x, p.y - 6);
         }
       }, d.x, d.y);
     });
