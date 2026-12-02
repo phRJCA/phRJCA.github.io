@@ -2591,4 +2591,89 @@
   border-radius: 50%;
   background: #fde68a;
   vertical-align: super;
+/* Kanji card: a tapped kanji word's reading, meaning and example (showKanjiPeek). */
+.hell-kanji-tap {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.hell-kanji-tap:hover,
+.hell-kanji-tap:focus-visible {
+  background: rgba(253, 230, 138, 0.14);
+  outline: none;
+}
+.hell-kanji-peek {
+  position: absolute;
+  z-index: 60;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  background: rgba(12, 12, 18, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: #e8eaef;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+.hell-kanji-peek[hidden] {
+  display: none;
+}
+.hell-kanji-peek p {
+  margin: 0 0 0.3rem;
+}
+.hell-kanji-peek p:last-child {
+  margin-bottom: 0;
+}
+.hell-peek-word {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  font-size: 1.6rem;
+  line-height: 1.3;
+}
+.hell-peek-ex ruby {
+  ruby-align: center;
+}
+.hell-peek-read {
+  font-size: 1rem;
+  color: #fde68a;
+}
+.hell-peek-mean {
+  color: #6ee7c5;
+  font-weight: 600;
+}
+.hell-peek-ex {
+  font-size: 1rem;
+  line-height: 1.9;
+}
+.hell-peek-ex rt {
+  font-size: max(0.6em, 10px);
+  color: #c9b98f;
+}
+.hell-peek-gloss {
+  font-size: 0.8rem;
+  color: #fde68a;
+}
+/* First meeting with a kanji word: the word, then its example sentence with readings. */
+.hell-toast-kanji,
+.hell-toast-ex {
+  display: block;
+}
+.hell-toast-ex {
+  margin-top: 0.25rem;
+  font-weight: 500;
+  color: #e8eaef;
+  line-height: 1.9;
+}
+.hell-toast-ex rt {
+  font-size: max(0.6em, 10px);
+  color: #c9b98f;
+}
+.hell-toast-ex small {
+  display: block;
+  line-height: 1.3;
+  color: #fde68a;
+  font-size: 0.78rem;
+}
+.hell-toast:has(.hell-toast-ex) {
+  width: min(22rem, 90%);
 }
