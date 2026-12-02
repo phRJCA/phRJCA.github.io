@@ -123,6 +123,21 @@ for (const npc of TOWN_NPCS) {
   if (line) check(fs.existsSync(path.join(CLIPS, npc, slug(line) + ".mp3")), `${npc}: no voice clip for "${line}"`);
 }
 
+// --- i18n: no key defined twice in one language pack (the later copy silently wins) ---
+{
+  const src = fs.readFileSync(path.join(ROOT, "assets/js/language-hell-i18n.js"), "utf8").split("\n");
+  let pack = null;
+  let seen = null;
+  src.forEach((line, i) => {
+    const head = /^    ([a-z]{2}): \{/.exec(line);
+    if (head) { pack = head[1]; seen = new Map(); return; }
+    const key = /^      ([A-Za-z0-9_]+):/.exec(line);
+    if (!pack || !key) return;
+    check(!seen.has(key[1]), `i18n ${pack}: key "${key[1]}" defined twice (lines ${seen.get(key[1])} and ${i + 1})`);
+    seen.set(key[1], i + 1);
+  });
+}
+
 // --- Japanese study (study=ja): romaji matcher and DATA_JA lines -------------
 {
   const r = runRomajiChecks();
