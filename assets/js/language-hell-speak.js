@@ -467,9 +467,10 @@
     preparedCheck = null;
   }
 
-  // Hands-free also runs a second recognizer whose grammar holds every game line. It does not
-  // pick the line (the plain one does); the game uses it to drop a line that this one heard as
-  // a line out of reach (240 accented clips, out-of-reach lines struck: 23 -> 9, struck 161 -> 158).
+  // A second recognizer whose grammar holds every game line. It does not pick the line (the
+  // plain one does); the game uses it to drop a line that this one heard as a line out of reach
+  // (hands-free, 240 accented clips: out-of-reach lines struck 23 -> 9, struck 161 -> 158), and
+  // in Hold to trust Vosk's own words when Chrome heard something else.
   let preparedCheck = null;
   function takeCheck(lines) {
     if (!decoys.length) return null;
@@ -489,7 +490,7 @@
       dropVosk(prepared);
       prepared = makeVosk(wantLines);
     }
-    if (hands && decoys.length && !(preparedCheck && preparedCheck.key === key)) {
+    if (decoys.length && !(preparedCheck && preparedCheck.key === key)) {
       dropVosk(preparedCheck);
       preparedCheck = makeVosk(wantLines, true);
     }
@@ -502,7 +503,7 @@
       prepared = null;
     } else v = makeVosk(lines);
     // The next press gets its own, built now.
-    setTimeout(function () { if (mic && (!prepared || (hands && !preparedCheck))) prepare(wantLines); }, 0);
+    setTimeout(function () { if (mic && (!prepared || (decoys.length && !preparedCheck))) prepare(wantLines); }, 0);
     return v;
   }
 
@@ -550,11 +551,14 @@
     if (!mic) throw new Error("no microphone");
     const want = cleanLines(lines);
     const s = { lines: want, v: takeVosk(want), web: null, onUpdate: onUpdate || null, voiced: false, silentMs: 0, t0: performance.now() };
+    s.vc = s.v ? takeCheck(want) : null;
+    if (s.vc) s.vc.s = s;
     if (s.v && !(opts && opts.preroll === false)) {
       s.v.s = s;
       // What was said just before the press counts too.
       const pre = preroll(mic, PREROLL_MS);
       try { s.v.rec.acceptWaveformFloat(pre, mic.rate); } catch (err) { /* ignore */ }
+      if (s.vc) { try { s.vc.rec.acceptWaveformFloat(pre, mic.rate); } catch (err) { /* ignore */ } }
     }
     if (s.v) s.v.s = s;
     sess = s;
@@ -768,7 +772,6 @@
     handsFree: function (on, cb) {
       hands = !!on && !!useVosk;
       handsCb = cb || null;
-      if (hands && mic) prepare(wantLines);
       if (!hands && sess && sess.hands) finish();
       return hands;
     },
