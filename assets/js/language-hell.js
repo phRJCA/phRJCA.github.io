@@ -8075,9 +8075,17 @@
     charRow(els.charRight, t("armorClass"), armorOf(hero));
     charRow(els.charRight, t("toHit"), playerToHit(hero) + "%");
     charRow(els.charRight, t("damage"), dmgRange(hero));
-    charRow(els.charRight, t("resMagic"), "0%", { gap: true });
-    charRow(els.charRight, t("resFire"), "0%");
-    charRow(els.charRight, t("resLight"), "0%");
+    // Resistances are always 0% in this trial; show the player's English progress instead.
+    const st = hero.stats || {};
+    let keys = 0;
+    let miss = 0;
+    Object.keys(hero.phrasebook || {}).forEach(function (raw) {
+      keys += hero.phrasebook[raw].keys || 0;
+      miss += hero.phrasebook[raw].miss || 0;
+    });
+    charRow(els.charRight, t("statLines"), st.lines || 0, { gap: true });
+    charRow(els.charRight, t("statKills"), st.kills || 0);
+    charRow(els.charRight, t("statAcc"), keys + miss ? Math.round((keys / (keys + miss)) * 100) + "%" : "-");
     if (hero.points > 0) {
       els.charPoints.hidden = false;
       els.charPoints.textContent = t("points", { n: hero.points });
