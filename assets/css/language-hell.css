@@ -1715,6 +1715,8 @@
 
   .hell-top {
     max-width: 48%;
+    /* Below the Mute / zoom / Map / Menu row, which needs the full width here. */
+    top: 2.6rem;
   }
 
   .hell-bottom {
