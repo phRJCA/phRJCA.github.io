@@ -8962,8 +8962,8 @@
     const resumeEl = document.getElementById("btn-resume");
     if (resumeEl) resumeEl.textContent = t("resume");
     els.mapBtn.setAttribute("aria-pressed", showMap ? "true" : "false");
-    els.zoomIn.title = "Z";
-    els.zoomOut.title = "Shift+Z";
+    els.zoomIn.title = t("zoomIn") + " (Z)";
+    els.zoomOut.title = t("zoomOut") + " (Shift+Z)";
     refreshDurIcons();
     els.belt.innerHTML = "";
     hero.belt.forEach(function (item, i) {
@@ -9074,8 +9074,18 @@
     document.getElementById("btn-create-back").textContent = t("back");
     document.getElementById("btn-char-close").setAttribute("aria-label", t("close"));
     document.getElementById("btn-inv-close").setAttribute("aria-label", t("close"));
-    const bookClose = document.getElementById("btn-book-close");
-    if (bookClose) bookClose.setAttribute("aria-label", t("close"));
+    ["btn-book-close", "btn-bestiary-close"].forEach(function (id) {
+      const b = document.getElementById(id);
+      if (b) b.setAttribute("aria-label", t("close"));
+    });
+    // Screen readers in jp/kr should hear the same words the page shows.
+    [["hell-vol", "aria-label", "volumeLabel"], ["hell-zoom-out", "aria-label", "zoomOut"], ["hell-zoom-in", "aria-label", "zoomIn"],
+      ["hell-life", "title", "life"], ["hell-mana", "title", "mana"]].forEach(function (a) {
+      const el = document.getElementById(a[0]);
+      if (el) el.setAttribute(a[1], t(a[2]));
+    });
+    const volLabel = document.querySelector(".hell-vol");
+    if (volLabel) volLabel.title = t("volumeLabel");
     document.getElementById("btn-talk-close").textContent = t("leave");
     document.getElementById("btn-town").textContent = t("returnTown");
     const pauseTitle = document.getElementById("pause-title");
