@@ -898,7 +898,7 @@
         view = ROWS[nextRow].script;
         drill.banner = t("kanaRowDone");
         const fresh = openWords().length >= WORD_MIN ? wordsOfRow(UNIT[unit].row) : 0;
-        if (fresh) drill.banner += " " + t("kanaRowWords", { n: fresh });
+        if (fresh) drill.banner = joinText(drill.banner, t("kanaRowWords", { n: fresh }));
       } else {
         drill.banner = t("kanaAllDone");
         drill.review = true;
@@ -1116,8 +1116,13 @@
 
   // "Not "ra". It is ru. Type ru to go on." (what the player typed, when there was something).
   function missText(r, k) {
-    const said = drill.typed ? t("kanaTyped", { t: drill.typed }) + " " : "";
-    return said + t("kanaMiss", { r: r, k: k });
+    return joinText(drill.typed ? t("kanaTyped", { t: drill.typed }) : "", t("kanaMiss", { r: r, k: k }));
+  }
+
+  // Two sentences: a space between, except after Japanese punctuation (「qq」ではありません。「ai」です。).
+  function joinText(a, b) {
+    if (!a) return b;
+    return a + (/[。！？」]$/.test(a) ? "" : " ") + b;
   }
 
   function altText(unit) {
@@ -1497,7 +1502,8 @@
             newPrompt();
             return;
           }
-          if (!rowOpen(rows[0].index)) drill.banner = t("kanaLocked");
+          // Katakana before hiragana is done: say when it opens; the hiragana drill stays.
+          if (!rowOpen(rows[0].index)) drill.banner = t("kanaKataLocked");
         }
         render();
         focusInput();
