@@ -55,7 +55,10 @@ export function runRomajiChecks() {
     ["を", "o"], ["を", "wo"], ["へ", "he"], ["は", "ha"],
     // Word-final particles also take wa / e.
     ["こんにちは。", "konnichiwa"], ["わたしは ボブです。", "watashiwabobudesu"], ["がっこうへ いきます。", "gakkoueikimasu"],
-    ["は", "wa"], ["へ", "e"], ["こんばんは", "konbanwa"]
+    ["は", "wa"], ["へ", "e"], ["こんばんは", "konbanwa"],
+    // ん at the end of a word (space or punctuation after it) takes a single n before a vowel.
+    ["ごきげん いかがですか。", "gokigenikagadesuka"], ["みなさん、おはよう ございます。", "minasanohayougozaimasu"],
+    ["ごきげん いかがですか。", "gokigennikagadesuka"]
   ];
   for (const [line, typed] of complete) {
     check(R.isComplete(line, typed.replace(/,/g, "")), `romaji: "${typed}" should complete "${line}"`);
@@ -68,7 +71,7 @@ export function runRomajiChecks() {
 
   // [kana line, typed romaji that must NOT be accepted as a prefix]
   const wrong = [
-    ["こんにちは", "konich"], ["こんにちは", "kx"], ["しんぶん", "shimbun"], ["げんいん", "genin"],
+    ["こんにちは", "konich"], ["こんにちは", "kx"], ["しんぶん", "shimbun"], ["げんいん", "genin"], ["ほんや", "honya"],
     ["ほんや", "honya"], ["きんようび", "kinyoubi"], ["ほんを", "hono"], ["がっこう", "gakou"], ["きって", "kite"],
     ["コーヒー", "kohi"], ["コーヒー", "kooh"], ["はい", "wai"], ["へや", "eya"], ["ハ", "wa"], ["はな", "wana"], ["つ", "tsa"],
     ["ちゃ", "chya"], ["しゃ", "shya"], ["ふ", "pu"], ["ん", "m"], ["あ", "b"], ["はい", "haii"]
@@ -116,7 +119,8 @@ export function runRomajiChecks() {
     ["がっこう", "gakkou"], ["まっちゃ", "matcha"], ["しゃしん", "shashin"], ["じゃあね", "jaane"],
     ["ちず", "chizu"], ["つくえ", "tsukue"], ["ふじさん", "fujisan"], ["を", "wo"],
     ["わたしは ボブです。", "watashiha bobudesu"], ["コーヒー", "ko-hi-"], ["パーティー", "pa-ti-"],
-    ["ファイル", "fairu"], ["ヴァイオリン", "vaiorin"], ["チェック", "chekku"], ["げんいん", "gen'in"]
+    ["ファイル", "fairu"], ["ヴァイオリン", "vaiorin"], ["チェック", "chekku"], ["げんいん", "gen'in"],
+    ["ごきげん いかがですか。", "gokigen ikagadesuka"]
   ];
   for (const [line, want] of canon) {
     check(R.toRomaji(line) === want, `romaji: toRomaji("${line}") is "${R.toRomaji(line)}", want "${want}"`);
