@@ -1557,7 +1557,14 @@
     els.close.addEventListener("click", close);
     // Ctrl held = the mic, as in the game (its own key handler is off while the school is open).
     root.addEventListener("keydown", function (e) {
-      if (e.key === "Control" && !e.repeat) speakDown();
+      if (e.key === "Control") {
+        if (!e.repeat) speakDown();
+      } else if (e.ctrlKey && speaking) {
+        // Ctrl+A / Ctrl+V / Ctrl+Backspace in the answer box: an edit, not speech. Drop the press quietly.
+        speaking = false;
+        host.speak.stop().catch(function () { /* ignore */ });
+        updateMic();
+      }
     });
     root.addEventListener("keyup", function (e) {
       if (e.key === "Control") speakUp();
