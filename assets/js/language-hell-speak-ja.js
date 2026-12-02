@@ -233,15 +233,30 @@
   // The goal line with the morae that were not heard in ［ ］ ("わたしは ［ねこ］です"), or "" when
   // every mora was heard. Long vowels may show up as missed; this is a hint, not the score.
   function missHint(heardText, goal) {
-    const g = kanaText(goal);
+    // Kanji with a reading (日本[にほん]) stay one group: shown as kanji when all of it was heard,
+    // as 日本（にほん） inside the brackets when not. Other text is read to kana.
     const toks = [];
-    for (let i = 0; i < g.length; i += 1) {
-      const c = g.charAt(i);
-      if (/[ぁ-ゖァ-ヺー]/.test(c)) {
-        if (SMALL.indexOf(toHira(c)) >= 0 && toks.length && toks[toks.length - 1].mora) toks[toks.length - 1].text += c;
-        else toks.push({ text: c, mora: true });
-      } else toks.push({ text: c, mora: false });
+    const groups = [];
+    const src = String(goal || "").normalize("NFKC");
+    let at = 0;
+    function addKana(g, group) {
+      for (let i = 0; i < g.length; i += 1) {
+        const c = g.charAt(i);
+        if (/[ぁ-ゖァ-ヺー]/.test(c)) {
+          const prev = toks[toks.length - 1];
+          if (SMALL.indexOf(toHira(c)) >= 0 && prev && prev.mora && prev.group === group) prev.text += c;
+          else toks.push({ text: c, mora: true, group: group });
+        } else toks.push({ text: c, mora: false, group: group });
+      }
     }
+    src.replace(RUBY_RE, function (m, kanji, kana, pos) {
+      addKana(kanaText(src.slice(at, pos)), -1);
+      groups.push({ kanji: kanji, kana: kana });
+      addKana(kana, groups.length - 1);
+      at = pos + m.length;
+      return m;
+    });
+    addKana(kanaText(src.slice(at)), -1);
     const want = toks.filter(function (t) { return t.mora; });
     const heard = splitUnits(toHira(kanaText(heardText)).replace(/[^ぁ-ゖー]/g, ""));
     const W = want.map(function (t) { return foldUnit(t.text); });
@@ -267,13 +282,26 @@
     if (want.every(function (t) { return t.ok; })) return "";
     // Under half the line heard: that was another line (or noise), so no part to point at.
     if (want.filter(function (t) { return t.ok; }).length * 2 < want.length) return "";
+    toks.forEach(function (t) { if (t.group >= 0 && t.mora && !t.ok) groups[t.group].miss = true; });
+    const missAt = toks.map(function (t) { return t.group >= 0 ? !!groups[t.group].miss : t.mora && !t.ok; });
+    // A space or mark between two missed parts stays inside one bracket.
+    toks.forEach(function (t, i) {
+      if (t.mora || t.group >= 0) return;
+      let a = i - 1;
+      let b = i + 1;
+      while (a >= 0 && !toks[a].mora && toks[a].group < 0) a -= 1;
+      while (b < toks.length && !toks[b].mora && toks[b].group < 0) b += 1;
+      missAt[i] = a >= 0 && b < toks.length && missAt[a] && missAt[b];
+    });
     let out = "";
     let open = false;
-    toks.forEach(function (t) {
-      const miss = t.mora && !t.ok;
+    toks.forEach(function (t, i) {
+      const g = t.group >= 0 ? groups[t.group] : null;
+      const miss = missAt[i];
       if (miss && !open) { out += "［"; open = true; }
       if (!miss && open) { out += "］"; open = false; }
-      out += t.text;
+      if (!g) out += t.text;
+      else if (!toks[i - 1] || toks[i - 1].group !== t.group) out += g.miss ? g.kanji + "（" + g.kana + "）" : g.kanji;
     });
     if (open) out += "］";
     return out;
