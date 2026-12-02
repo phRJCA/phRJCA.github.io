@@ -3035,15 +3035,20 @@
     objects.forEach(function (o) { if (inReachObj(o)) out.push({ obj: o, goal: o.goal }); });
     return out;
   }
-  function speakMatch(text, cands) {
-    const heard = spokenWords(text);
+  // loose: Vosk's raw words, read leniently (EN.looseWords); a passing line beats a closer one.
+  function speakMatch(text, cands, loose) {
+    const said = spokenWords(text);
     let best = null;
     (cands || speakTargets()).forEach(function (c) {
       const want = goalWords(c.goal);
+      const heard = loose ? EN.looseWords(said, want) : said;
       const score = wordScore(heard, want);
-      if (!best || score > best.score) best = { mon: c.mon, obj: c.obj, goal: c.goal, score: score, want: want };
+      const pass = loose ? speakPass(score, want, heard) : false;
+      if (!best || (pass && !best.pass) || (pass === best.pass && score > best.score)) {
+        best = { mon: c.mon, obj: c.obj, goal: c.goal, score: score, want: want, heard: heard, pass: pass };
+      }
     });
-    if (best) best.pass = speakPass(best.score, best.want, heard);
+    if (best) best.pass = speakPass(best.score, best.want, best.heard);
     return best;
   }
   // What happens after Whisper answers: strike, or show what was heard.
@@ -3299,11 +3304,10 @@
     if (mode !== "play" || !r || !(r.text || r.voskRaw)) return;
     const cands = speakTargets();
     if (outOfReach(r.checkRaw, cands)) return;
-    // No exact line: what Vosk heard, matched loosely (240 accented clips: 141 -> 158 struck,
-    // no more wrong or out-of-reach strikes).
-    const text = r.text || r.voskRaw;
-    const b = speakMatch(text, cands);
-    if (b && b.pass) onHeard(text);
+    // No exact line: what Vosk heard, read leniently (240 accented clips: 158 -> 172 struck,
+    // wrong 5 -> 5, out-of-reach 8 -> 9).
+    const b = r.text ? speakMatch(r.text, cands) : speakMatch(r.voskRaw, cands, true);
+    if (b && b.pass) onHeard(r.text || b.goal);
   }
   // Several times a second: keep the microphone open while Speak mode can be used, tell the
   // engine which lines are in reach (it builds the recognizer before the press), and move the
@@ -10350,7 +10354,7 @@
           const v = vs[0];
           const veto = !!(vs[1] && outOfReach(vs[1].raw, cands));
           const b = v.line && !veto ? speakMatch(v.line, cands) : null;
-          const f = v.raw && !veto ? speakMatch(v.raw, cands) : null;
+          const f = v.raw && !veto ? speakMatch(v.raw, cands, decoys === "check") : null;
           return { raw: v.raw, checkRaw: vs[1] ? vs[1].raw : "", goal: b && b.pass ? b.goal : "", fuzzy: f && f.pass ? f.goal : "" };
         });
       },
