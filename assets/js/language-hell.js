@@ -7157,6 +7157,15 @@
       if (b) obstacles.push(b);
     });
     if (miniMap) obstacles.push({ x: (miniMap.x0 - 6) / k, y: (miniMap.y0 - 6) / k, w: (miniMap.size + 12) / k, h: (miniMap.size + 12) / k });
+    // The hero: lines should not hide your own character.
+    if (hero) {
+      const hp = iso(hero.px, hero.py);
+      const h0x = (canvas.width / 2 + zoom * (hp.x - cam.x - 16)) / k;
+      const h0y = (canvas.height / 2 + zoom * (hp.y - cam.y - 40)) / k;
+      const h1x = (canvas.width / 2 + zoom * (hp.x - cam.x + 16)) / k;
+      const h1y = (canvas.height / 2 + zoom * (hp.y - cam.y + 6)) / k;
+      obstacles.push({ x: h0x, y: h0y, w: h1x - h0x, h: h1y - h0y });
+    }
     // The Simplify chant box over the hero (drawCastLabel uses the same anchor).
     if (casting && hero) {
       const hp = iso(hero.px, hero.py);
@@ -8901,11 +8910,17 @@
   function fitStage() {
     const r = stage.getBoundingClientRect();
     const vh = window.innerHeight;
+    // The site's floating menu and language buttons stay on top of the page; keep the
+    // stage's own top row (sound, zoom, map) below them.
+    let inset = 8;
+    document.querySelectorAll(".apps-nav, .lang-switch").forEach(function (n) {
+      if (getComputedStyle(n).position === "fixed") inset = Math.max(inset, n.getBoundingClientRect().bottom + 8);
+    });
     let dy = 0;
-    if (r.height + 16 <= vh) {
+    if (r.height + inset + 8 <= vh) {
       if (r.bottom > vh - 8) dy = r.bottom - vh + 8;
-      else if (r.top < 8) dy = r.top - 8;
-    } else dy = r.top - 8;
+      else if (r.top < inset) dy = r.top - inset;
+    } else dy = r.top - inset;
     if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: "smooth" });
   }
   document.getElementById("btn-new").addEventListener("click", function () {
