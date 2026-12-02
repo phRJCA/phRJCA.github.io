@@ -306,6 +306,9 @@ if (DATA_JA && DATA_JA.talks) {
     const asWrittenData = sub(e.romaji).split(" ").map((w) => (w === "wa" ? "ha" : w === "e" ? "he" : w.replace(/^(konnichi|konban)wa$/, "$1ha"))).join("");
     const asWritten = ROMAJI.toRomaji(sub(e.ja)).replace(/\s+/g, "");
     check([hint, asWritten].some((h) => h === said || h === asWrittenData), `${where}: romaji "${e.romaji}" is not the canonical hint "${hint}" (particles as said: wa, e)`);
+    // The game shows e.romaji as the hint only when it spells the same letters as the hint (romajiOf);
+    // otherwise the learner sees the glued fallback ("shigotoni"), so every data line must match.
+    check(hint === said, `${where}: romaji "${e.romaji}" is not shown as the hint (letters differ from "${hint}"), so the glued form shows`);
     check(!/(^| )(ha|he)( |$)/.test(e.romaji) && !/(konnichi|konban)ha/.test(e.romaji), `${where}: romaji "${e.romaji}" spells the particle は/へ as written; use wa / e`);
   };
   const jaWarnings = [];
