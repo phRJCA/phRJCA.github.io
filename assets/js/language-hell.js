@@ -7994,7 +7994,7 @@
     els.xpBar.style.width = pct + "%";
     els.xp.setAttribute("aria-valuenow", String(hero.xp));
     els.xp.setAttribute("aria-valuemax", String(need));
-    els.xpText.textContent = t("level") + " " + hero.level + "  " + hero.xp + " / " + need;
+    els.xpText.textContent = t("level") + " " + hero.level + " · " + t("xpShort") + " " + hero.xp + " / " + need;
     els.gold.textContent = (hero.gold || 0) + " " + t("gold");
     setMute(muted);
     if (els.volLabel) els.volLabel.textContent = t("vol");
