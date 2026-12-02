@@ -21,7 +21,10 @@
   }
   function t(key, vars) {
     const pack = UI[lang()] || UI.en;
-    let s = pack[key] || UI.en[key] || key;
+    // Studying Japanese, a "<key>Ja" text (if any) replaces the English-study wording.
+    let ja = false;
+    try { ja = isJa(); } catch (err) { /* before the study setting loads */ }
+    let s = (ja && (pack[key + "Ja"] || UI.en[key + "Ja"])) || pack[key] || UI.en[key] || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.replace("{" + k + "}", vars[k]); });
     return s;
   }
@@ -74,6 +77,7 @@
     dead: document.getElementById("overlay-dead"),
     won: document.getElementById("overlay-won"),
     tutor: document.getElementById("overlay-tutor"),
+    kana: document.getElementById("overlay-kana"),
     summary: document.getElementById("overlay-summary"),
     talkName: document.getElementById("talk-name"),
     talkBody: document.getElementById("talk-body"),
@@ -133,6 +137,8 @@
   let casting = false;
   let chant = "";
   let spellGoal = "";
+  // A kana line ending in ん completes on a single "n"; swallow the second n of "nn".
+  let swallowN = false;
   let toastTimer = 0;
   let last = 0;
   let fx = [];
@@ -149,7 +155,50 @@
   const VOICE_KEY = "rjca-language-hell-voice";
   const CALM_KEY = "rjca-language-hell-calm";
   const SPEAK_KEY = "rjca-language-hell-speak";
+  // What the player is learning: "en" (type English, the original game) or "ja" (type
+  // Japanese kana lines in romaji). See language-hell-romaji.js and language-hell-ja-data.js.
+  const STUDY_KEY = "rjca-language-hell-study";
+  const STUDIES = ["en", "ja"];
+  const ROMAJI = window.LANGUAGE_HELL_ROMAJI || null;
+  const DATA_JA = window.LANGUAGE_HELL_DATA_JA || null;
+  let study = "en";
+  try {
+    if (STUDIES.indexOf(localStorage.getItem(STUDY_KEY)) >= 0) study = localStorage.getItem(STUDY_KEY);
+  } catch (err) { /* ignore */ }
+  if (!ROMAJI || !DATA_JA) study = "en";
+  function isJa() {
+    return study === "ja";
+  }
+  // Romaji under kana lines (study=ja): "auto" shows it while a line has kana not yet learned
+  // at the kana school, "always" / "off" override. Stored "auto" | "1" | "0"; the old on/off
+  // toggle's "1" (or nothing) means auto.
+  const ROMAJI_HINT_KEY = "rjca-language-hell-romaji";
+  const ROMAJI_MODES = ["auto", "always", "off"];
+  let romajiMode = "auto";
+  try {
+    const rm = localStorage.getItem(ROMAJI_HINT_KEY);
+    romajiMode = rm === "0" ? "off" : rm === "always" ? "always" : "auto";
+  } catch (err) { /* ignore */ }
+  // Japanese talk packs as kana strings (the same shape as DATA.talks) plus an index from
+  // each kana line to its { ja, romaji, en, kr } entry, for meanings and romaji hints.
+  const JA_TALKS = {};
+  const JA_INDEX = {};
+  (function indexJa() {
+    if (!DATA_JA) return;
+    function add(e) { if (e && e.ja && !JA_INDEX[e.ja]) JA_INDEX[e.ja] = e; }
+    Object.keys(DATA_JA.talks || {}).forEach(function (talk) {
+      const pack = DATA_JA.talks[talk] || {};
+      JA_TALKS[talk] = {};
+      Object.keys(pack).forEach(function (floor) {
+        JA_TALKS[talk][floor] = (pack[floor] || []).map(function (e) { add(e); return e.ja; });
+      });
+    });
+    add(DATA_JA.tutor);
+    Object.keys(DATA_JA.words || {}).forEach(function (w) { add(DATA_JA.words[w]); });
+  })();
   const SPEAK = window.LANGUAGE_HELL_SPEAK || null;
+  // Kana school (Learn Japanese only): see language-hell-kana.js.
+  const KANA = window.LANGUAGE_HELL_KANA || null;
   const GLOSS = I18N.gloss;
   const HINT_MODES = ["always", "after", "off"];
   let hintMode = "always";
@@ -798,6 +847,7 @@
   function monsterSay(text, who) {
     const raw = String(text || "");
     if (!VOICE[who] || !VOICE[who].monster) return raw;
+    if (isKanaLine(raw)) return raw.replace(/[。！？!?]+$/, "") + "…";
     return raw.replace(/[.!?]+$/, "") + "...";
   }
 
@@ -816,6 +866,8 @@
   let phononCtrl = null;
   let phononSources = [];
   const CLIP_BASE = "/assets/audio/language-hell/voice-lines/";
+  // Japanese clips: voice-lines-ja/<who>/<ROMAJI.clipSlug(kana)>.mp3 (made by the ja-voices work).
+  const CLIP_BASE_JA = "/assets/audio/language-hell/voice-lines-ja/";
   let clipTok = 0;
   let clipSources = [];
   const clipCache = {};
@@ -832,6 +884,10 @@
   }
 
   function clipUrl(who, text) {
+    if (isKanaLine(text)) {
+      const ja = ROMAJI.clipSlug(String(text).replace(/\{name\}/g, (hero && hero.name) || "Hero"));
+      return who && ja ? CLIP_BASE_JA + who + "/" + ja + ".mp3" : "";
+    }
     const slug = clipSlug(text);
     if (!who || !slug) return "";
     return CLIP_BASE + who + "/" + slug + ".mp3";
@@ -875,6 +931,32 @@
     }).catch(function () {
       clipMiss[url] = true;
       return null;
+    });
+  }
+
+  // One sound by URL (kana school); silent when muted or the file is missing.
+  function playUrl(url, vol) {
+    if (!url || muted || clipMiss[url]) return;
+    stopClipPlay();
+    const tok = clipTok;
+    const go = function (buf) {
+      if (buf && tok === clipTok && !muted) playClipBuf(buf, vol);
+    };
+    if (clipCache[url]) {
+      go(clipCache[url]);
+      return;
+    }
+    fetch(url).then(function (res) {
+      if (!res.ok) throw new Error("miss");
+      return res.arrayBuffer();
+    }).then(function (raw) {
+      if (!unlockAudio()) return null;
+      return audioCtx.decodeAudioData(raw.slice(0));
+    }).then(function (buf) {
+      if (buf) clipCache[url] = buf;
+      go(buf);
+    }).catch(function () {
+      clipMiss[url] = true;
     });
   }
 
@@ -948,10 +1030,16 @@
   function speakBrowser(text, who) {
     if (!window.speechSynthesis) return;
     const conf = VOICE[who] || VOICE.warrior;
-    const u = new SpeechSynthesisUtterance(monsterSay(text, who));
-    const voice = pickVoice(conf);
-    if (voice) u.voice = voice;
-    u.lang = (voice && voice.lang) || "en-US";
+    const u = new SpeechSynthesisUtterance(monsterSay(isKanaLine(text) ? ROMAJI.readingText(lineOf(text, hero && hero.name)) : text, who));
+    if (isKanaLine(text)) {
+      u.lang = "ja-JP";
+      const jv = speechSynthesis.getVoices().filter(function (v) { return /^ja/i.test(v.lang); })[0];
+      if (jv) u.voice = jv;
+    } else {
+      const voice = pickVoice(conf);
+      if (voice) u.voice = voice;
+      u.lang = (voice && voice.lang) || "en-US";
+    }
     u.rate = conf.rate;
     u.pitch = conf.pitch;
     u.volume = (conf.monster ? 0.34 : 0.38) * (conf.vol == null ? 1 : conf.vol) * soundVol;
@@ -979,7 +1067,8 @@
     loadClip(who, text).then(function (buf) {
       if (tok !== clipTok || muted) return;
       if (buf && playClipBuf(buf, clipVol)) return;
-      if (conf.monster) {
+      // The in-browser model only speaks English; Japanese lines fall back to the browser voice.
+      if (conf.monster && !isKanaLine(text)) {
         if (phonon && speakPhonon(text, who)) return;
         ensurePhonon();
       }
@@ -1629,7 +1718,7 @@
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
         tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
-        dlvl: hero.dlvl, seed: hero.seed,
+        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       }));
     } catch (err) { /* ignore */ }
@@ -1682,6 +1771,7 @@
       h.tutorialDone = raw.tutorialDone !== undefined ? !!raw.tutorialDone : true;
       h.bossDefeated = !!raw.bossDefeated;
       if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
+      if (raw.kana && typeof raw.kana === "object") h.kana = raw.kana;
       if (raw.stats && typeof raw.stats === "object") {
         h.stats = { lines: raw.stats.lines | 0, kills: raw.stats.kills | 0, spoken: raw.stats.spoken | 0 };
       }
@@ -1735,14 +1825,14 @@
   }
 
   function showOverlay(id) {
-    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary"];
+    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary", "kana"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary"].forEach(function (k) {
+      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
       // Death, trial-complete and talk cards: put focus on the main button so Enter
@@ -1775,8 +1865,14 @@
     toastTimer = 3.2;
   }
 
-  function displayOf(text, name) {
+  // The line with the hero's name in it. Kana lines may carry kanji readings (日本[にほん]);
+  // lineOf keeps them for the romaji matcher, displayOf drops them for the screen.
+  function lineOf(text, name) {
     return String(text || "").replace(/\{name\}/g, name || "Hero");
+  }
+  function displayOf(text, name) {
+    const s = lineOf(text, name);
+    return s.indexOf("[") >= 0 && isKanaLine(s) ? ROMAJI.displayText(s) : s;
   }
 
   function norm(text, name) {
@@ -1785,6 +1881,88 @@
       .replace(/[^a-z'\s]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
+  }
+
+  // A kana line (study=ja) is matched with the romaji converter; English lines with norm().
+  function isKanaLine(raw) {
+    return !!ROMAJI && /[\u3041-\u30ff]/.test(String(raw || ""));
+  }
+  function jaEntry(raw) {
+    return JA_INDEX[raw] || null;
+  }
+  // The canonical letters to type for a line: norm() for English, Hepburn without spaces for kana.
+  function lineGoal(raw, name) {
+    if (isKanaLine(raw)) return ROMAJI.hintRomaji(lineOf(raw, name));
+    return norm(raw, name);
+  }
+  // Key for "have I seen this line" lists (bestiary): kana lines are their own key.
+  function lineKey(raw, name) {
+    return isKanaLine(raw) ? String(raw) : norm(raw, name);
+  }
+  // Can a monster/object's line still be typed after `next`? Is it finished?
+  function goalOk(o, next) {
+    if (!o || !o.goal) return false;
+    if (isKanaLine(o.raw)) return ROMAJI.accepts(lineOf(o.raw, hero && hero.name), next);
+    return o.goal.indexOf(next) === 0;
+  }
+  function goalDone(o, typedText) {
+    if (!o || !typedText) return false;
+    if (isKanaLine(o.raw)) return ROMAJI.isComplete(lineOf(o.raw, hero && hero.name), typedText);
+    return typedText === o.goal;
+  }
+  // Talk packs for the current study (kana strings for ja, English for en).
+  function talksSrc() {
+    return isJa() ? JA_TALKS : (DATA.talks || {});
+  }
+  // An object word ("Open", "Smash", a shrine's "Pray") in the current study.
+  function objWord(en) {
+    if (isJa() && DATA_JA && DATA_JA.words && DATA_JA.words[en]) return DATA_JA.words[en].ja;
+    return en;
+  }
+  // Romaji the player can read under a kana line (hint setting on).
+  function romajiOf(raw) {
+    if (!isKanaLine(raw)) return "";
+    return ROMAJI.toRomaji(lineOf(raw, hero && hero.name));
+  }
+  // Romaji on fight, object and tutor labels, by the Romaji hints setting (romajiMode).
+  // Auto: only while the line has kana the player has not learned at the kana school.
+  function helpRomaji(raw) {
+    if (!isKanaLine(raw) || romajiMode === "off") return "";
+    if (romajiMode === "auto" && KANA && KANA.knowsLine(lineOf(raw, hero && hero.name))) return "";
+    return romajiOf(raw);
+  }
+
+  // Kana label parts for typed romaji: done kana, letters not yet turned into kana,
+  // the next kana to type and the rest. Used by the monster, object, chant and tutor labels.
+  // line: lineOf(raw) (readings kept); the parts returned are screen text (readings dropped).
+  function kanaSplit(line, typedText) {
+    const m = ROMAJI.matchPrefix(line, typedText || "");
+    if (!m.ok) {
+      const shown = ROMAJI.displayText(line);
+      return { done: "", pending: "", next: shown.charAt(0), rest: shown.slice(1) };
+    }
+    return { done: m.doneKana, pending: m.pendingRomaji, next: m.nextKana, rest: m.restKana };
+  }
+  // Draw a kana line left-aligned at (x, y): done in doneColor, pending romaji in yellow,
+  // the next kana underlined, the rest in restColor. Returns the drawn width.
+  function drawKanaLine(shown, typedText, x, y, colors) {
+    const sp = kanaSplit(shown, typedText);
+    let cx = x;
+    ctx.fillStyle = colors.done;
+    ctx.fillText(sp.done, cx, y);
+    cx += ctx.measureText(sp.done).width;
+    if (sp.pending) {
+      ctx.fillStyle = "#fde68a";
+      ctx.fillText(sp.pending, cx, y);
+      cx += ctx.measureText(sp.pending).width;
+    }
+    ctx.fillStyle = colors.rest;
+    ctx.fillText(sp.next + sp.rest, cx, y);
+    if (colors.underline && sp.next) {
+      ctx.fillStyle = colors.underline;
+      ctx.fillRect(cx, y + 2, ctx.measureText(sp.next).width, 2);
+    }
+    return cx + ctx.measureText(sp.next + sp.rest).width - x;
   }
 
   function displayPrefix(shown, typed) {
@@ -1812,12 +1990,12 @@
   }
 
   function talkScript(type) {
-    const talks = DATA.talks || {};
+    const talks = talksSrc();
     const pack = talks[(type && type.talk) || (type && type.id)] || {};
     const dlvl = (level && level.dlvl) || 1;
     if (pack[dlvl] && pack[dlvl].length) return pack[dlvl];
     if (pack[1] && pack[1].length) return pack[1];
-    return ["Hello."];
+    return [isJa() ? "こんにちは。" : "Hello."];
   }
 
   function talkKey(mon) {
@@ -1842,7 +2020,7 @@
     if (!hero.bestiary[talk] || !Array.isArray(hero.bestiary[talk].seen)) {
       hero.bestiary[talk] = { seen: [] };
     }
-    const key = norm(mon.raw, hero.name);
+    const key = lineKey(mon.raw, hero.name);
     if (!key) return;
     if (hero.bestiary[talk].seen.indexOf(key) >= 0) return;
     hero.bestiary[talk].seen.push(key);
@@ -1854,7 +2032,7 @@
     const i = Math.max(0, Math.min(index, Math.max(0, lines.length - 1)));
     mon.lineIndex = i;
     mon.raw = lines[i] || "Hello.";
-    mon.goal = norm(mon.raw, hero.name);
+    mon.goal = lineGoal(mon.raw, hero.name);
     mon.typed = "";
     mon.lineT = 0;
   }
@@ -1889,7 +2067,7 @@
         lines: lines,
         lineIndex: 0,
         raw: lines[0] || "Hello.",
-        goal: norm(lines[0] || "Hello.", hero.name),
+        goal: lineGoal(lines[0] || "Hello.", hero.name),
         typed: "",
         awake: false,
         cooldown: 0.4 + Math.random(),
@@ -2014,7 +2192,7 @@
     if (dlvl === 0) {
       dungeonMem = {};
       drops = [];
-      level = GEN.createTown();
+      level = GEN.createTown(KANA ? KANA.townOpts() : null);
       hero.dlvl = 0;
       let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
       let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
@@ -2145,9 +2323,9 @@
   function spawnObjects(list) {
     const lines = DATA.containers || { chest: "Open", barrel: "Smash" };
     objects = (list || []).map(function (o) {
-      let raw = lines.barrel;
-      if (o.kind === "chest") raw = lines.chest;
-      else if (o.kind === "shrine") raw = shrineOf(o.shrine).word;
+      let raw = objWord(lines.barrel);
+      if (o.kind === "chest") raw = objWord(lines.chest);
+      else if (o.kind === "shrine") raw = objWord(shrineOf(o.shrine).word);
       return {
         kind: o.kind,
         shrine: o.shrine,
@@ -2155,20 +2333,20 @@
         y: o.y,
         opened: false,
         raw: raw,
-        goal: norm(raw, hero.name),
+        goal: lineGoal(raw, hero.name),
         typed: ""
       };
     });
     if (level.doors) {
       level.doors.forEach(function (d) {
-        const raw = d.open ? (lines.doorClose || "Close") : (lines.door || "Open");
+        const raw = objWord(d.open ? (lines.doorClose || "Close") : (lines.door || "Open"));
         objects.push({
           kind: "door",
           x: d.x,
           y: d.y,
           opened: false,
           raw: raw,
-          goal: norm(raw, hero.name),
+          goal: lineGoal(raw, hero.name),
           typed: ""
         });
       });
@@ -2194,8 +2372,8 @@
   function setDoorGoal(o, open) {
     if (!o) return;
     const lines = DATA.containers || {};
-    o.raw = open ? (lines.doorClose || "Close") : (lines.door || "Open");
-    o.goal = norm(o.raw, hero.name);
+    o.raw = objWord(open ? (lines.doorClose || "Close") : (lines.door || "Open"));
+    o.goal = lineGoal(o.raw, hero.name);
     o.typed = "";
   }
 
@@ -2337,7 +2515,7 @@
     let bestD = 1e9;
     objects.forEach(function (o) {
       if (!inReachObj(o)) return;
-      if (o.goal.indexOf(next) !== 0) return;
+      if (!goalOk(o, next)) return;
       const d = (o.x - hero.px) * (o.x - hero.px) + (o.y - hero.py) * (o.y - hero.py);
       if (d < bestD) { bestD = d; best = o; }
     });
@@ -2751,7 +2929,7 @@
   }
   function speakIndicator() {
     if (!els.speakBtn) return;
-    els.speakBtn.hidden = !speakOn;
+    els.speakBtn.hidden = !speakOn || isJa();
     els.speakBtn.classList.toggle("is-listening", !!(SPEAK && SPEAK.isListening()));
     els.speakBtn.classList.toggle("is-busy", speakBusy);
     els.speakBtn.textContent = speakBusy ? t("speakThinking") : t("speakBtn");
@@ -2781,7 +2959,7 @@
     });
   }
   function canSpeak() {
-    return speakOn && SPEAK && mode === "play" && !speakBusy && !stunned();
+    return speakOn && SPEAK && !isJa() && mode === "play" && !speakBusy && !stunned();
   }
   // The lines the player could be saying: monsters a step beyond reach (they close in while
   // you talk) and nearby barrels, chests, doors and shrines. Vosk only listens for these.
@@ -3330,6 +3508,10 @@
 
   function talkTo(npc) {
     if (!npc) return;
+    if (KANA && npc.id === KANA.NPC) {
+      openKanaSchool();
+      return;
+    }
     pendingTalk = null;
     if (npc.id === "healer") healFull(true);
     if (npc.id === "herbalist") fillMana();
@@ -3344,6 +3526,15 @@
     sfx.talkOpen();
     speakLine((UI.en && UI.en[npc.id + "Talk"]) || t(npc.id + "Talk"), npc.id);
     fillTalk();
+  }
+
+  function openKanaSchool() {
+    pendingTalk = null;
+    showMap = false;
+    mode = "kana";
+    showOverlay("kana");
+    sfx.talkOpen();
+    KANA.open();
   }
 
   function npcAt(tx, ty) {
@@ -3592,7 +3783,7 @@
       return;
     }
     if (hero.mana < T.manaCostSimplify) { toast(t("noMana")); sfx.noMana(); return; }
-    spellGoal = "Simplify";
+    spellGoal = objWord("Simplify");
     casting = true;
     chant = "";
     typed = "";
@@ -3619,7 +3810,7 @@
     let best = [];
     let bestLen = Infinity;
     lines.forEach(function (raw) {
-      const g = norm(raw, hero.name);
+      const g = lineGoal(raw, hero.name);
       if (!g) return;
       if (g.length < bestLen) {
         bestLen = g.length;
@@ -3637,7 +3828,7 @@
     const short = shortestTalk(mon);
     if (short && (!mon.goal || short.len < mon.goal.length)) {
       mon.raw = short.raw;
-      mon.goal = norm(mon.raw, hero.name);
+      mon.goal = lineGoal(mon.raw, hero.name);
     }
     mon.typed = "";
     if (target === mon) typed = "";
@@ -3660,7 +3851,7 @@
     const ady = hero.aimDy || 0;
     monsters.forEach(function (m) {
       if (!inReach(m)) return;
-      if (m.goal.indexOf(next) !== 0) return;
+      if (!goalOk(m, next)) return;
       const cheb = chebyshev(hero.x, hero.y, m.x, m.y);
       const fdx = m.x - hero.x;
       const fdy = m.y - hero.y;
@@ -3751,8 +3942,32 @@
   }
   function glossOf(raw) {
     const l = lang();
+    if (isKanaLine(raw)) {
+      // Studying Japanese: the meaning in the UI language (none when the UI is Japanese).
+      const e = jaEntry(raw);
+      if (!e || l === "jp") return "";
+      return displayOf(l === "kr" ? e.kr : e.en, hero && hero.name);
+    }
     if (l === "en") return "";
     return (GLOSS[raw] && GLOSS[raw][l]) || "";
+  }
+  // First wrong key at a tricky kana (ん before a vowel, small っ, ー): explain it once per visit.
+  const kanaTipsShown = {};
+  function kanaTip(o, typedText) {
+    if (!o || !isKanaLine(o.raw)) return;
+    const sp = kanaSplit(lineOf(o.raw, hero.name), typedText);
+    let key = "";
+    if (/ん[^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
+    else if (/^[っッ]/.test(sp.next)) key = "tipTsu";
+    else if (sp.next === "ー") key = "tipLong";
+    if (!key || kanaTipsShown[key]) return;
+    kanaTipsShown[key] = true;
+    toast(t(key));
+  }
+  // Where a wrong key landed: the letter index for English, the kana index for Japanese.
+  function missPos(mon, typedText) {
+    if (!isKanaLine(mon.raw)) return typedText.length;
+    return ROMAJI.matchPrefix(lineOf(mon.raw, hero.name), typedText).doneKana.length;
   }
   function pbEntry(raw, talk) {
     if (!hero.phrasebook) hero.phrasebook = {};
@@ -3815,6 +4030,13 @@
   }
   // Wrap the letters the player has missed in <mark>, mapping norm() indexes back onto the shown text.
   function trickyHtml(shown, pos) {
+    if (isKanaLine(shown)) {
+      // Kana lines record the index of the kana that was missed.
+      return Array.from(shown).map(function (c, i) {
+        const esc = c.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+        return pos && pos[i] ? "<mark>" + esc + "</mark>" : esc;
+      }).join("");
+    }
     const out = [];
     let ni = 0;
     let lastLetter = false;
@@ -3838,7 +4060,9 @@
   function fillPhrasebook(box) {
     box.innerHTML = "";
     const pb = hero.phrasebook || {};
-    const list = Object.keys(pb).filter(function (raw) { return pb[raw].n || pb[raw].miss; });
+    const list = Object.keys(pb).filter(function (raw) {
+      return (pb[raw].n || pb[raw].miss) && isKanaLine(raw) === isJa();
+    });
     const lead = document.createElement("p");
     lead.className = "hell-shop-s";
     lead.textContent = list.length ? t("pbIntro") : t("pbEmpty");
@@ -3853,7 +4077,7 @@
       en.className = "hell-pb-en";
       en.innerHTML = trickyHtml(displayOf(raw, hero.name), e.pos);
       info.appendChild(en);
-      const g = glossOf(raw);
+      const g = [romajiOf(raw), glossOf(raw)].filter(Boolean).join(" · ");
       if (g) {
         const gl = document.createElement("span");
         gl.className = "hell-pb-gloss";
@@ -3901,7 +4125,7 @@
         const li = document.createElement("li");
         const text = document.createElement("div");
         text.innerHTML = trickyHtml(displayOf(raw, hero.name), hero.phrasebook[raw].pos);
-        const g = glossOf(raw);
+        const g = [romajiOf(raw), glossOf(raw)].filter(Boolean).join(" · ");
         if (g) {
           const gl = document.createElement("span");
           gl.className = "hell-pb-gloss";
@@ -3991,12 +4215,19 @@
       head.className = "hell-settings-head";
       head.textContent = t("settings");
       box.appendChild(head);
-      // English speakers have no meaning hints to show.
-      if (lang() !== "en") {
+      // English speakers have no meaning hints to show (Japanese study always has romaji hints).
+      if (lang() !== "en" || isJa()) {
         box.appendChild(settingButton(t("hintsLabel"), hintLabel[hintMode], function () {
           hintMode = HINT_MODES[(HINT_MODES.indexOf(hintMode) + 1) % HINT_MODES.length];
           storeSetting(HINT_KEY, hintMode);
         }, t("hintsHelp")));
+      }
+      if (isJa()) {
+        const romajiLabel = { auto: t("romajiAuto"), always: t("hintAlways"), off: t("hintOff") };
+        box.appendChild(settingButton(t("romajiLabel"), romajiLabel[romajiMode], function () {
+          romajiMode = ROMAJI_MODES[(ROMAJI_MODES.indexOf(romajiMode) + 1) % ROMAJI_MODES.length];
+          storeSetting(ROMAJI_HINT_KEY, romajiMode === "always" ? "always" : romajiMode === "off" ? "0" : "auto");
+        }, t("romajiHelp")));
       }
       box.appendChild(settingButton(t("voiceLabel"), voiceOnTarget ? t("on") : t("off"), function () {
         voiceOnTarget = !voiceOnTarget;
@@ -4006,7 +4237,8 @@
         calm = !calm;
         storeSetting(CALM_KEY, calm ? "1" : "0");
       }, t("calmHelp")));
-      if (SPEAK) {
+      // Speak mode only knows English for now.
+      if (SPEAK && !isJa()) {
         box.appendChild(settingButton(t("speakLabel"), speakOn ? t("on") : t("off"), function () {
           setSpeak(!speakOn);
         }, t("speakHelp")));
@@ -4016,6 +4248,10 @@
 
   // First-time town tutorial: the Chronicler has the hero type one practice line.
   const TUTOR_LINE = "Hello. My name is {name}.";
+  // Studying Japanese, the Chronicler's practice line comes from DATA_JA.tutor.
+  function tutorLine() {
+    return isJa() && DATA_JA && DATA_JA.tutor ? DATA_JA.tutor.ja : TUTOR_LINE;
+  }
   function startTutorial() {
     mode = "tutor";
     tutorStep = 1;
@@ -4028,10 +4264,25 @@
     speakLine(UI.en.chroniclerTalk, "chronicler");
   }
   function refreshTutor() {
-    const shown = displayOf(TUTOR_LINE, hero.name);
-    const done = displayPrefix(shown, tutorTyped);
+    const shown = displayOf(tutorLine(), hero.name);
     const line = els.tutor.querySelector(".hell-tutor-line");
     line.hidden = tutorStep !== 1;
+    if (isKanaLine(shown)) {
+      const sp = kanaSplit(lineOf(tutorLine(), hero.name), tutorTyped);
+      line.querySelector(".is-done").textContent = sp.done + sp.pending;
+      line.querySelector(".is-next").textContent = sp.next;
+      line.querySelector(".is-left").textContent = sp.rest;
+      const jm = els.tutor.querySelector(".hell-tutor-meaning");
+      const bits = tutorStep === 1 ? [helpRomaji(tutorLine()), glossOf(tutorLine())].filter(Boolean) : [];
+      jm.hidden = !bits.length;
+      jm.textContent = bits.join(" · ");
+      const jn = els.tutor.querySelector(".hell-tutor-note");
+      jn.hidden = tutorStep !== 1;
+      jn.textContent = t("tutorNote");
+      applyLabels();
+      return;
+    }
+    const done = displayPrefix(shown, tutorTyped);
     // Split off the next letter to type (skipping punctuation) so it can be marked.
     let ni = done.length;
     while (ni < shown.length && /[^A-Za-z'\s]/.test(shown.charAt(ni))) ni += 1;
@@ -4074,20 +4325,21 @@
       refreshTutor();
       return;
     }
-    if (e.key.length !== 1 || !/[a-zA-Z' ]/.test(e.key)) return;
-    const goal = norm(TUTOR_LINE, hero.name);
+    if (e.key.length !== 1 || !(isJa() ? /[a-zA-Z'-]/ : /[a-zA-Z' ]/).test(e.key)) return;
+    if (e.key === "-") e.preventDefault();
+    const tl = { raw: tutorLine(), goal: lineGoal(tutorLine(), hero.name) };
     const next = tutorTyped + e.key.toLowerCase();
-    if (goal.indexOf(next) !== 0) {
+    if (!goalOk(tl, next)) {
       sfx.miss();
       tutorMissFlash();
       return;
     }
     tutorTyped = next;
     sfx.type();
-    if (tutorTyped === goal) {
+    if (goalDone(tl, tutorTyped)) {
       tutorStep = 2;
       sfx.kill();
-      speakLine(displayOf(TUTOR_LINE, hero.name), "warrior");
+      speakLine(displayOf(tutorLine(), hero.name), "warrior");
     }
     refreshTutor();
   }
@@ -4099,6 +4351,7 @@
       tutorKey(e);
       return;
     }
+    if (mode === "kana") return;
     if (mode === "summary") {
       if (e.key === "Escape" || e.key === "Enter") {
         e.preventDefault();
@@ -4132,6 +4385,8 @@
       return;
     }
     if (e.key === "Tab" || e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter") e.preventDefault();
+    // Japanese lines skip spaces (words run together in romaji); "-" types the long mark ー.
+    if (isJa() && e.key === " ") return;
     if (e.key === "0") { e.preventDefault(); setZoom(defaultZoom()); return; }
     if (e.key === "Enter") { readySpell(); return; }
     if (e.key >= "1" && e.key <= "8") { drink(Number(e.key) - 1); return; }
@@ -4147,8 +4402,13 @@
     let ch = e.key;
     if (ch === " ") ch = " ";
     else if (ch.length !== 1) return;
-    if (!/[a-zA-Z' ]/.test(ch)) return;
+    if (!(isJa() ? /[a-zA-Z'-]/ : /[a-zA-Z' ]/).test(ch)) return;
+    if (ch === "-") e.preventDefault();
     ch = ch.toLowerCase();
+    if (swallowN) {
+      swallowN = false;
+      if (ch === "n" && !typed && !casting) return;
+    }
     if (!casting && typed === "") {
       if (ch === "z" && !nearestPrefix("z") && !nearestObject("z")) {
         cycleZoom(e.shiftKey ? 1 : -1);
@@ -4166,14 +4426,14 @@
       }
     }
     if (casting) {
-      const goal = norm(spellGoal, hero.name);
+      const spell = { raw: spellGoal, goal: lineGoal(spellGoal, hero.name) };
       const next = chant + ch;
-      if (!goal || goal.indexOf(next) !== 0) {
+      if (!goalOk(spell, next)) {
         sfx.miss();
         return;
       }
       chant = next;
-      if (chant === goal) {
+      if (goalDone(spell, chant)) {
         const mon = spellTarget();
         if (mon) castSimplify(mon);
         else {
@@ -4190,7 +4450,8 @@
     const mon = nearestPrefix(ch);
     const obj = mon ? null : nearestObject(ch);
     if (!mon && !obj) {
-      if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, typed.length);
+      if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
+      if (target && typed) kanaTip(target, typed);
       if (target) target.hurt = 0.12;
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
         sfx.miss();
@@ -4211,7 +4472,8 @@
       mon.typed = typed;
       addFx("spark", mon.px, mon.py, "");
       sfx.type();
-      if (typed === mon.goal) {
+      if (goalDone(mon, typed)) {
+        swallowN = isKanaLine(mon.raw) && /n$/.test(typed) && /ん[^ぁ-んァ-ヶー]*$/.test(displayOf(mon.raw, hero.name)) && !/nn$/.test(typed);
         typed = "";
         mon.typed = "";
         hitMonster(mon);
@@ -4224,7 +4486,7 @@
     obj.typed = typed;
     addFx("spark", obj.x, obj.y, "");
     sfx.type();
-    if (typed === obj.goal) openObject(obj);
+    if (goalDone(obj, typed)) openObject(obj);
   }
 
   function stepWalk(dt) {
@@ -4658,6 +4920,7 @@
     if (label === "innSign") return 54;
     if (label === "smithSign") return 26;
     if (label === "herbalistSign") return 18;
+    if (label === "schoolSign") return 24;
     return 30;
   }
 
@@ -4669,6 +4932,7 @@
       if (b && b.label === "smithSign") return { top: "#6a5a4a", left: "#4a3a2c", right: "#2e2418", mortar: "#14100c", courses: 2, wood: false };
       if (b && b.label === "innSign") return { top: "#b88860", left: "#9a6848", right: "#6a4430", mortar: "#3a2818", courses: 3, wood: true, stories: 2, inn: true };
       if (b && b.label === "herbalistSign") return { top: "#5a4a30", left: "#3a2c18", right: "#241810", mortar: "#100c08", courses: 5, wood: true, hut: true };
+      if (b && b.label === "schoolSign") return { top: "#e4dccb", left: "#cfc6b2", right: "#a39a86", mortar: "#3a2c1c", courses: 1, wood: true };
       return { top: "#c4a882", left: "#8a6a48", right: "#5c4630", mortar: "#3a2c1c", courses: 3, wood: true };
     }
     return { top: "#8a8490", left: "#524c5c", right: "#322e3a", mortar: "#1a1620", courses: 3, wood: false };
@@ -5330,6 +5594,7 @@
     if (b.label === "healerSign") { a = "#5a6878"; c = "#343e4a"; }
     if (b.label === "innSign") { a = "#8a3a28"; c = "#5c2018"; }
     if (b.label === "herbalistSign") { a = "#4a3a24"; c = "#2a1c10"; }
+    if (b.label === "schoolSign") { a = "#3a4658"; c = "#232b38"; }
     if (cathedral) {
       drawCathedralRoof(b);
     } else {
@@ -5393,7 +5658,25 @@
         }
         drawHerbalistCauldron(b);
       }
+      if (b.label === "schoolSign" && !b.nosign) drawSchoolBoard(roof);
     }
+  }
+
+  // Kana school: a small ink board with one kana on the ridge.
+  function drawSchoolBoard(roof) {
+    const x = (roof.r1.x + roof.r2.x) / 2;
+    const y = (roof.r1.y + roof.r2.y) / 2 - 6;
+    ctx.fillStyle = "#2a1c10";
+    ctx.fillRect(x - 1.5, y - 4, 3, 6);
+    ctx.fillStyle = "#f1e8d2";
+    ctx.strokeStyle = "#2a1c10";
+    ctx.lineWidth = 2;
+    ctx.fillRect(x - 10, y - 24, 20, 20);
+    ctx.strokeRect(x - 10, y - 24, 20, 20);
+    ctx.fillStyle = "#a8323a";
+    ctx.font = "600 14px \"Noto Sans JP\", sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("あ", x, y - 9);
   }
 
   function drawHerbalistCauldron(b) {
@@ -5660,7 +5943,8 @@
       ctx.fillText(text, s.x, y);
     }
     ctx.textAlign = "center";
-    pill(t(n.id + "Name"), s.y - 8, "#f5e6c8", "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
+    const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
+    pill(t(n.id + "Name") + badge, s.y - 8, "#f5e6c8", "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
     if (chebyshev(hero.x, hero.y, n.x, n.y) <= 2) {
       pill(t("talkHint"), s.y - 23, "#6ee7c5", "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
     }
@@ -6268,7 +6552,8 @@
       healer: { body: "#3d6a4a", pants: "#244030", hood: "#2d5a3c", staff: "#e8dcc0", face: -1 },
       inn: { body: "#8a3a28", pants: "#3a2018", belt: "#c9a227", face: 1 },
       chronicler: { body: "#6a6458", pants: "#3a3830", hood: "#4a463c", book: true, beard: "#d9d0c4", face: -1 },
-      herbalist: { body: "#5c3d6a", pants: "#3a243a", hood: "#4a2d58", staff: "#7dcea0", face: -1 }
+      herbalist: { body: "#5c3d6a", pants: "#3a243a", hood: "#4a2d58", staff: "#7dcea0", face: -1 },
+      scribe: { body: "#2e4468", pants: "#1a2436", apron: "#e8e0cc", belt: "#a8323a", book: true, face: 1 }
     }[n.id] || { body: n.color || "#c4b49a", face: -1 };
     drawPerson(s.x, s.y, looks);
   }
@@ -7288,11 +7573,14 @@
       const shown = displayOf(m.raw, hero.name);
       const left = Math.max(1, (m.lines ? m.lines.length : 1) - (m.lineIndex || 0));
       ctx.font = mainFont;
-      const textW = ctx.measureText(shown).width;
+      const kana = isKanaLine(m.raw);
+      // Kana labels grow by the romaji letters still waiting to become kana.
+      const textW = ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0);
       const dots = left > 1 ? Math.min(left, 5) : 0;
       const badgeW = dots ? dots * 7 - 2 : 0;
       const w = Math.min(vw * 0.72, pad * 2 + textW + (dots ? gap + badgeW : 0));
-      const hint = hintMode === "always" ? glossOf(m.raw) : "";
+      const hint = kana ? [helpRomaji(m.raw), hintMode === "always" ? glossOf(m.raw) : ""].filter(Boolean).join(" · ")
+        : hintMode === "always" ? glossOf(m.raw) : "";
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
@@ -7318,7 +7606,9 @@
       const textW = ctx.measureText(shown).width;
       const w = Math.min(vw * 0.72, pad * 2 + textW);
       const wordKey = "word_" + o.raw;
-      const hint = hintMode === "always" && lang() !== "en" && UI.en[wordKey] ? t(wordKey) : "";
+      const hint = isKanaLine(o.raw) ? [helpRomaji(o.raw), hintMode === "always" ? glossOf(o.raw) : ""].filter(Boolean).join(" · ")
+        : hintMode !== "always" ? ""
+        : lang() !== "en" && UI.en[wordKey] ? t(wordKey) : "";
       let hw = 0;
       if (hint) {
         ctx.font = hintFont;
@@ -7383,7 +7673,6 @@
         ctx.lineWidth = 1.5;
         ctx.strokeRect(x0 + 0.75, y0 + 0.75, L.w - 1.5, boxH - 1.5);
       }
-      const prefix = displayPrefix(L.shown, m.typed);
       const textRight = L.w - pad - (L.dots ? gap + L.badgeW : 0);
       ctx.save();
       ctx.beginPath();
@@ -7391,19 +7680,28 @@
       ctx.clip();
       ctx.font = mainFont;
       ctx.textAlign = "left";
-      ctx.fillStyle = L.isTarget ? "#e8eaef" : "#b4bccb";
-      ctx.fillText(L.shown, x0 + pad, y0 + 17);
-      ctx.fillStyle = "#6ee7c5";
-      ctx.fillText(prefix, x0 + pad, y0 + 17);
-      if (L.isTarget && prefix.length < L.shown.length) {
-        // Underline the next letter to type.
-        let ni = prefix.length;
-        while (ni < L.shown.length && /[^A-Za-z'\s]/.test(L.shown.charAt(ni))) ni += 1;
-        if (ni < L.shown.length) {
-          const nx = x0 + pad + ctx.measureText(L.shown.slice(0, ni)).width;
-          const nw = ctx.measureText(L.shown.charAt(ni)).width;
-          ctx.fillStyle = flash ? "#f87171" : "#fde68a";
-          ctx.fillRect(nx, y0 + 19, nw, 2);
+      if (isKanaLine(m.raw)) {
+        drawKanaLine(lineOf(m.raw, hero.name), m.typed, x0 + pad, y0 + 17, {
+          done: "#6ee7c5",
+          rest: L.isTarget ? "#e8eaef" : "#b4bccb",
+          underline: L.isTarget ? (flash ? "#f87171" : "#fde68a") : ""
+        });
+      } else {
+        const prefix = displayPrefix(L.shown, m.typed);
+        ctx.fillStyle = L.isTarget ? "#e8eaef" : "#b4bccb";
+        ctx.fillText(L.shown, x0 + pad, y0 + 17);
+        ctx.fillStyle = "#6ee7c5";
+        ctx.fillText(prefix, x0 + pad, y0 + 17);
+        if (L.isTarget && prefix.length < L.shown.length) {
+          // Underline the next letter to type.
+          let ni = prefix.length;
+          while (ni < L.shown.length && /[^A-Za-z'\s]/.test(L.shown.charAt(ni))) ni += 1;
+          if (ni < L.shown.length) {
+            const nx = x0 + pad + ctx.measureText(L.shown.slice(0, ni)).width;
+            const nw = ctx.measureText(L.shown.charAt(ni)).width;
+            ctx.fillStyle = flash ? "#f87171" : "#fde68a";
+            ctx.fillRect(nx, y0 + 19, nw, 2);
+          }
         }
       }
       ctx.restore();
@@ -7685,7 +7983,8 @@
     const ax = (canvas.width / 2 + zoom * (wx - canvas.width / 2)) / k;
     const ay = (canvas.height / 2 + zoom * (wy - canvas.height / 2)) / k;
     const shown = displayOf(spellGoal || t("simplify"), hero.name);
-    const prefix = displayPrefix(shown, chant);
+    const kanaChant = isKanaLine(shown);
+    const prefix = kanaChant ? "" : displayPrefix(shown, chant);
     const pad = 8;
     ctx.save();
     ctx.setTransform(k, 0, 0, k, 0, 0);
@@ -7700,6 +7999,11 @@
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x0 + 0.75, y0 + 0.75, w - 1.5, 20.5);
     ctx.textAlign = "left";
+    if (kanaChant) {
+      drawKanaLine(lineOf(spellGoal, hero.name), chant, x0 + pad, y0 + 16, { done: "#fff", rest: "#93c5fd", underline: "#fde68a" });
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = "#93c5fd";
     ctx.fillText(shown, x0 + pad, y0 + 16);
     ctx.fillStyle = "#fff";
@@ -7731,6 +8035,12 @@
       }
       e = level.guideEntry;
       label = t("cathedral");
+      // Learn Japanese: new players are pointed to the kana school first.
+      const school = KANA ? KANA.guide(level) : null;
+      if (school) {
+        e = school;
+        label = school.label;
+      }
     } else {
       // In the cathedral, point to the stairs down once the hero has seen them
       // (not on the last trial floor, where they are blocked).
@@ -8068,6 +8378,65 @@
     applyLabels();
   }
 
+  // Title screen choice: learn English (the original game) or Japanese (kana typed in romaji).
+  function fillStudy() {
+    const box = document.getElementById("title-study");
+    const leadEn = els.title && els.title.querySelector("[data-i18n='hellLead']");
+    const leadJa = document.getElementById("title-lead-ja");
+    if (leadEn) leadEn.hidden = isJa();
+    if (leadJa) {
+      leadJa.hidden = !isJa();
+      leadJa.textContent = t("leadJa");
+    }
+    if (!box) return;
+    box.hidden = !ROMAJI || !DATA_JA;
+    box.innerHTML = "";
+    box.setAttribute("aria-label", t("studyLabel"));
+    const label = document.createElement("span");
+    label.className = "hell-study-label";
+    label.textContent = t("studyLabel");
+    box.appendChild(label);
+    STUDIES.forEach(function (id) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "quiz-btn";
+      b.textContent = t(id === "ja" ? "studyJa" : "studyEn");
+      b.setAttribute("aria-pressed", study === id ? "true" : "false");
+      b.addEventListener("click", function () { setStudy(id); });
+      box.appendChild(b);
+    });
+  }
+  function setStudy(id) {
+    if (STUDIES.indexOf(id) < 0 || id === study) return;
+    if (id === "ja" && (!ROMAJI || !DATA_JA)) return;
+    study = id;
+    storeSetting(STUDY_KEY, id);
+    // Monsters and objects already on the floor take lines in the new language.
+    if (hero && level) {
+      monsters.forEach(function (m) {
+        const script = talkScript(m.type);
+        m.lines = m.type.boss ? script.slice() : script.slice(0, Math.max(1, Math.min(script.length, m.lines.length)));
+        setLine(m, 0);
+      });
+      const lines = DATA.containers || {};
+      objects.forEach(function (o) {
+        if (o.kind === "door") {
+          const d = doorAt(o.x, o.y);
+          setDoorGoal(o, !!(d && d.open));
+          return;
+        }
+        const en = o.kind === "chest" ? lines.chest : o.kind === "shrine" ? shrineOf(o.shrine).word : lines.barrel;
+        o.raw = objWord(en || "Open");
+        o.goal = lineGoal(o.raw, hero.name);
+        o.typed = "";
+      });
+      typed = "";
+      target = null;
+      objTarget = null;
+    }
+    applyLabels();
+  }
+
   // Static labels; runs before a hero exists (title and create screens).
   function applyLabels() {
     if (els.restart) {
@@ -8094,6 +8463,7 @@
     if (pauseLead) pauseLead.textContent = t("pauseLead");
     if (pauseHow) pauseHow.textContent = t("howTo");
     if (pauseKeys) pauseKeys.textContent = t("keysHelp");
+    fillStudy();
     if (titleHow) {
       // Three numbered steps read faster than one long sentence for a first-time learner.
       titleHow.textContent = "";
@@ -8377,7 +8747,7 @@
   }
 
   function lineCount(talk) {
-    const pack = (DATA.talks && DATA.talks[talk]) || {};
+    const pack = talksSrc()[talk] || {};
     let n = 0;
     Object.keys(pack).forEach(function (k) {
       if (Array.isArray(pack[k])) n += pack[k].length;
@@ -8386,11 +8756,11 @@
   }
 
   function revealedCount(talk, seen) {
-    const pack = (DATA.talks && DATA.talks[talk]) || {};
+    const pack = talksSrc()[talk] || {};
     let n = 0;
     Object.keys(pack).forEach(function (k) {
       (pack[k] || []).forEach(function (line) {
-        const key = norm(line, hero && hero.name);
+        const key = lineKey(line, hero && hero.name);
         if (key && seen.indexOf(key) >= 0) n += 1;
       });
     });
@@ -8440,7 +8810,7 @@
     });
     const type = unlocked.filter(function (m) { return (m.talk || m.id) === bestiarySel; })[0] || unlocked[0];
     const talk = type.talk || type.id;
-    const pack = (DATA.talks && DATA.talks[talk]) || {};
+    const pack = talksSrc()[talk] || {};
     const seen = (log[talk] && log[talk].seen) || [];
     const title = document.createElement("h3");
     title.textContent = bestiaryName(type);
@@ -8465,12 +8835,13 @@
       ol.className = "hell-bestiary-lines";
       lines.forEach(function (line) {
         const li = document.createElement("li");
-        const key = norm(line, hero.name);
+        const key = lineKey(line, hero.name);
         if (key && seen.indexOf(key) >= 0) {
           li.className = "is-seen";
           const text = document.createElement("span");
           text.className = "hell-bestiary-text";
           text.textContent = displayOf(line, hero.name);
+          if (isKanaLine(line)) text.title = romajiOf(line);
           li.appendChild(text);
           // Hear a recorded line again in that monster's voice.
           const play = document.createElement("button");
@@ -9252,7 +9623,7 @@
       els.speakBtn.addEventListener(ev, endListen);
     });
   }
-  if (speakOn) loadSpeech();
+  if (speakOn && !isJa()) loadSpeech();
   document.getElementById("btn-calm").addEventListener("click", function () {
     calm = true;
     storeSetting(CALM_KEY, "1");
@@ -9303,6 +9674,23 @@
     enterLevel(0, { x: hero.townX, y: hero.townY });
   });
 
+  if (KANA) {
+    KANA.init({
+      t: t,
+      lang: lang,
+      study: function () { return study; },
+      hero: function () { return hero; },
+      save: save,
+      playUrl: playUrl,
+      sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
+      onClose: function () {
+        mode = "play";
+        showOverlay(null);
+        refreshHud();
+      }
+    });
+  }
+
   const saved = loadSave();
   document.getElementById("btn-continue").hidden = !saved;
   const params = new URLSearchParams(window.location.search);
@@ -9344,6 +9732,9 @@
       // What the game does with recognised text (the browser recognizer can't take files).
       heard: function (text) { return onHeard(text); },
       get objects() { return objects; },
+      get study() { return study; },
+      setStudy: setStudy,
+      get target() { return target; },
       speakScore: function (text, goal) {
         const want = goalWords(norm(goal, hero.name));
         const heard = spokenWords(text);

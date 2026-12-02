@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const JS = path.join(ROOT, "assets", "js");
@@ -17,12 +18,15 @@ const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
 const sandbox = vm.createContext({ window });
-for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js"]) {
+for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }
 const DATA = window.LANGUAGE_HELL_DATA;
 const GEN = window.LANGUAGE_HELL_GEN;
 const I18N = window.LANGUAGE_HELL_I18N;
+const ROMAJI = window.LANGUAGE_HELL_ROMAJI;
+const DATA_JA = window.LANGUAGE_HELL_DATA_JA;
+const KANA = window.LANGUAGE_HELL_KANA;
 
 const failures = [];
 let checks = 0;
@@ -110,6 +114,192 @@ for (const npc of TOWN_NPCS) {
   if (line) check(fs.existsSync(path.join(CLIPS, npc, slug(line) + ".mp3")), `${npc}: no voice clip for "${line}"`);
 }
 
+// --- Japanese study (study=ja): romaji matcher and DATA_JA lines -------------
+{
+  const r = runRomajiChecks();
+  checks += r.checks;
+  failures.push(...r.failures);
+}
+let jaLines = 0;
+// An entry is { ja, romaji, en, kr }; the romaji must type the kana line.
+function checkJaEntry(e, where) {
+  check(!!e && typeof e.ja === "string" && e.ja.trim().length > 0, `${where}: no ja text`);
+  if (!e || typeof e.ja !== "string") return;
+  for (const k of ["romaji", "en", "kr"]) check(typeof e[k] === "string" && e[k].trim().length > 0, `${where}: "${e.ja}" has no ${k}`);
+  const bad = ROMAJI.untypeable(e.ja);
+  check(bad.length === 0, `${where}: "${e.ja}" has characters romaji can't type: ${bad.join(" ")}`);
+  const kana = e.ja.replace(/\{name\}/g, "Hero");
+  check(ROMAJI.hintRomaji(kana).length > 0, `${where}: "${e.ja}" has nothing to type`);
+  if (typeof e.romaji === "string") {
+    const typed = e.romaji.replace(/\{name\}/g, "hero").toLowerCase().replace(/[^a-z'-]/g, "");
+    check(ROMAJI.isComplete(kana, typed), `${where}: romaji "${e.romaji}" does not type "${e.ja}"`);
+  }
+  jaLines += 1;
+}
+check(!!DATA_JA && !!DATA_JA.talks, "DATA_JA: language-hell-ja-data.js has no talks");
+if (DATA_JA && DATA_JA.talks) {
+  const jaScript = (talk, dlvl) => {
+    const pack = DATA_JA.talks[talk] || {};
+    return (pack[dlvl] && pack[dlvl].length ? pack[dlvl] : pack[1]) || [];
+  };
+  for (const dlvl of TRIAL_FLOORS) {
+    const onFloor = DATA.monsters.filter((m) => m.minDun <= dlvl && dlvl <= m.maxDun);
+    const families = [...new Set(onFloor.map((m) => m.talk || m.id))];
+    for (const f of families) {
+      const lines = jaScript(f, dlvl);
+      check(lines.length > 0, `DATA_JA: ${f} has nothing to say on floor ${dlvl}`);
+      lines.forEach((e, i) => checkJaEntry(e, `DATA_JA ${f} floor ${dlvl} #${i + 1}`));
+      // Floor 1 is kana only (kanji with readings, 日本[にほん], may start on floor 2).
+      if (dlvl === 1) lines.forEach((e) => check(!/\[/.test((e && e.ja) || ""), `DATA_JA ${f} floor 1: "${e && e.ja}" uses kanji (floor 1 is kana only)`));
+    }
+    // Openings must not be prefixes of each other in romaji (first letters pick the target).
+    const openings = families.map((f) => [f, ROMAJI.hintRomaji((jaScript(f, dlvl)[0] || {}).ja || "")]);
+    for (const [a, oa] of openings) {
+      for (const [b, ob] of openings) {
+        if (a >= b || !oa || !ob) continue;
+        check(!oa.startsWith(ob) && !ob.startsWith(oa), `DATA_JA floor ${dlvl}: openings of ${a} ("${oa}") and ${b} ("${ob}") collide`);
+      }
+    }
+  }
+  if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
+  for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
+}
+
+// --- Kana school (Learn Japanese) ------------------------------------------------
+{
+  const scripts = { hira: /^[\u3041-\u3096]+$/, kata: /^[\u30a1-\u30f6]+$/ };
+  const seen = new Set();
+  for (const script of ["hira", "kata"]) {
+    const rows = KANA.ROWS.filter((r) => r.script === script);
+    const count = (g) => rows.filter((r) => r.group === g).reduce((n, r) => n + r.units.length, 0);
+    check(count("basic") === 46, `kana ${script}: ${count("basic")} basic kana, want 46`);
+    check(count("voiced") === 25, `kana ${script}: ${count("voiced")} voiced kana, want 25`);
+    check(count("combo") === 33, `kana ${script}: ${count("combo")} combined kana, want 33`);
+    for (const r of rows) {
+      for (const u of r.units) {
+        const info = KANA.UNITS[u];
+        check(scripts[script].test(u), `kana ${u}: not ${script}`);
+        check(!seen.has(u), `kana ${u}: listed twice`);
+        seen.add(u);
+        check(info.accept[0] === info.romaji, `kana ${u}: canonical romaji is not the first accepted spelling`);
+        for (const a of info.accept) {
+          check(/^[a-z']+$/.test(a), `kana ${u}: bad spelling "${a}"`);
+          check(KANA.judge(u, a) === "ok", `kana ${u}: "${a}" not accepted`);
+        }
+        check(/^\/assets\/audio\/language-hell\/kana\/[a-z]+\.mp3$/.test(KANA.soundUrl(u)), `kana ${u}: bad sound url`);
+      }
+    }
+  }
+  // Practice words: every kana is taught, the shown answer is accepted, meanings exist.
+  const words = new Set();
+  for (const [w, en, kr] of KANA.WORDS) {
+    check(!words.has(w), `kana word ${w}: listed twice`);
+    words.add(w);
+    check(KANA.tokens(w).join("") === w, `kana word ${w}: has characters the school does not teach`);
+    check(KANA.judgeWord(w, KANA.wordRomaji(w)) === "ok", `kana word ${w}: its own romaji "${KANA.wordRomaji(w)}" is not accepted`);
+    check(!!en && !!kr, `kana word ${w}: missing en or kr meaning`);
+  }
+  for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `kana look-alike ${c} is not taught`);
+  for (const [small, base] of Object.entries(KANA.TAUGHT_BY)) check(!!KANA.UNITS[base], `kana: ${small} taught by unknown ${base}`);
+  // The school hut and scribe exist only when asked for, and the scribe can be reached.
+  const plain = GEN.createTown();
+  check(!plain.npcs.some((n) => n.id === KANA.NPC), "town: scribe shows up without the school option");
+  check(!plain.buildings.some((b) => b.label === "schoolSign"), "town: school hut shows up without the school option");
+  const town = GEN.createTown({ school: true });
+  const scribe = town.npcs.find((n) => n.id === KANA.NPC);
+  check(!!scribe, "town: no scribe with the school option");
+  if (scribe) {
+    const dist = GEN.bfs(town.kind, town.start.x, town.start.y);
+    const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (dist[scribe.y + dy] || [])[scribe.x + dx] >= 0);
+    check(near, "town: scribe not reachable from the town start");
+    check(dist[town.down.y][town.down.x] >= 0, "town (school): cathedral not reachable");
+  }
+  for (const key of ["scribeName", "schoolSign"]) check(!!ui.en[key], `ui.en: no ${key}`);
+}
+
+// --- Japanese content (ja-content): what the engine block above does not cover --------
+// The romaji is the canonical hint (spaces between words allowed), the packs mirror
+// DATA.talks, text is kana (kanji only as 漢字[かな] after floor 1), {name} only in the tutor line.
+if (DATA_JA && DATA_JA.talks) {
+  const jt = DATA_JA.talks;
+  const KANA_ONLY = /^[ぁ-ゖァ-ヺー\s　、。！？「」・…]+$/;
+  const readings = (ja) => ja.replace(/[^\s\[\]]+\[([^\]]+)\]/g, "$1");
+  const extra = (e, where, opts) => {
+    if (!e || typeof e.ja !== "string" || typeof e.romaji !== "string") return;
+    const hasName = e.ja.includes("{name}");
+    check(!hasName || opts.name, `${where}: {name} only belongs in the tutor line`);
+    check(hasName === e.romaji.includes("{name}"), `${where}: {name} in only one of ja / romaji`);
+    const text = (opts.kanji ? readings(e.ja) : e.ja).split("{name}").join("");
+    check(KANA_ONLY.test(text), `${where}: "${e.ja}" is not kana and punctuation${opts.kanji ? " (kanji need [reading])" : ""}`);
+    check(/^[a-z' -]+$/.test(e.romaji.split("{name}").join("")), `${where}: romaji "${e.romaji}" has characters other than a-z ' - and spaces`);
+    const sub = (x) => x.split("{name}").join("bob");
+    const hint = ROMAJI.hintRomaji(sub(e.ja));
+    check(hint === sub(e.romaji).replace(/\s+/g, ""), `${where}: romaji "${e.romaji}" is not the canonical hint "${hint}"`);
+  };
+  const jaWarnings = [];
+  for (const talk of Object.keys(DATA.talks)) {
+    for (const fl of Object.keys(DATA.talks[talk])) {
+      const en = DATA.talks[talk][fl];
+      const ja = (jt[talk] || {})[fl];
+      check(Array.isArray(ja) && ja.length > 0, `DATA_JA: talks.${talk}[${fl}] missing (DATA.talks has it)`);
+      if (Array.isArray(ja)) check(Math.abs(ja.length - en.length) <= 2, `DATA_JA: talks.${talk}[${fl}] has ${ja.length} lines, English has ${en.length}`);
+    }
+  }
+  for (const talk of Object.keys(jt)) {
+    check(!!DATA.talks[talk], `DATA_JA: talks.${talk} is not a talk pack in DATA.talks`);
+    for (const fl of Object.keys(jt[talk])) {
+      check(!!(DATA.talks[talk] || {})[fl], `DATA_JA: talks.${talk}[${fl}] has no English floor to mirror`);
+      const lines = jt[talk][fl] || [];
+      lines.forEach((e, i) => extra(e, `DATA_JA ${talk} floor ${fl} #${i + 1}`, { kanji: Number(fl) > 1 }));
+      const firsts = lines.map((e) => (e && e.romaji ? e.romaji[0] : ""));
+      const dup = firsts.filter((c, i) => c && firsts.indexOf(c) !== i);
+      if (dup.length) jaWarnings.push(`${talk} floor ${fl}: lines share first letters ${[...new Set(dup)].join(", ")}`);
+    }
+  }
+  const avg = (ls) => ls.reduce((a, e) => a + ROMAJI.hintRomaji(e.ja).length, 0) / Math.max(1, ls.length);
+  if (jt.bub && jt.bub[2]) {
+    const others = Object.keys(jt).filter((k) => k !== "bub" && jt[k][2]).flatMap((k) => jt[k][2]);
+    check(avg(jt.bub[2]) > avg(others), "DATA_JA: Bub's lines should be longer than the other floor 2 lines");
+  }
+  check(!!DATA_JA.tutor, "DATA_JA: no tutor line");
+  if (DATA_JA.tutor) {
+    extra(DATA_JA.tutor, "DATA_JA tutor", { name: true });
+    check(DATA_JA.tutor.ja.includes("{name}"), "DATA_JA tutor: the practice line should contain {name}");
+  }
+  const words = DATA_JA.words || {};
+  const needWords = [...new Set([...Object.values(DATA.containers), ...DATA.shrines.map((s) => s.word), "Simplify"])];
+  for (const w of needWords) check(!!words[w], `DATA_JA: words.${w} missing (the game types it on objects or to cast)`);
+  for (const [w, e] of Object.entries(words)) extra(e, `DATA_JA word ${w}`, {});
+  for (const npc of TOWN_NPCS) {
+    const e = (DATA_JA.town || {})[npc + "Talk"];
+    check(!!e, `DATA_JA: town.${npc}Talk missing`);
+    if (e) {
+      checkJaEntry(e, `DATA_JA town ${npc}Talk`);
+      extra(e, `DATA_JA town ${npc}Talk`, {});
+    }
+  }
+  if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
+}
+
+// --- Japanese clips (study=ja): manifests match the files ----------------------
+const AUDIO = path.dirname(CLIPS);
+const KANA_DIR = path.join(AUDIO, "kana");
+if (fs.existsSync(path.join(KANA_DIR, "manifest.json"))) {
+  const km = JSON.parse(fs.readFileSync(path.join(KANA_DIR, "manifest.json"), "utf8"));
+  for (const s of Object.keys(km.sounds)) check(fs.existsSync(path.join(KANA_DIR, s + ".mp3")), `kana: no clip ${s}.mp3`);
+  for (const [k, s] of Object.entries(km.kana)) check(s in km.sounds, `kana: ${k} -> ${s} has no sound entry`);
+  for (const k of "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん") {
+    check(k in km.kana, `kana: no clip for ${k}`);
+  }
+}
+const JA_CLIPS = path.join(AUDIO, "voice-lines-ja");
+if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
+  const jm = JSON.parse(fs.readFileSync(path.join(JA_CLIPS, "manifest.json"), "utf8"));
+  for (const [who, list] of Object.entries(jm.voices)) {
+    for (const s of list) check(fs.existsSync(path.join(JA_CLIPS, who, s + ".mp3")), `voice-lines-ja: no clip ${who}/${s}.mp3`);
+  }
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));
@@ -117,4 +307,4 @@ if (failures.length) {
   console.log(`\n${failures.length} of ${checks} checks failed.`);
   process.exit(1);
 }
-console.log(`ok: ${checks} checks (${SEEDS} seeds x floors ${TRIAL_FLOORS.join(", ")}, ${allLines.size} lines).`);
+console.log(`ok: ${checks} checks (${SEEDS} seeds x floors ${TRIAL_FLOORS.join(", ")}, ${allLines.size} lines, ${jaLines} ja lines).`);
