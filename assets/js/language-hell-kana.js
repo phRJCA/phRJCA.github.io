@@ -955,7 +955,8 @@
       b.classList.toggle("is-on", k === view);
       if (k === "words") b.classList.toggle("is-new", view !== "words" && openWords().length >= WORD_MIN && newWords().length > 0);
     });
-    els.review.textContent = t("kanaReview", { n: p.due });
+    // Nothing due: the button practices what was learned last, so it says so ("Review (0)" read as dead).
+    els.review.textContent = p.due > 0 ? t("kanaReview", { n: p.due }) : t("kanaPractice");
     els.review.hidden = p.learned === 0;
     els.review.classList.toggle("is-due", p.due > 0 && !(drill && drill.review));
     els.close.textContent = t("close");
