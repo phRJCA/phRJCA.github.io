@@ -2031,6 +2031,27 @@
   background: rgba(253, 230, 138, 0.55);
 }
 
+/* "Sound is off" when the player asks to hear a kana in a muted game. */
+.hell-kana-head {
+  position: relative;
+}
+
+.hell-kana .hell-kana-sound {
+  position: absolute;
+  top: calc(100% + 0.2rem);
+  left: 0;
+  right: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  background: rgba(20, 16, 8, 0.95);
+  color: #fde68a;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
 /* Reviews are due: the Review button asks to be pressed. */
 .quiz-btn.is-due {
   border-color: #fde68a;
