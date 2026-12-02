@@ -106,7 +106,12 @@ TWEAK = {
     ("captain", "ええ、げんきです。ありがとう。"): (0.88, None),
     ("bub", "ながい ひるやすみは だめです。"): (0.88, 7),
     ("zombie", "はい、すきです。"): (0.88, 7),
+    ("captain", "こんばんは。"): (0.88, None),
+    ("bub", "ここの ボスは わたしです。"): (0.88, None),
+    ("corpse", "コックです。"): (0.88, None),
 }
+# Still misheard by whisper but left as is: ひゃくえんです (the plain warrior voice too: Kokoro's ç is weak),
+# skeleton おげんきで (heard as お元気だ at every speed), carver/scavenger よい いちにちを (heard よいちにちよ, same as plain).
 
 SAMPLE = {  # used only until language-hell-ja-data.js exists
     "zombie": ["こんにちは。", "おはよう ございます。"],
