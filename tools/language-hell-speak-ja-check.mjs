@@ -48,6 +48,9 @@ const CASES = [
   ["銀行で働いています", "ぎんこうで はたらいて います。", true],
   ["何のお仕事ですか", "なんの おしごとですか。", true],
   ["100円です", "ひゃくえんです。", true],
+  // The model drops the h of ひゃ: half a mistake, so a 6-mora line still passes; a short one does not.
+  ["や くえん です", "百円[ひゃくえん]です。", true],
+  ["やく", "ひゃく", false],
   // Lines with their own readings (日本[にほん]): kana or the same kanji both match.
   ["日本人です", "日本人[にほんじん]です。", true],
   ["にほんじんです", "日本人[にほんじん]です。", true],
