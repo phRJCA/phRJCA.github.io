@@ -2081,7 +2081,8 @@
     refreshHud();
     syncAmbient();
     ensurePhonon();
-    if (!hero.sawHint) {
+    // The strike hint only makes sense where there are enemies.
+    if (!hero.sawHint && level && level.dlvl > 0) {
       hero.sawHint = true;
       toast(t("dungeonHint"));
       save();
