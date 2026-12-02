@@ -2444,3 +2444,28 @@
   font-size: 0.8rem;
   color: #fde68a;
 }
+
+/* Japanese study: furigana over kanji words (rubyHtml) in the talk card, phrasebook,
+   summary and bestiary. Extra line height so stacked rows never collide. */
+#talk-body rt,
+.hell-pb-en rt,
+.hell-sum-list rt,
+.hell-bestiary-lines rt {
+  font-size: 0.58em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #c9b98f;
+  font-family: "Noto Sans JP", sans-serif;
+}
+#talk-body ruby,
+.hell-pb-en ruby,
+.hell-sum-list ruby,
+.hell-bestiary-lines ruby {
+  ruby-position: over;
+}
+#talk-body:has(ruby),
+.hell-pb-en:has(ruby),
+.hell-sum-list li:has(ruby),
+.hell-bestiary-lines li:has(ruby) {
+  line-height: 1.9;
+}

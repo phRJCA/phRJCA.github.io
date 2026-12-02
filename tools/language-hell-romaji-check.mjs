@@ -143,6 +143,16 @@ export function runRomajiChecks() {
   const ruby = "日本[にほん]から きました。";
   check(R.untypeable(ruby).length === 0, "romaji: kanji with a reading are typeable");
   check(R.displayText(ruby) === "日本から きました。", `romaji: displayText(${ruby}) is "${R.displayText(ruby)}"`);
+  {
+    const segs = R.segments("私[わたし]は 学生[がくせい]です。");
+    const got = segs.map((g) => `${g.text}/${g.reading || ""}/${g.start}-${g.end}`).join(" ");
+    check(got === "私/わたし/0-1 は //1-3 学生/がくせい/3-5 です。//5-8",
+      `romaji: segments gave "${got}"`);
+    check(R.segments("こんにちは。").length === 1 && R.segments("こんにちは。")[0].reading === null, "romaji: segments of a kana line is one plain piece");
+    check(R.hasRuby(ruby) && !R.hasRuby("にほん"), "romaji: hasRuby");
+    const disp = segs.map((g) => g.text).join("");
+    check(disp === R.displayText("私[わたし]は 学生[がくせい]です。"), "romaji: segments join to displayText");
+  }
   check(R.readingText(ruby) === "にほんから きました。", `romaji: readingText(${ruby}) is "${R.readingText(ruby)}"`);
   check(R.toRomaji(ruby) === "nihonkara kimashita", `romaji: toRomaji(${ruby}) is "${R.toRomaji(ruby)}"`);
   for (const typed of ["nihonkarakimashita", "nihonnkarakimasita", "nihonkarakimashita"]) {
