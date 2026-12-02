@@ -187,7 +187,8 @@
       if (u.kind !== "kana" || (u.text !== "は" && u.text !== "へ")) continue;
       const nx = raw[k + 1];
       if (nx && nx.kind !== "skip") continue;
-      u.spell = u.spell.concat(u.text === "は" ? ["wa"] : ["e"]);
+      u.particle = u.text === "は" ? "wa" : "e";
+      u.spell = u.spell.concat([u.particle]);
     }
     // っ joins the next typed unit: "kka", "tchi"/"cchi", or x/l small tsu + the unit.
     const units = [];
@@ -256,7 +257,8 @@
         const u = units[ii];
         for (let s = 0; s < u.spell.length; s += 1) {
           const sp = u.spell[s];
-          if (needCons && /^[aiueoy']/.test(sp)) continue;
+          // ん + particle へ: "ne" (a single n, then the particle as said) is fine too.
+          if (needCons && /^[aiueoy']/.test(sp) && !(u.particle === "e" && sp === "e")) continue;
           let r = null;
           if (rest.length >= sp.length) {
             if (rest.slice(0, sp.length) === sp) {
@@ -317,20 +319,21 @@
     return matchPrefix(line, typed).complete;
   }
 
-  function toRomaji(line) {
-    return romajiOfUnits(tokenize(line), Infinity);
+  // opts.particles: spell word-final は / へ as said ("wa" / "e"), as the learner romaji in the data does.
+  function toRomaji(line, opts) {
+    return romajiOfUnits(tokenize(line), Infinity, opts && opts.particles);
   }
   // The canonical romaji of the part of a line already typed (whatever spelling was used),
   // as a prefix of toRomaji(line): lets a hint show how far the player is.
-  function romajiDone(line, typed) {
+  function romajiDone(line, typed, opts) {
     const m = matchPrefix(line, typed);
     if (!m.ok || !m.units) return "";
-    const full = toRomaji(line);
-    const part = romajiOfUnits(tokenize(line), m.units);
+    const full = toRomaji(line, opts);
+    const part = romajiOfUnits(tokenize(line), m.units, opts && opts.particles);
     // Keep a trailing word break only if the full romaji has it there.
     return full.slice(0, part.length + (full.charAt(part.length) === " " ? 1 : 0));
   }
-  function romajiOfUnits(units, count) {
+  function romajiOfUnits(units, count, particles) {
     let out = "";
     units.slice(0, count).forEach(function (u) {
       if (u.kind === "skip") {
@@ -339,7 +342,7 @@
         return;
       }
       if (u.kind === "unknown") return;
-      out += u.canon || u.spell[0] || "";
+      out += (particles && u.particle) || u.canon || u.spell[0] || "";
     });
     return out.replace(/\s+/g, " ").trim();
   }
