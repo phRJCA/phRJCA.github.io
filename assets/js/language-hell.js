@@ -10508,6 +10508,8 @@
         mode = "play";
         showOverlay(null);
         refreshHud();
+        const recap = KANA.recap ? KANA.recap() : "";
+        if (recap) toast(recap);
       }
     });
   }
