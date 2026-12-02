@@ -33,7 +33,8 @@ _C.exceptions = {}
 
 O_ROW = set("おこそとのほもよろごぞどぼぽょ")
 E_ROW = set("えけせてねへめれげぜでべぺ")
-EXCEPT = {"こんにちは": "こんにちわ", "こんばんは": "こんばんわ"}
+EXCEPT = {"こんにちは": "こんにちわ", "こんばんは": "こんばんわ",
+          "おげんきで": "おげんき で", "ひゃくえんです": "ひゃく えんです"}  # glued, Kokoro says ...kide like "da"; a tiny break keeps "de"
 PUNCT = {"。": ".", "、": ",", "！": "!", "？": "?", "!": "!", "?": "?", ".": ".", ",": ",", "…": "…"}
 
 
@@ -64,7 +65,8 @@ def words_of(text):
             if out:
                 out[-1] = (out[-1][0], out[-1][1] + PUNCT[tok])
             continue
-        out.append((tok, ""))
+        for part in EXCEPT.get(tok, tok).split(" "):  # an exception may split a word ("おげんき で")
+            out.append((part, ""))
     return out
 
 
@@ -83,6 +85,8 @@ def phonemes(text):
         roma = roma.replace("っ", "")
         parts.append(roma + p)
     ps = " ".join(parts).strip()
+    # ひゃ/ひゅ/ひょ: misaki writes ç + vowel, which Kokoro says weakly (ひゃく heard as やく); h + y is clear.
+    ps = re.sub(r"ç(?=[aɯo])", "hj", ps)
     ps = re.sub(r"(?<![!\",.:;?»—…”]) (?=ʔ)|(?<=ʔ) (?![\"«“])", "", ps)
     if ps and ps[-1] not in ".!?…":
         ps += "."
