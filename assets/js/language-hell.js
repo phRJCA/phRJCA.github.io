@@ -2732,6 +2732,17 @@
     toast(t("speakHeard", { text: text }) + " " + t("speakMiss"));
     return { hit: false, score: best.score };
   }
+  // Vosk's word-for-word output when it isn't exactly a line ("have a nice to day"), used only
+  // if it passes like a typed answer would and Chrome heard at least one of its content words
+  // (Chrome alone mishears accents, Vosk alone can swap one lesson word for another).
+  function voskBacked(raw, web, alts, cands) {
+    if (!raw) return "";
+    const b = speakMatch(raw, cands);
+    if (!b || !b.pass) return "";
+    const heard = [].concat(spokenWords(web || ""), ...(alts || []).map(function (a) { return spokenWords(a); }));
+    const backed = b.want.some(function (w) { return FUNCTION_WORDS.indexOf(w) < 0 && hasWord(heard, w); });
+    return backed ? raw : "";
+  }
   // Which of the recognizers' answers to believe.
   function pickHeard(r, cands) {
     let text = r.text;
@@ -2743,11 +2754,15 @@
       alts = r.web.alts || [];
     }
     // The browser recognizer gives several guesses; take the first that strikes.
-    alts.some(function (alt) {
+    const struck = alts.some(function (alt) {
       const b = speakMatch(alt, cands);
       if (b && b.pass) text = alt;
       return b && b.pass;
     });
+    if (!struck && r.engine === "web" && r.voskRaw) {
+      const b = speakMatch(text, cands);
+      if (!b || !b.pass) text = voskBacked(r.voskRaw, r.text, r.alts, cands) || text;
+    }
     return text;
   }
   function speakIndicator() {
@@ -2836,6 +2851,10 @@
       } else text = st.vosk;
     } else if (st.webFinal && st.web) {
       text = pickHeard({ text: st.web, alts: st.webAlts }, cands);
+    }
+    if (st.voskRaw && st.web && !st.vosk) {
+      const t0 = text ? speakMatch(text, cands) : null;
+      if (!t0 || !t0.pass) text = voskBacked(st.voskRaw, st.web, st.webAlts, cands) || text;
     }
     if (!text) return "";
     const b = speakMatch(text, cands);
@@ -8903,7 +8922,8 @@
               res.released = performance.now();
               return SPEAK.stop().then(function (r) {
                 res.engine = r.engine;
-                res.web = r.web;
+                res.web = r.web || (r.engine === "web" ? { text: r.text, alts: r.alts } : null);
+                res.voskRaw = r.voskRaw;
                 decide(pickHeard(r, cands), false);
                 return out;
               });

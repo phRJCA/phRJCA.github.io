@@ -590,6 +590,7 @@
       });
     }
     const line = await vDone;
+    const voskRaw = s.v ? s.v.finals.join(" ").trim() : "";
     dropVosk(s.v);
     let out = null;
     if (line) {
@@ -611,6 +612,7 @@
     }
     out = out || { text: "", alts: [], engine: s.v ? "vosk" : "web" };
     out.ms = Math.round(performance.now() - t0);
+    out.voskRaw = voskRaw;
     return out;
   }
 
