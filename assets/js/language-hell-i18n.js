@@ -688,7 +688,7 @@ window.LANGUAGE_HELL_I18N = {
       kanjiFaded: "읽기 흐리게",
       kanjiHidden: "읽기 숨김",
       furiganaLabel: "후리가나",
-      furiganaHelp: "한자 위에 작은 가나를 보여 줘요. 자동: 틀리지 않고 칠 때마다 흐려지고(3번이면 흐리게, 6번이면 사라짐), 틀리거나 멈추면 다시 나와요. 항상·끄기도 고를 수 있어요.",
+      furiganaHelp: "한자 위에 작은 가나를 보여 줘요. 자동: 틀리지 않고 입력할 때마다 흐려지고(3번이면 흐리게, 6번이면 사라짐), 틀리거나 멈추면 다시 나와요. 항상·끄기도 고를 수 있어요.",
       studyLabel: "배울 언어",
       studyEn: "영어",
       studyJa: "일본어 (日本語)",
