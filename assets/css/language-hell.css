@@ -2001,8 +2001,9 @@
 }
 
 .hell-kana-tabs button {
-  flex: 1 1 0;
-  padding: 0.35rem 0.4rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.35rem 0.15rem;
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
