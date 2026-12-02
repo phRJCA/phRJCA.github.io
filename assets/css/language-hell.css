@@ -2285,6 +2285,11 @@
   letter-spacing: 0.06em;
 }
 
+/* A locked Words/Kanji tab has nothing to answer: no box that looks typeable (space kept so nothing jumps). */
+.hell-kana-input:disabled {
+  visibility: hidden;
+}
+
 .hell-kana-dots {
   display: flex;
   flex-wrap: wrap;
