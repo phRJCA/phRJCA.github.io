@@ -3121,6 +3121,13 @@
     if (!struck && r.engine === "web" && r.voskRaw) {
       const b = speakMatch(text, cands);
       if (!b || !b.pass) text = voskBacked(r.voskRaw, r.text, r.alts, cands) || text;
+      // Chrome heard something else ("I love that" for "i work at bank"): Vosk's own words,
+      // read leniently, when the all-lines recognizer did not hear a line out of reach.
+      const b2 = speakMatch(text, cands);
+      if ((!b2 || !b2.pass) && r.checkRaw != null && !outOfReach(r.checkRaw, cands)) {
+        const v = speakMatch(r.voskRaw, cands, true);
+        if (v && v.pass) text = v.goal;
+      }
     }
     return text;
   }
@@ -10290,7 +10297,7 @@
       speakLive: function (track, lines, opts) {
         opts = opts || {};
         speakTest = true;
-        const cands = lines.map(function (l) { return { goal: norm(l, hero.name) }; });
+        const cands = lines.map(function (l) { return { goal: norm(l, hero.name), obj: true }; });
         let resolve;
         const out = new Promise(function (r) { resolve = r; });
         const res = { early: false };
@@ -10329,6 +10336,7 @@
                 res.engine = r.engine;
                 res.web = r.web || (r.engine === "web" ? { text: r.text, alts: r.alts } : null);
                 res.voskRaw = r.voskRaw;
+                res.checkRaw = r.checkRaw;
                 decide(pickHeard(r, cands), false);
                 return out;
               });
@@ -10338,7 +10346,7 @@
       },
       // Speak-mode test: what the game would do with a recognizer answer, given the lines in reach.
       speakDecide: function (r, lines) {
-        const cands = lines.map(function (l) { return { goal: norm(l, hero.name) }; });
+        const cands = lines.map(function (l) { return { goal: norm(l, hero.name), obj: true }; });
         const text = pickHeard(r, cands);
         const b = text ? speakMatch(text, cands) : null;
         return { text: text, goal: b ? b.goal : "", pass: !!(b && b.pass) };
