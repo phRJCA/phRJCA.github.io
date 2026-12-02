@@ -120,6 +120,15 @@
       raw.push({ text: ch, start: i, end: i + 1, kind: "skip", spell: [] });
       i += 1;
     }
+    // Particles: hiragana は / へ at the end of a word (before a space, punctuation or the
+    // end of the line) also take "wa" / "e", as learners hear them. "ha" / "he" stay canonical.
+    for (let k = 0; k < raw.length; k += 1) {
+      const u = raw[k];
+      if (u.kind !== "kana" || (u.text !== "は" && u.text !== "へ")) continue;
+      const nx = raw[k + 1];
+      if (nx && nx.kind !== "skip") continue;
+      u.spell = u.spell.concat(u.text === "は" ? ["wa"] : ["e"]);
+    }
     // っ joins the next typed unit: "kka", "tchi"/"cchi", or x/l small tsu + the unit.
     const units = [];
     for (let k = 0; k < raw.length; k += 1) {
