@@ -422,11 +422,20 @@
     return want;
   }
 
-  function makeVosk(lines) {
-    if (!voskModel || !mic || !lines.length) return null;
+  // Every game line, as decoys: Vosk can then answer with a line that is not in reach (a miss)
+  // instead of forcing what it heard onto one that is.
+  let decoys = [];
+  function grammarFor(lines, withDecoys) {
     const grammar = lines.slice();
     FILLERS.forEach(function (f) { lines.forEach(function (l) { grammar.push(f + " " + l); }); });
+    if (withDecoys) decoys.forEach(function (d) { if (grammar.indexOf(d) < 0) grammar.push(d); });
     grammar.push("[unk]");
+    return grammar;
+  }
+
+  function makeVosk(lines) {
+    if (!voskModel || !mic || !lines.length) return null;
+    const grammar = grammarFor(lines, useDecoys);
     const rec = new voskModel.KaldiRecognizer(mic.rate, JSON.stringify(grammar));
     const v = { rec: rec, key: linesKey(lines), lines: lines, partial: "", partialAt: 0, finals: [], waiters: [], s: null };
     rec.on("result", function (msg) {
@@ -644,6 +653,40 @@
   }
 
   const combo = useWeb || useVosk;
+  let useDecoys = true;
+
+  // Offline test (?debug=1): one audio file through a fresh Vosk recognizer for `lines`.
+  async function voskFile(url, lines, withDecoys) {
+    await loadVosk();
+    if (!voskModel) throw new Error("no vosk");
+    const want = cleanLines(lines);
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+    ctx.close();
+    const rec = new voskModel.KaldiRecognizer(buf.sampleRate, JSON.stringify(grammarFor(want, withDecoys == null ? useDecoys : withDecoys)));
+    const finals = [];
+    let done;
+    const got = new Promise(function (r) { done = r; });
+    let final = false;
+    rec.on("result", function (m) {
+      const t = (m && m.result && m.result.text) || "";
+      if (t) finals.push(t);
+      if (final) done();
+    });
+    const data = buf.getChannelData(0);
+    // Half a second of silence on each side, like a press around the line.
+    const pad = new Float32Array(Math.round(buf.sampleRate * 0.5));
+    rec.acceptWaveformFloat(pad, buf.sampleRate);
+    for (let i = 0; i < data.length; i += CHUNK) rec.acceptWaveformFloat(data.slice(i, i + CHUNK), buf.sampleRate);
+    rec.acceptWaveformFloat(pad, buf.sampleRate);
+    final = true;
+    rec.retrieveFinalResult();
+    await Promise.race([got, wait(4000)]);
+    try { rec.remove(); } catch (err) { /* ignore */ }
+    const raw = finals.join(" ").trim();
+    return { raw: raw, line: voskLine(raw, want) };
+  }
 
   window.LANGUAGE_HELL_SPEAK = {
     model: MODEL,
@@ -694,6 +737,14 @@
       hushUntil = Math.max(hushUntil, performance.now() + ms);
       if (sess && sess.hands) finish();
     },
-    transcribeUrl: transcribeUrl
+    transcribeUrl: transcribeUrl,
+    // All game lines (the game sets them once); `on` false turns the decoys off (tests).
+    setDecoys: function (lines, on) {
+      decoys = cleanLines(lines);
+      if (on != null) useDecoys = !!on;
+      dropPrepared();
+      if (mic) prepare(wantLines);
+    },
+    voskFile: voskFile
   };
 })();
