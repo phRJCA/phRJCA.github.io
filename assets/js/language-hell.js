@@ -2815,7 +2815,11 @@
     });
     return shown || goal;
   }
-  if (SPEAK_JA) SPEAK_JA.resolve = jaShown;
+  if (SPEAK_JA) {
+    SPEAK_JA.resolve = jaShown;
+    // The Japanese model files are missing on this site: the browser recognizer alone listens.
+    SPEAK_JA.onMissing = function () { if (speakOn && isJa()) toast(t("speakJaWebOnly")); };
+  }
 
   // Words a learner said, in the same form as a monster's goal.
   function spokenWords(text) {
@@ -2977,8 +2981,8 @@
       toast(t("speakLoading", { p: Math.round(frac * 100) }));
     }).then(function () {
       toast(t("speakReady"));
-    }, function () {
-      toast(t("speakError"));
+    }, function (err) {
+      toast(t(err && err.code === "ja-missing" ? "speakJaMissing" : "speakError"));
     });
   }
   function canSpeak() {
