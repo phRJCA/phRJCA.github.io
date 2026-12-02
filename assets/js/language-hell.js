@@ -7879,9 +7879,9 @@
       return cut > 0 ? h.slice(0, cut) : h;
     }
     // Kanji label extras: the furigana row height and the text width the readings need.
-    function rubyFit(raw, typedText, textW, mon, showNext) {
+    function rubyFit(raw, typedText, textW, mon, showNext, font) {
       if (!furiganaOn(raw)) return { rH: 0, textW: textW };
-      ctx.font = mainFont;
+      ctx.font = font || mainFont;
       const spots = furiganaSpots(lineOf(raw, hero.name), typedText, rubyFont, mon, showNext);
       if (!spots.length) return { rH: 0, textW: textW };
       const need = spots.reduce(function (r, o) { return Math.max(r, o.left + o.w); }, 0);
@@ -7991,20 +7991,31 @@
       noteBestiary(m);
       const p = iso(m.px, m.py);
       const wx = p.x - cam.x + canvas.width / 2;
-      const wy = p.y - cam.y + canvas.height / 2 - 28;
+      const wy = p.y - cam.y + canvas.height / 2 - 28 - (m.type.boss ? 24 : 0); // above the boss's name tag
       const ax = (canvas.width / 2 + zoom * (wx - canvas.width / 2)) / k;
       const ay = (canvas.height / 2 + zoom * (wy - canvas.height / 2)) / k;
       const shown = displayOf(m.raw, hero.name);
       const left = Math.max(1, (m.lines ? m.lines.length : 1) - (m.lineIndex || 0));
-      ctx.font = mainFont;
       const kana = isKanaLine(m.raw);
+      const dots = left > 1 ? Math.min(left, 5) : 0;
+      const badgeW = dots ? dots * 7 - 2 : 0;
       // Kana labels grow by the romaji letters still waiting to become kana.
-      const fit = rubyFit(m.raw, m.typed, ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0), m, m === target && !!m.typed);
+      const measure = function (font) {
+        ctx.font = font;
+        return rubyFit(m.raw, m.typed, ctx.measureText(shown).width + (kana && m.typed ? ctx.measureText(kanaSplit(lineOf(m.raw, hero.name), m.typed).pending).width : 0), m, m === target && !!m.typed, font);
+      };
+      let font = mainFont;
+      let fit = measure(font);
+      // A line wider than the screen (a long line on a phone): a smaller font, down to 75%.
+      const avail = vw - 8 - pad * 2 - (dots ? gap + badgeW : 0);
+      if (fit.textW > avail) {
+        const sc = Math.max(0.75, avail / fit.textW);
+        font = "600 " + (13 * sc).toFixed(1) + "px DM Sans, sans-serif";
+        fit = measure(font);
+      }
       if (fit.rH) kanjiMeet(m.raw);
       const textW = fit.textW;
       const tb = boxH + fit.rH;
-      const dots = left > 1 ? Math.min(left, 5) : 0;
-      const badgeW = dots ? dots * 7 - 2 : 0;
       const w = Math.min(vw - 8, pad * 2 + textW + (dots ? gap + badgeW : 0));
       const romaji = kana ? helpRomaji(m.raw) : "";
       const hint0 = kana ? [romaji, hintMode === "always" ? glossOf(m.raw) : ""].filter(Boolean).join(" · ")
@@ -8021,7 +8032,7 @@
       const bh = tb + (hint ? hintH + 1 : 0);
       const isTarget = m === target && !!m.typed;
       const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
-      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, isTarget: isTarget, d2: d2 });
+      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, font: font, isTarget: isTarget, d2: d2 });
     });
     // Doors, chests, barrels and shrines share the same layout, so their words never
     // sit on top of a monster's line.
@@ -8151,7 +8162,7 @@
       ctx.beginPath();
       ctx.rect(x0 + pad, y0, Math.max(0, textRight - pad), tb);
       ctx.clip();
-      ctx.font = mainFont;
+      ctx.font = L.font || mainFont;
       ctx.textAlign = "left";
       if (isKanaLine(m.raw)) {
         // Tap targets for the kanji words (canvas pixels): tapping one shows its reading and meaning.
@@ -8175,7 +8186,7 @@
             next: L.isTarget ? "#fde68a" : "",
             rest: L.isTarget ? "#d6dbe4" : "#9aa3b4"
           });
-          ctx.font = mainFont;
+          ctx.font = L.font || mainFont;
         }
       } else {
         const prefix = displayPrefix(L.shown, m.typed);
