@@ -1858,6 +1858,19 @@
     if (els.bestiary) els.bestiary.hidden = leftPanel !== "bestiary";
     if (els.inv) els.inv.hidden = rightPanel !== "inv";
     if (els.book) els.book.hidden = rightPanel !== "book";
+    clearBarForSheets();
+  }
+
+  // On a phone the action buttons wrap into a band over the stage bottom, two rows when the
+  // names are long (English): side sheets end above its top edge instead of under it.
+  function clearBarForSheets() {
+    const stageEl = document.querySelector(".hell-stage");
+    const wrap = document.querySelector(".hell-spell-wrap");
+    if (!stageEl || !wrap) return;
+    const sr = stageEl.getBoundingClientRect();
+    const wr = wrap.getBoundingClientRect();
+    const band = wr.height && wr.width >= sr.width * 0.6;
+    stageEl.style.setProperty("--bar-clear", band ? Math.round(sr.bottom - wr.top + 6) + "px" : "");
   }
 
   function clearSheets() {
