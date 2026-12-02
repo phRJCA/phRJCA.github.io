@@ -2766,7 +2766,7 @@
       chestLoot(o.x, o.y);
       toast(t(o.kind === "chest" ? "opened" : "smashed"));
     } else {
-      toast(t("empty"));
+      toast(t("emptyInside"));
     }
     save();
     refreshHud();

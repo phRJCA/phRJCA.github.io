@@ -1073,7 +1073,7 @@
     const u = drill.cur;
     const kj = kanjiOf(u);
     if (drill.kanji) {
-      els.lesson.textContent = t("kanjiHead", { n: knownKanji().length, m: kanjiList().list.length });
+      els.lesson.textContent = t("kanaKanjiHead", { n: knownKanji().length, m: kanjiList().list.length });
     } else {
       els.lesson.textContent = drill.review ? t("kanaReviewHead") : t("kanaLearning", { row: rowLabel(drill.row) });
     }
