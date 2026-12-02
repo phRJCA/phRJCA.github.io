@@ -337,6 +337,18 @@
     return WORDS.filter(function (w) { return wordKnown(w[0]); });
   }
 
+  // Kana that are easy to mix up. After a miss, the ones the player has met come up soon.
+  const LOOKALIKE = [
+    "ぬめ", "ねれわ", "るろ", "はほ", "いり", "さき", "さち", "あお", "こい", "つし", "まも", "ぬね",
+    "シツ", "ソン", "シン", "ソツ", "クケタ", "ウワ", "コユ", "チテ", "ヌス", "ヲラ", "ナメ", "ノメ"
+  ];
+  const LOOK = {};
+  LOOKALIKE.forEach(function (set) {
+    set.split("").forEach(function (c) {
+      LOOK[c] = (LOOK[c] || []).concat(set.split("").filter(function (o) { return o !== c && (LOOK[c] || []).indexOf(o) < 0; }));
+    });
+  });
+
   // --- Drill -------------------------------------------------------------------
   function pickFrom(list, avoid) {
     const pool = list.length > 1 ? list.filter(function (e) { return e.u !== avoid; }) : list;
@@ -359,6 +371,11 @@
         return { u: w[0], w: 1 / (1 + n) };
       });
       return list.length >= WORD_MIN ? pickFrom(list, last) : null;
+    }
+    // Look-alikes of a kana just missed, if the player has met them.
+    while (drill.queue && drill.queue.length) {
+      const q = drill.queue.shift();
+      if (q !== last && peek(q) && peek(q).s) return q;
     }
     if (drill.review) {
       const due = dueList();
@@ -485,6 +502,10 @@
       drill.missed = true;
       drill.state = "miss";
       if (host && host.sfx) host.sfx("miss");
+      if (!drill.intro) {
+        // Ask this kana again soon, with its look-alikes in between.
+        drill.queue = (LOOK[unit] || []).slice(0, 2).concat([unit]);
+      }
     }
     play(unit);
     if (rowDone) {
@@ -851,6 +872,7 @@
     UNITS: UNIT,
     ALL: ALL,
     TAUGHT_BY: TAUGHT_BY,
+    LOOKALIKE: LOOKALIKE,
     init: init,
     open: open,
     close: close,
