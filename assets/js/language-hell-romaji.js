@@ -190,6 +190,15 @@
       u.particle = u.text === "は" ? "wa" : "e";
       u.spell = u.spell.concat([u.particle]);
     }
+    // ー: "-" (canonical, as the data romaji spells it) or the vowel before it again, as learners
+    // write long vowels: ラーメン "raamen", コーヒー "koohii", スーツ "suutsu".
+    for (let k = 1; k < raw.length; k += 1) {
+      const u = raw[k];
+      if (u.kind !== "long") continue;
+      const pv = raw[k - 1];
+      const v = pv && (pv.kind === "kana" || pv.kind === "long") ? (pv.vowel || String(pv.canon || pv.spell[0] || "").slice(-1)) : "";
+      if (VOWELS.indexOf(v) >= 0 && v) { u.vowel = v; u.spell = ["-", v]; u.canon = "-"; }
+    }
     // っ joins the next typed unit: "kka", "tchi"/"cchi", or x/l small tsu + the unit.
     const units = [];
     for (let k = 0; k < raw.length; k += 1) {
