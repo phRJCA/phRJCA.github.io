@@ -7883,10 +7883,30 @@
     });
     ctx.fillStyle = "#6ee7c5";
     ctx.fillRect(m.ox + hero.x * m.cell, m.oy + hero.y * m.cell, m.cell, m.cell);
+    // Title and a small legend, sized in CSS pixels so they stay readable on hi-dpi.
+    const mr = canvas.getBoundingClientRect();
+    const ms = canvas.width / Math.max(1, mr.width);
+    const font = "DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    const ty = Math.round(26 * ms);
     ctx.fillStyle = "#f5e6c8";
-    ctx.font = "700 16px DM Sans, sans-serif";
+    ctx.font = "700 " + Math.round(15 * ms) + "px " + font;
     ctx.textAlign = "center";
-    ctx.fillText(t("map"), canvas.width / 2, Math.max(22, m.oy - 12));
+    ctx.fillText(t("map"), canvas.width / 2, ty);
+    const keys = [["#6ee7c5", t("mapYou")], ["#fca5a5", t("stairsNext")], ["#c48a3a", t("mapChest")]];
+    ctx.font = "600 " + Math.round(12 * ms) + "px " + font;
+    const sw = Math.round(9 * ms);
+    const gap = Math.round(14 * ms);
+    const widths = keys.map(function (kv) { return sw + Math.round(5 * ms) + ctx.measureText(kv[1]).width; });
+    let lx = canvas.width / 2 - (widths.reduce(function (a, b) { return a + b; }, 0) + gap * (keys.length - 1)) / 2;
+    const ly = ty + Math.round(20 * ms);
+    ctx.textAlign = "left";
+    keys.forEach(function (kv, i) {
+      ctx.fillStyle = kv[0];
+      ctx.fillRect(lx, ly - sw, sw, sw);
+      ctx.fillStyle = "#d9d0c4";
+      ctx.fillText(kv[1], lx + sw + Math.round(5 * ms), ly);
+      lx += widths[i] + gap;
+    });
   }
 
   function drawMiniMap() {
