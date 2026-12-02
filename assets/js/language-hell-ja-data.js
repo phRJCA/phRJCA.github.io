@@ -32,40 +32,40 @@ window.LANGUAGE_HELL_DATA_JA = {
         { ja: "また あいましょう。", romaji: "mata aimashou", en: "Let's meet again.", kr: "또 만나요." }
       ],
       2: [
-        { ja: "おしごとは なんですか。", romaji: "oshigoto ha nan desu ka", en: "What is your job?", kr: "직업이 뭐예요?" },
-        { ja: "わたしは せんせいです。", romaji: "watashi ha sensei desu", en: "I am a teacher.", kr: "저는 선생님이에요." },
-        { ja: "どこで はたらいて いますか。", romaji: "doko de hataraite imasu ka", en: "Where do you work?", kr: "어디에서 일해요?" },
-        { ja: "がっこうで はたらいて います。", romaji: "gakkou de hataraite imasu", en: "I work at a school.", kr: "학교에서 일해요." },
-        { ja: "えいごを おしえて います。", romaji: "eigo wo oshiete imasu", en: "I teach English.", kr: "영어를 가르쳐요." },
-        { ja: "しごとは すきですか。", romaji: "shigoto ha suki desu ka", en: "Do you like your job?", kr: "일이 좋아요?" },
-        { ja: "はい、すきです。", romaji: "hai suki desu", en: "Yes, I like it.", kr: "네, 좋아해요." },
-        { ja: "また がっこうで あいましょう。", romaji: "mata gakkou de aimashou", en: "See you at school.", kr: "학교에서 또 만나요." }
+        { ja: "お仕事[しごと]は 何[なん]ですか。", romaji: "oshigoto ha nan desu ka", en: "What is your job?", kr: "직업이 뭐예요?" },
+        { ja: "私[わたし]は 先生[せんせい]です。", romaji: "watashi ha sensei desu", en: "I am a teacher.", kr: "저는 선생님이에요." },
+        { ja: "どこで 働[はたら]いて いますか。", romaji: "doko de hataraite imasu ka", en: "Where do you work?", kr: "어디에서 일해요?" },
+        { ja: "学校[がっこう]で 働[はたら]いて います。", romaji: "gakkou de hataraite imasu", en: "I work at a school.", kr: "학교에서 일해요." },
+        { ja: "英語[えいご]を おしえて います。", romaji: "eigo wo oshiete imasu", en: "I teach English.", kr: "영어를 가르쳐요." },
+        { ja: "仕事[しごと]は 好[す]きですか。", romaji: "shigoto ha suki desu ka", en: "Do you like your job?", kr: "일이 좋아요?" },
+        { ja: "はい、好[す]きです。", romaji: "hai suki desu", en: "Yes, I like it.", kr: "네, 좋아해요." },
+        { ja: "また 学校[がっこう]で あいましょう。", romaji: "mata gakkou de aimashou", en: "See you at school.", kr: "학교에서 또 만나요." }
       ]
     },
     // Boss Bub, a bad boss at work. Longer lines; opens with "saa" (no other floor 2 opening starts with s).
     bub: {
       2: [
-        { ja: "さあ、しごとに もどって ください！", romaji: "saa shigoto ni modotte kudasai", en: "Come on, back to work!", kr: "자, 일하러 돌아가세요!" },
-        { ja: "ここの ボスは わたしです。", romaji: "koko no bosu ha watashi desu", en: "I am the boss here.", kr: "여기 보스는 저예요." },
+        { ja: "さあ、仕事[しごと]に もどって ください！", romaji: "saa shigoto ni modotte kudasai", en: "Come on, back to work!", kr: "자, 일하러 돌아가세요!" },
+        { ja: "ここの ボスは 私[わたし]です。", romaji: "koko no bosu ha watashi desu", en: "I am the boss here.", kr: "여기 보스는 저예요." },
         { ja: "あなたは また ちこくですね。", romaji: "anata ha mata chikoku desu ne", en: "You are late again.", kr: "또 지각이군요." },
         { ja: "レポートは どこですか。", romaji: "repo-to ha doko desu ka", en: "Where is your report?", kr: "보고서는 어디 있어요?" },
-        { ja: "ごじまでに だして ください。", romaji: "goji made ni dashite kudasai", en: "Hand it in by five o'clock, please.", kr: "다섯 시까지 내세요." },
-        { ja: "ながい ひるやすみは だめです。", romaji: "nagai hiruyasumi ha dame desu", en: "No long lunch breaks.", kr: "긴 점심시간은 안 돼요." },
-        { ja: "でんわに でて ください。", romaji: "denwa ni dete kudasai", en: "Please answer the phone.", kr: "전화 좀 받으세요." },
-        { ja: "ほんじつは おおきな かいぎが あります。", romaji: "honjitsu ha ookina kaigi ga arimasu", en: "Today we have a big meeting.", kr: "오늘은 큰 회의가 있어요." },
-        { ja: "みなさん、わたしより さきに かえらないで ください。", romaji: "minasan watashi yori saki ni kaeranaide kudasai", en: "Everyone, do not go home before me.", kr: "여러분, 저보다 먼저 퇴근하지 마세요." },
-        { ja: "わたしは ブブです。あなたは クビです！", romaji: "watashi ha bubu desu anata ha kubi desu", en: "I am Bub. You are fired!", kr: "저는 부브예요. 당신은 해고예요!" }
+        { ja: "五時[ごじ]までに 出[だ]して ください。", romaji: "goji made ni dashite kudasai", en: "Hand it in by five o'clock, please.", kr: "다섯 시까지 내세요." },
+        { ja: "長[なが]い ひるやすみは だめです。", romaji: "nagai hiruyasumi ha dame desu", en: "No long lunch breaks.", kr: "긴 점심시간은 안 돼요." },
+        { ja: "電話[でんわ]に 出[で]て ください。", romaji: "denwa ni dete kudasai", en: "Please answer the phone.", kr: "전화 좀 받으세요." },
+        { ja: "本日[ほんじつ]は 大[おお]きな かいぎが あります。", romaji: "honjitsu ha ookina kaigi ga arimasu", en: "Today we have a big meeting.", kr: "오늘은 큰 회의가 있어요." },
+        { ja: "みなさん、私[わたし]より さきに かえらないで ください。", romaji: "minasan watashi yori saki ni kaeranaide kudasai", en: "Everyone, do not go home before me.", kr: "여러분, 저보다 먼저 퇴근하지 마세요." },
+        { ja: "私[わたし]は ブブです。あなたは クビです！", romaji: "watashi ha bubu desu anata ha kubi desu", en: "I am Bub. You are fired!", kr: "저는 부브예요. 당신은 해고예요!" }
       ]
     },
     ghoul: {
       2: [
-        { ja: "なんの おしごとですか。", romaji: "nan no oshigoto desu ka", en: "What kind of work do you do?", kr: "무슨 일을 하세요?" },
-        { ja: "わたしは いしゃです。", romaji: "watashi ha isha desu", en: "I am a doctor.", kr: "저는 의사예요." },
-        { ja: "どちらで はたらいて いますか。", romaji: "dochira de hataraite imasu ka", en: "Where do you work?", kr: "어디에서 일하세요?" },
-        { ja: "びょういんで はたらいて います。", romaji: "byouin de hataraite imasu", en: "I work at a hospital.", kr: "병원에서 일해요." },
-        { ja: "ひとを たすけます。", romaji: "hito wo tasukemasu", en: "I help people.", kr: "사람들을 도와요." },
-        { ja: "あさから はたらきます。", romaji: "asa kara hatarakimasu", en: "I work from the morning.", kr: "아침부터 일해요." },
-        { ja: "せんせい、ありがとう ございます。", romaji: "sensei arigatou gozaimasu", en: "Thank you, doctor. (Doctors are called sensei.)", kr: "선생님, 감사합니다." },
+        { ja: "何[なん]の お仕事[しごと]ですか。", romaji: "nan no oshigoto desu ka", en: "What kind of work do you do?", kr: "무슨 일을 하세요?" },
+        { ja: "私[わたし]は 医者[いしゃ]です。", romaji: "watashi ha isha desu", en: "I am a doctor.", kr: "저는 의사예요." },
+        { ja: "どちらで 働[はたら]いて いますか。", romaji: "dochira de hataraite imasu ka", en: "Where do you work?", kr: "어디에서 일하세요?" },
+        { ja: "病院[びょういん]で 働[はたら]いて います。", romaji: "byouin de hataraite imasu", en: "I work at a hospital.", kr: "병원에서 일해요." },
+        { ja: "人[ひと]を たすけます。", romaji: "hito wo tasukemasu", en: "I help people.", kr: "사람들을 도와요." },
+        { ja: "朝[あさ]から 働[はたら]きます。", romaji: "asa kara hatarakimasu", en: "I work from the morning.", kr: "아침부터 일해요." },
+        { ja: "先生[せんせい]、ありがとう ございます。", romaji: "sensei arigatou gozaimasu", en: "Thank you, doctor. (Doctors are called sensei.)", kr: "선생님, 감사합니다." },
         { ja: "おやすみなさい。", romaji: "oyasuminasai", en: "Good night.", kr: "안녕히 주무세요." }
       ]
     },
@@ -79,23 +79,23 @@ window.LANGUAGE_HELL_DATA_JA = {
         { ja: "さようなら。", romaji: "sayounara", en: "Goodbye.", kr: "안녕히 가세요." }
       ],
       2: [
-        { ja: "わたしは がくせいです。", romaji: "watashi ha gakusei desu", en: "I am a student.", kr: "저는 학생이에요." },
-        { ja: "がっこうに いきます。", romaji: "gakkou ni ikimasu", en: "I go to school.", kr: "학교에 가요." },
-        { ja: "えいごを べんきょうします。", romaji: "eigo wo benkyou shimasu", en: "I study English.", kr: "영어를 공부해요." },
-        { ja: "クラスが すきです。", romaji: "kurasu ga suki desu", en: "I like the class.", kr: "수업이 좋아요." },
+        { ja: "私[わたし]は 学生[がくせい]です。", romaji: "watashi ha gakusei desu", en: "I am a student.", kr: "저는 학생이에요." },
+        { ja: "学校[がっこう]に 行[い]きます。", romaji: "gakkou ni ikimasu", en: "I go to school.", kr: "학교에 가요." },
+        { ja: "英語[えいご]を 勉強[べんきょう]します。", romaji: "eigo wo benkyou shimasu", en: "I study English.", kr: "영어를 공부해요." },
+        { ja: "クラスが 好[す]きです。", romaji: "kurasu ga suki desu", en: "I like the class.", kr: "수업이 좋아요." },
         { ja: "また あした。", romaji: "mata ashita", en: "See you tomorrow.", kr: "내일 봐요." },
         { ja: "さようなら。", romaji: "sayounara", en: "Bye.", kr: "안녕히 가세요." }
       ]
     },
     carver: {
       2: [
-        { ja: "ぎんこうで はたらいて います。", romaji: "ginkou de hataraite imasu", en: "I work at a bank.", kr: "은행에서 일해요." },
-        { ja: "わたしは ぎんこういんです。", romaji: "watashi ha ginkouin desu", en: "I am a bank clerk.", kr: "저는 은행원이에요." },
+        { ja: "銀行[ぎんこう]で 働[はたら]いて います。", romaji: "ginkou de hataraite imasu", en: "I work at a bank.", kr: "은행에서 일해요." },
+        { ja: "私[わたし]は 銀行員[ぎんこういん]です。", romaji: "watashi ha ginkouin desu", en: "I am a bank clerk.", kr: "저는 은행원이에요." },
         { ja: "いらっしゃいませ。", romaji: "irasshaimase", en: "Welcome. (Can I help you?)", kr: "어서 오세요." },
         { ja: "しょうしょう おまちください。", romaji: "shoushou omachi kudasai", en: "Please wait a moment.", kr: "잠시만 기다려 주세요." },
         { ja: "つぎの かた、どうぞ。", romaji: "tsugi no kata douzo", en: "Next, please.", kr: "다음 분 오세요." },
         { ja: "ありがとう ございます。", romaji: "arigatou gozaimasu", en: "Thank you.", kr: "감사합니다." },
-        { ja: "よい いちにちを。", romaji: "yoi ichinichi wo", en: "Have a nice day.", kr: "좋은 하루 보내세요." }
+        { ja: "よい 一日[いちにち]を。", romaji: "yoi ichinichi wo", en: "Have a nice day.", kr: "좋은 하루 보내세요." }
       ]
     },
     skeleton: {
@@ -111,10 +111,10 @@ window.LANGUAGE_HELL_DATA_JA = {
       ],
       2: [
         { ja: "みなさん、おはよう ございます。", romaji: "minasan ohayou gozaimasu", en: "Good morning, everyone.", kr: "여러분, 좋은 아침이에요." },
-        { ja: "かいしゃに つとめて います。", romaji: "kaisha ni tsutomete imasu", en: "I work for a company.", kr: "회사에 다녀요." },
-        { ja: "わたしは かいしゃいんです。", romaji: "watashi ha kaishain desu", en: "I am an office worker.", kr: "저는 회사원이에요." },
-        { ja: "しごとは くじからです。", romaji: "shigoto ha kuji kara desu", en: "Work starts at nine.", kr: "일은 아홉 시부터예요." },
-        { ja: "ごじに おわります。", romaji: "goji ni owarimasu", en: "I finish at five.", kr: "다섯 시에 끝나요." },
+        { ja: "会社[かいしゃ]に つとめて います。", romaji: "kaisha ni tsutomete imasu", en: "I work for a company.", kr: "회사에 다녀요." },
+        { ja: "私[わたし]は 会社員[かいしゃいん]です。", romaji: "watashi ha kaishain desu", en: "I am an office worker.", kr: "저는 회사원이에요." },
+        { ja: "仕事[しごと]は 九時[くじ]からです。", romaji: "shigoto ha kuji kara desu", en: "Work starts at nine.", kr: "일은 아홉 시부터예요." },
+        { ja: "五時[ごじ]に おわります。", romaji: "goji ni owarimasu", en: "I finish at five.", kr: "다섯 시에 끝나요." },
         { ja: "いっしょに がんばりましょう。", romaji: "issho ni ganbarimashou", en: "Let's do our best together.", kr: "함께 힘내요." },
         { ja: "おつかれさまでした。", romaji: "otsukaresama deshita", en: "Thanks for your hard work. (Said when leaving.)", kr: "수고하셨습니다." }
       ]
@@ -122,18 +122,18 @@ window.LANGUAGE_HELL_DATA_JA = {
     corpse: {
       2: [
         { ja: "コックです。", romaji: "kokku desu", en: "I am a cook.", kr: "요리사예요." },
-        { ja: "レストランで はたらいて います。", romaji: "resutoran de hataraite imasu", en: "I work at a restaurant.", kr: "식당에서 일해요." },
+        { ja: "レストランで 働[はたら]いて います。", romaji: "resutoran de hataraite imasu", en: "I work at a restaurant.", kr: "식당에서 일해요." },
         { ja: "ごちゅうもんは おきまりですか。", romaji: "gochuumon ha okimari desu ka", en: "Are you ready to order?", kr: "주문하시겠어요?" },
         { ja: "おまたせしました。", romaji: "omatase shimashita", en: "Here is your food. (Sorry to keep you waiting.)", kr: "오래 기다리셨습니다." },
         { ja: "ありがとう ございます。", romaji: "arigatou gozaimasu", en: "Thank you.", kr: "감사합니다." },
         { ja: "どうぞ めしあがって ください。", romaji: "douzo meshiagatte kudasai", en: "Enjoy your meal.", kr: "맛있게 드세요." },
-        { ja: "また きて ください。", romaji: "mata kite kudasai", en: "Please come again.", kr: "또 오세요." }
+        { ja: "また 来[き]て ください。", romaji: "mata kite kudasai", en: "Please come again.", kr: "또 오세요." }
       ]
     },
     "skel-bow": {
       2: [
         { ja: "タクシーの うんてんしゅです。", romaji: "takushi- no untenshu desu", en: "I am a taxi driver.", kr: "택시 기사예요." },
-        { ja: "えきで まって います。", romaji: "eki de matte imasu", en: "I wait at the station.", kr: "역에서 기다려요." },
+        { ja: "駅[えき]で 待[ま]って います。", romaji: "eki de matte imasu", en: "I wait at the station.", kr: "역에서 기다려요." },
         { ja: "のって ください。", romaji: "notte kudasai", en: "Please get in.", kr: "타세요." },
         { ja: "どちらまで ですか。", romaji: "dochira made desu ka", en: "Where to?", kr: "어디까지 가세요?" },
         { ja: "よい たびを。", romaji: "yoi tabi wo", en: "Have a good trip.", kr: "좋은 여행 되세요." },
@@ -152,12 +152,12 @@ window.LANGUAGE_HELL_DATA_JA = {
       ],
       2: [
         { ja: "いらっしゃいませ。", romaji: "irasshaimase", en: "Welcome. (Can I help you?)", kr: "어서 오세요." },
-        { ja: "パンやで はたらいて います。", romaji: "pan'ya de hataraite imasu", en: "I work at a bakery.", kr: "빵집에서 일해요." },
+        { ja: "パンやで 働[はたら]いて います。", romaji: "pan'ya de hataraite imasu", en: "I work at a bakery.", kr: "빵집에서 일해요." },
         { ja: "これは いくらですか。", romaji: "kore ha ikura desu ka", en: "How much is this?", kr: "이거 얼마예요?" },
-        { ja: "ひゃくえんです。", romaji: "hyakuen desu", en: "It is one hundred yen.", kr: "백 엔이에요." },
+        { ja: "百円[ひゃくえん]です。", romaji: "hyakuen desu", en: "It is one hundred yen.", kr: "백 엔이에요." },
         { ja: "おつりです。どうぞ。", romaji: "otsuri desu douzo", en: "Here is your change.", kr: "거스름돈이에요. 여기요." },
         { ja: "どうも ありがとう ございます。", romaji: "doumo arigatou gozaimasu", en: "Thank you very much.", kr: "정말 감사합니다." },
-        { ja: "よい いちにちを。", romaji: "yoi ichinichi wo", en: "Have a nice day.", kr: "좋은 하루 보내세요." }
+        { ja: "よい 一日[いちにち]を。", romaji: "yoi ichinichi wo", en: "Have a nice day.", kr: "좋은 하루 보내세요." }
       ]
     },
     captain: {
@@ -171,25 +171,66 @@ window.LANGUAGE_HELL_DATA_JA = {
         { ja: "ごきげんよう。", romaji: "gokigen'you", en: "Good day. (A very polite goodbye.)", kr: "안녕히 가십시오." }
       ],
       2: [
-        { ja: "だいがくで おしえて います。", romaji: "daigaku de oshiete imasu", en: "I teach at a university.", kr: "대학교에서 가르쳐요." },
+        { ja: "大学[だいがく]で おしえて います。", romaji: "daigaku de oshiete imasu", en: "I teach at a university.", kr: "대학교에서 가르쳐요." },
         { ja: "きょうじゅです。", romaji: "kyouju desu", en: "I am a professor.", kr: "교수예요." },
-        { ja: "なにを べんきょうして いますか。", romaji: "nani wo benkyou shite imasu ka", en: "What do you study?", kr: "무엇을 공부하고 있어요?" },
+        { ja: "何[なに]を 勉強[べんきょう]して いますか。", romaji: "nani wo benkyou shite imasu ka", en: "What do you study?", kr: "무엇을 공부하고 있어요?" },
         { ja: "おかけ ください。", romaji: "okake kudasai", en: "Please have a seat.", kr: "앉으세요." },
         { ja: "しつもんは ありますか。", romaji: "shitsumon ha arimasu ka", en: "Any questions?", kr: "질문 있어요?" },
         { ja: "じゅぎょうは おわりです。", romaji: "jugyou ha owari desu", en: "Class is over.", kr: "수업은 끝났어요." },
-        { ja: "また らいしゅう。", romaji: "mata raishuu", en: "See you next week.", kr: "다음 주에 봐요." }
+        { ja: "また 来週[らいしゅう]。", romaji: "mata raishuu", en: "See you next week.", kr: "다음 주에 봐요." }
       ]
     },
     fiend: {
       2: [
         { ja: "ちこくです。", romaji: "chikoku desu", en: "I am late.", kr: "지각이에요." },
         { ja: "いそがしいです。", romaji: "isogashii desu", en: "I am busy.", kr: "바빠요." },
-        { ja: "しごとが はやいです。", romaji: "shigoto ga hayai desu", en: "I work fast.", kr: "일이 빨라요." },
-        { ja: "また かいしゃで。", romaji: "mata kaisha de", en: "See you at work.", kr: "회사에서 봐요." },
+        { ja: "仕事[しごと]が はやいです。", romaji: "shigoto ga hayai desu", en: "I work fast.", kr: "일이 빨라요." },
+        { ja: "また 会社[かいしゃ]で。", romaji: "mata kaisha de", en: "See you at work.", kr: "회사에서 봐요." },
         { ja: "バイバイ。", romaji: "baibai", en: "Bye.", kr: "바이바이." }
       ]
     }
   },
+
+  // Kanji words floor 2 may use, written 仕事[しごと] in a line (base kanji, then the kana reading).
+  // One entry per (base, reading) pair; verbs and adjectives list only the kanji part (働[はたら]いて).
+  // Floor 1, tutor, town and words stay kana only. See ja-mode/KANJI.md.
+  kanji: [
+    { word: "私", reading: "わたし", en: "I", kr: "나, 저" },
+    { word: "仕事", reading: "しごと", en: "work, job", kr: "일" },
+    { word: "会社", reading: "かいしゃ", en: "company", kr: "회사" },
+    { word: "会社員", reading: "かいしゃいん", en: "office worker", kr: "회사원" },
+    { word: "先生", reading: "せんせい", en: "teacher, doctor", kr: "선생님" },
+    { word: "学生", reading: "がくせい", en: "student", kr: "학생" },
+    { word: "学校", reading: "がっこう", en: "school", kr: "학교" },
+    { word: "大学", reading: "だいがく", en: "university", kr: "대학교" },
+    { word: "何", reading: "なに", en: "what", kr: "무엇" },
+    { word: "何", reading: "なん", en: "what", kr: "무엇" },
+    { word: "人", reading: "ひと", en: "person", kr: "사람" },
+    { word: "九時", reading: "くじ", en: "nine o'clock", kr: "아홉 시" },
+    { word: "五時", reading: "ごじ", en: "five o'clock", kr: "다섯 시" },
+    { word: "銀行", reading: "ぎんこう", en: "bank", kr: "은행" },
+    { word: "銀行員", reading: "ぎんこういん", en: "bank clerk", kr: "은행원" },
+    { word: "病院", reading: "びょういん", en: "hospital", kr: "병원" },
+    { word: "医者", reading: "いしゃ", en: "doctor", kr: "의사" },
+    { word: "英語", reading: "えいご", en: "English", kr: "영어" },
+    { word: "勉強", reading: "べんきょう", en: "study", kr: "공부" },
+    { word: "駅", reading: "えき", en: "station", kr: "역" },
+    { word: "電話", reading: "でんわ", en: "telephone", kr: "전화" },
+    { word: "百円", reading: "ひゃくえん", en: "one hundred yen", kr: "백 엔" },
+    { word: "来週", reading: "らいしゅう", en: "next week", kr: "다음 주" },
+    { word: "朝", reading: "あさ", en: "morning", kr: "아침" },
+    { word: "本日", reading: "ほんじつ", en: "today (formal)", kr: "오늘" },
+    { word: "一日", reading: "いちにち", en: "a day", kr: "하루" },
+    { word: "働", reading: "はたら", en: "work (働く)", kr: "일하다" },
+    { word: "行", reading: "い", en: "go (行く)", kr: "가다" },
+    { word: "来", reading: "き", en: "come (来る)", kr: "오다" },
+    { word: "長", reading: "なが", en: "long (長い)", kr: "길다" },
+    { word: "大", reading: "おお", en: "big (大きな)", kr: "크다" },
+    { word: "出", reading: "で", en: "answer, go out (出る)", kr: "나가다, 받다" },
+    { word: "出", reading: "だ", en: "hand in (出す)", kr: "내다" },
+    { word: "待", reading: "ま", en: "wait (待つ)", kr: "기다리다" },
+    { word: "好", reading: "す", en: "like (好き)", kr: "좋아하다" }
+  ],
 
   // Town NPC greetings, keyed like ui.en[npc + "Talk"] (shown and spoken, not typed).
   town: {
