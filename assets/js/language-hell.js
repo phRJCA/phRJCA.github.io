@@ -8762,7 +8762,14 @@
     const howK = document.createElement("strong");
     howK.textContent = t("spellCast") + ": ";
     how.appendChild(howK);
-    how.appendChild(document.createTextNode(t("spellCastHow", { s: t("simplify") })));
+    // The chant to type: "Simplify", or in Japanese study its kana word with romaji.
+    const chant = objWord("Simplify");
+    const chantWord = isJa() && DATA_JA && DATA_JA.words && DATA_JA.words.Simplify;
+    const chantRomaji = !isKanaLine(chant) ? "" : (chantWord && chantWord.romaji) || ROMAJI.toRomaji(chant);
+    how.appendChild(document.createTextNode(t("spellCastHow", {
+      s: t("simplify"),
+      w: chantRomaji ? chant + " (" + chantRomaji + ")" : chant
+    })));
     els.bookInfo.appendChild(how);
     const where = document.createElement("p");
     where.className = "hell-book-help";
