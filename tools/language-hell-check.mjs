@@ -164,6 +164,70 @@ if (DATA_JA && DATA_JA.talks) {
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
 }
 
+// --- Japanese content (ja-content): what the engine block above does not cover --------
+// The romaji is the canonical hint (spaces between words allowed), the packs mirror
+// DATA.talks, text is kana (kanji only as 漢字[かな] after floor 1), {name} only in the tutor line.
+if (DATA_JA && DATA_JA.talks) {
+  const jt = DATA_JA.talks;
+  const KANA_ONLY = /^[ぁ-ゖァ-ヺー\s　、。！？「」・…]+$/;
+  const readings = (ja) => ja.replace(/[^\s\[\]]+\[([^\]]+)\]/g, "$1");
+  const extra = (e, where, opts) => {
+    if (!e || typeof e.ja !== "string" || typeof e.romaji !== "string") return;
+    const hasName = e.ja.includes("{name}");
+    check(!hasName || opts.name, `${where}: {name} only belongs in the tutor line`);
+    check(hasName === e.romaji.includes("{name}"), `${where}: {name} in only one of ja / romaji`);
+    const text = (opts.kanji ? readings(e.ja) : e.ja).split("{name}").join("");
+    check(KANA_ONLY.test(text), `${where}: "${e.ja}" is not kana and punctuation${opts.kanji ? " (kanji need [reading])" : ""}`);
+    check(/^[a-z' -]+$/.test(e.romaji.split("{name}").join("")), `${where}: romaji "${e.romaji}" has characters other than a-z ' - and spaces`);
+    const sub = (x) => x.split("{name}").join("bob");
+    const hint = ROMAJI.hintRomaji(sub(e.ja));
+    check(hint === sub(e.romaji).replace(/\s+/g, ""), `${where}: romaji "${e.romaji}" is not the canonical hint "${hint}"`);
+  };
+  const jaWarnings = [];
+  for (const talk of Object.keys(DATA.talks)) {
+    for (const fl of Object.keys(DATA.talks[talk])) {
+      const en = DATA.talks[talk][fl];
+      const ja = (jt[talk] || {})[fl];
+      check(Array.isArray(ja) && ja.length > 0, `DATA_JA: talks.${talk}[${fl}] missing (DATA.talks has it)`);
+      if (Array.isArray(ja)) check(Math.abs(ja.length - en.length) <= 2, `DATA_JA: talks.${talk}[${fl}] has ${ja.length} lines, English has ${en.length}`);
+    }
+  }
+  for (const talk of Object.keys(jt)) {
+    check(!!DATA.talks[talk], `DATA_JA: talks.${talk} is not a talk pack in DATA.talks`);
+    for (const fl of Object.keys(jt[talk])) {
+      check(!!(DATA.talks[talk] || {})[fl], `DATA_JA: talks.${talk}[${fl}] has no English floor to mirror`);
+      const lines = jt[talk][fl] || [];
+      lines.forEach((e, i) => extra(e, `DATA_JA ${talk} floor ${fl} #${i + 1}`, { kanji: Number(fl) > 1 }));
+      const firsts = lines.map((e) => (e && e.romaji ? e.romaji[0] : ""));
+      const dup = firsts.filter((c, i) => c && firsts.indexOf(c) !== i);
+      if (dup.length) jaWarnings.push(`${talk} floor ${fl}: lines share first letters ${[...new Set(dup)].join(", ")}`);
+    }
+  }
+  const avg = (ls) => ls.reduce((a, e) => a + ROMAJI.hintRomaji(e.ja).length, 0) / Math.max(1, ls.length);
+  if (jt.bub && jt.bub[2]) {
+    const others = Object.keys(jt).filter((k) => k !== "bub" && jt[k][2]).flatMap((k) => jt[k][2]);
+    check(avg(jt.bub[2]) > avg(others), "DATA_JA: Bub's lines should be longer than the other floor 2 lines");
+  }
+  check(!!DATA_JA.tutor, "DATA_JA: no tutor line");
+  if (DATA_JA.tutor) {
+    extra(DATA_JA.tutor, "DATA_JA tutor", { name: true });
+    check(DATA_JA.tutor.ja.includes("{name}"), "DATA_JA tutor: the practice line should contain {name}");
+  }
+  const words = DATA_JA.words || {};
+  const needWords = [...new Set([...Object.values(DATA.containers), ...DATA.shrines.map((s) => s.word), "Simplify"])];
+  for (const w of needWords) check(!!words[w], `DATA_JA: words.${w} missing (the game types it on objects or to cast)`);
+  for (const [w, e] of Object.entries(words)) extra(e, `DATA_JA word ${w}`, {});
+  for (const npc of TOWN_NPCS) {
+    const e = (DATA_JA.town || {})[npc + "Talk"];
+    check(!!e, `DATA_JA: town.${npc}Talk missing`);
+    if (e) {
+      checkJaEntry(e, `DATA_JA town ${npc}Talk`);
+      extra(e, `DATA_JA town ${npc}Talk`, {});
+    }
+  }
+  if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));
