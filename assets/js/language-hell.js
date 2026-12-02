@@ -111,6 +111,9 @@
   let run = newRun();
   let tutorStep = 0;
   let tutorTyped = "";
+  // Wrong-key flash on the targeted label (null target = the nearest labels).
+  let missFlash = 0;
+  let missMon = null;
   let leftPanel = null;
   let rightPanel = null;
   let bestiarySel = null;
@@ -3971,9 +3974,27 @@
     const done = displayPrefix(shown, tutorTyped);
     const line = els.tutor.querySelector(".hell-tutor-line");
     line.hidden = tutorStep !== 1;
-    line.querySelector(".is-done").textContent = done;
-    line.querySelector(".is-left").textContent = shown.slice(done.length);
+    // Split off the next letter to type (skipping punctuation) so it can be marked.
+    let ni = done.length;
+    while (ni < shown.length && /[^A-Za-z'\s]/.test(shown.charAt(ni))) ni += 1;
+    const nextEnd = ni < shown.length ? ni + 1 : ni;
+    line.querySelector(".is-done").textContent = shown.slice(0, ni);
+    line.querySelector(".is-next").textContent = shown.slice(ni, nextEnd);
+    line.querySelector(".is-left").textContent = shown.slice(nextEnd);
+    const meaning = els.tutor.querySelector(".hell-tutor-meaning");
+    const showMeaning = tutorStep === 1 && lang() !== "en";
+    meaning.hidden = !showMeaning;
+    meaning.textContent = showMeaning ? t("tutorMeaning", { name: hero.name }) : "";
+    const note = els.tutor.querySelector(".hell-tutor-note");
+    note.hidden = tutorStep !== 1;
+    note.textContent = t("tutorNote");
     applyLabels();
+  }
+  function tutorMissFlash() {
+    const line = els.tutor.querySelector(".hell-tutor-line");
+    line.classList.remove("is-miss");
+    void line.offsetWidth;
+    line.classList.add("is-miss");
   }
   function endTutorial() {
     hero.tutorialDone = true;
@@ -4000,6 +4021,7 @@
     const next = tutorTyped + e.key.toLowerCase();
     if (goal.indexOf(next) !== 0) {
       sfx.miss();
+      tutorMissFlash();
       return;
     }
     tutorTyped = next;
@@ -4113,9 +4135,16 @@
     if (!mon && !obj) {
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, typed.length);
       if (target) target.hurt = 0.12;
-      if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) sfx.miss();
+      if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
+        sfx.miss();
+        missFlash = 0.35;
+        missMon = target && typed ? target : null;
+      }
       return;
     }
+    // Switching targets mid-line: clear the old target's highlight so only one label shows progress.
+    if (target && target !== mon) target.typed = "";
+    if (objTarget && objTarget !== obj) objTarget.typed = "";
     if (mon) {
       objTarget = null;
       if (!typed) lockOn(mon);
@@ -7067,6 +7096,160 @@
     ctx.fillText(info.name, canvas.width / 2, y0 + Math.round(16 * scale));
   }
 
+  // Monster line labels. Clustered monsters used to stack their labels on top of each
+  // other; this lays them out so none overlap, keeps them on screen, and draws the
+  // current target last with an outline, a next-letter underline and a red flash on a
+  // wrong key. Runs inside render()'s zoomed world transform.
+  function drawMonsterLabels() {
+    const pad = 8;
+    const gap = 10;
+    const boxH = 22;
+    const hintH = 18;
+    const mainFont = "600 13px DM Sans, sans-serif";
+    const hintFont = "500 12px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    // Visible world-space rect under the zoom transform.
+    const halfW = canvas.width / 2 / zoom;
+    const halfH = canvas.height / 2 / zoom;
+    const viewL = canvas.width / 2 - halfW + 4;
+    const viewR = canvas.width / 2 + halfW - 4;
+    const viewT = canvas.height / 2 - halfH + 4;
+    const viewB = canvas.height / 2 + halfH - 4;
+    const labels = [];
+    monsters.forEach(function (m) {
+      if (!inReach(m)) return;
+      noteBestiary(m);
+      const p = iso(m.px, m.py);
+      const ax = p.x - cam.x + canvas.width / 2;
+      const ay = p.y - cam.y + canvas.height / 2 - 28;
+      const shown = displayOf(m.raw, hero.name);
+      const left = Math.max(1, (m.lines ? m.lines.length : 1) - (m.lineIndex || 0));
+      ctx.font = mainFont;
+      const textW = ctx.measureText(shown).width;
+      const dots = left > 1 ? Math.min(left, 5) : 0;
+      const badgeW = dots ? dots * 7 - 2 : 0;
+      const w = Math.min(canvas.width * 0.72 / zoom, pad * 2 + textW + (dots ? gap + badgeW : 0));
+      const hint = hintMode === "always" ? glossOf(m.raw) : "";
+      let hw = 0;
+      if (hint) {
+        ctx.font = hintFont;
+        hw = Math.min(canvas.width * 0.72 / zoom, ctx.measureText(hint).width + pad * 2);
+      }
+      const bw = Math.max(w, hw);
+      const bh = boxH + (hint ? hintH + 1 : 0);
+      const isTarget = m === target && !!m.typed;
+      const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
+      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hw: hw, bw: bw, bh: bh, isTarget: isTarget, d2: d2 });
+    });
+    if (!labels.length) return;
+    // Place the target first, then the nearest monsters; each label tries its natural
+    // spot, then steps up or down until it no longer overlaps one already placed.
+    labels.sort(function (a, b) { return (b.isTarget - a.isTarget) || a.d2 - b.d2; });
+    const placed = [];
+    function hits(x, y, w, h) {
+      for (let i = 0; i < placed.length; i += 1) {
+        const r = placed[i];
+        if (x < r.x + r.w + 3 && x + w + 3 > r.x && y < r.y + r.h + 2 && y + h + 2 > r.y) return true;
+      }
+      return false;
+    }
+    labels.forEach(function (L) {
+      const cx = Math.max(viewL + L.bw / 2, Math.min(viewR - L.bw / 2, L.ax));
+      const baseY = L.ay - 13;
+      const step = L.bh + 3;
+      let y = baseY;
+      for (let k = 0; k < 12; k += 1) {
+        const off = k === 0 ? 0 : (k % 2 ? -1 : 1) * Math.ceil(k / 2) * step;
+        const ty = Math.max(viewT, Math.min(viewB - L.bh, baseY + off));
+        if (!hits(cx - L.bw / 2, ty, L.bw, L.bh)) {
+          y = ty;
+          break;
+        }
+        if (k === 11) y = Math.max(viewT, Math.min(viewB - L.bh, baseY));
+      }
+      L.cx = cx;
+      L.y = y;
+      placed.push({ x: cx - L.bw / 2, y: y, w: L.bw, h: L.bh });
+    });
+    // Far labels first so the nearest and the target end up on top.
+    labels.sort(function (a, b) { return (a.isTarget - b.isTarget) || b.d2 - a.d2; });
+    labels.forEach(function (L) {
+      const m = L.m;
+      const x0 = L.cx - L.w / 2;
+      const y0 = L.y;
+      const flash = missFlash > 0 && (missMon === m || (!missMon && L.d2 < 9));
+      // Leader line when the label had to move away from its monster.
+      if (Math.abs(y0 + 13 - L.ay) > 6 || Math.abs(L.cx - L.ax) > 6) {
+        ctx.strokeStyle = "rgba(245,230,200,0.35)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(L.ax, L.ay + 14);
+        ctx.lineTo(Math.max(x0 + 4, Math.min(x0 + L.w - 4, L.ax)), y0 + (y0 + 11 < L.ay ? boxH : 0));
+        ctx.stroke();
+      }
+      ctx.fillStyle = flash ? "rgba(90,10,10,0.92)" : L.isTarget ? "rgba(6,22,18,0.94)" : "rgba(8,8,12,0.84)";
+      ctx.fillRect(x0, y0, L.w, boxH);
+      if (L.isTarget || flash) {
+        ctx.strokeStyle = flash ? "#f87171" : "#6ee7c5";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x0 + 0.75, y0 + 0.75, L.w - 1.5, boxH - 1.5);
+      }
+      const prefix = displayPrefix(L.shown, m.typed);
+      const textRight = L.w - pad - (L.dots ? gap + L.badgeW : 0);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0 + pad, y0, Math.max(0, textRight - pad), boxH);
+      ctx.clip();
+      ctx.font = mainFont;
+      ctx.textAlign = "left";
+      ctx.fillStyle = L.isTarget ? "#e8eaef" : "#b4bccb";
+      ctx.fillText(L.shown, x0 + pad, y0 + 17);
+      ctx.fillStyle = "#6ee7c5";
+      ctx.fillText(prefix, x0 + pad, y0 + 17);
+      if (L.isTarget && prefix.length < L.shown.length) {
+        // Underline the next letter to type.
+        let ni = prefix.length;
+        while (ni < L.shown.length && /[^A-Za-z'\s]/.test(L.shown.charAt(ni))) ni += 1;
+        if (ni < L.shown.length) {
+          const nx = x0 + pad + ctx.measureText(L.shown.slice(0, ni)).width;
+          const nw = ctx.measureText(L.shown.charAt(ni)).width;
+          ctx.fillStyle = flash ? "#f87171" : "#fde68a";
+          ctx.fillRect(nx, y0 + 19, nw, 2);
+        }
+      }
+      ctx.restore();
+      if (L.dots) {
+        // One dot per line still to type before the monster falls.
+        ctx.fillStyle = "#fbbf24";
+        let dx = x0 + L.w - pad - L.badgeW + 2.5;
+        for (let i = 0; i < L.dots; i += 1) {
+          ctx.beginPath();
+          ctx.arc(dx, y0 + boxH / 2, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          dx += 7;
+        }
+      }
+      if (L.hint) {
+        ctx.save();
+        ctx.font = hintFont;
+        ctx.textAlign = "center";
+        ctx.fillStyle = "rgba(8,8,12,0.78)";
+        ctx.fillRect(L.cx - L.hw / 2, y0 + boxH + 1, L.hw, hintH);
+        ctx.fillStyle = "#fde68a";
+        ctx.fillText(L.hint, L.cx, y0 + boxH + 14);
+        ctx.restore();
+      }
+      if (m.swap && m.swapLeft > 0) {
+        const tot = swapTime(m);
+        ctx.fillStyle = "#7f1d1d";
+        ctx.fillRect(x0, y0 + boxH - 3, L.w, 3);
+        ctx.fillStyle = "#f87171";
+        ctx.fillRect(x0, y0 + boxH - 3, L.w * Math.max(0, m.swapLeft / tot), 3);
+      }
+    });
+    ctx.font = mainFont;
+    ctx.textAlign = "center";
+  }
+
   function render() {
     ctx.fillStyle = "#070605";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -7210,93 +7393,7 @@
 
     ctx.textAlign = "center";
     ctx.font = "600 13px DM Sans, sans-serif";
-    monsters.forEach(function (m) {
-      if (!inReach(m)) return;
-      noteBestiary(m);
-      const p = iso(m.px, m.py);
-      const sx = p.x - cam.x + canvas.width / 2;
-      const sy = p.y - cam.y + canvas.height / 2 - 28;
-      const shown = displayOf(m.raw, hero.name);
-      const prefix = displayPrefix(shown, m.typed);
-      const left = Math.max(1, (m.lines ? m.lines.length : 1) - (m.lineIndex || 0));
-      const badge = left > 1 ? String(left) : "";
-      const pad = 8;
-      const gap = 12;
-      const textW = ctx.measureText(shown).width;
-      const badgeW = badge ? ctx.measureText(badge).width : 0;
-      const w = Math.min(canvas.width * 0.72, pad * 2 + textW + (badge ? gap + badgeW : 0));
-      const x0 = sx - w / 2;
-      ctx.fillStyle = "rgba(8,8,12,0.82)";
-      ctx.fillRect(x0, sy - 13, w, 22);
-      const textRight = w - pad - (badge ? gap + badgeW : 0);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x0 + pad, sy - 13, Math.max(0, textRight - pad), 22);
-      ctx.clip();
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#9aa3b2";
-      ctx.fillText(shown, x0 + pad, sy + 4);
-      ctx.fillStyle = "#6ee7c5";
-      ctx.fillText(prefix, x0 + pad, sy + 4);
-      ctx.restore();
-      if (badge) {
-        ctx.fillStyle = "#fbbf24";
-        ctx.textAlign = "right";
-        ctx.fillText(badge, x0 + w - pad, sy + 4);
-      }
-      const hint = hintMode === "always" ? glossOf(m.raw) : "";
-      if (hint) {
-        ctx.save();
-        ctx.textAlign = "center";
-        ctx.font = "500 12px DM Sans, sans-serif";
-        const hw = Math.min(canvas.width * 0.72, ctx.measureText(hint).width + pad * 2);
-        ctx.fillStyle = "rgba(8,8,12,0.7)";
-        ctx.fillRect(sx - hw / 2, sy + 13, hw, 18);
-        ctx.fillStyle = "#fde68a";
-        ctx.fillText(hint, sx, sy + 26);
-        ctx.restore();
-      }
-      if (m.swap && m.swapLeft > 0) {
-        const tot = swapTime(m);
-        ctx.fillStyle = "#7f1d1d";
-        ctx.fillRect(x0, sy + 9, w, 3);
-        ctx.fillStyle = "#f87171";
-        ctx.fillRect(x0, sy + 9, w * Math.max(0, m.swapLeft / tot), 3);
-      }
-    });
-    objects.forEach(function (o) {
-      if (!inReachObj(o)) return;
-      const p = iso(o.x, o.y);
-      const sx = p.x - cam.x + canvas.width / 2;
-      const sy = p.y - cam.y + canvas.height / 2 - 28;
-      const shown = displayOf(o.raw, hero.name);
-      const prefix = displayPrefix(shown, o.typed);
-      const pad = 8;
-      const textW = ctx.measureText(shown).width;
-      const w = Math.min(canvas.width * 0.72, pad * 2 + textW);
-      const x0 = sx - w / 2;
-      ctx.fillStyle = "rgba(8,8,12,0.82)";
-      ctx.fillRect(x0, sy - 13, w, 22);
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#9aa3b2";
-      ctx.fillText(shown, x0 + pad, sy + 4);
-      ctx.fillStyle = "#6ee7c5";
-      ctx.fillText(prefix, x0 + pad, sy + 4);
-    });
-    if (casting) {
-      const shown = displayOf(spellGoal || t("simplify"), hero.name);
-      const prefix = displayPrefix(shown, chant);
-      const pad = 8;
-      const textW = ctx.measureText(shown).width;
-      const w = Math.min(canvas.width * 0.72, Math.max(120, pad * 2 + textW));
-      ctx.fillStyle = "rgba(30,58,138,0.9)";
-      ctx.fillRect(hsx - w / 2, hsy - 46, w, 22);
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#93c5fd";
-      ctx.fillText(shown, hsx - w / 2 + pad, hsy - 30);
-      ctx.fillStyle = "#fff";
-      ctx.fillText(prefix, hsx - w / 2 + pad, hsy - 30);
-    }
+    // Effects first, so floating damage and "miss" text never hide the line to type.
     fx.forEach(function (f) {
       const p = iso(f.x, f.y);
       const sx = p.x - cam.x + canvas.width / 2;
@@ -7344,6 +7441,40 @@
       }
       ctx.globalAlpha = 1;
     });
+    drawMonsterLabels();
+    objects.forEach(function (o) {
+      if (!inReachObj(o)) return;
+      const p = iso(o.x, o.y);
+      const sx = p.x - cam.x + canvas.width / 2;
+      const sy = p.y - cam.y + canvas.height / 2 - 28;
+      const shown = displayOf(o.raw, hero.name);
+      const prefix = displayPrefix(shown, o.typed);
+      const pad = 8;
+      const textW = ctx.measureText(shown).width;
+      const w = Math.min(canvas.width * 0.72, pad * 2 + textW);
+      const x0 = sx - w / 2;
+      ctx.fillStyle = "rgba(8,8,12,0.82)";
+      ctx.fillRect(x0, sy - 13, w, 22);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#9aa3b2";
+      ctx.fillText(shown, x0 + pad, sy + 4);
+      ctx.fillStyle = "#6ee7c5";
+      ctx.fillText(prefix, x0 + pad, sy + 4);
+    });
+    if (casting) {
+      const shown = displayOf(spellGoal || t("simplify"), hero.name);
+      const prefix = displayPrefix(shown, chant);
+      const pad = 8;
+      const textW = ctx.measureText(shown).width;
+      const w = Math.min(canvas.width * 0.72, Math.max(120, pad * 2 + textW));
+      ctx.fillStyle = "rgba(30,58,138,0.9)";
+      ctx.fillRect(hsx - w / 2, hsy - 46, w, 22);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#93c5fd";
+      ctx.fillText(shown, hsx - w / 2 + pad, hsy - 30);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(prefix, hsx - w / 2 + pad, hsy - 30);
+    }
     ctx.restore();
     drawMap();
     drawMiniMap();
@@ -8485,6 +8616,7 @@
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016);
     last = ts;
     if (walkCool > 0) walkCool -= dt;
+    if (missFlash > 0) missFlash -= dt;
     if (toastTimer > 0) {
       toastTimer -= dt;
       if (toastTimer <= 0) els.toast.hidden = true;
@@ -8555,8 +8687,21 @@
   window.addEventListener("resize", resize);
   window.addEventListener("rjca:langchange", applyStaticUi);
 
+  // Bring the whole stage on screen when play starts: on short laptop screens the
+  // orbs and belt used to sit below the fold.
+  function fitStage() {
+    const r = stage.getBoundingClientRect();
+    const vh = window.innerHeight;
+    let dy = 0;
+    if (r.height + 16 <= vh) {
+      if (r.bottom > vh - 8) dy = r.bottom - vh + 8;
+      else if (r.top < 8) dy = r.top - 8;
+    } else dy = r.top - 8;
+    if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: "smooth" });
+  }
   document.getElementById("btn-new").addEventListener("click", function () {
     unlockAudio();
+    fitStage();
     showOverlay("create");
     statBlock(els.createStats, false);
     els.name.focus();
@@ -8570,6 +8715,7 @@
     run = newRun();
     enterLevel(0);
     if (!hero.tutorialDone) startTutorial();
+    fitStage();
   });
   document.getElementById("btn-continue").addEventListener("click", function () {
     unlockAudio();
@@ -8587,6 +8733,7 @@
         hero.py = py;
       }
     } else enterLevel(0, { x: hero.x, y: hero.y });
+    fitStage();
   });
   els.mute.addEventListener("click", function () {
     unlockAudio();
