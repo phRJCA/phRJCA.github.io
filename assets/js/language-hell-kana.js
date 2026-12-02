@@ -7,6 +7,7 @@
   const STUDY_KEY = "rjca-language-hell-study";
   const NPC = "scribe";
   const SOUND_BASE = "/assets/audio/language-hell/kana/";
+  const WORD_SOUND_BASE = "/assets/audio/language-hell/kana-words/";
 
   // Hiragana rows in teaching order. Each kana: [kana, canonical Hepburn, other accepted spellings...].
   // The canonical romaji is also the sound clip name (kana/<romaji>.mp3).
@@ -150,30 +151,34 @@
   }
 
   // --- Kanji -----------------------------------------------------------------------
-  // Beginner kanji from the floor-2 lines. ja-content provides LANGUAGE_HELL_DATA_JA.kanji as
-  // [{ kanji, reading, en, kr }] (reading in kana); until then this placeholder is used.
-  const KANJI_PLACEHOLDER = [
-    ["人", "ひと", "person", "사람"],
-    ["山", "やま", "mountain", "산"],
-    ["水", "みず", "water", "물"],
-    ["火", "ひ", "fire", "불"]
-  ];
+  // Kanji words from the floor-2 lines: LANGUAGE_HELL_DATA_JA.kanji = [{ word, reading, en, kr }]
+  // (ja-mode/KANJI.md). One entry per (word, reading) pair there; here a word with two readings
+  // (何 なに / なん, 出 で / だ) is one card that accepts either. Entry: [word, reading, en, kr, readings].
+  // Verb and adjective stems (働 はたら) are listed as the kanji part only; the meaning names the
+  // whole word (work (働く)).
   let kanjiCache = null;
   function kanjiList() {
     if (kanjiCache) return kanjiCache;
-    const src = window.LANGUAGE_HELL_DATA_JA && window.LANGUAGE_HELL_DATA_JA.kanji;
-    let list = [];
-    if (Array.isArray(src)) {
-      src.forEach(function (e) {
-        const row = Array.isArray(e) ? e : e && [e.kanji, e.reading, e.en, e.kr];
-        if (row && typeof row[0] === "string" && row[0] && typeof row[1] === "string" && row[1] && !UNIT[row[0]]) {
-          if (!list.some(function (x) { return x[0] === row[0]; })) list.push([row[0], row[1], row[2] || "", row[3] || ""]);
-        }
-      });
-    }
-    if (!list.length) list = KANJI_PLACEHOLDER;
-    kanjiCache = { list: list, by: {} };
-    list.forEach(function (e) { kanjiCache.by[e[0]] = e; });
+    const data = window.LANGUAGE_HELL_DATA_JA;
+    const src = data && Array.isArray(data.kanji) ? data.kanji : [];
+    const list = [];
+    const by = {};
+    src.forEach(function (e) {
+      const word = e && (e.word || e.kanji);
+      const reading = e && e.reading;
+      if (typeof word !== "string" || !word || typeof reading !== "string" || !reading || UNIT[word]) return;
+      let row = by[word];
+      if (!row) {
+        row = [word, reading, e.en || "", e.kr || "", []];
+        by[word] = row;
+        list.push(row);
+      } else {
+        if (e.en && row[2].split(" / ").indexOf(e.en) < 0) row[2] += " / " + e.en;
+        if (e.kr && row[3].split(" / ").indexOf(e.kr) < 0) row[3] += " / " + e.kr;
+      }
+      if (row[4].indexOf(reading) < 0) row[4].push(reading);
+    });
+    kanjiCache = { list: list, by: by };
     return kanjiCache;
   }
   function kanjiOf(u) {
@@ -182,9 +187,23 @@
   function kanjiChars() {
     return kanjiList().list.map(function (e) { return e[0]; });
   }
-  // A kanji opens once every kana in its reading is learned.
+  // Any listed reading of the word is right.
+  function judgeKanji(kj, typed) {
+    let part = false;
+    for (let i = 0; i < kj[4].length; i += 1) {
+      const j = judgeWord(kj[4][i], typed);
+      if (j === "ok") return "ok";
+      if (j === "part") part = true;
+    }
+    return part ? "part" : "no";
+  }
+  // "なに nani / なん nan"
+  function kanjiAnswer(kj) {
+    return kj[4].map(function (r) { return r + " " + wordRomaji(r); }).join(" / ");
+  }
+  // A kanji word opens once every kana in its readings is learned.
   function openKanji() {
-    return kanjiList().list.filter(function (e) { return wordKnown(e[1]); }).map(function (e) { return e[0]; });
+    return kanjiList().list.filter(function (e) { return e[4].every(wordKnown); }).map(function (e) { return e[0]; });
   }
   function knownKanji() {
     return kanjiChars().filter(learned);
@@ -209,15 +228,28 @@
   function accepts(unit) {
     return UNIT[unit] ? UNIT[unit].accept.slice() : [];
   }
-  // Kana: <romaji>.mp3. Kanji and practice words: words/<romaji of the reading>.mp3
-  // (not recorded yet; a missing clip is silent and remembered by the host).
+  // Kana: kana/<romaji>.mp3. Practice words and kanji words: kana-words/<slug>.mp3, where slug is
+  // ja-engine's ROMAJI.clipSlug of the reading in kana (ケーキ -> keeki), the name ja-voices bakes.
+  // A kanji word with two readings plays its first. A missing clip is silent (remembered by the host).
   function soundUrl(unit) {
     const r = romajiOf(unit);
     if (r) return SOUND_BASE + r.replace(/[^a-z]/g, "") + ".mp3";
-    const kj = kanjiOf(unit);
-    const reading = kj ? kj[1] : unit && tokens(unit).length ? unit : "";
-    const w = reading ? wordRomaji(reading).replace(/[^a-z]/g, "") : "";
-    return w ? SOUND_BASE + "words/" + w + ".mp3" : "";
+    return wordSoundUrl(unit);
+  }
+  // A practice word or kanji word (always its word clip, even a one-kana word like て).
+  function wordSoundUrl(word) {
+    const kj = kanjiOf(word);
+    const reading = kj ? kj[1] : word && tokens(word).length ? word : "";
+    const slug = reading ? wordSlug(reading) : "";
+    return slug ? WORD_SOUND_BASE + slug + ".mp3" : "";
+  }
+  function wordSlug(kana) {
+    const R = window.LANGUAGE_HELL_ROMAJI;
+    if (R && typeof R.clipSlug === "function") {
+      try { return String(R.clipSlug(kana) || ""); } catch (err) { /* fall through */ }
+    }
+    // Without ja-engine (the node check): same shape, ー as the vowel before it.
+    return wordRomaji(kana).replace(/([aeiou])-/g, "$1$1").replace(/[^a-z]/g, "");
   }
   function progress() {
     const n = ALL.filter(learned).length;
@@ -376,8 +408,17 @@
   }
 
   // True when every kana in a line is learned (ASCII such as the hero's name is ignored).
+  // Kanji with a reading (仕事[しごと]) show only the kanji on screen, so a line is known only when
+  // each such word is learned in the Kanji tab; the rest of the line is checked kana by kana.
+  const RUBY = /([\u4e00-\u9fff々〆ヶ]+)\[([ぁ-ゖ]+)\]/g;
   function knowsLine(text) {
-    return tokens(text).every(isKnown);
+    const s = String(text || "");
+    let ok = true;
+    const rest = s.replace(RUBY, function (all, base) {
+      if (!learned(base)) ok = false;
+      return "";
+    });
+    return ok && tokens(rest).every(isKnown);
   }
 
   function wordKnown(word) {
@@ -516,7 +557,7 @@
 
   function play(unit) {
     if (!unit) return;
-    const url = soundUrl(unit);
+    const url = drill && drill.words ? wordSoundUrl(unit) : soundUrl(unit);
     if (url && host && host.playUrl) {
       try { host.playUrl(url); } catch (err) { /* silent */ }
     }
@@ -646,7 +687,7 @@
     if (!drill.cur) return;
     const v = els.input.value;
     const kj = kanjiOf(drill.cur);
-    const j = drill.words ? judgeWord(drill.cur, v) : kj ? judgeWord(kj[1], v) : judge(drill.cur, v);
+    const j = drill.words ? judgeWord(drill.cur, v) : kj ? judgeKanji(kj, v) : judge(drill.cur, v);
     if (j === "ok") {
       answer(true);
       return;
@@ -868,8 +909,7 @@
     const u = drill.cur;
     const kj = kanjiOf(u);
     if (drill.kanji) {
-      const open = openKanji().length;
-      els.lesson.textContent = t("kanjiHead", { n: open, m: kanjiList().list.length });
+      els.lesson.textContent = t("kanjiHead", { n: knownKanji().length, m: kanjiList().list.length });
     } else {
       els.lesson.textContent = drill.review ? t("kanaReviewHead") : t("kanaLearning", { row: rowLabel(drill.row) });
     }
@@ -885,7 +925,7 @@
     }
     const info = kj ? { romaji: wordRomaji(kj[1]) } : UNIT[u];
     // Kanji: the answer shows its reading in kana with the romaji ("やま yama").
-    const ansText = kj ? kj[1] + " " + info.romaji : altText(u);
+    const ansText = kj ? kanjiAnswer(kj) : altText(u);
     els.big.textContent = u;
     if (kj) {
       els.big.removeAttribute("title");
@@ -904,7 +944,7 @@
       if (drill.gain === "learned") hint += " " + t("kanaGainLearned", { k: u });
       else if (drill.gain === "review") hint += " " + t("kanaGainReview", { w: whenText(INTERVAL[peek(u).b]) });
     } else if (drill.missed) hint = missText(ansText, info.romaji);
-    else if (drill.intro && kj) hint = t("kanjiNew", { r: kj[1], k: info.romaji });
+    else if (drill.intro && kj) hint = t("kanjiNew", { r: kj[4].join(" / "), k: info.romaji });
     else if (drill.intro) hint = t("kanaNew", { r: info.romaji, k: info.romaji });
     else hint = t(kj ? "kanjiAsk" : "kanaAsk");
     els.hint.textContent = hint;
@@ -963,7 +1003,7 @@
       const k = el("span", "hell-kana-cell-k", e[0]);
       k.lang = "ja";
       c.appendChild(k);
-      const r = el("span", "hell-kana-cell-r", e[1]);
+      const r = el("span", "hell-kana-cell-r", e[4].join("・"));
       r.lang = "ja";
       c.appendChild(r);
       c.title = meaningOfKanji(e);
@@ -1152,6 +1192,7 @@
     wordRomaji: wordRomaji,
     judge: judge,
     soundUrl: soundUrl,
+    wordSoundUrl: wordSoundUrl,
     progress: progress
   };
 })();
