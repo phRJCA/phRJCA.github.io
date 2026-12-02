@@ -77,6 +77,7 @@
     dead: document.getElementById("overlay-dead"),
     won: document.getElementById("overlay-won"),
     tutor: document.getElementById("overlay-tutor"),
+    kana: document.getElementById("overlay-kana"),
     summary: document.getElementById("overlay-summary"),
     talkName: document.getElementById("talk-name"),
     talkBody: document.getElementById("talk-body"),
@@ -190,6 +191,8 @@
     Object.keys(DATA_JA.words || {}).forEach(function (w) { add(DATA_JA.words[w]); });
   })();
   const SPEAK = window.LANGUAGE_HELL_SPEAK || null;
+  // Kana school (Learn Japanese only): see language-hell-kana.js.
+  const KANA = window.LANGUAGE_HELL_KANA || null;
   const GLOSS = I18N.gloss;
   const HINT_MODES = ["always", "after", "off"];
   let hintMode = "always";
@@ -922,6 +925,32 @@
     }).catch(function () {
       clipMiss[url] = true;
       return null;
+    });
+  }
+
+  // One sound by URL (kana school); silent when muted or the file is missing.
+  function playUrl(url, vol) {
+    if (!url || muted || clipMiss[url]) return;
+    stopClipPlay();
+    const tok = clipTok;
+    const go = function (buf) {
+      if (buf && tok === clipTok && !muted) playClipBuf(buf, vol);
+    };
+    if (clipCache[url]) {
+      go(clipCache[url]);
+      return;
+    }
+    fetch(url).then(function (res) {
+      if (!res.ok) throw new Error("miss");
+      return res.arrayBuffer();
+    }).then(function (raw) {
+      if (!unlockAudio()) return null;
+      return audioCtx.decodeAudioData(raw.slice(0));
+    }).then(function (buf) {
+      if (buf) clipCache[url] = buf;
+      go(buf);
+    }).catch(function () {
+      clipMiss[url] = true;
     });
   }
 
@@ -1683,7 +1712,7 @@
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
         tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
-        dlvl: hero.dlvl, seed: hero.seed,
+        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       }));
     } catch (err) { /* ignore */ }
@@ -1736,6 +1765,7 @@
       h.tutorialDone = raw.tutorialDone !== undefined ? !!raw.tutorialDone : true;
       h.bossDefeated = !!raw.bossDefeated;
       if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
+      if (raw.kana && typeof raw.kana === "object") h.kana = raw.kana;
       if (raw.stats && typeof raw.stats === "object") {
         h.stats = { lines: raw.stats.lines | 0, kills: raw.stats.kills | 0, spoken: raw.stats.spoken | 0 };
       }
@@ -1789,14 +1819,14 @@
   }
 
   function showOverlay(id) {
-    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary"];
+    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary", "kana"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary"].forEach(function (k) {
+      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
       // Death, trial-complete and talk cards: put focus on the main button so Enter
@@ -2149,7 +2179,7 @@
     if (dlvl === 0) {
       dungeonMem = {};
       drops = [];
-      level = GEN.createTown();
+      level = GEN.createTown(KANA ? KANA.townOpts() : null);
       hero.dlvl = 0;
       let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
       let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
@@ -3465,6 +3495,10 @@
 
   function talkTo(npc) {
     if (!npc) return;
+    if (KANA && npc.id === KANA.NPC) {
+      openKanaSchool();
+      return;
+    }
     pendingTalk = null;
     if (npc.id === "healer") healFull(true);
     if (npc.id === "herbalist") fillMana();
@@ -3479,6 +3513,15 @@
     sfx.talkOpen();
     speakLine((UI.en && UI.en[npc.id + "Talk"]) || t(npc.id + "Talk"), npc.id);
     fillTalk();
+  }
+
+  function openKanaSchool() {
+    pendingTalk = null;
+    showMap = false;
+    mode = "kana";
+    showOverlay("kana");
+    sfx.talkOpen();
+    KANA.open();
   }
 
   function npcAt(tx, ty) {
@@ -4294,6 +4337,7 @@
       tutorKey(e);
       return;
     }
+    if (mode === "kana") return;
     if (mode === "summary") {
       if (e.key === "Escape" || e.key === "Enter") {
         e.preventDefault();
@@ -4862,6 +4906,7 @@
     if (label === "innSign") return 54;
     if (label === "smithSign") return 26;
     if (label === "herbalistSign") return 18;
+    if (label === "schoolSign") return 24;
     return 30;
   }
 
@@ -4873,6 +4918,7 @@
       if (b && b.label === "smithSign") return { top: "#6a5a4a", left: "#4a3a2c", right: "#2e2418", mortar: "#14100c", courses: 2, wood: false };
       if (b && b.label === "innSign") return { top: "#b88860", left: "#9a6848", right: "#6a4430", mortar: "#3a2818", courses: 3, wood: true, stories: 2, inn: true };
       if (b && b.label === "herbalistSign") return { top: "#5a4a30", left: "#3a2c18", right: "#241810", mortar: "#100c08", courses: 5, wood: true, hut: true };
+      if (b && b.label === "schoolSign") return { top: "#e4dccb", left: "#cfc6b2", right: "#a39a86", mortar: "#3a2c1c", courses: 1, wood: true };
       return { top: "#c4a882", left: "#8a6a48", right: "#5c4630", mortar: "#3a2c1c", courses: 3, wood: true };
     }
     return { top: "#8a8490", left: "#524c5c", right: "#322e3a", mortar: "#1a1620", courses: 3, wood: false };
@@ -5534,6 +5580,7 @@
     if (b.label === "healerSign") { a = "#5a6878"; c = "#343e4a"; }
     if (b.label === "innSign") { a = "#8a3a28"; c = "#5c2018"; }
     if (b.label === "herbalistSign") { a = "#4a3a24"; c = "#2a1c10"; }
+    if (b.label === "schoolSign") { a = "#3a4658"; c = "#232b38"; }
     if (cathedral) {
       drawCathedralRoof(b);
     } else {
@@ -5597,7 +5644,25 @@
         }
         drawHerbalistCauldron(b);
       }
+      if (b.label === "schoolSign" && !b.nosign) drawSchoolBoard(roof);
     }
+  }
+
+  // Kana school: a small ink board with one kana on the ridge.
+  function drawSchoolBoard(roof) {
+    const x = (roof.r1.x + roof.r2.x) / 2;
+    const y = (roof.r1.y + roof.r2.y) / 2 - 6;
+    ctx.fillStyle = "#2a1c10";
+    ctx.fillRect(x - 1.5, y - 4, 3, 6);
+    ctx.fillStyle = "#f1e8d2";
+    ctx.strokeStyle = "#2a1c10";
+    ctx.lineWidth = 2;
+    ctx.fillRect(x - 10, y - 24, 20, 20);
+    ctx.strokeRect(x - 10, y - 24, 20, 20);
+    ctx.fillStyle = "#a8323a";
+    ctx.font = "600 14px \"Noto Sans JP\", sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("あ", x, y - 9);
   }
 
   function drawHerbalistCauldron(b) {
@@ -6472,7 +6537,8 @@
       healer: { body: "#3d6a4a", pants: "#244030", hood: "#2d5a3c", staff: "#e8dcc0", face: -1 },
       inn: { body: "#8a3a28", pants: "#3a2018", belt: "#c9a227", face: 1 },
       chronicler: { body: "#6a6458", pants: "#3a3830", hood: "#4a463c", book: true, beard: "#d9d0c4", face: -1 },
-      herbalist: { body: "#5c3d6a", pants: "#3a243a", hood: "#4a2d58", staff: "#7dcea0", face: -1 }
+      herbalist: { body: "#5c3d6a", pants: "#3a243a", hood: "#4a2d58", staff: "#7dcea0", face: -1 },
+      scribe: { body: "#2e4468", pants: "#1a2436", apron: "#e8e0cc", belt: "#a8323a", book: true, face: 1 }
     }[n.id] || { body: n.color || "#c4b49a", face: -1 };
     drawPerson(s.x, s.y, looks);
   }
@@ -7953,6 +8019,12 @@
       }
       e = level.guideEntry;
       label = t("cathedral");
+      // Learn Japanese: new players are pointed to the kana school first.
+      const school = KANA ? KANA.guide(level) : null;
+      if (school) {
+        e = school;
+        label = school.label;
+      }
     } else {
       // In the cathedral, point to the stairs down once the hero has seen them
       // (not on the last trial floor, where they are blocked).
@@ -8418,6 +8490,7 @@
     fillSettings();
     els.tutor.querySelector("h2").textContent = t("chroniclerName");
     els.tutor.querySelector(".hell-card-lead").textContent = t(tutorStep === 2 ? "tutorStep2" : "tutorStep1");
+    if (tutorStep === 2 && KANA && KANA.active()) els.tutor.querySelector(".hell-card-lead").textContent = t("kanaTutorStep2");
     document.getElementById("btn-tutor").textContent = t(tutorStep === 2 ? "tutorGo" : "tutorSkip");
   }
 
@@ -9580,6 +9653,21 @@
     hero.mana = hero.maxMana;
     enterLevel(0, { x: hero.townX, y: hero.townY });
   });
+
+  if (KANA) {
+    KANA.init({
+      t: t,
+      hero: function () { return hero; },
+      save: save,
+      playUrl: playUrl,
+      sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
+      onClose: function () {
+        mode = "play";
+        showOverlay(null);
+        refreshHud();
+      }
+    });
+  }
 
   const saved = loadSave();
   document.getElementById("btn-continue").hidden = !saved;

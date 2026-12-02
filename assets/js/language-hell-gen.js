@@ -705,7 +705,9 @@
     }
   }
 
-  function createTown() {
+  // opts.school: add the kana school hut and its scribe (Learn Japanese only).
+  function createTown(opts) {
+    const school = !!(opts && opts.school);
     const w = 40;
     const h = 40;
     const kind = grid(w, KIND.dirt);
@@ -745,6 +747,13 @@
     rect(kind, 14, 23, 3, 2, KIND.building);
     mark(16, 24, KIND.door);
 
+    // Kana school — small 3×2 hut south-east of the plaza on its own yard.
+    if (school) {
+      rect(kind, 23, 24, 5, 4, KIND.floor);
+      rect(kind, 24, 25, 3, 2, KIND.building);
+      mark(26, 26, KIND.door);
+    }
+
     // Healer — east of plaza, 3 tiles higher, on a 2-wide spur.
     rect(kind, 23, 16, 5, 5, KIND.building);
     rect(kind, 24, 20, 3, 2, KIND.building);
@@ -761,6 +770,26 @@
       [1, 10], [14, 3], [18, 2], [34, 10], [36, 16], [36, 26],
       [34, 34], [6, 30], [4, 26], [12, 35], [26, 34], [30, 33], [1, 22]
     ];
+    const npcs = [
+      { id: "smith", x: 19, y: 20, color: "#c4a070" },
+      { id: "healer", x: 25, y: 22, color: "#7dcea0" },
+      { id: "inn", x: 9, y: 18, color: "#d4a017" },
+      { id: "chronicler", x: 20, y: 23, color: "#c4b49a" }, // SE well tile; drawn above the well
+      { id: "herbalist", x: 17, y: 24, color: "#9a7ab8" }
+    ];
+    const buildings = [
+      { x: 18, y: 17, w: 3, h: 3, label: "smithSign" },
+      { x: 23, y: 16, w: 5, h: 5, label: "healerSign" },
+      { x: 24, y: 20, w: 3, h: 2, label: "healerSign", nosign: true },
+      { x: 5, y: 17, w: 4, h: 3, label: "innSign" },
+      { x: 7, y: 1, w: 5, h: 8, label: "cathedral" },
+      { x: 14, y: 23, w: 3, h: 2, label: "herbalistSign" },
+      { x: 19, y: 22, w: 2, h: 2, label: "well" }
+    ];
+    if (school) {
+      npcs.push({ id: "scribe", x: 27, y: 26, color: "#3a5a8a" });
+      buildings.push({ x: 24, y: 25, w: 3, h: 2, label: "schoolSign" });
+    }
     return {
       w: w,
       h: h,
@@ -768,22 +797,8 @@
       up: null,
       down: { x: 9, y: 8 },
       start: { x: 21, y: 24 },
-      npcs: [
-        { id: "smith", x: 19, y: 20, color: "#c4a070" },
-        { id: "healer", x: 25, y: 22, color: "#7dcea0" },
-        { id: "inn", x: 9, y: 18, color: "#d4a017" },
-        { id: "chronicler", x: 20, y: 23, color: "#c4b49a" }, // SE well tile; drawn above the well
-        { id: "herbalist", x: 17, y: 24, color: "#9a7ab8" }
-      ],
-      buildings: [
-        { x: 18, y: 17, w: 3, h: 3, label: "smithSign" },
-        { x: 23, y: 16, w: 5, h: 5, label: "healerSign" },
-        { x: 24, y: 20, w: 3, h: 2, label: "healerSign", nosign: true },
-        { x: 5, y: 17, w: 4, h: 3, label: "innSign" },
-        { x: 7, y: 1, w: 5, h: 8, label: "cathedral" },
-        { x: 14, y: 23, w: 3, h: 2, label: "herbalistSign" },
-        { x: 19, y: 22, w: 2, h: 2, label: "well" }
-      ],
+      npcs: npcs,
+      buildings: buildings,
       trees: trees,
       monsters: [],
       doors: collectDoors(kind, true),

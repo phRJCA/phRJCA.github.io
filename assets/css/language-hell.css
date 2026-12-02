@@ -1917,3 +1917,339 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Kana school (Learn Japanese): drills, row picker and chart. */
+.hell-kana {
+  width: min(42rem, 100%);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Title, tabs and buttons stay put; the drill, rows or chart scroll between them. */
+.hell-kana-body {
+  display: grid;
+  gap: 0.7rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 0 0.8rem;
+  overflow: auto;
+}
+
+.hell-kana .quiz-actions {
+  flex: none;
+}
+
+@media (min-width: 640px) {
+  .hell-kana-body {
+    grid-template-columns: minmax(0, 1fr) 14.5rem;
+    align-items: start;
+  }
+
+  .hell-kana-chart {
+    grid-column: 1 / -1;
+  }
+}
+
+.hell-kana-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.hell-kana-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.hell-kana-tabs {
+  display: flex;
+  gap: 0.3rem;
+  margin: 0.1rem 0 0.6rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.hell-kana-tabs button {
+  flex: 1 1 0;
+  padding: 0.35rem 0.4rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: 600 0.85rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  cursor: pointer;
+}
+
+.hell-kana-tabs button.is-on {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.hell-kana-rows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.hell-kana-rows[hidden],
+.hell-kana-drill[hidden],
+.hell-kana-chart[hidden],
+.hell-kana-banner[hidden] {
+  display: none;
+}
+
+.hell-kana-group {
+  flex-basis: 100%;
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hell-kana-row {
+  min-width: 2.1rem;
+  min-height: 1.95rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 8, 12, 0.55);
+  color: var(--text);
+  font: 600 1rem "Noto Sans JP", sans-serif;
+  cursor: pointer;
+}
+
+.hell-kana-row.is-done {
+  border-color: rgba(110, 231, 197, 0.45);
+  color: var(--accent);
+}
+
+.hell-kana-row.is-on {
+  border-color: #fde68a;
+  box-shadow: 0 0 0 1px #fde68a inset;
+  color: #fde68a;
+}
+
+.hell-kana-row:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.hell-kana-drill {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.7rem 0.6rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.hell-kana-lesson {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.hell-kana-banner {
+  margin: 0;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(212, 160, 23, 0.16);
+  border: 1px solid rgba(212, 160, 23, 0.45);
+  color: #fde68a;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hell-kana-big {
+  display: grid;
+  place-items: center;
+  min-width: 6.2rem;
+  height: 6.2rem;
+  padding: 0 0.6rem;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  background: #f1e8d2;
+  color: #1a1208;
+  font: 600 3.9rem/1 "Noto Sans JP", sans-serif;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.hell-kana-big.is-combo {
+  font-size: 3rem;
+}
+
+.hell-kana-big.is-right {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(110, 231, 197, 0.35);
+}
+
+.hell-kana-big.is-wrong {
+  border-color: #f87171;
+}
+
+.hell-kana-big.is-miss {
+  animation: hell-tutor-miss 0.32s ease-out;
+}
+
+.hell-kana-hint {
+  margin: 0;
+  min-height: 1.4em;
+  color: var(--text);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+.hell-kana-hint.is-new {
+  color: #fde68a;
+}
+
+.hell-kana-hint.is-right {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.hell-kana-hint.is-wrong {
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+.hell-kana-input {
+  width: min(11rem, 100%);
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(8, 8, 12, 0.75);
+  color: var(--text);
+  font: 600 1.2rem "DM Sans", sans-serif;
+  text-align: center;
+  letter-spacing: 0.06em;
+}
+
+.hell-kana-dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.hell-kana-dot {
+  min-width: 1.7rem;
+  padding: 0.1rem 0.25rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.4);
+  font: 600 0.9rem "Noto Sans JP", sans-serif;
+  text-align: center;
+}
+
+.hell-kana-dot.is-learning {
+  color: #fde68a;
+  border-color: rgba(253, 230, 138, 0.4);
+}
+
+.hell-kana-dot.is-known {
+  color: var(--accent);
+  border-color: rgba(110, 231, 197, 0.45);
+}
+
+.hell-kana-dot.is-cur {
+  box-shadow: 0 0 0 1px #fff inset;
+}
+
+.hell-kana-chart {
+  margin: 0;
+}
+
+.hell-kana-chart-note {
+  margin: 0 0 0.5rem;
+}
+
+.hell-kana-chart-h {
+  margin: 0.6rem 0 0.35rem;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+
+.hell-kana-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.22rem;
+  margin: 0 0 0.45rem;
+}
+
+.hell-kana-grid.is-combo {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hell-kana-cell {
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  padding: 0.2rem 0.1rem;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 8, 12, 0.5);
+  color: rgba(255, 255, 255, 0.55);
+  cursor: pointer;
+}
+
+.hell-kana-cell.is-blank {
+  border-color: transparent;
+  background: none;
+  cursor: default;
+}
+
+.hell-kana-cell.is-locked {
+  opacity: 0.4;
+}
+
+.hell-kana-cell.is-learning {
+  border-color: rgba(253, 230, 138, 0.4);
+  color: #fde68a;
+}
+
+.hell-kana-cell.is-known {
+  border-color: rgba(110, 231, 197, 0.5);
+  background: rgba(110, 231, 197, 0.1);
+  color: var(--accent);
+}
+
+.hell-kana-cell-k {
+  font: 600 1.15rem/1.2 "Noto Sans JP", sans-serif;
+}
+
+.hell-kana-cell-r {
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+@media (max-width: 560px) {
+  .hell-kana-big {
+    min-width: 5.4rem;
+    height: 5.4rem;
+    font-size: 3.4rem;
+  }
+
+  .hell-kana-big.is-combo {
+    font-size: 2.6rem;
+  }
+
+  .hell-kana-drill {
+    padding: 0.6rem 0.5rem;
+  }
+
+  .hell-kana-row {
+    min-width: 2rem;
+    min-height: 1.9rem;
+    font-size: 0.9rem;
+  }
+}

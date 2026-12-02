@@ -18,7 +18,7 @@ const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
 const sandbox = vm.createContext({ window });
-for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js"]) {
+for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }
 const DATA = window.LANGUAGE_HELL_DATA;
@@ -26,6 +26,7 @@ const GEN = window.LANGUAGE_HELL_GEN;
 const I18N = window.LANGUAGE_HELL_I18N;
 const ROMAJI = window.LANGUAGE_HELL_ROMAJI;
 const DATA_JA = window.LANGUAGE_HELL_DATA_JA;
+const KANA = window.LANGUAGE_HELL_KANA;
 
 const failures = [];
 let checks = 0;
@@ -162,6 +163,46 @@ if (DATA_JA && DATA_JA.talks) {
   }
   if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
+// --- Kana school (Learn Japanese) ------------------------------------------------
+{
+  const scripts = { hira: /^[\u3041-\u3096]+$/, kata: /^[\u30a1-\u30f6]+$/ };
+  const seen = new Set();
+  for (const script of ["hira", "kata"]) {
+    const rows = KANA.ROWS.filter((r) => r.script === script);
+    const count = (g) => rows.filter((r) => r.group === g).reduce((n, r) => n + r.units.length, 0);
+    check(count("basic") === 46, `kana ${script}: ${count("basic")} basic kana, want 46`);
+    check(count("voiced") === 25, `kana ${script}: ${count("voiced")} voiced kana, want 25`);
+    check(count("combo") === 33, `kana ${script}: ${count("combo")} combined kana, want 33`);
+    for (const r of rows) {
+      for (const u of r.units) {
+        const info = KANA.UNITS[u];
+        check(scripts[script].test(u), `kana ${u}: not ${script}`);
+        check(!seen.has(u), `kana ${u}: listed twice`);
+        seen.add(u);
+        check(info.accept[0] === info.romaji, `kana ${u}: canonical romaji is not the first accepted spelling`);
+        for (const a of info.accept) {
+          check(/^[a-z']+$/.test(a), `kana ${u}: bad spelling "${a}"`);
+          check(KANA.judge(u, a) === "ok", `kana ${u}: "${a}" not accepted`);
+        }
+        check(/^\/assets\/audio\/language-hell\/kana\/[a-z]+\.mp3$/.test(KANA.soundUrl(u)), `kana ${u}: bad sound url`);
+      }
+    }
+  }
+  for (const [small, base] of Object.entries(KANA.TAUGHT_BY)) check(!!KANA.UNITS[base], `kana: ${small} taught by unknown ${base}`);
+  // The school hut and scribe exist only when asked for, and the scribe can be reached.
+  const plain = GEN.createTown();
+  check(!plain.npcs.some((n) => n.id === KANA.NPC), "town: scribe shows up without the school option");
+  check(!plain.buildings.some((b) => b.label === "schoolSign"), "town: school hut shows up without the school option");
+  const town = GEN.createTown({ school: true });
+  const scribe = town.npcs.find((n) => n.id === KANA.NPC);
+  check(!!scribe, "town: no scribe with the school option");
+  if (scribe) {
+    const dist = GEN.bfs(town.kind, town.start.x, town.start.y);
+    const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => (dist[scribe.y + dy] || [])[scribe.x + dx] >= 0);
+    check(near, "town: scribe not reachable from the town start");
+    check(dist[town.down.y][town.down.x] >= 0, "town (school): cathedral not reachable");
+  }
+  for (const key of ["scribeName", "schoolSign"]) check(!!ui.en[key], `ui.en: no ${key}`);
 }
 
 // --- Japanese content (ja-content): what the engine block above does not cover --------
