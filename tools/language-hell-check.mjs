@@ -106,6 +106,11 @@ const ui = I18N.ui;
 for (const l of ["jp", "kr"]) {
   for (const key of Object.keys(ui.en)) check(key in ui[l], `ui.${l}: missing "${key}"`);
   for (const key of Object.keys(ui[l])) check(key in ui.en, `ui.${l}: "${key}" is not in ui.en`);
+  // Same {placeholders} as English, or the game shows a blank (tutorMeaning has no English text).
+  const ph = (x) => [...String(x || "").matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(",");
+  for (const key of Object.keys(ui.en)) {
+    if (key in ui[l] && ui.en[key]) check(ph(ui[l][key]) === ph(ui.en[key]), `ui.${l}.${key}: placeholders {${ph(ui[l][key])}} differ from English {${ph(ui.en[key])}}`);
+  }
 }
 for (const n of TRIAL_FLOORS) check(!!ui.en["theme" + n], `ui.en: no theme${n} (floor ${n} name)`);
 for (const npc of TOWN_NPCS) {
