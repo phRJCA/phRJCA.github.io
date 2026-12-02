@@ -7192,6 +7192,19 @@
       const hy = (canvas.height / 2 + zoom * (hp.y - cam.y - 46)) / k;
       obstacles.push({ x: hx - 90, y: hy - 24, w: 180, h: 26 });
     }
+    // Town building signs (Blacksmith, Chapel...) are drawn in the world too.
+    if (level && level.dlvl === 0 && level.buildings) {
+      level.buildings.forEach(function (bd) {
+        if (bd.nosign || bd.label === "well") return;
+        const sp = screenOf(bd.x + bd.w / 2, bd.y + bd.h / 2);
+        const sy = sp.y - (bd.label === "cathedral" ? 130 : townWallH(bd.label) + 18);
+        const c0x = (canvas.width / 2 + zoom * (sp.x - 50 - canvas.width / 2)) / k;
+        const c0y = (canvas.height / 2 + zoom * (sy - 12 - canvas.height / 2)) / k;
+        const c1x = (canvas.width / 2 + zoom * (sp.x + 50 - canvas.width / 2)) / k;
+        const c1y = (canvas.height / 2 + zoom * (sy + 4 - canvas.height / 2)) / k;
+        obstacles.push({ x: c0x, y: c0y, w: c1x - c0x, h: c1y - c0y });
+      });
+    }
     // Town NPC name/talk pills are drawn in the world; keep word labels off them.
     if (level && level.npcs) {
       level.npcs.forEach(function (n) {
