@@ -446,6 +446,22 @@ if (DATA_JA && DATA_JA.talks) {
   if (jaWarnings.length) console.log(jaWarnings.map((w) => "note DATA_JA " + w).join("\n"));
 }
 
+// --- Stylesheet: every rule closed (a brace lost in a merge nests every later rule) ---------
+{
+  const css = fs.readFileSync(path.join(ROOT, "assets", "css", "language-hell.css"), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
+  let depth = 0;
+  let line = 1;
+  let bad = 0;
+  for (const ch of css) {
+    if (ch === "\n") line += 1;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") depth -= 1;
+    if (depth < 0 && !bad) bad = line;
+  }
+  check(!bad && depth === 0, `language-hell.css: unbalanced braces (depth ${depth}${bad ? ", extra } near line " + bad : ""})`);
+}
+
 // --- Speak mode probe (ja-content): each line as a recognizer writes it ----------------
 // tools/language-hell-ja-written.json holds every talk/town line in ordinary kanji spelling. A missing
 // one fails; a written form the Speak matcher would not pass is a note for ja-speak (a reading to add).
