@@ -209,9 +209,15 @@
   function accepts(unit) {
     return UNIT[unit] ? UNIT[unit].accept.slice() : [];
   }
+  // Kana: <romaji>.mp3. Kanji and practice words: words/<romaji of the reading>.mp3
+  // (not recorded yet; a missing clip is silent and remembered by the host).
   function soundUrl(unit) {
     const r = romajiOf(unit);
-    return r ? SOUND_BASE + r.replace(/[^a-z]/g, "") + ".mp3" : "";
+    if (r) return SOUND_BASE + r.replace(/[^a-z]/g, "") + ".mp3";
+    const kj = kanjiOf(unit);
+    const reading = kj ? kj[1] : unit && tokens(unit).length ? unit : "";
+    const w = reading ? wordRomaji(reading).replace(/[^a-z]/g, "") : "";
+    return w ? SOUND_BASE + "words/" + w + ".mp3" : "";
   }
   function progress() {
     const n = ALL.filter(learned).length;
@@ -478,7 +484,7 @@
 
   // Asked to hear a kana (click, Space) while the game is muted: say why it is silent.
   function hear(unit) {
-    if (!UNIT[unit]) return;
+    if (!soundUrl(unit)) return;
     if (host && host.muted && host.muted() && els) {
       els.sound.textContent = t("kanaMuted");
       els.sound.hidden = false;
@@ -490,7 +496,7 @@
   }
 
   function play(unit) {
-    if (!unit || !UNIT[unit]) return;
+    if (!unit) return;
     const url = soundUrl(unit);
     if (url && host && host.playUrl) {
       try { host.playUrl(url); } catch (err) { /* silent */ }
@@ -500,6 +506,7 @@
   function answerWord(ok) {
     const d = data();
     drill.banner = "";
+    play(drill.cur);
     if (ok) {
       if (!drill.missed) {
         if (!d.w || typeof d.w !== "object") d.w = {};

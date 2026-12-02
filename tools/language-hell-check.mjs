@@ -207,6 +207,7 @@ if (DATA_JA && DATA_JA.talks) {
     check(KANA.tokens(reading).join("") === reading, `kanji ${k}: reading ${reading} has kana the school does not teach`);
     check(KANA.judgeWord(reading, KANA.wordRomaji(reading)) === "ok", `kanji ${k}: reading romaji "${KANA.wordRomaji(reading)}" is not accepted`);
     check(!!en && !!kr, `kanji ${k}: missing en or kr meaning`);
+    check(/^\/assets\/audio\/language-hell\/kana\/words\/[a-z]+\.mp3$/.test(KANA.soundUrl(k)), `kanji ${k}: bad sound url ${KANA.soundUrl(k)}`);
   }
   for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `kana look-alike ${c} is not taught`);
   for (const [small, base] of Object.entries(KANA.TAUGHT_BY)) check(!!KANA.UNITS[base], `kana: ${small} taught by unknown ${base}`);
