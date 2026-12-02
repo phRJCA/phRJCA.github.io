@@ -222,7 +222,8 @@
       let m = k + 1;
       while (m < units.length && units[m].kind === "skip") m += 1;
       const nx = units[m];
-      const beforeVowel = !!nx && /^[aiueoy]/.test(nx.canon || nx.spell[0] || "");
+      // A space or punctuation after ん ends the word, so a single n is enough there.
+      const beforeVowel = !!nx && m === k + 1 && /^[aiueoy]/.test(nx.canon || nx.spell[0] || "");
       u.spell = ["n", "nn", "n'", "xn"];
       u.canon = beforeVowel ? "n'" : "n";
     }
@@ -259,7 +260,8 @@
           let r = null;
           if (rest.length >= sp.length) {
             if (rest.slice(0, sp.length) === sp) {
-              const sub = walk(ii + 1, j + sp.length, u.kind === "n" && sp === "n");
+              const wordEnd = ii + 1 < units.length && units[ii + 1].kind === "skip";
+              const sub = walk(ii + 1, j + sp.length, u.kind === "n" && sp === "n" && !wordEnd);
               // path: where each typed unit started in the typed letters (for kanji words).
               if (sub) r = { k: sub.k, pend: sub.pend, path: { i: ii, j: j, next: sub.path } };
             }
