@@ -18,9 +18,10 @@ const MAX_MSG = 2048;
 const CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
 const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "party"];
 
+// Letters of any script (勇者, 민수, Zoë), digits, spaces, ' and -; 16 characters at most.
 function cleanName(s) {
-  const n = String(s || "").replace(/[^A-Za-z0-9 ]/g, "").replace(/\s+/g, " ").trim().slice(0, 12);
-  return n || "Player";
+  const n = String(s || "").normalize("NFC").replace(/[^\p{L}\p{M}\p{N}' -]/gu, "").replace(/\s+/g, " ").trim();
+  return Array.from(n).slice(0, 16).join("").trim() || "Player";
 }
 
 // Only the options the games read, with known values (nothing free-form is relayed).
