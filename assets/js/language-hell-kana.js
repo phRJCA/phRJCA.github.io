@@ -1091,11 +1091,21 @@
       words: WORDS.map(function (w) { return w[0]; }).filter(function (w) { return wordKnown(w) && !!wordSoundUrl(w); })
     };
   }
+  // Muted, the first press says so; a second press within a few seconds turns the sound on and
+  // starts. The game's Muted button sits behind the school, so "unmute first" meant closing it.
+  let listenAskAt = 0;
   function startListen() {
     if (!drill) return;
     if (listenMuted()) {
-      flash(t("kanaListenMuted"), 3600);
-      return;
+      if (host && host.unmute && now() - listenAskAt < 8000) {
+        listenAskAt = 0;
+        host.unmute();
+      } else {
+        listenAskAt = now();
+        flash(t(host && host.unmute ? "kanaListenUnmute" : "kanaListenMuted"), 8000);
+        return;
+      }
+      if (listenMuted()) return;
     }
     if (!listenPool().kana.length) return;
     if (view === "games" && games()) games().stop();
@@ -1199,9 +1209,14 @@
 
   // A short floating note under the title (does not move the drill).
   let flashTimer = 0;
+  // The note is a status region: shown first and filled a moment later, or a screen reader may
+  // skip text that was already there when it appeared.
+  let flashFill = 0;
   function flash(msg, ms) {
-    els.sound.textContent = msg;
     els.sound.hidden = false;
+    els.sound.textContent = "";
+    clearTimeout(flashFill);
+    flashFill = setTimeout(function () { els.sound.textContent = msg; }, 60);
     clearTimeout(flashTimer);
     flashTimer = setTimeout(function () { els.sound.hidden = true; }, ms);
   }
