@@ -3826,3 +3826,78 @@
   white-space: nowrap;
   border: 0;
 }
+
+/* Phones: the hidden field the Type button focuses to open the on-screen keyboard. It sits at the
+   top of the stage (so a browser scrolling to it shows the game), 16px so iOS does not zoom. */
+.hell-type-in {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  font-size: 16px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hell-type-btn[aria-pressed="true"] {
+  border-color: #6ee7c5;
+  color: #6ee7c5;
+}
+
+/* Phones held sideways (and other short windows): the drill box was squeezed to a sliver between
+   the tabs and the buttons, the input out of sight. The kana moves beside the hint and input, and
+   the whole card scrolls (Close stays at the bottom) so the on-screen keyboard leaves room. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hell-kana-body {
+    flex: none;
+    overflow: visible;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hell-kana-head {
+    margin-bottom: 0.2rem;
+  }
+
+  .hell-kana .quiz-actions {
+    position: sticky;
+    bottom: -1px;
+    z-index: 1;
+    margin-bottom: -0.2rem;
+    padding: 0.4rem 0 0.2rem;
+    background: rgba(22, 24, 34, 0.96);
+  }
+
+  .hell-kana-drill {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.8rem;
+    justify-items: start;
+    align-items: center;
+  }
+
+  .hell-kana-drill > * {
+    grid-column: 2;
+  }
+
+  .hell-kana-drill > .hell-kana-lesson,
+  .hell-kana-drill > .hell-kana-banner {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+
+  .hell-kana-drill > .hell-kana-big {
+    grid-column: 1;
+    grid-row: 3 / span 4;
+    align-self: center;
+    min-width: 4.2rem;
+    height: 4.2rem;
+    font-size: 2.8rem;
+  }
+
+  .hell-kana-drill > .hell-kana-input {
+    width: 100%;
+    scroll-margin-bottom: 3.6rem;
+  }
+}

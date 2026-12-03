@@ -46,6 +46,7 @@ permalink: /apps/language-hell/
               <span class="hell-vol-label" id="hell-vol-label">Vol</span>
               <input type="range" id="hell-vol" min="0" max="100" value="50" step="1" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-label="Sound volume">
             </label>
+            <button type="button" class="hell-mute hell-type-btn" id="hell-type-btn" aria-pressed="false" hidden>Type</button>
             <button type="button" class="hell-mute" id="hell-mute" aria-pressed="true">Sound</button>
             <button type="button" class="hell-mute" id="hell-zoom-out" aria-label="Zoom out">−</button>
             <button type="button" class="hell-mute" id="hell-zoom-in" aria-label="Zoom in">+</button>
@@ -82,6 +83,7 @@ permalink: /apps/language-hell/
           </div>
           <p class="hell-toast" id="hell-toast" aria-hidden="true" hidden></p>
           <p class="hell-sr-only" id="hell-sr-status" role="status" aria-live="polite"></p>
+          <input class="hell-type-in" id="hell-type-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Type the line" tabindex="-1">
         </div>
 
         <div class="hell-overlay" id="overlay-title">
