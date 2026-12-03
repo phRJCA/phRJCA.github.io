@@ -19,7 +19,7 @@ const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
 const sandbox = vm.createContext({ window });
-for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js"]) {
+for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-kana-games.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }
 const DATA = window.LANGUAGE_HELL_DATA;
@@ -28,6 +28,7 @@ const I18N = window.LANGUAGE_HELL_I18N;
 const ROMAJI = window.LANGUAGE_HELL_ROMAJI;
 const DATA_JA = window.LANGUAGE_HELL_DATA_JA;
 const KANA = window.LANGUAGE_HELL_KANA;
+const GAMES = window.LANGUAGE_HELL_KANA_GAMES;
 
 const failures = [];
 let checks = 0;
@@ -318,6 +319,45 @@ if (DATA_JA && DATA_JA.talks) {
     check(dist[town.down.y][town.down.x] >= 0, "town (school): cathedral not reachable");
   }
   for (const key of ["scribeName", "schoolSign"]) check(!!ui.en[key], `ui.en: no ${key}`);
+}
+
+// --- Kana school games (language-hell-kana-games.js) -----------------------------------
+{
+  check(!!GAMES, "kana games: LANGUAGE_HELL_KANA_GAMES missing");
+  if (GAMES) {
+    // Kana Rain: every accepted spelling catches its kana, and each shorter piece of it waits.
+    for (const u of KANA.ALL) {
+      for (const a of KANA.accepts(u)) {
+        check(GAMES.judge(u, a) === "done", `kana rain ${u}: "${a}" does not catch it`);
+        for (let i = 1; i < a.length; i += 1) {
+          const j = GAMES.judge(u, a.slice(0, i));
+          check(j === "part" || j === "done", `kana rain ${u}: "${a.slice(0, i)}" (start of "${a}") is judged a miss`);
+        }
+      }
+      check(GAMES.judge(u, "zq") === "", `kana rain ${u}: "zq" should miss`);
+    }
+    // Two on screen: the lower one is caught; "n" waits while な could still follow, "ka" does not wait.
+    const drops = [{ u: "か", y: 0.2 }, { u: "か", y: 0.6 }];
+    check(GAMES.target(drops, "ka").hit === drops[1], "kana rain: the lower of two matching kana is not the one caught");
+    const nn = GAMES.target([{ u: "ん", y: 0.1 }, { u: "な", y: 0.5 }], "n");
+    check(nn.hit && nn.hit.u === "ん" && nn.wait, `kana rain: "n" with ん and な on screen should wait (got ${JSON.stringify(nn && { hit: nn.hit && nn.hit.u, wait: nn.wait })})`);
+    const lone = GAMES.target([{ u: "ん", y: 0.1 }], "n");
+    check(lone.hit && !lone.wait, 'kana rain: "n" with only ん on screen should catch it at once');
+    check(!GAMES.target([{ u: "し", y: 0.1 }], "x").ok, 'kana rain: "x" for し should be a miss');
+    // Pools: all of a script with "all"; nothing learned without it (no hero in node).
+    check(GAMES.pool("hira", true).length === 104, `kana rain: hiragana pool ${GAMES.pool("hira", true).length}, want 104`);
+    check(GAMES.pool("both", true).length === 208, `kana rain: both pool ${GAMES.pool("both", true).length}, want 208`);
+    check(GAMES.pool("hira", false).length === 0, "kana rain: unlearned kana in the learned-only pool");
+    // Speed: faster (shorter fall and gap) as the streak grows, capped.
+    check(GAMES.fallMs(10) < GAMES.fallMs(0) && GAMES.fallMs(30) === GAMES.fallMs(99), "kana rain: fall time should shrink with the streak and stop at 30");
+    check(GAMES.spawnMs(10) < GAMES.spawnMs(0) && GAMES.fallMs(30) > 1500, "kana rain: spawn gap should shrink, and the fastest fall stay over 1.5 s");
+    check(GAMES.mult(0) === 1 && GAMES.mult(5) === 2 && GAMES.mult(100) === 5, "kana rain: multiplier should be 1, then +1 every 5 in a streak, up to 5");
+    // Review credit: only clean catches, and only for a good round.
+    const g = { right: 12, caught: { "あ": 1, "い": 1, "う": 1 }, landed: { "い": 1 }, slipped: { "う": 1 } };
+    check(JSON.stringify(GAMES.creditUnits(g)) === '["あ"]', "kana rain: credit should skip landed and mis-keyed kana");
+    check(GAMES.earnsCredit(g) && !GAMES.earnsCredit({ right: 11, landed: {} }), "kana rain: credit needs 12 caught and at most 2 landed");
+    check(typeof KANA.credit === "function" && KANA.credit(["あ"], 5) === 0, "kana: credit() without a hero should give nothing");
+  }
 }
 
 // --- Japanese content (ja-content): what the engine block above does not cover --------
