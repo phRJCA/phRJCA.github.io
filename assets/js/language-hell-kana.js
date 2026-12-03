@@ -247,6 +247,11 @@
     for (let i = 0; i < sets.length; i += 1) if (!setDone(i)) return i;
     return -1;
   }
+  // The floor a kanji set opens (FLOOR_SETS), or 0.
+  function setFloor(i) {
+    const f = Object.keys(FLOOR_SETS).filter(function (k) { return FLOOR_SETS[k].indexOf(i) >= 0; })[0];
+    return f ? +f : 0;
+  }
   function setName(i) {
     return t("kanjiSet" + i);
   }
@@ -1565,7 +1570,9 @@
       kanjiCards();
       const ks = drill.kset;
       const ws = ks >= 0 ? kanjiSets()[ks] : null;
-      els.lesson.textContent = ws ? t("kanjiSetHead", { i: ks + 1, s: kanjiSets().length, set: setName(ks), n: ws.filter(learned).length, m: ws.length }) :
+      const fl = ws ? setFloor(ks) : 0;
+      els.lesson.textContent = ws ? t("kanjiSetHead", { i: ks + 1, s: kanjiSets().length, set: setName(ks), n: ws.filter(learned).length, m: ws.length }) +
+        (fl ? " · " + t("kanjiOpensFloor", { f: fl }) : "") :
         t("kanaKanjiHead", { n: knownKanji().length, m: kanjiList().list.length });
     } else {
       // Review: how many are still due (the banner saying so fades on a phone); none due = practice.
@@ -1670,37 +1677,43 @@
       els.chart.appendChild(sec);
     });
     // Kanji: the kanji with its reading; locked until its reading's kana are learned.
+    // One grid per kanji set, under its name (and the floor it opens, while it is not learned).
     const sec = el("section", "hell-kana-chart-sec");
     sec.appendChild(el("h3", "hell-kana-chart-h", t("kanjiTab")));
-    const grid = el("div", "hell-kana-grid is-kanji");
     const open = openKanji();
-    kanjiList().list.forEach(function (e) {
-      const st0 = peek(e[0]);
-      const c = el("button", "hell-kana-cell" + (st0 && st0.k ? " is-known" : st0 && st0.s ? " is-learning" : open.indexOf(e[0]) >= 0 ? "" : " is-locked"));
-      c.type = "button";
-      const k = el("span", "hell-kana-cell-k", e[0]);
-      k.lang = "ja";
-      c.appendChild(k);
-      const r = el("span", "hell-kana-cell-r", e[4].join("・"));
-      r.lang = "ja";
-      c.appendChild(r);
-      srState(c, st0);
-      c.title = meaningOfKanji(e);
-      // Tap: hear the word and see its meaning (a phone has no hover title).
-      c.addEventListener("click", function () {
-        const m = meaningOfKanji(e);
-        const muted = host && host.muted && host.muted();
-        if (m || !muted) flash(e[0] + " " + e[4].join("・") + (m ? " · " + m : ""), 2600);
-        if (muted) {
-          if (!m) flash(t("kanaMuted"), 2600);
-          return;
-        }
-        playUrl(wordSoundUrl(e[0]));
-      });
-      grid.appendChild(c);
+    kanjiSets().forEach(function (ws, si) {
+      const f = setFloor(si);
+      sec.appendChild(el("p", "hell-kana-chart-set", (si + 1) + ". " + setName(si) + (f && !setDone(si) ? " · " + t("kanjiOpensFloor", { f: f }) : "")));
+      const grid = el("div", "hell-kana-grid is-kanji");
+      ws.forEach(function (w) { grid.appendChild(kanjiCell(kanjiOf(w), open)); });
+      sec.appendChild(grid);
     });
-    sec.appendChild(grid);
     els.chart.appendChild(sec);
+  }
+  function kanjiCell(e, open) {
+    const st0 = peek(e[0]);
+    const c = el("button", "hell-kana-cell" + (st0 && st0.k ? " is-known" : st0 && st0.s ? " is-learning" : open.indexOf(e[0]) >= 0 ? "" : " is-locked"));
+    c.type = "button";
+    const k = el("span", "hell-kana-cell-k", e[0]);
+    k.lang = "ja";
+    c.appendChild(k);
+    const r = el("span", "hell-kana-cell-r", e[4].join("・"));
+    r.lang = "ja";
+    c.appendChild(r);
+    srState(c, st0);
+    c.title = meaningOfKanji(e);
+    // Tap: hear the word and see its meaning (a phone has no hover title).
+    c.addEventListener("click", function () {
+      const m = meaningOfKanji(e);
+      const muted = host && host.muted && host.muted();
+      if (m || !muted) flash(e[0] + " " + e[4].join("・") + (m ? " · " + m : ""), 2600);
+      if (muted) {
+        if (!m) flash(t("kanaMuted"), 2600);
+        return;
+      }
+      playUrl(wordSoundUrl(e[0]));
+    });
+    return c;
   }
   function cell(u) {
     if (!u) return el("span", "hell-kana-cell is-blank");
