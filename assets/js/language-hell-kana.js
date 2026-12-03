@@ -1144,7 +1144,25 @@
     }
   }
 
-  function onInput() {
+  // A Japanese input method (IME) left on: wait while it composes, read full-width letters (ａ) as
+  // plain ones, and when kana land in the box clear them and say to type romaji (the game's tipIme)
+  // instead of judging them wrong. Returns false when the input is not to be judged.
+  function foldIme(e) {
+    if (e && e.isComposing) return false;
+    const v = els.input.value;
+    const f = v.replace(/[\uff21-\uff3a\uff41-\uff5a]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
+      .replace(/\uff0d/g, "-").replace(/\u3000/g, " ").replace(/[\u2019\uff07]/g, "'");
+    if (/[\u3041-\u30fa\u3400-\u9fff]/.test(f)) {
+      els.input.value = "";
+      flash(t("tipIme"), 6000);
+      return false;
+    }
+    if (f !== v) els.input.value = f;
+    return true;
+  }
+
+  function onInput(e) {
+    if (!foldIme(e)) return;
     if (!drill || drill.test || drill.state === "right") return;
     if (!drill.cur) return;
     const v = els.input.value;
@@ -1156,6 +1174,13 @@
     }
     if (j === "no") {
       drill.typed = v.trim();
+      // Word drills: the shared matcher's tip for this slip (ん before a vowel, っ, ー, small ゃ...).
+      const R = window.LANGUAGE_HELL_ROMAJI;
+      if (drill.words && R && R.slipTip) {
+        const typed = v.toLowerCase().replace(/[^a-z'-]/g, "");
+        const key = typed ? R.slipTip(drill.cur, typed.slice(0, -1), typed.slice(-1)) : "";
+        drill.slip = key ? { word: drill.cur, key: key } : null;
+      }
       if (drill.missed || drill.intro) {
         // Already shown the answer (or the hint): just ask again.
         els.input.value = "";
@@ -1545,7 +1570,10 @@
     els.meaning.textContent = meaningOf(u);
     let hint = t("kanaWordAsk");
     if (drill.state === "right") hint = t("kanaRight", { r: r });
-    else if (drill.missed) hint = missText(r, r);
+    else if (drill.missed) {
+      hint = missText(r, r);
+      if (drill.slip && drill.slip.word === u) hint = joinText(hint, t(drill.slip.key));
+    }
     els.hint.textContent = hint;
     els.hint.className = "hell-kana-hint" + (drill.state === "right" ? " is-right" : drill.missed ? " is-wrong" : "");
   }
@@ -1796,6 +1824,8 @@
       close: root.querySelector("#btn-kana-close")
     };
     els.input.addEventListener("input", onInput);
+    // An IME commits its text at compositionend (the input events before it are skipped).
+    els.input.addEventListener("compositionend", function () { onInput(null); });
     // Checkpoint test offer, under the drill.
     els.test = document.createElement("button");
     els.test.type = "button";
