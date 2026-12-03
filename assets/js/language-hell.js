@@ -4841,8 +4841,11 @@
       prac.type = "button";
       prac.className = "quiz-btn hell-pb-prac";
       prac.textContent = t("pbPractise");
+      prac.setAttribute("aria-pressed", "false");
+      prac.setAttribute("aria-label", t("pbPractise") + ": " + displayOf(raw, hero.name));
+      // Focus stays on the button (keyboard users keep their place; letters go to the line, and
+      // Enter on it stops), rather than dropping to the page.
       prac.addEventListener("click", function () {
-        prac.blur();
         startPbPractice(raw, info, prac);
       });
       const btns = document.createElement("div");
@@ -4868,6 +4871,7 @@
     if (pbPractice.el.parentNode) pbPractice.el.parentNode.removeChild(pbPractice.el);
     pbPractice.btn.textContent = t("pbPractise");
     pbPractice.btn.classList.remove("is-on");
+    pbPractice.btn.setAttribute("aria-pressed", "false");
     pbPractice = null;
   }
   function startPbPractice(raw, info, btn) {
@@ -4876,10 +4880,20 @@
     if (same) return;
     const el = document.createElement("div");
     el.className = "hell-pb-practice";
+    // The line redraws on every key; the note under it (help, a slip tip, "done") is a separate,
+    // lasting status node so a screen reader reads that change and not the whole line each key.
+    const body = document.createElement("span");
+    body.className = "hell-pb-pbody";
+    const note = document.createElement("span");
+    note.className = "hell-pb-pnote";
+    note.setAttribute("role", "status");
+    el.appendChild(body);
+    el.appendChild(note);
     info.appendChild(el);
     btn.textContent = t("pbStop");
     btn.classList.add("is-on");
-    pbPractice = { raw: raw, typed: "", el: el, btn: btn, tip: "", miss: false, done: false };
+    btn.setAttribute("aria-pressed", "true");
+    pbPractice = { raw: raw, typed: "", el: el, body: body, note: note, btn: btn, tip: "", miss: false, done: false };
     drawPbPractice();
   }
   function drawPbPractice() {
@@ -4903,8 +4917,9 @@
       const ok = done && romaji.indexOf(done) === 0;
       html += "<span class=\"hell-pb-proma\"><span class=\"is-done\">" + escPb(ok ? done : "") + "</span>" + escPb(ok ? romaji.slice(done.length) : romaji) + "</span>";
     }
-    html += "<span class=\"hell-pb-pnote\">" + escPb(P.done ? t("pbPracDone") : P.tip || t("pbPracHelp")) + "</span>";
-    P.el.innerHTML = html;
+    P.body.innerHTML = html;
+    const note = P.done ? t("pbPracDone") : P.tip || t("pbPracHelp");
+    if (P.note.textContent !== note) P.note.textContent = note;
   }
   window.addEventListener("keydown", function (e) {
     const P = pbPractice;
@@ -4912,7 +4927,14 @@
     // The phrasebook closed (or was rebuilt): the keys belong to the game again.
     if (!P.el.isConnected || !P.el.offsetParent) { stopPbPractice(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); stopPbPractice(); return; }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const btn = P.btn;
+      stopPbPractice();
+      if (btn.isConnected) btn.focus();
+      return;
+    }
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const kana = isKanaLine(P.raw);
     const o = { raw: P.raw, goal: lineGoal(P.raw, hero.name) };
