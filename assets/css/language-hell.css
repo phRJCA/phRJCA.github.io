@@ -4224,6 +4224,27 @@
   gap: 0.4rem;
 }
 
+.hell-kg-mp-name {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hell-kg-mp-name-label {
+  font-size: 0.9rem;
+  opacity: 0.85;
+}
+
+.hell-kana-input.hell-kg-name-input {
+  width: 11rem;
+  max-width: 100%;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 1rem;
+}
+
 .hell-kana-input.hell-kg-code {
   width: 6.5rem;
   min-height: 2.4rem;
