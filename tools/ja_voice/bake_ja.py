@@ -64,6 +64,9 @@ KANA_SAY = {"を": "お"}
 # kana-school r8), each vowel held ~0.35 s and faded (kana_hold.py; the user heard them as cut).
 # ("say:<voice>", rate) for a system voice, (kokoro voice, speed) for Kokoro.
 KANA_VOICE = ("say:Kyoko", 140)
+# Tone for the held kana (kana_hold.hold): the user found the flat clips boring and picked "Bright"
+# by ear: 3 semitones up, a 2-semitone lift at the start that eases down, a soft fall, a slight sway.
+KANA_TONE = dict(lift=3.0, rise=2.0, fall=0.10, wobble=0.25)
 
 
 def say_synth(voice, rate, text):
@@ -236,7 +239,7 @@ def bake_kana(check):
         say = KANA_SAY.get(k, k)
         if voice.startswith("say:"):
             # A system voice clips a lone kana (~0.1 s of vowel): hold it and let it fade (kana_hold).
-            x = kh.hold(say_synth(voice[4:], speed, say), cv.SR).astype(np.float32)
+            x = kh.hold(say_synth(voice[4:], speed, say), cv.SR, **KANA_TONE).astype(np.float32)
         else:
             x = js.synth(voice, speed, say)
         x = np.concatenate([np.zeros(int(0.04 * cv.SR), np.float32), x, np.zeros(int(0.06 * cv.SR), np.float32)])
@@ -250,7 +253,7 @@ def bake_kana(check):
         if f.endswith(".mp3") and f[:-4] not in sounds:
             os.remove(os.path.join(KANA_DIR, f))
             print("removed kana", f)
-    man = {"format": "mp3", "voice": (f"macOS {voice[4:]} at {speed} wpm, vowel held" if voice.startswith("say:")
+    man = {"format": "mp3", "voice": (f"macOS {voice[4:]} at {speed} wpm, vowel held, bright tone" if voice.startswith("say:")
                                      else "kokoro " + voice), "path": "/assets/audio/language-hell/kana/<slug>.mp3",
            "sounds": dict(sorted(sounds.items())), "kana": kana_map}
     with open(os.path.join(KANA_DIR, "manifest.json"), "w", encoding="utf8") as f:
