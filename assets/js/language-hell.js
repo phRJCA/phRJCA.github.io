@@ -4162,8 +4162,23 @@
     if (chebyshev(hero.x, hero.y, pendingTalk.x, pendingTalk.y) <= 2) talkTo(pendingTalk);
   }
 
+  // Learn Japanese: a floor stays shut until the kana school says the player can read it.
+  function stairsLocked(dlvl) {
+    const lock = KANA && KANA.floorLock ? KANA.floorLock(dlvl) : "";
+    if (!lock) return false;
+    toast(lock);
+    sfx.blocked();
+    const step = neighborsWalk(hero.x, hero.y);
+    if (step) {
+      path = [step];
+      hero.moving = true;
+    }
+    return true;
+  }
+
   function useStairs(kind) {
     if (level.dlvl === 0 && kind === KIND.stairsDown) {
+      if (stairsLocked(1)) return;
       // Return to the plaza tile south of the cathedral door, not on the entrance.
       hero.townX = hero.x;
       hero.townY = hero.y + 1;
@@ -4182,6 +4197,7 @@
     }
     if (kind === KIND.stairsDown) {
       if (level.dlvl === 1) {
+        if (stairsLocked(2)) return;
         sfx.stairs();
         enterLevel(2, "up", hero.seed);
       } else if (level.dlvl >= T.maxDlvl) {
