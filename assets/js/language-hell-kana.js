@@ -1638,8 +1638,11 @@
     if (els.ex) els.ex.hidden = true;
     els.big.classList.remove("is-word", "is-test");
     els.meaning.textContent = "";
-    // The answer box takes a whole test line (index.html caps it at 20 for single kana and words).
-    els.input.maxLength = drill.test ? TEST_MAX : 20;
+    // The answer box takes a whole test line; otherwise index.html's own cap stands.
+    if (els.inputMax == null) els.inputMax = els.input.maxLength;
+    if (drill.test) els.input.maxLength = Math.max(TEST_MAX, els.inputMax);
+    else if (els.inputMax >= 0) els.input.maxLength = els.inputMax;
+    else els.input.removeAttribute("maxlength");
     if (drill.test) {
       renderTest();
       return;
@@ -2037,6 +2040,16 @@
         if (k !== "chart") {
           drill.words = false;
           drill.kanji = false;
+        }
+        if (k !== "chart" && drill.review) {
+          // A script tab leaves Practice / Review for the lessons, where the test offer shows again
+          // (only a row button did this). Reviews still due come first, as on opening the school.
+          drill.review = false;
+          drill.banner = "";
+          if (ROWS[drill.row].script === k) {
+            newPrompt();
+            return;
+          }
         }
         if (k !== "chart" && (!drill.cur || !UNIT[drill.cur])) {
           // Coming back from words or kanji (even a locked tab with nothing asked): pick up the current kana row.
