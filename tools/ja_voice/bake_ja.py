@@ -300,8 +300,9 @@ JA_VOICE = {
     "herbalist": ("jf_gongitsune", 0.98, 1.0),
     "inn":       ("jm_kumo", 0.95, 1.0),
     # An old man, like the English chronicler (the female jf_tebukuro read as a happy young woman):
-    # the one male voice, slower, about 2 semitones lower, then the chronicler's aged wobble.
-    "chronicler": ("jm_kumo", 0.8, 0.89),
+    # the one male voice, slower, raised ~1.5 semitones (lowered, it was too deep: an old voice thins),
+    # then the aged wobble.
+    "chronicler": ("jm_kumo", 0.85, 1.1),
 }
 
 # Per-line fixes found by the whisper QA (qa_ja.py / `check`): (speed factor, seed). The creature effects
