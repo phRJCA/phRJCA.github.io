@@ -571,6 +571,27 @@ if (DATA_JA && DATA_JA.talks) {
     check(GAMES.partyGames("both", false).length === 0, "party: games ready with nothing learned");
     check(GAMES.partyMedal(399, 4) === "" && GAMES.partyMedal(400, 4) === "bronze" && GAMES.partyMedal(1000, 4) === "silver" && GAMES.partyMedal(2000, 4) === "gold" && GAMES.partyMedal(500, 2) === "silver", "party: medal lines should be 100 / 250 / 500 points per round");
     check(GAMES.PARTY_MS === 30000, "party: rounds should be 30 s");
+    // Twin Trouble, kanji words: one word per reading; each question holds its answer, n distinct
+    // words, none reading the same; a word that shares a kanji with another known word gets one as
+    // its first wrong choice (会社 / 会社員); nothing without a hero.
+    const tk = GAMES.twinKanjiPool(true);
+    check(tk.length >= GAMES.TWIN_KANJI_MIN, `twin kanji: only ${tk.length} words with all`);
+    check(new Set(tk.map((e) => e[1])).size === tk.length, "twin kanji: two words in the pool read the same");
+    check(GAMES.twinKanjiPool(false).length === 0, "twin kanji: unlearned words in the learned-only pool");
+    const readOf = Object.fromEntries(tk);
+    for (const [w] of tk) {
+      for (const n of [2, 3]) {
+        const c = GAMES.twinKanjiChoices(w, tk, n);
+        check(c.length === n && c.includes(w) && new Set(c).size === n, `twin kanji ${w}: choices ${c.join(" ")} for n=${n}`);
+        check(c.filter((x) => readOf[x] === readOf[w]).length === 1, `twin kanji ${w}: a choice reads the same`);
+        if (n === 2 && tk.some(([x]) => GAMES.kanjiShare(w, x))) check(c.some((x) => GAMES.kanjiShare(w, x)), `twin kanji ${w}: the wrong choice should share a kanji (${c.join(" ")})`);
+      }
+    }
+    check(GAMES.kanjiShare("会社", "会社員") && !GAMES.kanjiShare("会社", "会社") && GAMES.kanjiLookAlike("人", "大") && !GAMES.kanjiLookAlike("私", "駅"), "twin kanji: share / look-alike tests");
+    check(GAMES.twinKanjiPick(tk, tk[0][0]) !== tk[0][0], "twin kanji: the same word twice in a row");
+    for (const l of ["en", "jp", "kr"]) {
+      check(/\{r\}/.test((ui[l] || {}).kgTwinsAskKanji || ""), `twin kanji ${l}: kgTwinsAskKanji needs {r}`);
+    }
     // Key hints have touch wording (shown on a coarse pointer) that names no key.
     for (const l of ["en", "jp", "kr"]) {
       for (const k of ["kgPairsGo", "kgTwinsPick", "kgHearAgain"]) {
