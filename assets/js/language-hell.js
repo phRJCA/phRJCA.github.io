@@ -139,8 +139,9 @@
   let spellGoal = "";
   // A kana line ending in ん completes on a single "n"; swallow the second n of "nn".
   let swallowN = false;
-  // That second n also started a line beginning with n (な, に...): if the next key then
-  // misses, it was the IME-style "nn" after all and is dropped.
+  // That second n also started a line beginning with n (な, に...): if a later key of that line
+  // misses (ありがとう typed as "nari..." after "na" matched a な line), it was the IME-style
+  // "nn" after all: it is dropped and the letters after it are read as a fresh start.
   let extraN = false;
   let toastTimer = 0;
   // A panel key (I, C, B, L, M, Z) this soon after another letter is typing, not a shortcut.
@@ -5100,7 +5101,7 @@
         if (!nearestPrefix("n") && !nearestObject("n")) return;
         extraN = true;
       }
-    } else if (extraN && typed !== "n") extraN = false;
+    } else if (extraN && !typed) extraN = false;
     if (!casting && typed === "" && !inBurst) {
       if (ch === "z" && !nearestPrefix("z") && !nearestObject("z")) {
         cycleZoom(e.shiftKey ? 1 : -1);
@@ -5150,14 +5151,18 @@
     }
     let mon = nearestPrefix(ch);
     let obj = mon ? null : nearestObject(ch);
-    if (!mon && !obj && extraN && typed === "n") {
-      // "nn" ended the last line: forget the second n and read this key as a fresh start.
+    if (!mon && !obj && extraN && typed.charAt(0) === "n") {
+      // "nn" ended the last line: forget the second n and read the rest as a fresh start.
       extraN = false;
-      if (target) target.typed = "";
-      if (objTarget) objTarget.typed = "";
-      typed = "";
+      const was = typed;
+      typed = typed.slice(1);
       mon = nearestPrefix(ch);
       obj = mon ? null : nearestObject(ch);
+      if (mon || obj) {
+        if (target) target.typed = "";
+        if (objTarget) objTarget.typed = "";
+        if (mon && mon !== target && typed) lockOn(mon);
+      } else typed = was;
     }
     if (!mon && !obj) {
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
