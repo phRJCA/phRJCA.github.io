@@ -149,6 +149,11 @@
   const LETTER_BURST_MS = 1200;
   let lastLetterAt = -1e9;
   let lastKeyAt = 0;
+  // A learner who stops mid-line at a tricky kana (ん before a vowel, っ, ー, small ゃ) gets its
+  // tip after TIP_STALL seconds without a key, once per stall (tipStallAt = the key it followed).
+  const TIP_STALL = 4;
+  let tipStallAt = 0;
+  let tutorKeyAt = 0;
   let last = 0;
   let fx = [];
   let explored = [];
@@ -5063,6 +5068,7 @@
       return;
     }
     tutorTyped = next;
+    tutorKeyAt = performance.now();
     sfx.type();
     if (goalDone(tl, tutorTyped)) {
       tutorStep = 2;
@@ -10567,9 +10573,18 @@
       if (toastTimer <= 0) els.toast.hidden = true;
       else placeToast();
     }
+    if (mode === "tutor" && tutorStep === 1 && tutorTyped && tipStallAt !== tutorKeyAt && ts - tutorKeyAt > TIP_STALL * 1000) {
+      tipStallAt = tutorKeyAt;
+      kanaTip({ raw: tutorLine() }, tutorTyped);
+      if (tutorTip) refreshTutor();
+    }
     if (mode === "play" && level) {
       // Stalling on a kanji word (no key for a while while it is next) drops it back a stage.
       if (target && target.typed && ts - lastKeyAt > KANJI_STALL * 1000 && monsters.indexOf(target) >= 0) kanjiSlip(target, target.typed);
+      if (target && target.typed && tipStallAt !== lastKeyAt && ts - lastKeyAt > TIP_STALL * 1000 && monsters.indexOf(target) >= 0) {
+        tipStallAt = lastKeyAt;
+        kanaTip(target, target.typed);
+      }
       if (hold) {
         if (showMap) clickWorld(mouse.x, mouse.y);
         else {
