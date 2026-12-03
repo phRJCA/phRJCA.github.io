@@ -755,6 +755,36 @@
   function openWords() {
     return WORDS.filter(function (w) { return wordKnown(w[0]); });
   }
+  // The last row (in teaching order) a word's kana come from.
+  function topRow(word) {
+    let top = -1;
+    tokens(word).forEach(function (u) {
+      const base = UNIT[u] ? u : TAUGHT_BY[u];
+      if (base && UNIT[base]) top = Math.max(top, UNIT[base].row);
+    });
+    return top;
+  }
+  // A locked Words or Kanji tab names what opens it: the row to reach and the kana still to learn
+  // on the way ({ row: "か", n: 7 }), or null when that cannot be said.
+  function unlockAt(kind) {
+    let at = -1;
+    if (kind === "words") {
+      const tops = WORDS.map(function (w) { return topRow(w[0]); }).filter(function (r) { return r >= 0; }).sort(function (a, b) { return a - b; });
+      at = tops.length >= WORD_MIN ? tops[WORD_MIN - 1] : -1;
+    } else {
+      // The kanji tab asks from the set being learned, so the first card of that set.
+      const ks = kanjiSet();
+      const by = kanjiList().by;
+      (ks >= 0 ? kanjiSets()[ks].map(function (w) { return by[w]; }) : kanjiList().list).forEach(function (e) {
+        const r = Math.max.apply(null, e[4].map(topRow));
+        if (r >= 0 && (at < 0 || r < at)) at = r;
+      });
+    }
+    if (at < 0 || at > CORE_LAST) return null;
+    let n = 0;
+    for (let i = 0; i <= at; i += 1) n += ROWS[i].units.filter(function (u) { return !learned(u); }).length;
+    return n ? { row: ROWS[at].units[0], n: n } : null;
+  }
   // How many words a row completes: their last kana in teaching order is in that row
   // (ja-content groups WORDS the same way).
   let wordRowCache = null;
@@ -1808,9 +1838,14 @@
     });
     // Nothing due: the button practices what was learned last, so it says so ("Review (0)" read as dead).
     const testing = !!(drill && drill.test && !drill.test.end);
-    els.review.textContent = testing ? t("kanaTestStop") : p.due > 0 ? t("kanaReview", { n: p.due }) : t("kanaPractice");
+    // Already reviewing (or practicing) in the drill: "Review (16)" over a review in progress read as
+    // a second, different thing to press. There it goes back to the lessons, or hides once every
+    // kana is learned (the review is then all there is).
+    const inReview = !testing && !!(drill && drill.review && !drill.listen && !drill.trouble && (view === "hira" || view === "kata"));
+    els.review.textContent = testing ? t("kanaTestStop") : inReview ? t("kanaListenStop") : p.due > 0 ? t("kanaReview", { n: p.due }) : t("kanaPractice");
     // In a test it stops the test (back to the lessons), so a new player sees it too.
-    els.review.hidden = p.learned === 0 && !testing;
+    els.review.hidden = (p.learned === 0 && !testing) || (inReview && frontier() < 0);
+    els.toLessons.hidden = true;
     els.review.classList.toggle("is-due", p.due > 0 && !(drill && drill.review));
     if (els.listen) {
       els.listen.textContent = drill && drill.listen ? t("kanaListenStop") : t("kanaListenBtn");
@@ -2014,8 +2049,10 @@
       els.big.textContent = "…";
       els.big.classList.remove("is-right", "is-wrong");
       els.meaning.textContent = "";
-      els.hint.textContent = t("kanaWordsLocked");
+      const at = unlockAt("words");
+      els.hint.textContent = at ? t("kanaWordsAt", at) : t("kanaWordsLocked");
       els.hint.className = "hell-kana-hint";
+      showToLessons();
       return;
     }
     const r = wordRomaji(u);
@@ -2083,8 +2120,10 @@
       // Kanji tab before any kanji's reading is known.
       els.big.textContent = "…";
       els.big.classList.remove("is-right", "is-wrong", "is-combo");
-      els.hint.textContent = t("kanjiLocked");
+      const at = unlockAt("kanji");
+      els.hint.textContent = at ? t("kanjiAt", at) : t("kanjiLocked");
       els.hint.className = "hell-kana-hint";
+      showToLessons();
       els.banner.hidden = true;
       renderDots([], u);
       return;
@@ -2255,6 +2294,20 @@
     if (k) b.appendChild(el("span", "hell-kana-sr", " (" + t(k) + ")"));
   }
 
+  // The lessons at the current row: its script's tab (which also leaves a review).
+  function toLessons() {
+    const f = frontier();
+    const k = ROWS[Math.max(0, f)].script;
+    const tab = els.tabs.filter(function (b) { return b.getAttribute("data-kana-tab") === k; })[0];
+    if (!tab) return;
+    tab.click();
+    focusInput();
+  }
+  function showToLessons() {
+    els.toLessons.textContent = t("kanaToLessons");
+    els.toLessons.hidden = false;
+  }
+
   function isOpen() {
     return !!(els && !els.root.hidden);
   }
@@ -2345,6 +2398,13 @@
     els.goOn.className = "quiz-btn primary hell-kana-goon";
     els.goOn.hidden = true;
     els.input.parentNode.insertBefore(els.goOn, els.input.nextSibling);
+    // Locked Words / Kanji tab: a way back to the lessons that open it.
+    els.toLessons = document.createElement("button");
+    els.toLessons.type = "button";
+    els.toLessons.className = "quiz-btn primary hell-kana-goon";
+    els.toLessons.hidden = true;
+    els.hint.parentNode.insertBefore(els.toLessons, els.hint.nextSibling);
+    els.toLessons.addEventListener("click", toLessons);
     // Listen (optional): beside Practice/Review, made here so index.html needs no change.
     els.listen = document.createElement("button");
     els.listen.type = "button";
@@ -2548,6 +2608,11 @@
         // "Stop test": back to the lessons; a stopped test is not a failed one (no wait).
         drill.test = null;
         newPrompt();
+        return;
+      }
+      if (drill.review && !drill.listen && !drill.trouble && (view === "hira" || view === "kata") && frontier() >= 0) {
+        // In a review: back to the lessons.
+        toLessons();
         return;
       }
       drill.test = null;
