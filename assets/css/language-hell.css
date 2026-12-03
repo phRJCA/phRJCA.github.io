@@ -3214,8 +3214,10 @@
 
 .hell-kg-field {
   position: relative;
-  /* Short windows keep the input in view: the field gives up height first. */
-  height: clamp(8rem, calc(100vh - 25rem), 15rem);
+  /* Short windows keep the input in view: the field gives up height first. Measured against the
+     stage (about 70vh tall), not the window: at 1024x768 a 15rem field pushed the romaji box
+     and Stop half under the card's Close row. */
+  height: clamp(8rem, calc(70vh - 21rem), 15rem);
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
