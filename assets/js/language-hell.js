@@ -2619,7 +2619,19 @@
     }
     hero.dlvl = dlvl;
     hero.seed = seed != null ? (hero.seed || used) : hero.seed;
-    const tile = at === "up" ? level.up : (at === "down" ? level.down : level.up);
+    const stair = at === "up" ? level.up : (at === "down" ? level.down : level.up);
+    // Arrive beside the stairs, on the floor tile in front of them where there is one: on
+    // the stair tile itself the hero stood half inside the stair block.
+    let tile = stair;
+    const beside = [[1, 1], [1, 0], [0, 1], [-1, 1], [1, -1], [-1, 0], [0, -1], [-1, -1]];
+    for (let i = 0; i < beside.length; i += 1) {
+      const bx = stair.x + beside[i][0];
+      const by = stair.y + beside[i][1];
+      if (by < 0 || bx < 0 || by >= level.h || bx >= level.w) continue;
+      if (level.kind[by][bx] !== KIND.floor || monsterAt(bx, by) || objectAt(bx, by)) continue;
+      tile = { x: bx, y: by };
+      break;
+    }
     hero.moving = false;
     path = [];
     pendingTalk = null;
@@ -5009,7 +5021,14 @@
     const meaning = els.tutor.querySelector(".hell-tutor-meaning");
     const showMeaning = tutorStep === 1 && lang() !== "en";
     meaning.hidden = !showMeaning;
-    meaning.textContent = showMeaning ? t("tutorMeaning", { name: hero.name }) : "";
+    meaning.textContent = "";
+    if (showMeaning) {
+      // The quieter meaning style, as on Japanese lines: in yellow it read like the line to type.
+      const g = document.createElement("span");
+      g.className = "hell-tutor-gloss";
+      g.textContent = t("tutorMeaning", { name: hero.name });
+      meaning.appendChild(g);
+    }
     const note = els.tutor.querySelector(".hell-tutor-note");
     note.hidden = tutorStep !== 1;
     note.textContent = t("tutorNote");
