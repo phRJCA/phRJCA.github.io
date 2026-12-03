@@ -132,7 +132,7 @@ export function runRomajiChecks() {
   // romajiDone: the canonical romaji of what is typed so far, a prefix of toRomaji.
   const dones = [
     ["こんにちは。", "konn", "kon"], ["こんにちは。", "konnitiwa", "konnichiha"], ["わたしは ボブです。", "watasiwa", "watashiha "],
-    ["がっこう", "gak", "ga"], ["日本[にほん]から きました。", "niho", ""], ["日本[にほん]から きました。", "nihonk", "nihon"], ["こんにちは。", "x", ""]
+    ["がっこう", "gak", "ga"], ["日本[にほん]から きました。", "niho", "niho"], ["銀行[ぎんこう]で 働[はたら]いて います。", "ginkoudeha", "ginkoude ha"], ["日本[にほん]から きました。", "nihonk", "nihon"], ["こんにちは。", "x", ""]
   ];
   for (const [line, typed, want] of dones) {
     const got = R.romajiDone(line, typed);

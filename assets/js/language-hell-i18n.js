@@ -445,7 +445,7 @@ window.LANGUAGE_HELL_I18N = {
       tipNn: "ヒント：母音や y の前の ん は nn か n' で打ちます（きんようび = kin'youbi）。",
       tipTsu: "ヒント：小さい っ は次の子音を2回打ちます（がっこう = gakkou、まっちゃ = matcha）。",
       tipLong: "ヒント：のばす ー は - か、前の母音をもう一度打ちます（コーヒー = ko-hi- / koohii）。",
-      tipNnNa: "ヒント：な・に・ぬ・ね・の の前の ん は nn と打ちます（こんにちは = konnichiwa）。",
+      tipNnNa: "ヒント：な行（なにぬねの）の前の ん は nn と打ちます（こんにちは = konnichiwa）。",
       tipOu: "ヒント：のばす「お」は う と書いて ou と打ちます（どうも = doumo、とうきょう = toukyou）。",
       tipEi: "ヒント：のばす「え」は い と書くことが多く、ei と打ちます（せんせい = sensei）。",
       tipYa: "ヒント：小さい ゃ・ゅ・ょ は前のかなとくっつきます（きゃ = kya、しょ = sho）。",
