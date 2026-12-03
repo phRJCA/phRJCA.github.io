@@ -1734,7 +1734,8 @@
     box.appendChild(el("h3", "hell-kg-name hell-kg-next", t("kgPartyNext", { g: gameName(p.order[p.i]) })));
     // One line on how to play it: a party may be the first time a player meets a game.
     box.appendChild(el("p", "hell-kg-how hell-kg-tip-next", partyTip(p.order[p.i], p.kanji)));
-    box.appendChild(el("p", "hell-kg-big-score", t("kgPartyTotal", { n: p.total })));
+    // Before round 1 there is no total yet: a big "Total 0" only took room.
+    if (p.i > 0) box.appendChild(el("p", "hell-kg-big-score", t("kgPartyTotal", { n: p.total })));
     if (inRoom()) {
       liveEl = el("div", "hell-kg-live");
       box.appendChild(liveEl);
