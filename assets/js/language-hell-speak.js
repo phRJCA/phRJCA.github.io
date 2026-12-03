@@ -765,6 +765,8 @@
     // The lines in reach; a recognizer for them is built ahead of the next press.
     prepare: prepare,
     level: function () { return mic ? mic.level : 0; },
+    // The open microphone's track (the Japanese engine's hands-free listens on it too).
+    micTrack: function () { return mic ? mic.track : null; },
     // start(onMax, track, lines, onUpdate): onUpdate(state) runs on every partial result.
     start: function (onMax, track, lines, onUpdate, opts) {
       if (combo && (useWeb || voskModel)) return comboStart(onMax, track, lines, onUpdate, opts);

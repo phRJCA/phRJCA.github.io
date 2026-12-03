@@ -744,6 +744,143 @@
     return { text: voskLine(segs, gram, words, loudSec), raw: segs.join(" | "), words: words, loudSec: loudSec, span: wordSpan(words), finalMs: finalMs, grammar: gram.length };
   }
 
+  // --- Hands-free in Japanese ------------------------------------------------------------
+  // Same shape as the English engine's (no key, Vosk only, nothing sent anywhere). The English
+  // engine keeps the microphone open (warm); a voice detector here, on that same track, starts a
+  // Japanese Vosk recognizer for the lines in reach with the sound just before the voice, and the
+  // utterance ends after HANDS_END_MS of quiet. Before this, hands-free with study=ja went to the
+  // English engine, which listened for Japanese lines with the English model and missed them.
+  const HANDS_END_MS = 700;
+  const HANDS_PREROLL_MS = 450;
+  const HCHUNK = 2048; // ~43 ms at 48 kHz
+  let hands = null; // the listening pipeline: { track, ctx, src, node, rate, ring, ringAt, floor, run, sinceVoice, chunkMs }
+  let handsCb = null;
+  let handsWant = [];
+  let handsGram = null;
+  let hushUntil = 0;
+  let hs = null; // the utterance being heard: { rec, gram, segs, words, loud, t0, ending }
+
+  function handsOpen(track) {
+    if (hands && hands.track === track && track.readyState === "live") return;
+    handsClose();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const h = {
+      track: track, ctx: ctx, rate: ctx.sampleRate,
+      ring: new Float32Array(Math.ceil(ctx.sampleRate * HANDS_PREROLL_MS / 1000 / HCHUNK + 1) * HCHUNK), ringAt: 0,
+      floor: 0.01, run: 0, sinceVoice: 1e9, chunkMs: HCHUNK / ctx.sampleRate * 1000
+    };
+    h.src = ctx.createMediaStreamSource(new MediaStream([track]));
+    h.node = ctx.createScriptProcessor(HCHUNK, 1, 1);
+    h.node.onaudioprocess = function (e) { handsChunk(h, e.inputBuffer.getChannelData(0)); };
+    h.src.connect(h.node);
+    h.node.connect(ctx.destination);
+    if (ctx.state === "suspended") ctx.resume();
+    hands = h;
+  }
+  function handsClose() {
+    handsDrop();
+    const h = hands;
+    hands = null;
+    if (!h) return;
+    try { h.node.disconnect(); h.src.disconnect(); } catch (err) { /* ignore */ }
+    try { h.ctx.close(); } catch (err) { /* ignore */ }
+  }
+  // The voice detector of the English engine: the floor follows the quietest recent sound (fast
+  // down, slow up), and voice is anything ~10 dB above it.
+  function handsChunk(h, data) {
+    if (hands !== h) return;
+    let p = 0;
+    for (let i = 0; i < data.length; i += 1) p += data[i] * data[i];
+    const rms = Math.sqrt(p / data.length);
+    h.floor = rms < h.floor ? h.floor * 0.6 + rms * 0.4 : Math.min(h.floor * 1.003, 0.05);
+    const loud = rms > Math.max(h.floor * 3.2, 0.004);
+    h.run = loud ? h.run + 1 : 0;
+    if (loud) h.sinceVoice = 0;
+    else h.sinceVoice += h.chunkMs;
+    h.ring.set(data, h.ringAt);
+    h.ringAt = (h.ringAt + data.length) % h.ring.length;
+    const u = hs;
+    if (u && !u.ending) {
+      handsFeed(u, data, h.rate);
+      if (handsCb && handsCb.update) {
+        handsCb.update({ vosk: "", web: "", voiced: true, silentMs: h.sinceVoice, handsFree: true });
+      }
+      if (h.sinceVoice >= HANDS_END_MS || performance.now() - u.t0 > MAX_SECONDS * 1000) handsEnd(u);
+      return;
+    }
+    if (!u && h.run >= 2 && performance.now() > hushUntil) handsBegin(h);
+  }
+  function handsFeed(u, data, rate) {
+    try { u.rec.acceptWaveformFloat(data, rate); } catch (err) { /* recognizer gone */ }
+    u.loud.add(data, rate);
+  }
+  function handsBegin(h) {
+    if (!voskModel || !handsWant.length) return;
+    if (!handsGram) handsGram = grammarOf(handsWant);
+    if (!handsGram.length) return;
+    let rec;
+    try { rec = newRecognizer(h.rate, handsGram); } catch (err) { return; }
+    const u = { rec: rec, gram: handsGram, segs: [], words: [], loud: loudness(), t0: performance.now(), ending: false, waiters: [] };
+    rec.on("result", function (m) {
+      if (hs !== u) return; // a dropped utterance must not leak into the next one
+      const t = (m && m.result && m.result.text) || "";
+      if (t) u.segs.push(t);
+      if (m && m.result && m.result.result) u.words = u.words.concat(m.result.result);
+      u.waiters.splice(0).forEach(function (w) { w(); });
+    });
+    hs = u;
+    // The sound just before the detector fired (the start of the first mora).
+    const n = h.ring.length;
+    const pre = new Float32Array(n);
+    for (let i = 0; i < n; i += 1) pre[i] = h.ring[(h.ringAt + i) % n];
+    for (let i = 0; i < n; i += HCHUNK) handsFeed(u, pre.subarray(i, i + HCHUNK), h.rate);
+  }
+  async function handsEnd(u) {
+    if (hs !== u || u.ending) return;
+    u.ending = true;
+    const t0 = performance.now();
+    const done = new Promise(function (r) { u.waiters.push(r); });
+    try { u.rec.retrieveFinalResult(); } catch (err) { /* ignore */ }
+    await Promise.race([done, new Promise(function (r) { setTimeout(r, FINAL_MS); })]);
+    if (hs !== u) return; // hushed or switched off meanwhile
+    hs = null;
+    try { u.rec.remove(); } catch (err) { /* ignore */ }
+    const line = voskLine(u.segs, u.gram, u.words, u.loud.seconds());
+    const out = { text: line, alts: [], engine: "vosk", handsFree: true, raw: u.segs.join(" | "), ms: Math.round(performance.now() - t0) };
+    if (handsCb && handsCb.done) handsCb.done(out);
+  }
+  // End the utterance without an answer.
+  function handsDrop() {
+    const u = hs;
+    hs = null;
+    if (u) { try { u.rec.remove(); } catch (err) { /* ignore */ } }
+  }
+  function handsPrepare(lines) {
+    const want = [];
+    (lines || []).forEach(function (l) { if (l && want.indexOf(l) < 0) want.push(l); });
+    if (want.join("\n") !== handsWant.join("\n")) {
+      handsWant = want;
+      handsGram = null;
+    }
+  }
+  function handsFree(on, cb) {
+    // The English engine must not listen for these lines with its own model.
+    if (EN_RAW && EN_RAW.handsFree) EN_RAW.handsFree(false);
+    if (!on || !useVosk || voskFail) {
+      handsCb = null;
+      handsClose();
+      return false;
+    }
+    handsCb = cb || null;
+    if (!voskModel) loadVosk();
+    const track = EN_RAW && EN_RAW.micTrack ? EN_RAW.micTrack() : null;
+    if (track && track.readyState === "live") handsOpen(track);
+    else handsClose(); // the microphone is not open yet: next time
+    return true;
+  }
+  const EN_RAW = root.LANGUAGE_HELL_SPEAK || null;
+
   Object.assign(api, {
     model: VOSK_MODEL,
     engine: function () {
@@ -773,6 +910,19 @@
     start: start,
     stop: stop,
     voskFile: voskFile,
+    // Hands-free (see above): the game calls these through the routed LANGUAGE_HELL_SPEAK.
+    handsFree: handsFree,
+    canHandsFree: function () { return useVosk && !voskFail; },
+    hush: function (ms) {
+      hushUntil = Math.max(hushUntil, performance.now() + ms);
+      handsDrop();
+    },
+    finish: handsDrop,
+    prepare: function (lines) {
+      handsPrepare(lines);
+      // Nothing for the English engine to build for Japanese lines.
+      if (EN_RAW && EN_RAW.prepare) EN_RAW.prepare([]);
+    },
     grammarOf: function (lines) { return loadVosk().then(function () { return grammarOf(lines); }); }
   });
   root.LANGUAGE_HELL_SPEAK_JA = api;
@@ -780,9 +930,12 @@
   // --- Route the game's Speak calls by study --------------------------------------------
   const EN = root.LANGUAGE_HELL_SPEAK;
   if (!EN || typeof Proxy === "undefined") return;
-  const CORE = ["model", "engine", "load", "isReady", "isListening", "supported", "start", "stop"];
+  const CORE = ["model", "engine", "load", "isReady", "isListening", "supported", "start", "stop",
+    "handsFree", "canHandsFree", "hush", "finish", "prepare"];
   root.LANGUAGE_HELL_SPEAK = new Proxy(EN, {
     get: function (target, key) {
+      // Study switched to English: the Japanese hands-free listener stops.
+      if (key === "handsFree" && hands && !active()) { handsCb = null; handsClose(); }
       // A Japanese session still listening finishes in Japanese even if the study changed.
       if (CORE.indexOf(key) >= 0 && (sess || active())) return api[key];
       return target[key];
