@@ -11558,6 +11558,8 @@
           enterLevel(dlvl, "up", hero.seed);
         }
       },
+      // Take the stairs down as if walked onto (floor lock and floor warning included).
+      descend: function () { useStairs(KIND.stairsDown); },
       teleport: function (x, y) {
         hero.x = x;
         hero.y = y;
