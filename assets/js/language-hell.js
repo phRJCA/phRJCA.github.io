@@ -9235,13 +9235,21 @@
       const hintDone = romaji && m.typed ? romajiDoneIn(romaji, m.raw, m.typed) : "";
       const hint = fitHint(hint0);
       const hFont = hintFontFor(hint);
+      // A phone too narrow for "romaji · meaning" on one row: the meaning goes on a second row
+      // rather than away (floor 2's longer lines lost it, the part a learner reads them by).
+      const hint2 = kana && hint && hint !== hint0 && hintMode === "always" ? glossOf(m.raw) : "";
+      const h2Font = hintFontFor(hint2);
       let hw = 0;
       if (hint) {
         ctx.font = hFont;
         hw = Math.min(vw - 8, ctx.measureText(hint).width + pad * 2);
       }
+      if (hint2) {
+        ctx.font = h2Font;
+        hw = Math.max(hw, Math.min(vw - 8, ctx.measureText(hint2).width + pad * 2));
+      }
       const bw = Math.max(w, hw);
-      const bh = tb + (hint ? hintH + 1 : 0);
+      const bh = tb + (hint ? hintH + 1 : 0) + (hint2 ? hintH : 0);
       const isTarget = m === target && (!!m.typed || m === picked);
       const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
       // The boss's name tag (drawn 47 to 33 px above its feet) is an obstacle: anchor the
@@ -9250,7 +9258,7 @@
         const tagTop = (canvas.height / 2 + zoom * (p.y - cam.y + canvas.height / 2 - 47 - 2 - canvas.height / 2)) / k;
         ay = Math.min(ay, tagTop - bh + 13 + fit.rH - 6); // 6: the placer keeps 2 px apart
       }
-      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintFont: hFont, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, font: font, isTarget: isTarget, d2: d2 });
+      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintFont: hFont, hint2: hint2, hint2Font: h2Font, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, font: font, isTarget: isTarget, d2: d2 });
     });
     // Doors, chests, barrels and shrines share the same layout, so their words never
     // sit on top of a monster's line.
@@ -9346,6 +9354,7 @@
         const small = bestSpot(L, L.w, L.tb);
         if (small.area < best.area) {
           L.hint = "";
+          L.hint2 = "";
           L.bw = L.w;
           L.bh = L.tb;
           best = small;
@@ -9449,11 +9458,18 @@
         ctx.save();
         ctx.font = L.hintFont || hintFont;
         ctx.textAlign = "center";
+        const rows = L.hint2 ? 2 : 1;
         ctx.fillStyle = "rgba(8,8,12,0.78)";
-        ctx.fillRect(L.cx - L.hw / 2, y0 + tb + 1, L.hw, hintH);
+        ctx.fillRect(L.cx - L.hw / 2, y0 + tb + 1, L.hw, hintH * rows);
         ctx.beginPath();
-        ctx.rect(L.cx - L.hw / 2, y0 + tb + 1, L.hw, hintH);
+        ctx.rect(L.cx - L.hw / 2, y0 + tb + 1, L.hw, hintH * rows);
         ctx.clip();
+        if (L.hint2) {
+          ctx.font = L.hint2Font || hintFont;
+          ctx.fillStyle = "#e8eaef";
+          ctx.fillText(L.hint2, L.cx, y0 + tb + 14 + hintH);
+          ctx.font = L.hintFont || hintFont;
+        }
         ctx.fillStyle = "#fde68a";
         ctx.fillText(L.hint, L.cx, y0 + tb + 14);
         if (L.hintDone && L.hint.indexOf(L.hintDone) === 0) {
