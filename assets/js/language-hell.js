@@ -115,6 +115,7 @@
   let run = newRun();
   let tutorStep = 0;
   let tutorTyped = "";
+  let tutorTip = "";
   // Wrong-key flash on the targeted label (null target = the nearest labels).
   let missFlash = 0;
   let keyBusyShown = false;
@@ -4549,18 +4550,26 @@
     if (l === "en") return "";
     return (GLOSS[raw] && GLOSS[raw][l]) || "";
   }
-  // First wrong key at a tricky kana (ん before a vowel, small っ, ー): explain it once per visit.
+  // First wrong key at a tricky kana (ん before a vowel or y, ん before な-row, small っ, ー): explain it
+  // once per visit. Fights and the tutorial.
   const kanaTipsShown = {};
-  function kanaTip(o, typedText) {
+  function kanaTip(o, typedText, ch) {
     if (!o || !isKanaLine(o.raw)) return;
     const sp = kanaSplit(lineOf(o.raw, hero.name), typedText);
+    // The vowel of the last kana typed: a long o (おう) or e (えい) written with a kana.
+    const pv = sp.pending ? "" : ROMAJI.toRomaji(sp.done).replace(/[^a-z]/g, "").slice(-1);
     let key = "";
     if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
+    else if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[なにぬねのナニヌネノ]/.test(sp.next)) key = "tipNnNa";
     else if (/^[っッ]/.test(sp.next)) key = "tipTsu";
     else if (sp.next === "ー") key = "tipLong";
+    else if (ch && sp.next === "う" && pv === "o" && ch !== "u") key = "tipOu";
+    else if (ch && sp.next === "い" && pv === "e" && ch !== "i") key = "tipEi";
     if (!key || kanaTipsShown[key]) return;
     kanaTipsShown[key] = true;
-    toast(t(key));
+    // The tutorial card covers the toast: it shows the tip in its own note instead.
+    if (mode === "tutor") tutorTip = key;
+    else toast(t(key));
   }
   // Where a wrong key landed: the letter index for English, the kana index for Japanese.
   function missPos(mon, typedText) {
@@ -4962,7 +4971,7 @@
       }
       const jn = els.tutor.querySelector(".hell-tutor-note");
       jn.hidden = tutorStep !== 1;
-      jn.textContent = t("tutorNote");
+      jn.textContent = tutorTip ? t(tutorTip) : t("tutorNote");
       applyLabels();
       return;
     }
@@ -5016,6 +5025,10 @@
     if (!goalOk(tl, next)) {
       sfx.miss();
       tutorMissFlash();
+      if (tutorTyped) {
+        kanaTip(tl, tutorTyped, e.key.toLowerCase());
+        if (tutorTip) refreshTutor();
+      }
       return;
     }
     tutorTyped = next;
@@ -5168,7 +5181,7 @@
     }
     if (!mon && !obj) {
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
-      if (target && typed) kanaTip(target, typed);
+      if (target && typed) kanaTip(target, typed, ch);
       if (target && typed && monsters.indexOf(target) >= 0) kanjiSlip(target, typed);
       if (target) target.hurt = 0.12;
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
