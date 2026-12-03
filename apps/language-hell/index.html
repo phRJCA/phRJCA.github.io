@@ -173,7 +173,7 @@ permalink: /apps/language-hell/
         </div>
 
         <div class="hell-overlay" id="overlay-talk" hidden>
-          <div class="hell-card hell-sheet">
+          <div class="hell-card hell-sheet" role="dialog" aria-modal="true" aria-labelledby="talk-name" aria-describedby="talk-body">
             <h2 id="talk-name">Town</h2>
             <p class="hell-card-lead" id="talk-body"></p>
             <p class="hell-shop-gold" id="talk-gold" hidden></p>
@@ -185,7 +185,7 @@ permalink: /apps/language-hell/
         </div>
 
         <div class="hell-overlay" id="overlay-pause" hidden>
-          <div class="hell-card">
+          <div class="hell-card" role="dialog" aria-modal="true" aria-labelledby="pause-title" aria-describedby="pause-lead">
             <h2 id="pause-title">Paused</h2>
             <p class="hell-card-lead" id="pause-lead">Press Esc to resume.</p>
             <p class="hell-how" id="pause-how"></p>
@@ -198,8 +198,8 @@ permalink: /apps/language-hell/
         </div>
 
         <div class="hell-overlay" id="overlay-dead" hidden>
-          <div class="hell-card">
-            <h2>You have died</h2>
+          <div class="hell-card" role="dialog" aria-modal="true" aria-labelledby="dead-title">
+            <h2 id="dead-title">You have died</h2>
             <p class="hell-card-lead">Experience is kept. You return to town.</p>
             <div class="hell-summary" hidden></div>
             <div class="hell-calm-hint" hidden>
@@ -212,8 +212,8 @@ permalink: /apps/language-hell/
           </div>
         </div>
         <div class="hell-overlay" id="overlay-won" hidden>
-          <div class="hell-card">
-            <h2>Trial complete</h2>
+          <div class="hell-card" role="dialog" aria-modal="true" aria-labelledby="won-title">
+            <h2 id="won-title">Trial complete</h2>
             <p class="hell-card-lead"></p>
             <p class="hell-won-stats"></p>
             <div class="hell-summary" hidden></div>
@@ -225,8 +225,8 @@ permalink: /apps/language-hell/
         </div>
 
         <div class="hell-overlay" id="overlay-summary" hidden>
-          <div class="hell-card">
-            <h2>Back in town</h2>
+          <div class="hell-card" role="dialog" aria-modal="true" aria-labelledby="summary-title">
+            <h2 id="summary-title">Back in town</h2>
             <div class="hell-summary"></div>
             <div class="quiz-actions">
               <button type="button" class="quiz-btn primary" id="btn-summary">OK</button>
@@ -247,7 +247,7 @@ permalink: /apps/language-hell/
           </div>
         </div>
         <div class="hell-overlay" id="overlay-kana" hidden>
-          <div class="hell-card hell-sheet hell-kana" role="dialog" aria-labelledby="kana-title">
+          <div class="hell-card hell-sheet hell-kana" role="dialog" aria-modal="true" aria-labelledby="kana-title">
             <div class="hell-kana-head">
               <h2 id="kana-title">Kana school</h2>
               <p class="hell-kana-count" id="kana-count"></p>

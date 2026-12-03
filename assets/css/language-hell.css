@@ -1681,6 +1681,10 @@
   background: rgba(6, 22, 18, 0.9);
 }
 
+.hell-pb-pbody {
+  display: block;
+}
+
 .hell-pb-pline {
   display: block;
   color: #e8eaef;
@@ -1770,7 +1774,10 @@
 }
 
 /* Resume (and the new hero's Back / To town, the death and win cards' buttons) stay in reach
-   while the card scrolls on small screens. */
+   while the card scrolls on small screens. So do the talk card's Leave (a shop or the inn's
+   phrasebook at 812x375 put it a scroll below the card) and the floor summary's button. */
+#overlay-talk .quiz-actions,
+#overlay-summary .quiz-actions,
 #overlay-pause .quiz-actions,
 #overlay-create .quiz-actions,
 #overlay-dead .quiz-actions,
