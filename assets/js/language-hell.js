@@ -1929,11 +1929,11 @@
       ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
-      // Death, trial-complete and talk cards: put focus on the main button so Enter
+      // Death, trial-complete, floor-summary and talk cards: put focus on the main button so Enter
       // works without reaching for the mouse (the game ignores keys there).
       // Half a second later, so an Enter already on its way during a fight doesn't
       // skip the card (the death card carries the Calm-mode hint).
-      if ((id === "dead" || id === "won" || id === "talk" || id === "pause") && els[id]) {
+      if ((id === "dead" || id === "won" || id === "summary" || id === "talk" || id === "pause") && els[id]) {
         const card = els[id];
         setTimeout(function () {
           const main = card.querySelector(".quiz-btn.primary");
@@ -10875,11 +10875,11 @@
     unlockAudio();
     readySpell();
   });
-  // Tab stays inside the open card (pause, talk, kana school): past its last button, focus
+  // Tab stays inside the open card (pause, talk, kana school, death, win, summary): past its last button, focus
   // went on to the HUD buttons hidden behind the card, or off to the page.
   function trapFocus(e) {
     if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return false;
-    const card = [els.pause, els.talk, els.kana].filter(function (o) { return o && !o.hidden; })[0];
+    const card = [els.summary, els.won, els.dead, els.pause, els.talk, els.kana].filter(function (o) { return o && !o.hidden; })[0];
     if (!card) return false;
     const list = Array.prototype.filter.call(
       card.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
