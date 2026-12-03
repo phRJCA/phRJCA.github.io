@@ -4841,6 +4841,8 @@
       prac.type = "button";
       prac.className = "quiz-btn hell-pb-prac";
       prac.textContent = t("pbPractise");
+      prac.setAttribute("aria-label", t("pbPractise") + ": " + displayOf(raw, hero.name));
+      prac.setAttribute("aria-pressed", "false");
       prac.addEventListener("click", function () {
         prac.blur();
         startPbPractice(raw, info, prac);
@@ -4865,6 +4867,7 @@
     if (pbPractice.el.parentNode) pbPractice.el.parentNode.removeChild(pbPractice.el);
     pbPractice.btn.textContent = t("pbPractise");
     pbPractice.btn.classList.remove("is-on");
+    pbPractice.btn.setAttribute("aria-pressed", "false");
     pbPractice = null;
   }
   function startPbPractice(raw, info, btn) {
@@ -4876,6 +4879,7 @@
     info.appendChild(el);
     btn.textContent = t("pbStop");
     btn.classList.add("is-on");
+    btn.setAttribute("aria-pressed", "true");
     pbPractice = { raw: raw, typed: "", el: el, btn: btn, tip: "", miss: false, done: false };
     drawPbPractice();
   }
@@ -11516,6 +11520,8 @@
           enterLevel(dlvl, "up", hero.seed);
         }
       },
+      // Take the stairs down as if walked onto (floor lock and floor warning included).
+      descend: function () { useStairs(KIND.stairsDown); },
       teleport: function (x, y) {
         hero.x = x;
         hero.y = y;
