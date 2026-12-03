@@ -8418,14 +8418,17 @@
     // spot, then steps up or down until it no longer overlaps one already placed.
     labels.sort(function (a, b) { return (b.isTarget - a.isTarget) || a.d2 - b.d2; });
     const placed = obstacles.slice();
-    // How much of a box would sit on labels already placed (0 = free).
+    // How much of a box would sit on labels already placed (0 = free). The HUD (info panel,
+    // buttons, minimap) hides a line completely, so on a crowded phone screen a label would
+    // rather sit on another label than under it: weighted, a little below the hero.
+    const DOM_WEIGHT = 30;
     function overlapArea(x, y, w, h) {
       let sum = 0;
       for (let i = 0; i < placed.length; i += 1) {
         const r = placed[i];
         const ox = Math.min(x + w + 3, r.x + r.w) - Math.max(x, r.x - 3);
         const oy = Math.min(y + h + 2, r.y + r.h) - Math.max(y, r.y - 2);
-        if (ox > 0 && oy > 0) sum += ox * oy * (r.weight || 1);
+        if (ox > 0 && oy > 0) sum += ox * oy * (r.weight || (r.dom ? DOM_WEIGHT : 1));
       }
       return sum;
     }
