@@ -9,6 +9,8 @@
 // the romaji. A streak adds look-alike decoy tiles. 60 seconds.
 // Kanji: Pair Up can pair kanji words with their readings, and Tile Scramble can build a kanji word's
 // reading, from the kanji words the player has learned at the school or met in the dungeon.
+// Party: every game that has enough kana, 30 seconds each in a random order, one running total, a
+// card between rounds and a bronze, silver or gold medal at the end.
 // The pool and scoring helpers run without a page (tools/language-hell-check.mjs loads this
 // file in node); the panel is built only when the school calls attach().
 (function () {
@@ -29,6 +31,10 @@
   const GAMES = ["rain", "twins", "pairs", "tiles"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
+  const PARTY_MS = 30000;
+  const PARTY_GAP_MS = 3500;
+  // Medal lines per round played (a party of four: 400 / 1000 / 2000).
+  const MEDAL = { bronze: 100, silver: 250, gold: 500 };
   const PAIRS_MS = 90000;
   const PAIRS_N = 6;
   const PAIRS_MIN = 4;
@@ -41,6 +47,8 @@
   let game = null;
   let raf = 0;
   let result = null;
+  // A party in progress: { order, i, total, rounds: [{ id, score }], credited, between, timer }.
+  let party = null;
 
   function K() { return window.LANGUAGE_HELL_KANA; }
   function R() { return window.LANGUAGE_HELL_ROMAJI; }
@@ -172,6 +180,21 @@
   // Time for one question, and how many choices, by streak.
   function twinMs(streak) { return Math.max(1600, 4500 - 120 * streak); }
   function twinCount(streak) { return streak >= 8 ? 3 : 2; }
+
+  // Party helpers.
+  function roundMs(full) { return party ? PARTY_MS : full; }
+  // The games a party can play with these options (each needs its own minimum pool).
+  function partyGames(script, all) {
+    const out = [];
+    if (pool(script, all).length >= MIN_POOL) out.push("rain", "twins");
+    if (pairsPool("romaji", script, all).length >= PAIRS_MIN) out.push("pairs");
+    if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("tiles");
+    return out;
+  }
+  function partyMedal(total, rounds) {
+    const n = Math.max(1, rounds | 0);
+    return total >= MEDAL.gold * n ? "gold" : total >= MEDAL.silver * n ? "silver" : total >= MEDAL.bronze * n ? "bronze" : "";
+  }
 
   // Pair Up. Pairs a board can use: [kana, romaji] for each kana in the pool ("romaji" mode), or
   // [hiragana, katakana] where both are in the pool ("kata" mode). Each pair: { key, a, b, units }.
@@ -322,7 +345,9 @@
       return;
     }
     root.innerHTML = "";
-    if (result) renderResult();
+    if (party && party.between) renderBetween();
+    else if (result && result.party) renderPartyResult();
+    else if (result) renderResult();
     else renderMenu();
   }
 
@@ -372,13 +397,21 @@
     if (disabled) lab.classList.add("is-off");
     return lab;
   }
-  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName" }[id] || "kgRainName"); }
+  // The score line; in a party it also shows the running total.
+  function scoreText(n) {
+    return party ? t("kgScore", { n: n }) + " · " + t("kgPartyTotal", { n: party.total + n }) : t("kgScore", { n: n });
+  }
+  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", party: "kgPartyName" }[id] || "kgRainName"); }
 
   function renderMenu() {
     if (!opts.script) opts.script = defaultScript();
     const box = el("div", "hell-kg-menu");
-    box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) { opts.game = v; }));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow" }[opts.game] || "kgRainHow")));
+    box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.concat(["party"]).map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) { opts.game = v; }));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", party: "kgPartyHow" }[opts.game] || "kgRainHow")));
+    if (opts.game === "party") {
+      renderPartyMenu(box);
+      return;
+    }
     const pairs = opts.game === "pairs";
     const tiles = opts.game === "tiles";
     // Kanji modes show once enough kanji words are known (or with every kana and kanji ticked).
@@ -476,7 +509,8 @@
   }
 
   function start() {
-    if (opts.game === "tiles") startTiles();
+    if (opts.game === "party") startParty();
+    else if (opts.game === "tiles") startTiles();
     else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
     else startRain();
@@ -490,6 +524,20 @@
     let credited = 0;
     if (why !== "stop" && earnsCredit(g) && K() && K().credit) {
       credited = K().credit(creditUnits(g), CREDIT_MAX);
+    }
+    if (party) {
+      // A party round: its score joins the total and the next round's card comes up (Escape ends the party).
+      game = null;
+      els = null;
+      if (why === "stop") {
+        quitParty();
+        return;
+      }
+      party.rounds.push({ id: id, score: g.score });
+      party.total += g.score;
+      party.credited += credited;
+      nextRound();
+      return;
     }
     const old = best(id);
     const newBest = why !== "stop" && setBest(id, g.score);
@@ -558,7 +606,7 @@
 
   function renderHud() {
     if (!game || !els) return;
-    els.score.textContent = t("kgScore", { n: game.score });
+    els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
     els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
     els.lives.textContent = "♥".repeat(game.lives) + "♡".repeat(LIVES - game.lives);
@@ -590,7 +638,7 @@
     const tnow = typeof ts === "number" ? ts : now();
     const dt = Math.min(100, tnow - g.last);
     g.last = tnow;
-    const left = ROUND_MS - (tnow - g.t0);
+    const left = roundMs(ROUND_MS) - (tnow - g.t0);
     if (left <= 0) {
       end("time");
       return;
@@ -767,10 +815,10 @@
     if (list.length < MIN_POOL) return;
     stop();
     result = null;
-    const ear = opts.ear && !(host && host.muted && host.muted());
+    const ear = opts.ear && !party && !(host && host.muted && host.muted());
     game = {
       kind: "twins", pool: list, ear: ear, score: 0, streak: 0, top: 0, right: 0,
-      t0: now(), endAt: now() + TWIN_MS, q: null, last: "", lock: false, timer: 0,
+      t0: now(), endAt: now() + roundMs(TWIN_MS), q: null, last: "", lock: false, timer: 0,
       caught: {}, landed: {}, slipped: {}, ended: false, hud: twinHud, end: endTwins
     };
     root.innerHTML = "";
@@ -809,7 +857,7 @@
 
   function twinHud() {
     if (!game || !els) return;
-    els.score.textContent = t("kgScore", { n: game.score });
+    els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
     els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
     els.choices.setAttribute("aria-label", t("kgTwinsPick"));
@@ -935,13 +983,15 @@
 
   // --- Pair Up ------------------------------------------------------------------
   function startPairs() {
-    const pairs = pairsPool(opts.mode, opts.script, opts.all);
+    // A party plays the kana modes (kana + romaji, kana words).
+    const mode = party ? "romaji" : opts.mode;
+    const pairs = pairsPool(mode, opts.script, opts.all);
     if (pairs.length < PAIRS_MIN) return;
     stop();
     result = null;
     game = {
-      kind: "pairs", pairs: pairs, mode: opts.mode, score: 0, streak: 0, top: 0, right: 0, boards: 0, board: 0,
-      endAt: now() + PAIRS_MS, cards: [], up: [], seen: {}, lock: true, focus: 0, last: null, timer: 0,
+      kind: "pairs", pairs: pairs, mode: mode, score: 0, streak: 0, top: 0, right: 0, boards: 0, board: 0,
+      endAt: now() + roundMs(PAIRS_MS), cards: [], up: [], seen: {}, lock: true, focus: 0, last: null, timer: 0,
       caught: {}, landed: {}, slipped: {}, ended: false, hud: pairsHud, end: endPairs
     };
     root.innerHTML = "";
@@ -1144,7 +1194,7 @@
 
   function pairsHud() {
     if (!game || !els) return;
-    els.score.textContent = t("kgScore", { n: game.score });
+    els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
     els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
   }
@@ -1169,12 +1219,13 @@
 
   // --- Tile Scramble -------------------------------------------------------------
   function startTiles() {
-    const words = tilesPool(opts.script, opts.all, opts.words);
+    const kinds = party ? "kana" : opts.words;
+    const words = tilesPool(opts.script, opts.all, kinds);
     if (words.length < TILES_MIN) return;
     stop();
     result = null;
     game = {
-      kind: "tiles", words: words, score: 0, streak: 0, top: 0, right: 0, endAt: now() + TILES_MS,
+      kind: "tiles", words: words, score: 0, streak: 0, top: 0, right: 0, endAt: now() + roundMs(TILES_MS),
       w: null, toks: [], tiles: [], used: [], base: 0, typed: "", misses: 0, last: "", lock: false, timer: 0,
       caught: {}, landed: {}, slipped: {}, ended: false, hud: tilesHud, end: endTiles
     };
@@ -1197,7 +1248,7 @@
     root.appendChild(hud);
     // Kanji words: the word itself above its meaning; the tiles spell its reading.
     els.kanji.lang = "ja";
-    els.kanji.hidden = opts.words !== "kanji";
+    els.kanji.hidden = kinds !== "kanji";
     root.appendChild(els.kanji);
     root.appendChild(els.clue);
     els.slots.lang = "ja";
@@ -1443,7 +1494,7 @@
 
   function tilesHud() {
     if (!game || !els) return;
-    els.score.textContent = t("kgScore", { n: game.score });
+    els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
     els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
     if (game.w && !game.lock) els.clue.textContent = t("kgTilesMeaning", { m: meaning(game.w) });
@@ -1465,6 +1516,123 @@
   function endTiles(why) {
     if (!game || game.ended) return;
     finish("tiles", game, why);
+  }
+
+  // --- Party ----------------------------------------------------------------------
+  function renderPartyMenu(box) {
+    box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
+    box.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
+    const list = partyGames(opts.script, opts.all);
+    const few = list.length < 2;
+    box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t("kgPartyFew") : t("kgPartyPool", { n: list.length })));
+    const n = list.length || 4;
+    box.appendChild(el("p", "hell-kg-best", t("kgPartyMedals", { b: MEDAL.bronze * n, s: MEDAL.silver * n, g: MEDAL.gold * n })));
+    const b = best("party");
+    if (b) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
+    const go = button("quiz-btn primary hell-kg-go", t("kgStart"), start);
+    go.disabled = few;
+    box.appendChild(go);
+    root.appendChild(box);
+  }
+
+  function startParty() {
+    const list = partyGames(opts.script, opts.all);
+    if (list.length < 2) return;
+    stop();
+    party = { order: shuffle(list), i: -1, total: 0, rounds: [], credited: 0, between: false, timer: 0 };
+    nextRound();
+  }
+
+  // The card between rounds: what comes next, the total so far; Go (or a short wait) starts it.
+  function nextRound() {
+    const p = party;
+    p.i += 1;
+    if (p.i >= p.order.length) {
+      endParty();
+      return;
+    }
+    p.between = true;
+    render();
+    clearTimeout(p.timer);
+    p.timer = setTimeout(function () { if (party === p && p.between) startRound(); }, PARTY_GAP_MS);
+  }
+
+  function renderBetween() {
+    const p = party;
+    const box = el("div", "hell-kg-menu hell-kg-between");
+    box.setAttribute("role", "status");
+    box.appendChild(el("p", "hell-kg-how", t("kgPartyRound", { n: p.i + 1, m: p.order.length })));
+    const last = p.rounds[p.rounds.length - 1];
+    if (last) box.appendChild(el("p", "hell-kg-best", t("kgPartyLast", { g: gameName(last.id), n: last.score })));
+    box.appendChild(el("h3", "hell-kg-name hell-kg-next", t("kgPartyNext", { g: gameName(p.order[p.i]) })));
+    box.appendChild(el("p", "hell-kg-big-score", t("kgPartyTotal", { n: p.total })));
+    const go = button("quiz-btn primary hell-kg-go", t("kgPartyGo"), startRound);
+    box.appendChild(go);
+    root.appendChild(box);
+    setTimeout(function () { if (go.isConnected) go.focus({ preventScroll: true }); }, 0);
+  }
+
+  function startRound() {
+    const p = party;
+    if (!p || !p.between) return;
+    clearTimeout(p.timer);
+    p.between = false;
+    const id = p.order[p.i];
+    if (id === "twins") startTwins();
+    else if (id === "pairs") startPairs();
+    else if (id === "tiles") startTiles();
+    else startRain();
+    // A game with too few kana left would not start: skip it.
+    if (!game) nextRound();
+  }
+
+  function endParty() {
+    const p = party;
+    const medal = partyMedal(p.total, p.order.length);
+    const old = best("party");
+    const newBest = setBest("party", p.total);
+    party = null;
+    result = {
+      party: true, game: "party", total: p.total, rounds: p.rounds, medal: medal, rmax: p.order.length,
+      best: old, newBest: newBest && old > 0, credited: p.credited
+    };
+    render();
+  }
+
+  // Escape or Stop in a party: back to the menu, nothing saved.
+  function quitParty() {
+    if (party) clearTimeout(party.timer);
+    party = null;
+    result = null;
+    render();
+    focusFirst();
+  }
+
+  function renderPartyResult() {
+    const r = result;
+    const box = el("div", "hell-kg-menu hell-kg-result");
+    box.setAttribute("role", "status");
+    box.appendChild(el("h3", "hell-kg-name", t("kgPartyDone")));
+    const m = el("p", "hell-kg-medal" + (r.medal ? " is-" + r.medal : ""), t({ gold: "kgMedalGold", silver: "kgMedalSilver", bronze: "kgMedalBronze" }[r.medal] || "kgMedalNone"));
+    box.appendChild(m);
+    box.appendChild(el("p", "hell-kg-big-score", t("kgPartyTotal", { n: r.total })));
+    if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
+    else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
+    const ul = el("ul", "hell-kg-rounds");
+    r.rounds.forEach(function (x) { ul.appendChild(el("li", "", t("kgPartyLast", { g: gameName(x.id), n: x.score }))); });
+    box.appendChild(ul);
+    if (r.credited) box.appendChild(el("p", "hell-kg-credit", t("kgCredit", { n: r.credited })));
+    const row = el("div", "hell-kg-actions");
+    const again = button("quiz-btn primary", t("kgAgain"), start);
+    row.appendChild(again);
+    row.appendChild(button("quiz-btn", t("back"), function () {
+      result = null;
+      render();
+      focusFirst();
+    }));
+    box.appendChild(row);
+    root.appendChild(box);
+    setTimeout(function () { if (again.isConnected) again.focus({ preventScroll: true }); }, 0);
   }
 
   // --- School hooks -------------------------------------------------------------
@@ -1497,6 +1665,10 @@
       game.end("stop");
       return true;
     }
+    if (party) {
+      quitParty();
+      return true;
+    }
     if (result) {
       result = null;
       render();
@@ -1510,9 +1682,17 @@
     attach: attach,
     render: render,
     show: show,
-    stop: stop,
+    // Leaving the tab or closing the school also ends a party.
+    stop: function () {
+      if (party) clearTimeout(party.timer);
+      const had = !!party;
+      party = null;
+      stop();
+      if (had && root) root.innerHTML = "";
+    },
     escape: escape,
     playing: function () { return !!game; },
+    partyOn: function () { return !!party; },
     // For the node check.
     pool: pool,
     judge: judge,
@@ -1538,6 +1718,9 @@
     tilesDeal: tilesDeal,
     tilesDecoys: tilesDecoys,
     tilesCovered: tilesCovered,
-    kanjiPool: kanjiPool
+    kanjiPool: kanjiPool,
+    partyGames: partyGames,
+    partyMedal: partyMedal,
+    PARTY_MS: PARTY_MS
   };
 })();
