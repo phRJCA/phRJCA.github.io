@@ -389,7 +389,7 @@ window.LANGUAGE_HELL_I18N = {
       kanaWelcome: "Welcome! Type each kana's sound in romaji. Each one comes back a few times; once it turns green in the row below, it is learned.",
       kanaHear: "Hear it (Space)",
       kanaTrouble: "Trouble spots: missed most",
-      kanaTroubleGo: "Practise these",
+      kanaTroubleGo: "Practice these",
       kanaTroubleMissed: "{k}, missed {n} times",
       kanaTroubleHead: "Trouble spots: {i} of {m}",
       kanaTroubleDone: "Trouble spots done: {n} of {m} right first time. Practice only: your reviews are unchanged.",
