@@ -2772,6 +2772,7 @@
     if (!hero.sawHint && level && level.dlvl > 0) {
       hero.sawHint = true;
       toast(t("dungeonHint"));
+      toastTimer = 6; // the first floor's one tip: long enough to read
       save();
     }
   }
@@ -2809,6 +2810,12 @@
   function inReachObj(o) {
     if (!o) return false;
     if (o.kind !== "door" && o.opened) return false;
+    // An open town door said "Close" beside the hero on the very first screen: it read as a
+    // button, and shutting a shop door does nothing. Town doors only offer "Open".
+    if (o.kind === "door" && level && level.dlvl === 0) {
+      const d = doorAt(o.x, o.y);
+      if (d && d.open) return false;
+    }
     if (!lit[o.y] || !lit[o.y][o.x]) return false;
     return chebyshev(hero.x, hero.y, o.x, o.y) <= 1;
   }
@@ -4512,6 +4519,22 @@
   function clickWorld(sx, sy) {
     if (mode !== "play" || stunned()) return;
     const p = canvasPoint(sx, sy);
+    // "Follow the gold arrow": new players click the arrow itself, which landed on whatever
+    // roof was under it (often nothing walkable). The arrow and its label walk there.
+    const guide = townGuidePlace();
+    if (guide && guide.target) {
+      const gb = guide.box;
+      if (p.x >= gb.x - 6 && p.x <= gb.x + gb.w + 6 && p.y >= gb.y - 6 && p.y <= gb.y + gb.h + 6) {
+        hold = false; // else holding the button re-aims at the tile under the arrow
+        const gn = npcAt(guide.target.x, guide.target.y);
+        if (gn && goToNpc(gn)) return;
+        pendingTalk = null;
+        pendingLoot = null;
+        path = pathTo(guide.target.x, guide.target.y);
+        hero.moving = path.length > 0;
+        return;
+      }
+    }
     if (showMap) {
       const m = layoutMap();
       if (m) {
@@ -9707,7 +9730,7 @@
     const x1 = Math.max(ax + 18 * s, lx + tw / 2);
     const y0 = Math.min(ay - 18 * s, ly - 13 * s);
     const y1 = Math.max(ay + 18 * s, ly + 6 * s);
-    return { ax: ax, ay: ay, ux: ux, uy: uy, s: s, label: label, tw: tw, lx: lx, ly: ly, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } };
+    return { ax: ax, ay: ay, ux: ux, uy: uy, s: s, label: label, tw: tw, lx: lx, ly: ly, box: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, target: e };
   }
 
   function drawTownGuide() {
@@ -10012,6 +10035,11 @@
     if (els.typeBtn) {
       els.typeBtn.textContent = t("typeBtn");
       els.typeBtn.title = t("typeBtnTip");
+    }
+    const tutorType = document.getElementById("btn-tutor-type");
+    if (tutorType) {
+      tutorType.textContent = t("typeBtn");
+      tutorType.title = t("typeBtnTip");
     }
     if (els.typeIn) els.typeIn.setAttribute("aria-label", t("typeInLabel"));
     const pauseBtnEl = document.getElementById("hell-pause-btn");
@@ -11524,7 +11552,13 @@
     const BASE = "...";
     let last = BASE;
     const coarse = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
-    const showBtn = function () { btn.hidden = !(coarse && coarse.matches); };
+    // The tutorial asks for a typed line before the HUD (and its Type button) shows: its card
+    // gets its own Type button, or a phone without a keyboard could only Skip.
+    const tutorBtn = document.getElementById("btn-tutor-type");
+    const showBtn = function () {
+      btn.hidden = !(coarse && coarse.matches);
+      if (tutorBtn) tutorBtn.hidden = btn.hidden;
+    };
     showBtn();
     if (coarse && coarse.addEventListener) coarse.addEventListener("change", showBtn);
     const reset = function () {
@@ -11564,6 +11598,13 @@
       inp.focus({ preventScroll: true });
       setTimeout(fit, 350);
     });
+    if (tutorBtn) {
+      tutorBtn.addEventListener("click", function () {
+        unlockAudio();
+        reset();
+        inp.focus({ preventScroll: true });
+      });
+    }
     inp.addEventListener("focus", function () {
       btn.setAttribute("aria-pressed", "true");
       reset();
