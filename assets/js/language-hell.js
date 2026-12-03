@@ -3466,7 +3466,9 @@
       lvl: hero.level, lines: hero.stats.lines, kills: hero.stats.kills
     });
     showOverlay("won");
-    fillSummary(els.won.querySelector(".hell-summary"));
+    // Under "Lines typed in all: 8", a bare "Lines typed: 2" read as a mistake: say it counts
+    // this trip only (run starts over each time the hero leaves town).
+    fillSummary(els.won.querySelector(".hell-summary"), t("sumThisTrip"));
   }
 
   // --- Speak mode: say the monster's line instead of typing it ------------------
@@ -5338,11 +5340,17 @@
     });
     box.appendChild(ul);
   }
-  function fillSummary(box) {
+  function fillSummary(box, head) {
     if (!box) return;
     box.innerHTML = "";
     box.hidden = !run.lines;
     if (!run.lines) return;
+    if (head) {
+      const h = document.createElement("p");
+      h.className = "hell-sum-head";
+      h.textContent = head;
+      box.appendChild(h);
+    }
     const total = run.keys + run.miss;
     const acc = total ? Math.round((run.keys / total) * 100) : 100;
     const stats = document.createElement("p");
