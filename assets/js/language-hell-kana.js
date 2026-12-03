@@ -310,7 +310,7 @@
   }
   // Which test the current view offers ("hira", "kata", "j<set>"), or "".
   function testKind() {
-    if (!drill || drill.test || drill.words) return "";
+    if (!drill || drill.test || drill.words || drill.listen) return "";
     if (drill.kanji) {
       const i = drill.kset;
       return i >= 0 && !setDone(i) && kanjiSets()[i].every(function (w) { return kanjiOf(w)[4].every(wordKnown); }) ? "j" + i : "";
@@ -869,12 +869,17 @@
     if (!drill) return;
     clearTimeout(busy);
     stopExample();
-    drill.cur = nextUnit();
+    // Muted while listening (the game's sound button): nothing to hear, so back to the lessons.
+    if (drill.listen && listenMuted()) {
+      drill.listen = null;
+      if (els) flash(t("kanaListenMuted"), 3600);
+    }
+    drill.cur = drill.listen ? listenNext() : nextUnit();
     // Picked once per prompt: the answer moves r/w, which would swap a merged card's example.
     drill.ex = drill.kanji ? pickExample(kanjiOf(drill.cur)) : null;
     drill.exSaid = false;
     const s = drill.words ? null : peek(drill.cur);
-    drill.intro = !drill.words && (!s || !s.s);
+    drill.intro = !drill.listen && !drill.words && (!s || !s.s);
     drill.missed = false;
     drill.typed = "";
     drill.gain = "";
@@ -885,8 +890,113 @@
       els.input.disabled = (drill.words || drill.kanji) && !drill.cur;
     }
     render();
-    if (drill.intro) sayExample(play(drill.cur));
+    if (drill.listen) listenSay();
+    else if (drill.intro) sayExample(play(drill.cur));
     focusInput();
+  }
+
+  // --- Listen (optional): hear a learned kana or practice word, type its romaji ---------------
+  // Practice only: no review box moves, so nothing here opens or shuts a floor. Needs sound.
+  function listenMuted() {
+    return !!(host && host.muted && host.muted());
+  }
+  function listenPool() {
+    return {
+      kana: ALL.filter(learned),
+      words: WORDS.map(function (w) { return w[0]; }).filter(function (w) { return wordKnown(w) && !!wordSoundUrl(w); })
+    };
+  }
+  function startListen() {
+    if (!drill) return;
+    if (listenMuted()) {
+      flash(t("kanaListenMuted"), 3600);
+      return;
+    }
+    if (!listenPool().kana.length) return;
+    if (view === "games" && games()) games().stop();
+    drill.test = null;
+    drill.words = false;
+    drill.kanji = false;
+    drill.banner = "";
+    drill.listen = { n: 0, right: 0, word: false, last: "" };
+    if (view !== "hira" && view !== "kata") view = "hira";
+    newPrompt();
+  }
+  function stopListen() {
+    if (!drill) return;
+    drill.listen = null;
+    drill.banner = "";
+    newPrompt();
+  }
+  // About two in five are words once some are readable; never the same one twice in a row.
+  function listenNext() {
+    const L = drill.listen;
+    const p = listenPool();
+    L.word = p.words.length > 0 && Math.random() < 0.4;
+    const all = L.word ? p.words : p.kana;
+    const list = all.filter(function (u) { return u !== L.last; });
+    const pick = (list.length ? list : all)[Math.floor(Math.random() * (list.length || all.length))] || null;
+    L.last = pick;
+    return pick;
+  }
+  function listenUrl(u) {
+    return drill && drill.listen && drill.listen.word ? wordSoundUrl(u) : soundUrl(u);
+  }
+  function listenSay() {
+    return drill && drill.cur ? playUrl(listenUrl(drill.cur)) : Promise.resolve(0);
+  }
+  function listenInput(v) {
+    const L = drill.listen;
+    const u = drill.cur;
+    const j = L.word ? judgeWord(u, v) : judge(u, v);
+    if (j === "ok") {
+      if (!drill.missed) L.right += 1;
+      L.n += 1;
+      drill.state = "right";
+      if (host && host.sfx) host.sfx("right");
+      render();
+      waitNext(900);
+      return;
+    }
+    if (j !== "no") return;
+    drill.typed = v.trim();
+    const key = L.word ? slipKey([u], v) : "";
+    drill.slip = key ? { word: u, key: key } : null;
+    els.input.value = "";
+    shake();
+    if (host && host.sfx) host.sfx("miss");
+    if (!drill.missed) {
+      // First miss: show what it was and say it again, so the sound meets its kana.
+      drill.missed = true;
+      drill.state = "miss";
+      listenSay();
+    }
+    render();
+  }
+  function renderListen() {
+    const L = drill.listen;
+    const u = drill.cur;
+    const shown = drill.state === "right" || drill.missed;
+    els.lesson.textContent = t("kanaListenHead", { n: L.right, m: L.n });
+    els.big.classList.toggle("is-word", L.word && shown);
+    els.big.classList.toggle("is-combo", !L.word && shown && !!u && u.length > 1);
+    els.big.classList.toggle("is-right", drill.state === "right");
+    els.big.classList.toggle("is-wrong", drill.state === "miss");
+    els.big.textContent = shown && u ? u : "🔊";
+    els.big.title = t("kanaListenAgain");
+    els.big.setAttribute("aria-label", (shown && u ? u + " · " : "") + t("kanaListenAgain"));
+    els.meaning.textContent = shown && L.word ? meaningOf(u) : "";
+    const ans = !u ? "" : L.word ? wordRomaji(u) : altText(u);
+    let hint = t("kanaListenAsk");
+    if (drill.state === "right") hint = t("kanaRight", { r: ans });
+    else if (drill.missed) {
+      hint = missText(ans, L.word ? ans : UNIT[u].romaji);
+      if (drill.slip && drill.slip.word === u) hint = joinText(hint, t(drill.slip.key));
+    }
+    els.hint.textContent = hint;
+    els.hint.className = "hell-kana-hint" + (drill.state === "right" ? " is-right" : drill.missed ? " is-wrong" : "");
+    showBanner();
+    renderDots([], u);
   }
 
   // Asked to hear a kana (click, Space) while the game is muted: say why it is silent.
@@ -896,7 +1006,7 @@
       flash(t("kanaMuted"), 2600);
       return;
     }
-    const said = play(unit);
+    const said = drill && drill.listen && unit === drill.cur ? listenSay() : play(unit);
     // Heard again while a right answer waits: wait for this clip too, or the next card cuts it.
     if (drill && drill.state === "right" && drill.cur === unit) holdForClip(said);
   }
@@ -1240,6 +1350,10 @@
     if (!drill || drill.test || drill.state === "right") return;
     if (!drill.cur) return;
     const v = els.input.value;
+    if (drill.listen) {
+      listenInput(v);
+      return;
+    }
     const kj = kanjiOf(drill.cur);
     const j = drill.words ? judgeWord(drill.cur, v) : kj ? judgeKanji(kj, v) : judge(drill.cur, v);
     if (j === "ok") {
@@ -1252,16 +1366,7 @@
       const R = window.LANGUAGE_HELL_ROMAJI;
       // Kanji drills: the first reading the letters before the slip still fit.
       if ((drill.words || kj) && R && R.slipTip) {
-        const typed = v.toLowerCase().replace(/[^a-z'-]/g, "");
-        const reads = drill.words ? [drill.cur] : kj[4];
-        let key = "";
-        for (let i = 0; i < reads.length && !key && typed; i += 1) {
-          // The key that missed is the first one the reading refuses (more than one letter can
-          // land at once: a paste, an IME composition), not always the last.
-          let n = typed.length - 1;
-          while (n > 0 && !R.accepts(reads[i], typed.slice(0, n))) n -= 1;
-          key = R.slipTip(reads[i], typed.slice(0, n), typed.charAt(n));
-        }
+        const key = slipKey(drill.words ? [drill.cur] : kj[4], v);
         drill.slip = key ? { word: drill.cur, key: key } : null;
       }
       if (drill.missed || drill.intro) {
@@ -1274,6 +1379,22 @@
       }
       answer(false);
     }
+  }
+
+  // The shared matcher's tip for a slip in a word (ん before a vowel, っ, ー, small ゃ...), or "".
+  function slipKey(reads, v) {
+    const R = window.LANGUAGE_HELL_ROMAJI;
+    if (!R || !R.slipTip) return "";
+    const typed = String(v || "").toLowerCase().replace(/[^a-z'-]/g, "");
+    let key = "";
+    for (let i = 0; i < reads.length && !key && typed; i += 1) {
+      // The key that missed is the first one the reading refuses (more than one letter can
+      // land at once: a paste, an IME composition), not always the last.
+      let n = typed.length - 1;
+      while (n > 0 && !R.accepts(reads[i], typed.slice(0, n))) n -= 1;
+      key = R.slipTip(reads[i], typed.slice(0, n), typed.charAt(n));
+    }
+    return key;
   }
 
   // --- Checkpoint test (drill.test) ---------------------------------------------
@@ -1473,6 +1594,11 @@
     // In a test it stops the test (back to the lessons), so a new player sees it too.
     els.review.hidden = p.learned === 0 && !testing;
     els.review.classList.toggle("is-due", p.due > 0 && !(drill && drill.review));
+    if (els.listen) {
+      els.listen.textContent = drill && drill.listen ? t("kanaListenStop") : t("kanaListenBtn");
+      els.listen.hidden = p.learned === 0 || testing;
+      els.listen.setAttribute("aria-pressed", drill && drill.listen ? "true" : "false");
+    }
     els.close.textContent = t("close");
     els.input.placeholder = t("kanaInput");
     els.input.setAttribute("aria-label", t("kanaInput"));
@@ -1481,7 +1607,7 @@
     els.chart.hidden = !chart;
     if (els.games) els.games.hidden = !play;
     els.drill.hidden = chart || play;
-    els.rows.hidden = chart || play || view === "words" || view === "kanji" || !!(drill && drill.test);
+    els.rows.hidden = chart || play || view === "words" || view === "kanji" || !!(drill && (drill.test || drill.listen));
     if (play) {
       if (els.test) els.test.hidden = true;
       if (games()) games().render();
@@ -1707,6 +1833,10 @@
     }
     els.input.hidden = false;
     if (els.goOn) els.goOn.hidden = true;
+    if (drill.listen) {
+      renderListen();
+      return;
+    }
     if (drill.words) {
       renderWords();
       return;
@@ -1983,6 +2113,16 @@
     els.goOn.className = "quiz-btn primary hell-kana-goon";
     els.goOn.hidden = true;
     els.input.parentNode.insertBefore(els.goOn, els.input.nextSibling);
+    // Listen (optional): beside Practice/Review, made here so index.html needs no change.
+    els.listen = document.createElement("button");
+    els.listen.type = "button";
+    els.listen.className = "quiz-btn hell-kana-listen";
+    els.listen.hidden = true;
+    els.close.parentNode.insertBefore(els.listen, els.close);
+    els.listen.addEventListener("click", function () {
+      if (drill && drill.listen) stopListen();
+      else startListen();
+    });
     els.goOn.addEventListener("click", function () {
       if (!drill || !drill.test || !drill.test.end) return;
       checkTest();
@@ -2090,6 +2230,7 @@
         if (view === "games" && k !== "games" && games()) games().stop();
         view = k;
         drill.test = null;
+        drill.listen = null;
         if (k === "games") {
           // Games: its own panel and keys; the drill waits where it was.
           clearTimeout(busy);
@@ -2168,6 +2309,7 @@
         return;
       }
       drill.test = null;
+      drill.listen = null;
       drill.review = true;
       drill.words = false;
       drill.kanji = false;
