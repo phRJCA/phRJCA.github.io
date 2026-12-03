@@ -364,6 +364,8 @@
   let useWeb = !!SR && PARAM !== "vosk";
   const useVosk = PARAM !== "web";
   const VOSK_LIB = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js";
+  // Subresource Integrity: the browser refuses the file if the CDN ever serves different bytes.
+  const VOSK_SRI = "sha384-nqyY8clHf93uBYFkgkACShMTuvE3U57yXSJaf0Ws+XgzcoUe6OB/1BiOfHqKOWeg";
   const VOSK_MODEL = "/assets/models/vosk-model-small-ja-0.22.tar.gz";
   const VOSK_WORDS = "/assets/models/vosk-model-small-ja-0.22.kana.txt";
   const MAX_SECONDS = 8;
@@ -386,6 +388,8 @@
       if (window.Vosk) { resolve(); return; }
       const tag = document.createElement("script");
       tag.src = VOSK_LIB;
+      tag.integrity = VOSK_SRI;
+      tag.crossOrigin = "anonymous";
       tag.onload = resolve;
       tag.onerror = function () { reject(new Error("vosk library")); };
       document.head.appendChild(tag);
