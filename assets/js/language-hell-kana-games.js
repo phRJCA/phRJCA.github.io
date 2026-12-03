@@ -398,7 +398,7 @@
       });
       box.appendChild(p);
     }
-    if (r.credited) box.appendChild(el("p", "hell-kg-credit", t("kgCredit", { n: r.credited })));
+    if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
     const row = el("div", "hell-kg-actions");
     const again = button("quiz-btn primary", t("kgAgain"), start);
     row.appendChild(again);
@@ -1196,7 +1196,8 @@
     els.input.value = "";
     els.tip.textContent = "";
     els.clue.textContent = t("kgTilesMeaning", { m: meaning(w) });
-    els.say.textContent = t("kgTilesMeaning", { m: meaning(w) }) + " — " + g.tiles.join(" ");
+    const jp = host && host.lang && host.lang() === "jp";
+    els.say.textContent = t("kgTilesMeaning", { m: meaning(w) }) + (jp ? "。" + g.tiles.join("、") : " — " + g.tiles.join(" "));
     drawTiles();
     tilesHud();
   }
@@ -1233,7 +1234,7 @@
       // Two misses on a word: each tile shows its romaji.
       if (reveal) b.appendChild(el("span", "hell-kg-romaji", tileRomaji(tk)));
       b.disabled = g.used[i];
-      b.setAttribute("aria-label", (i + 1) + ": " + tk + (reveal ? " " + tileRomaji(tk) : ""));
+      b.setAttribute("aria-label", (i + 1) + (host && host.lang && host.lang() === "jp" ? "：" : ": ") + tk + (reveal ? " " + tileRomaji(tk) : ""));
       b.setAttribute("data-i", String(i));
       els.tiles.appendChild(b);
     });
@@ -1242,7 +1243,8 @@
       if (next) next.focus({ preventScroll: true });
       else els.input.focus({ preventScroll: true });
     }
-    els.input.placeholder = t("kgTilesInput");
+    // The full hint is the label; the placeholder stays short so it fits a phone's input.
+    els.input.placeholder = t("kgInput");
     els.input.setAttribute("aria-label", t("kgTilesInput"));
   }
 
