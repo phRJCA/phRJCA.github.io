@@ -20,7 +20,7 @@ usage (from the site checkout; needs Metal, so run outside a sandbox):
   /Users/rjca/RJCA/RJCA-projects/voice-lines/.venv-ai/bin/python tools/ja_voice/bake_ja.py [kana] [lines] [who ...] [--check]
   --check  transcribe each new clip with the local whisper-small (slow, ~10 s a clip on CPU)
   words        kana school word clips -> kana-words/<slug>.mp3 (KANA.WORDS, and KANA.KANJI when it exists);
-               --only-new bakes only words with no clip yet. VOICEVOX 四国めたん, each reading checked
+               --only-new bakes only words with no clip yet. The kana voice (VOICEVOX), each reading checked
   examples     kanji example sentences (DATA_JA.kanji[].ex) -> kanji-ex/<slug>.mp3
   check-kana   whisper every kana clip and list the unclear ones
   check [who ...] [--per=2]   whisper the first few baked clips per voice and print line -> heard
@@ -71,8 +71,10 @@ KANA_VOICE = ("say:Kyoko", 140)
 # VOICEVOX too anime-like for monsters and NPCs. Its terms need the credit "VOICEVOX:四国めたん" on the
 # page (apps/language-hell/index.html footer). Installed outside the repo: $LH_VOICEVOX or
 # voice-lines/voicevox (voicevox_core 0.17.1 in .venv-ai, voicevox onnxruntime, Open JTalk dic, models/0.vvm).
-KANA_VOICE = ("voicevox:2", 0.38)
-KANA_CREDIT = "VOICEVOX:四国めたん"
+# Since the round-2 audition (2026-12-03): 春日部つむぎ (style 8), the user's pick for all school audio over
+# 四国めたん (heard as breathy) and Kyoko; kana are said long (かー), unprocessed. Credit "VOICEVOX:春日部つむぎ".
+KANA_VOICE = ("voicevox:8", 0.38)
+KANA_CREDIT = "VOICEVOX:春日部つむぎ"
 VOICEVOX = os.environ.get("LH_VOICEVOX") or "/Users/rjca/RJCA/RJCA-projects/voice-lines/voicevox"
 _vvx = None
 
@@ -101,56 +103,42 @@ def _vv_wave(q, style):
 
 
 def voicevox_synth(style, vowel, text):
-    """One kana from VOICEVOX -> float32 at cv.SR, each mora's vowel held `vowel` s."""
-    # From kana notation (katakana + accent mark), not text: the text reader says a lone は as "wa"
-    # and へ as "e" (their particle readings).
-    # VOICEVOX is unstable on one held mora: depending on the vowel length and the silence around
-    # it, the vowel comes out whispered or creaky (え with no voicing at all, う at 100 Hz from the
-    # throat, い mostly breath: the user heard "a whisper from the throat"). So try a few settings,
-    # longest vowel first, and keep the first take that is voiced to the end; else the most voiced.
+    """One kana from VOICEVOX -> float32 at cv.SR, said long (かー) so the voice holds the vowel itself.
+
+    Unprocessed, as the user picked it by ear (kana-school audition, round 2): an earlier bake forced
+    each vowel to `vowel` s, which VOICEVOX rendered whispered or creaky on one mora, and a WORLD
+    "breath cut" on top sounded shaky and electric. A held vowel can still trail off into breath on
+    some takes, so a few takes are made (pauses around it; the long vowel as ー or as its own kana)
+    and the most voiced one is kept. `vowel` is kept for the call shape only."""
+    kata = to_kata(text)
+    v = _voicevox().create_audio_query_from_kana(kata + "'", style).accent_phrases[0].moras[-1].vowel.lower()
+    queries = []
+    q = _voicevox().create_audio_query(text + "ー", style)
+    moras = [m for ap in q.accent_phrases for m in ap.moras]
+    # The text reader says a lone は as "wa" (the particle) and ヴ as "bu": then kana notation only.
+    if len(moras) == 2 and moras[0].text == kata:
+        queries.append(lambda: _voicevox().create_audio_query(text + "ー", style))
+    if v in "aiueo":
+        # The vowel written out as its own mora (ハ, ア), accent at the end like the text reading.
+        queries.append(lambda: _voicevox().create_audio_query_from_kana(kata + "アイウエオ"["aiueo".index(v)] + "'", style))
+    if not queries:
+        raise SystemExit(f"voicevox misreads kana {text!r}: {q.kana}")
     best = None
-    for vl in (vowel, vowel - 0.04, vowel - 0.08, vowel - 0.13):
-        for pre, post in ((0.1, 0.1), (0.2, 0.2), (0.15, 0.25), (0.3, 0.3), (0.05, 0.12)):
-            q = _voicevox().create_audio_query_from_kana(to_kata(text) + "'", style)
-            for ap in q.accent_phrases:
-                for mo in ap.moras:
-                    mo.vowel_length = vl
+    for make in queries:
+        for pre, post in ((0.1, 0.1), (0.15, 0.2), (0.2, 0.15), (0.1, 0.25)):
+            q = make()
+            if [m for ap in q.accent_phrases for m in ap.moras][0].text != kata:
+                raise SystemExit(f"voicevox misreads kana {text!r}: {q.kana}")
             q.pre_phoneme_length = pre
             q.post_phoneme_length = post
             x = _vv_wave(q, style)
-            score, ok = _voiced_score(x, vl)
+            score, ok = _voiced_score(x, 0.3)
             if ok:
-                return debreath(x)
+                return x
             if best is None or score > best[0]:
                 best = (score, x)
-    print("  kana not fully voiced in any take, kept the most voiced:", text, round(best[0], 2), flush=True)
-    return debreath(best[1])
-
-
-def debreath(x, keep=0.35, fade_ms=20):
-    """A plainer, less airy voice: 四国めたん's voiced sounds carry a lot of breath noise above 3 kHz
-    (WORLD aperiodicity ~0.74 there; the user still heard "a breathy voice"). The voiced frames are
-    resynthesised with their aperiodicity scaled by `keep` (~0.33 after); everywhere else (k, t, s
-    bursts, which WORLD smears) the original samples stay, crossfaded over `fade_ms`."""
-    import pyworld as pw
-    y = x.astype(np.float64)
-    fp = 5.0
-    f0, t = pw.harvest(y, cv.SR, frame_period=fp)
-    sp = pw.cheaptrick(y, f0, t, cv.SR)
-    ap = pw.d4c(y, f0, t, cv.SR)
-    v = f0 > 0
-    if not v.any():
-        return x
-    ap[v] *= keep
-    z = pw.synthesize(f0, sp, ap, cv.SR, fp)[:len(y)]
-    if len(z) < len(y):
-        z = np.concatenate([z, y[len(z):]])
-    # Frame mask (1 = voiced) -> samples, ramps of fade_ms at each edge.
-    hop = fp / 1000 * cv.SR
-    m = np.interp(np.arange(len(y)), np.arange(len(v)) * hop, v.astype(np.float64))
-    n = max(1, int(fade_ms / 1000 * cv.SR))
-    m = np.convolve(np.round(m), np.ones(n) / n, mode="same")
-    return (y * (1 - m) + z * m).astype(np.float32)
+    print("  check by ear (no take fully voiced):", text, round(best[0], 2), flush=True)
+    return best[1]
 
 
 def _voiced_score(x, vowel):
@@ -181,7 +169,7 @@ def _voiced_score(x, vowel):
     return score, ok
 
 
-# School words and kanji example sentences: the kana voice, VOICEVOX 四国めたん, read from text (its
+# School words and kanji example sentences: the kana voice (KANA_VOICE), read from text (its
 # dictionary gives words their accent and particles their sound), a little slower for learners. Kokoro
 # jf_alpha baked them before kana-school r16; since r16 every Japanese clip in the school is one voice.
 WORD_VV_SPEED = 0.9
@@ -241,7 +229,7 @@ def voicevox_word(style, word, sentence=False):
     q.speed_scale = WORD_VV_SPEED
     q.pre_phoneme_length = 0.05
     q.post_phoneme_length = 0.12
-    return debreath(_vv_wave(q, style)), q.kana
+    return _vv_wave(q, style), q.kana
 # Tone for the held kana (kana_hold.hold): the user found the flat clips boring and picked "Bright"
 # by ear: 3 semitones up, a 2-semitone lift at the start that eases down, a soft fall, a slight sway.
 KANA_TONE = dict(lift=3.0, rise=2.0, fall=0.10, wobble=0.25)
