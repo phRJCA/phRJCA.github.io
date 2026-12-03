@@ -4016,3 +4016,27 @@
     display: none;
   }
 }
+
+/* Kana school Chart: trouble spots (most-missed kana and kanji words) and their practice button. */
+.hell-kana-trouble-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0 0 0.45rem;
+}
+
+.hell-kana-trouble-chip {
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.18));
+  border-radius: 0.4rem;
+  font-size: 0.95rem;
+}
+
+.hell-kana-trouble-n {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.hell-kana-trouble-go {
+  margin-bottom: 0.6rem;
+}
