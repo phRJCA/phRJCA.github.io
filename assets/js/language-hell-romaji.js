@@ -448,10 +448,13 @@
   // Which one-time tip explains a wrong key, or "": typed is what was accepted so far, ch the key
   // that missed (optional). Keys are i18n names: tipNn (ん before a vowel or y), tipNnNa (ん before
   // な-row: "konichiwa"), tipTsu (small っ, until its doubled letter is typed), tipLong (ー), tipYa
-  // (small ゃゅょ: "kiya"), tipOu / tipEi (long o / e written with う / い: "domo", "sensee").
+  // (small ゃゅょ: "kiya"), tipOu / tipEi (long o / e written with う / い: "domo", "sensee"), tipNm
+  // ("m" for ん: "shimbun"). Without ch (a stall), only the tips that need no key.
   function slipTip(line, typed, ch) {
     const t = clean(typed);
-    const m = matchPrefix(line, t);
+    // A kanji word stays "next" in matchPrefix until its whole reading is typed, so a slip inside
+    // 学校[がっこう] (gakou) is read on the kana reading instead: same romaji, kana-level positions.
+    const m = matchPrefix(hasRuby(line) ? readingText(line) : line, t);
     if (!m.ok) return "";
     const done = m.doneKana;
     const next = m.nextKana;
@@ -465,8 +468,11 @@
     if (/^[っッ]/.test(next) && !/^([b-df-hj-np-tv-z])\1|^tc|^[xl]/.test(pend)) return "tipTsu";
     if (next === LONG) return "tipLong";
     if (/^[っッ]?[^っッ][ゃゅょャュョ]/.test(next)) return "tipYa";
-    if (k && next === "う" && pv === "o" && k !== "u") return "tipOu";
-    if (k && next === "い" && pv === "e" && k !== "i") return "tipEi";
+    // ん is typed n even before b, m or p (しんぶん is shinbun): "m" is refused, so say why.
+    if (k === "m" && !pend && /^[んン]/.test(next)) return "tipNm";
+    // A long o or e left out: on the wrong key, or on a stall with no key (ありがとう typed arigato).
+    if (next === "う" && pv === "o" && k !== "u") return "tipOu";
+    if (next === "い" && pv === "e" && k !== "i") return "tipEi";
     return "";
   }
 
