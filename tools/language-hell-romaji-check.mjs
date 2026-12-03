@@ -199,6 +199,19 @@ export function runRomajiChecks() {
   check(R.clipSlug("学校[がっこう]へ いきます。") === "gakkouhe-ikimasu", `romaji: clipSlug with kanji is "${R.clipSlug("学校[がっこう]へ いきます。")}"`);
   check(R.untypeable("にほんです。").length === 0, "romaji: kana lines are typeable");
 
+  // slipTip: the tip for a wrong key [line, typed before the miss, key that missed, tip].
+  const slips = [
+    ["こんにちは。", "kon", "i", "tipNnNa"], ["きんようび", "kin", "y", "tipNn"], ["ほんや", "hon", "y", "tipNn"],
+    ["きって", "kit", "e", "tipTsu"], ["いらっしゃいませ。", "irassh", "i", "tipYa"], ["いらっしゃいませ。", "irassha", "x", ""],
+    ["きゃく", "ki", "y", "tipYa"], ["コーヒー", "ko", "h", "tipLong"], ["どうも。", "do", "m", "tipOu"],
+    ["とうきょう", "to", "k", "tipOu"], ["せんせい。", "sense", "e", "tipEi"], ["せんせい。", "sense", "i", ""],
+    ["ゆうき", "yu", "k", ""], ["こんにちは。", "konn", "a", ""], ["はい", "h", "o", ""]
+  ];
+  for (const [line, typed, ch, want] of slips) {
+    const got = R.slipTip(line, typed, ch);
+    check(got === want, `romaji: slipTip(${line}, ${typed}, ${ch}) is "${got}", want "${want}"`);
+  }
+
   // dropWord: a knock-back cuts typed back to the start of the kana line's current word.
   const drops = [
     ["わたしの なまえは ケンです。", "watashi", ""], ["わたしの なまえは ケンです。", "watashino", ""],

@@ -442,6 +442,31 @@
     return src.slice(0, i);
   }
 
+  // Which one-time tip explains a wrong key, or "": typed is what was accepted so far, ch the key
+  // that missed (optional). Keys are i18n names: tipNn (ん before a vowel or y), tipNnNa (ん before
+  // な-row: "konichiwa"), tipTsu (small っ, until its doubled letter is typed), tipLong (ー), tipYa
+  // (small ゃゅょ: "kiya"), tipOu / tipEi (long o / e written with う / い: "domo", "sensee").
+  function slipTip(line, typed, ch) {
+    const t = clean(typed);
+    const m = matchPrefix(line, t);
+    if (!m.ok) return "";
+    const done = m.doneKana;
+    const next = m.nextKana;
+    const pend = m.pendingRomaji;
+    const afterN = /[んン][^ぁ-んァ-ヶー]*$/.test(done) && /[^n]n$|^n$/.test(t);
+    // The vowel of the last kana typed.
+    const pv = pend ? "" : toRomaji(done).replace(/[^a-z]/g, "").slice(-1);
+    const k = ch ? String(ch).toLowerCase() : "";
+    if (afterN && /^[あいうえおやゆよアイウエオヤユヨ]/.test(next)) return "tipNn";
+    if (afterN && /^[なにぬねのナニヌネノ]/.test(next)) return "tipNnNa";
+    if (/^[っッ]/.test(next) && !/^([b-df-hj-np-tv-z])\1|^tc|^[xl]/.test(pend)) return "tipTsu";
+    if (next === LONG) return "tipLong";
+    if (/^[っッ]?[^っッ][ゃゅょャュョ]/.test(next)) return "tipYa";
+    if (k && next === "う" && pv === "o" && k !== "u") return "tipOu";
+    if (k && next === "い" && pv === "e" && k !== "i") return "tipEi";
+    return "";
+  }
+
   // Can typed (a prefix being built) still match line? Cheap wrapper for targeting.
   function accepts(line, typed) {
     return matchPrefix(line, typed).ok;
@@ -452,6 +477,7 @@
     isComplete: isComplete,
     accepts: accepts,
     dropWord: dropWord,
+    slipTip: slipTip,
     toRomaji: toRomaji,
     romajiDone: romajiDone,
     hintRomaji: hintRomaji,
