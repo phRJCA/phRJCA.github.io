@@ -4102,3 +4102,54 @@
 .hell-kana-goal.is-done {
   color: var(--accent);
 }
+
+/* Title card: settings fold away under one Settings line until opened. */
+.hell-settings-fold {
+  margin-top: 1rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.hell-settings-sum {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  min-height: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.hell-settings-sum::-webkit-details-marker {
+  display: none;
+}
+
+.hell-settings-sum::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.hell-settings-fold[open] > .hell-settings-sum::before {
+  transform: rotate(45deg);
+}
+
+.hell-settings-sum:hover,
+.hell-settings-sum:focus-visible {
+  color: var(--text, #e7e5e4);
+}
+
+.hell-settings-fold > .hell-settings {
+  margin-top: 0.2rem;
+  padding-top: 0;
+  border-top: 0;
+}
