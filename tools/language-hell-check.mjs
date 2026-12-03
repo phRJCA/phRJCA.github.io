@@ -296,7 +296,7 @@ if (DATA_JA && DATA_JA.talks) {
       check(KANA.judgeWord(line, r) === "ok", `test line ${line}: its own romaji "${r}" is not accepted`);
       const spaced = line.split(" ").map((w) => KANA.wordRomaji(w)).join(" ");
       check(KANA.judgeWord(line, spaced) === "ok", `test line ${line}: spaced romaji "${spaced}" is not accepted`);
-      // The answer box takes TEST_MAX letters in a test (20 otherwise): room for the long spelling too.
+      // The answer box takes at least TEST_MAX letters in a test: room for the long spelling too.
       const longest = line.split(" ").map((w) => KANA.wordRomaji(w).replace(/([aiueo])/g, "$1$1")).join(" ");
       check(longest.length <= KANA.TEST_MAX, `test line ${line}: "${longest}" is longer than the answer box (${KANA.TEST_MAX})`);
     }
