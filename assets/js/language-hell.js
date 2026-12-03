@@ -4797,7 +4797,7 @@
       play.type = "button";
       play.className = "quiz-btn hell-pb-play";
       play.textContent = "▶";
-      play.setAttribute("aria-label", t("pbListen"));
+      play.setAttribute("aria-label", t("pbListen") + ": " + displayOf(raw, hero.name));
       play.addEventListener("click", function () {
         unlockAudio();
         speakLine(raw, e.talk || "zombie");
@@ -4874,7 +4874,7 @@
         play.type = "button";
         play.className = "quiz-btn hell-pb-play";
         play.textContent = "▶";
-        play.setAttribute("aria-label", t("pbListen"));
+        play.setAttribute("aria-label", t("pbListen") + ": " + displayOf(raw, hero.name));
         play.addEventListener("click", function () {
           unlockAudio();
           speakLine(raw, hero.phrasebook[raw].talk || "zombie");
@@ -10114,7 +10114,7 @@
           play.type = "button";
           play.className = "hell-bestiary-play";
           play.textContent = "▶";
-          play.setAttribute("aria-label", t("pbListen"));
+          play.setAttribute("aria-label", t("pbListen") + ": " + displayOf(line, hero.name));
           play.title = t("pbListen");
           play.addEventListener("click", function () {
             unlockAudio();
