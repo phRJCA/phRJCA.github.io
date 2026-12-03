@@ -501,6 +501,19 @@ if (DATA_JA && DATA_JA.talks) {
       if (toks.length > 1) check(GAMES.tilesCovered(toks, 1, KANA.wordRomaji(toks.slice(1).join(""))) === toks.length - 1, `tile scramble ${w}: romaji after a tapped first tile does not cover the rest`);
     }
     check(GAMES.tilesDecoys(0) === 0 && GAMES.tilesDecoys(4) === 1 && GAMES.tilesDecoys(10) === 2, "tile scramble: decoys 0, then 1 from a streak of 4, 2 from 10");
+    // Kanji modes: nothing known without a hero; with all, every kanji word pairs with its reading, boards
+    // never show two cards that read the same, and Tile Scramble builds each reading from its own tiles.
+    const kl = KANA.kanjiList();
+    check(GAMES.kanjiPool(false).length === 0 && GAMES.kanjiPool(true).length === kl.length && kl.length >= 30, `kanji games: pool ${GAMES.kanjiPool(true).length} of ${kl.length} kanji words`);
+    const kp = GAMES.pairsPool("kanji", "", true);
+    check(kp.every((p) => KANA.kanjiList().some((e) => e[0] === p.a && e[1] === p.b)), "pair up kanji: a pair is not a kanji word and its reading");
+    for (let i = 0; i < 200; i += 1) {
+      const faces = GAMES.pairsDeal(kp, 6).map((c) => c.face);
+      check(faces.length === 12 && new Set(faces).size === 12, `pair up kanji: a board is not 6 pairs of different cards (${faces.join(" ")})`);
+    }
+    const kt = GAMES.tilesPool("", true, "kanji");
+    check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
+    for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
   }
 }
 

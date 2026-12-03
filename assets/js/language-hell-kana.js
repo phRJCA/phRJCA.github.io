@@ -429,7 +429,8 @@
     const n = now();
     let c = 0;
     (units || []).forEach(function (u) {
-      if (c >= (max | 0) || !UNIT[u]) return;
+      // Kana, and kanji words (the Kanji tab keeps their review state the same way).
+      if (c >= (max | 0) || (!UNIT[u] && !kanjiOf(u))) return;
       const s = peek(u);
       if (!s || !s.k || s.d > n) return;
       s.s = 1;
@@ -2058,6 +2059,9 @@
           // Games: its own panel and keys; the drill waits where it was.
           clearTimeout(busy);
           stopExample();
+          // The floating note (a review banner) would sit over the game's score line on a phone.
+          clearTimeout(flashTimer);
+          els.sound.hidden = true;
           render();
           if (games()) games().show();
           return;
