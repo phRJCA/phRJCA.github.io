@@ -1656,6 +1656,72 @@
   padding: 0.3rem 0.5rem;
 }
 
+.hell-pb-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  align-items: stretch;
+}
+
+.hell-pb-prac {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.hell-pb-prac.is-on {
+  border-color: #6ee7c5;
+  color: #6ee7c5;
+}
+
+.hell-pb-practice {
+  margin-top: 0.4rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #6ee7c5;
+  border-radius: 0.4rem;
+  background: rgba(6, 22, 18, 0.9);
+}
+
+.hell-pb-pline {
+  display: block;
+  color: #e8eaef;
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.hell-pb-practice .is-done {
+  color: #6ee7c5;
+}
+
+.hell-pb-practice .is-pending {
+  color: #fde68a;
+}
+
+.hell-pb-practice .is-next {
+  text-decoration: underline;
+  text-decoration-color: #fde68a;
+  text-decoration-thickness: 2px;
+}
+
+.hell-pb-practice .is-next.is-miss {
+  text-decoration-color: #f87171;
+}
+
+.hell-pb-proma {
+  display: block;
+  margin-top: 0.15rem;
+  color: #fde68a;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.hell-pb-pnote {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
 .hell-sum-stats {
   margin: 0 0 0.5rem;
   color: var(--accent);
