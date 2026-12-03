@@ -3947,7 +3947,8 @@
     btn.className = "quiz-btn";
     btn.textContent = action;
     // Six rows of a bare "Buy" read the same to a screen reader: name the item and price.
-    btn.setAttribute("aria-label", action + " " + labelOf(it) + ", " + cost.textContent);
+    // Verb first in English ("Buy Dagger"); the item first in Japanese and Korean ("청동 반지 구입").
+    btn.setAttribute("aria-label", (lang() === "en" ? action + " " + labelOf(it) : labelOf(it) + " " + action) + (lang() === "jp" ? "、" : ", ") + cost.textContent);
     btn.addEventListener("click", onClick);
     // Show up front when the hero can't afford it, instead of only after a click.
     if (action === t("buy") && (hero.gold || 0) < price) {
@@ -5109,8 +5110,17 @@
     b.className = "quiz-btn hell-setting";
     b.textContent = label + ": " + value;
     b.addEventListener("click", function () {
+      // fillSettings rebuilds the buttons: put focus back on this one's replacement, or a
+      // keyboard player lands at the top of the page after every switch.
+      const box = b.closest(".hell-settings");
+      const hadFocus = document.activeElement === b;
+      const at = box ? Array.prototype.indexOf.call(box.querySelectorAll(".hell-setting"), b) : -1;
       onClick();
       fillSettings();
+      if (hadFocus && box && at >= 0) {
+        const again = box.querySelectorAll(".hell-setting")[at];
+        if (again) again.focus();
+      }
     });
     if (!help) return b;
     // A plain line under each switch says what it does (tooltips never show on phones).
@@ -5142,8 +5152,9 @@
       head.className = "hell-settings-head";
       head.textContent = t("settings");
       box.appendChild(head);
-      // English speakers have no meaning hints to show (Japanese study always has romaji hints).
-      if (lang() !== "en" || isJa()) {
+      // Meaning hints exist only in a language other than the one studied: none for the en UI
+      // studying English, none for the jp UI studying Japanese (glossOf returns "" there).
+      if (isJa() ? lang() !== "jp" : lang() !== "en") {
         box.appendChild(settingButton(t("hintsLabel"), hintLabel[hintMode], function () {
           hintMode = HINT_MODES[(HINT_MODES.indexOf(hintMode) + 1) % HINT_MODES.length];
           storeSetting(HINT_KEY, hintMode);
