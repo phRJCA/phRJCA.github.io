@@ -694,10 +694,12 @@ if (DATA_JA && DATA_JA.talks) {
     }
     // Balance (tools/language-hell-kana-balance.mjs reads these): every number it needs, positive.
     const TUNE = GAMES.TUNE || {};
-    for (const k of ["LIVES", "MAX_ON", "MULT_EVERY", "MULT_MAX", "RAIN_PTS", "TWIN_PTS", "PAIR_PTS", "PAIRS_CLEAR", "PAIRS_N", "TILE_PTS", "TILE_PER", "TWIN_PENALTY", "ROUND_MS", "TWIN_MS", "PAIRS_MS", "TILES_MS", "PARTY_MS"]) {
+    for (const k of ["LIVES", "MAX_ON", "MULT_EVERY", "MULT_MAX", "RAIN_PTS", "TWIN_PTS", "PAIR_PTS", "PAIRS_CLEAR", "PAIRS_N", "TILE_PTS", "TILE_PER", "TWIN_PENALTY", "ROUND_MS", "TWIN_MS", "PAIRS_MS", "TILES_MS", "PARTY_MS", "TWIN_KANJI_PTS", "PAIR_KANJI_PTS", "TILE_KANJI_PTS", "TILE_KANJI_PER"]) {
       check(TUNE[k] > 0, `kana games balance: TUNE.${k} missing or not positive`);
     }
     check(GAMES.mult(0) === 1 && GAMES.mult(TUNE.MULT_EVERY) === 2 && GAMES.mult(1000) === TUNE.MULT_MAX, "kana games: the streak multiplier should step every MULT_EVERY up to MULT_MAX");
+    // Kanji words take longer to read: Twin Trouble's kanji bar is never shorter than the kana one.
+    check([0, 5, 10, 20, 40].every((n) => GAMES.twinKanjiMs(n) >= GAMES.twinMs(n)), "twin kanji: the bar is shorter than for kana");
     // A beginner keeps up at the start of Kana Rain: a new kana no faster than every 2.5 s, and the
     // gap still shrinks with the streak (to under a second at the cap).
     check(GAMES.spawnMs(0) >= 2500 && GAMES.spawnMs(30) < 1000, `kana rain: spawn gap ${GAMES.spawnMs(0)} ms at streak 0, ${Math.round(GAMES.spawnMs(30))} ms at 30`);
