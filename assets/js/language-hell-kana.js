@@ -1054,6 +1054,7 @@
     updateMic();
     const p = progress();
     els.title.textContent = t("kanaTitle");
+    if (els.tabs[0]) els.tabs[0].parentNode.setAttribute("aria-label", t("kanaTitle"));
     els.count.textContent = t("kanaCount", { n: p.learned, m: p.total });
     if (els.bar) {
       // Learned kana fill the bar; kana being learned show as a lighter part after it.
@@ -1076,6 +1077,7 @@
       b.textContent = t({ hira: "kanaHira", kata: "kanaKata", words: "kanaWords", kanji: "kanjiTab", chart: "kanaChart" }[k]);
       b.setAttribute("aria-selected", k === view ? "true" : "false");
       b.tabIndex = k === view ? 0 : -1;
+      if (k === view && els.panel) els.panel.setAttribute("aria-labelledby", b.id);
       b.classList.toggle("is-on", k === view);
       if (k === "words") b.classList.toggle("is-new", view !== "words" && openWords().length >= WORD_MIN && newWords().length > 0);
     });
@@ -1125,9 +1127,13 @@
       const open = rowOpen(i);
       b.disabled = !open;
       if (!open) b.title = t("kanaLocked");
-      b.setAttribute("aria-label", rowLabel(i) + (open ? "" : " (" + t("kanaLocked") + ")"));
-      if (rowMastered(i)) b.classList.add("is-done");
-      if (drill && !drill.review && drill.row === i) b.classList.add("is-on");
+      const done = rowMastered(i);
+      b.setAttribute("aria-label", rowLabel(i) + (!open ? " (" + t("kanaLocked") + ")" : done ? " (" + t("kanaRowLearned") + ")" : ""));
+      if (done) b.classList.add("is-done");
+      if (drill && !drill.review && drill.row === i) {
+        b.classList.add("is-on");
+        b.setAttribute("aria-current", "true");
+      }
       b.addEventListener("click", function () {
         drill.review = false;
         drill.row = i;
@@ -1495,6 +1501,16 @@
       close: root.querySelector("#btn-kana-close")
     };
     els.input.addEventListener("input", onInput);
+    // Tab list wiring for screen readers: each tab controls the school body (one panel).
+    els.panel = els.drill.parentNode;
+    if (els.panel) {
+      if (!els.panel.id) els.panel.id = "kana-panel";
+      els.panel.setAttribute("role", "tabpanel");
+    }
+    els.tabs.forEach(function (b) {
+      b.id = "kana-tab-" + b.getAttribute("data-kana-tab");
+      if (els.panel) b.setAttribute("aria-controls", els.panel.id);
+    });
     // The floating note can sit over the tab row on a small phone: a tap puts it away.
     els.sound.addEventListener("click", function () {
       clearTimeout(flashTimer);
