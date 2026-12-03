@@ -72,6 +72,8 @@
     zoomOut: document.getElementById("hell-zoom-out"),
     zoomIn: document.getElementById("hell-zoom-in"),
     mapBtn: document.getElementById("hell-map-btn"),
+    typeBtn: document.getElementById("hell-type-btn"),
+    typeIn: document.getElementById("hell-type-in"),
     restart: document.getElementById("hell-restart"),
     toast: document.getElementById("hell-toast"),
     srStatus: document.getElementById("hell-sr-status"),
@@ -5408,7 +5410,7 @@
   function arrowWalk(e) {
     const d0 = ARROW_DIR[e.key];
     if (!d0) return false;
-    if (e.target && e.target.closest && e.target.closest("input, select, textarea")) return false;
+    if (e.target && e.target.closest && e.target.closest("input, select, textarea") && e.target !== els.typeIn) return false;
     e.preventDefault();
     if (mode !== "play" || !level) return true;
     arrowsHeld[e.key] = true;
@@ -9955,6 +9957,11 @@
     }
     els.mapBtn.textContent = t("map");
     els.mapBtn.title = t("map") + " (Tab)";
+    if (els.typeBtn) {
+      els.typeBtn.textContent = t("typeBtn");
+      els.typeBtn.title = t("typeBtnTip");
+    }
+    if (els.typeIn) els.typeIn.setAttribute("aria-label", t("typeInLabel"));
     const pauseBtnEl = document.getElementById("hell-pause-btn");
     if (pauseBtnEl) {
       pauseBtnEl.textContent = t("pauseBtn");
@@ -11279,6 +11286,8 @@
   stage.addEventListener("keydown", kanjiTapDom);
   canvas.addEventListener("mousedown", function (e) {
     unlockAudio();
+    // A tap on the ground while typing on a phone: walk, and keep the keyboard open.
+    if (els.typeIn && document.activeElement === els.typeIn) e.preventDefault();
     if (e.button === 0 && peekEl && !peekEl.hidden) hideKanjiPeek();
     if (e.button === 0 && mode === "play" && tapKanji(e.clientX, e.clientY)) return;
     if (e.button === 0) {
@@ -11326,6 +11335,9 @@
   }
   window.addEventListener("keydown", function (e) {
     unlockAudio();
+    // Letters typed into the phone's typing field come through its input events (touchType):
+    // the keydowns some soft keyboards also send would count each letter twice.
+    if (e.isTrusted && els.typeIn && e.target === els.typeIn && e.key !== "Enter" && e.key !== "Escape" && e.key.indexOf("Arrow") !== 0) return;
     if (peekEl && !peekEl.hidden) hideKanjiPeek();
     if (trapFocus(e)) return;
     const k = jaKey(e);
@@ -11442,6 +11454,75 @@
   els.zoomOut.addEventListener("click", function () { cycleZoom(1); });
   els.zoomIn.addEventListener("click", function () { cycleZoom(-1); });
   els.mapBtn.addEventListener("click", toggleMap);
+  // Phones and tablets: no physical keyboard to type the lines with. The Type button opens the
+  // on-screen keyboard on a hidden field at the top of the stage; what is typed there goes to
+  // the game letter by letter, as keys would. The field keeps a few dots so a Backspace on an
+  // "empty" field still registers, and is reset after each change (not mid-composition).
+  (function touchType() {
+    const btn = els.typeBtn;
+    const inp = els.typeIn;
+    if (!btn || !inp) return;
+    const BASE = "...";
+    let last = BASE;
+    const coarse = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
+    const showBtn = function () { btn.hidden = !(coarse && coarse.matches); };
+    showBtn();
+    if (coarse && coarse.addEventListener) coarse.addEventListener("change", showBtn);
+    const reset = function () {
+      inp.value = BASE;
+      last = BASE;
+      try { inp.setSelectionRange(BASE.length, BASE.length); } catch (err) { /* ignore */ }
+    };
+    const send = function (key) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: key, bubbles: true, cancelable: true }));
+    };
+    // Keep the stage in sight above the keyboard: its middle (the hero) in the middle of what
+    // is left of the screen, its top never pushed below the top of the screen.
+    const fit = function () {
+      if (document.activeElement !== inp) return;
+      const vv = window.visualViewport;
+      const r = stage.getBoundingClientRect();
+      // The site's fixed menu and language buttons cover the top of the screen.
+      let pad = 0;
+      document.querySelectorAll(".apps-nav, .lang-switch").forEach(function (el) {
+        const b = el.getBoundingClientRect();
+        if (getComputedStyle(el).position === "fixed" && b.top < 80) pad = Math.max(pad, b.bottom + 4);
+      });
+      const vTop = (vv ? vv.offsetTop : 0) + pad;
+      const vH = (vv ? vv.height : window.innerHeight) - pad;
+      let delta = (r.top + r.height / 2) - (vTop + vH / 2);
+      if (r.top - delta > vTop) delta = r.top - vTop;
+      if (Math.abs(delta) > 4) window.scrollBy(0, delta);
+    };
+    btn.addEventListener("click", function () {
+      unlockAudio();
+      if (document.activeElement === inp) {
+        inp.blur();
+        return;
+      }
+      closePanels();
+      reset();
+      inp.focus({ preventScroll: true });
+      setTimeout(fit, 350);
+    });
+    inp.addEventListener("focus", function () {
+      btn.setAttribute("aria-pressed", "true");
+      reset();
+    });
+    inp.addEventListener("blur", function () { btn.setAttribute("aria-pressed", "false"); });
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
+    inp.addEventListener("input", function (e) {
+      const v = inp.value;
+      let p = 0;
+      while (p < v.length && p < last.length && v.charAt(p) === last.charAt(p)) p += 1;
+      for (let i = p; i < last.length; i += 1) send("Backspace");
+      const added = v.slice(p);
+      for (let i = 0; i < added.length; i += 1) send(added.charAt(i));
+      last = v;
+      if (!e.isComposing) reset();
+    });
+    inp.addEventListener("compositionend", function () { setTimeout(reset, 0); });
+  })();
   const pauseBtn = document.getElementById("hell-pause-btn");
   if (pauseBtn) {
     pauseBtn.addEventListener("click", function () {
