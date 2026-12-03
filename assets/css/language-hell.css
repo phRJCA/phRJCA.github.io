@@ -2379,7 +2379,16 @@
   font-size: 1.6rem;
   line-height: 1.4;
   text-align: center;
+  /* Break only at the spaces between phrases (くすりを stays whole, not くすり / を). */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   cursor: default;
+}
+
+/* Test passed or failed: the button that goes on (where the answer box was). */
+.hell-kana .hell-kana-goon {
+  min-width: 8rem;
+  margin-top: 0.2rem;
 }
 
 /* The test offer in the header: quiet, it is not the main path, but always in view. */
