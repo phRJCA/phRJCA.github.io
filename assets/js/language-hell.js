@@ -4571,18 +4571,7 @@
   const kanaTipsShown = {};
   function kanaTip(o, typedText, ch) {
     if (!o || !isKanaLine(o.raw)) return;
-    const sp = kanaSplit(lineOf(o.raw, hero.name), typedText);
-    // The vowel of the last kana typed: a long o (おう) or e (えい) written with a kana.
-    const pv = sp.pending ? "" : ROMAJI.toRomaji(sp.done).replace(/[^a-z]/g, "").slice(-1);
-    let key = "";
-    if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
-    else if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[なにぬねのナニヌネノ]/.test(sp.next)) key = "tipNnNa";
-    // っ already typed right (the doubled letter is pending): the trouble is what comes after it.
-    else if (/^[っッ]/.test(sp.next) && !/^([b-df-hj-np-tv-z])\1|^tc|^[xl]/.test(sp.pending)) key = "tipTsu";
-    else if (sp.next === "ー") key = "tipLong";
-    else if (/^[っッ]?[^っッ][ゃゅょャュョ]/.test(sp.next)) key = "tipYa";
-    else if (ch && sp.next === "う" && pv === "o" && ch !== "u") key = "tipOu";
-    else if (ch && sp.next === "い" && pv === "e" && ch !== "i") key = "tipEi";
+    const key = ROMAJI.slipTip(lineOf(o.raw, hero.name), typedText, ch);
     if (!key || kanaTipsShown[key]) return;
     kanaTipsShown[key] = true;
     // The tutorial card covers the toast: it shows the tip in its own note instead.
