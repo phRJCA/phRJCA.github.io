@@ -4856,6 +4856,9 @@
   }
   // Phrasebook practice: one line at a time, typed while the inn's phrasebook is open. Keys go to
   // the practice line only (a capture listener ahead of the game's own key handler).
+  // Practice is a safe retry: it does not touch the line's accuracy, times typed, tricky spots or
+  // kanji stages. Those measure typing in a fight, and a weak line should stay marked weak
+  // (red, sorted first) until it goes well there.
   let pbPractice = null;
   function escPb(x) {
     return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -4913,6 +4916,22 @@
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     const kana = isKanaLine(P.raw);
     const o = { raw: P.raw, goal: lineGoal(P.raw, hero.name) };
+    // A Japanese IME left on: full-width letters fold to plain ones (as in the game and the kana
+    // school); kana or a composing key ("Process") types nothing and shows the IME tip in the row.
+    let k = e.key;
+    if (k && k.length === 1) {
+      const c = k.charCodeAt(0);
+      if ((c >= 0xff21 && c <= 0xff3a) || (c >= 0xff41 && c <= 0xff5a)) k = String.fromCharCode(c - 0xfee0);
+      else if (k === "－" || k === "ー") k = "-";
+      else if (k === "　") k = " ";
+    }
+    if (k === "Process" || (k && k.length === 1 && /[ぁ-ヺ]/.test(k))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      P.tip = t("tipIme");
+      drawPbPractice();
+      return;
+    }
     if (e.key === "Backspace") {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -4922,7 +4941,7 @@
       drawPbPractice();
       return;
     }
-    if (e.key.length !== 1 || !/[a-zA-Z' -]/.test(e.key)) return;
+    if (k.length !== 1 || !/[a-zA-Z' -]/.test(k)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (P.done) {
@@ -4931,7 +4950,7 @@
       P.done = false;
       P.tip = "";
     }
-    let ch = e.key.toLowerCase();
+    let ch = k.toLowerCase();
     if (kana && ch === " ") return;
     if (!kana && ch === "-") ch = " ";
     const next = P.typed + ch;
