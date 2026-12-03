@@ -1,6 +1,6 @@
 {
  "format": "mp3",
- "voice": "macOS Kyoko at 140 wpm, vowel held",
+ "voice": "macOS Kyoko at 140 wpm, vowel held, bright tone",
  "path": "/assets/audio/language-hell/kana/<slug>.mp3",
  "sounds": {
   "a": {
