@@ -1874,6 +1874,19 @@
     const wr = wrap.getBoundingClientRect();
     const band = wr.height && wr.width >= sr.width * 0.6;
     stageEl.style.setProperty("--bar-clear", band ? Math.round(sr.bottom - wr.top + 6) + "px" : "");
+    // The info panel (floor, XP, gold) sits over the sheets: where an open sheet runs under it
+    // (a tablet's spellbook), it steps aside rather than covering the spells.
+    const top = document.querySelector(".hell-top");
+    let under = false;
+    if (top) {
+      stageEl.classList.remove("is-sheet-top");
+      const tr = top.getBoundingClientRect();
+      document.querySelectorAll(".hell-overlay.is-sheet:not([hidden]) > *").forEach(function (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top) under = true;
+      });
+      stageEl.classList.toggle("is-sheet-top", under);
+    }
   }
 
   function clearSheets() {
