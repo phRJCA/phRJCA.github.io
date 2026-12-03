@@ -609,7 +609,10 @@
     ["ファン", "fan", "팬"], ["フォーク", "fork", "포크"], ["カフェ", "cafe", "카페"], ["ソファー", "sofa", "소파"],
     // kata:ti (extended, optional)
     ["パーティー", "party", "파티"], ["ディナー", "dinner", "저녁 식사"], ["チェック", "check", "체크"], ["シェフ", "chef", "셰프"],
-    ["ウェブ", "web", "웹"]
+    ["ウェブ", "web", "웹"],
+    // ジェ デュ ツァ ウィ (playtest r18: they had no words). ヴ has none: its common words need ヴァ / ヴィ, not taught.
+    ["ジェット", "jet", "제트기"], ["ジェスチャー", "gesture", "몸짓"], ["デュエット", "duet", "이중창"],
+    ["モーツァルト", "Mozart", "모차르트"], ["ハロウィン", "Halloween", "핼러윈"], ["ウィンク", "wink", "눈짓"]
   ];
   const WORD_MIN = 3;
   const SMALL_Y = "ゃゅょャュョ";
