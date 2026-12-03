@@ -390,6 +390,14 @@
   pointer-events: none;
 }
 
+/* Between the phone layout and ~790px the centred orbs and belt (about 29rem wide) reach
+   under the button column: lift the column above the orbs. */
+@media (min-width: 561px) and (max-width: 790px) {
+  .hell-spell-wrap {
+    bottom: 5.15rem;
+  }
+}
+
 .hell-spell {
   font-family: inherit;
   font-size: 0.75rem;
@@ -567,9 +575,10 @@
   padding-right: 0.55rem;
 }
 
-/* On wide stages keep the inventory and spellbook left of the panel buttons
-   (Simplify, Character, Inventory...) so they never cover the backpack. */
-@media (min-width: 900px) {
+/* Wherever the panel buttons (Simplify, Character, Inventory...) stand in a column at the
+   right (above the phone layout), keep the inventory and spellbook left of them so they never
+   cover the backpack: from 900px only, a tablet's buttons sat on the grid and the gold. */
+@media (min-width: 561px) {
   #overlay-inv.is-sheet,
   #overlay-book.is-sheet {
     padding-right: 7.9rem;
@@ -2809,8 +2818,10 @@
   box-shadow: 0 0 0 2px rgba(224, 160, 64, 0.45);
 }
 
-/* The full map (drawn on the canvas) needs the stage top: the info panel steps aside. */
-.hell-stage.is-map .hell-top {
+/* The full map (drawn on the canvas) needs the stage top, and a side sheet running under the
+   info panel needs its corner (clearBarForSheets): the info panel steps aside. */
+.hell-stage.is-map .hell-top,
+.hell-stage.is-sheet-top .hell-top {
   visibility: hidden;
 }
 
