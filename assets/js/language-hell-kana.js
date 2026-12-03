@@ -1867,12 +1867,15 @@
     els.input.addEventListener("input", onInput);
     // An IME commits its text at compositionend (the input events before it are skipped).
     els.input.addEventListener("compositionend", function () { onInput(null); });
-    // Checkpoint test offer, under the drill.
+    // Checkpoint test offer, in the school's header beside the count: the body below scrolls
+    // (to keep the answer box in view), so anywhere in it the offer could sit out of sight.
     els.test = document.createElement("button");
     els.test.type = "button";
     els.test.className = "hell-kana-test";
     els.test.hidden = true;
-    els.dots.parentNode.insertBefore(els.test, els.dots.nextSibling);
+    const count = root.querySelector("#kana-count");
+    if (count) count.parentNode.insertBefore(els.test, count);
+    else els.drill.insertBefore(els.test, els.drill.firstChild);
     els.test.addEventListener("click", function () { startTest(els.test.getAttribute("data-kind")); });
     // Tab list wiring for screen readers: each tab controls the school body (one panel).
     els.panel = els.drill.parentNode;
