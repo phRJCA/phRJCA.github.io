@@ -38,6 +38,8 @@
   const PAIRS_MS = 90000;
   const PAIRS_N = 6;
   const PAIRS_MIN = 4;
+  // Twin Trouble's kanji mode: kanji words known (or met) before it shows.
+  const TWIN_KANJI_MIN = 4;
   const PAIRS_COLS = 4;
   // Points (balanced with bot players so a 30 s round of each game scores about the same).
   const MULT_EVERY = 5;
@@ -52,7 +54,7 @@
   let host = null;
   let root = null;
   let els = null;
-  let opts = { game: "rain", script: "", all: false, ear: false, mode: "romaji", words: "kana" };
+  let opts = { game: "rain", script: "", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana" };
   let game = null;
   let raf = 0;
   let result = null;
@@ -195,6 +197,64 @@
   // Time for one question, and how many choices, by streak.
   function twinMs(streak) { return Math.max(1600, 4500 - 120 * streak); }
   function twinCount(streak) { return streak >= 8 ? 3 : 2; }
+
+  // Twin Trouble, kanji words: a reading (しごと) and 2-3 known kanji words to pick from. The wrong
+  // ones share a kanji with it (会社 / 会社員) or have a look-alike kanji (人 / 大, 行 / 待), else any
+  // known word; never one with the same reading. Sets of kanji that are easy to mix up:
+  const KANJI_LOOKS = ["人入大太犬天", "行待往", "仕何働休体", "日目白百", "本木休体", "時待持", "生先", "学字",
+    "会今", "社私", "語話読", "九丸", "五王", "円同", "出山", "来米", "長馬", "朝明", "院完", "病痛",
+    "医区", "者着", "英央", "強弱", "駅験", "電雷", "週調", "好妹"];
+  function kanjiShare(a, b) {
+    return a !== b && a.split("").some(function (c) { return b.indexOf(c) >= 0; });
+  }
+  function kanjiLookAlike(a, b) {
+    if (a === b) return false;
+    return KANJI_LOOKS.some(function (set) {
+      return a.split("").some(function (x) {
+        return set.indexOf(x) >= 0 && b.split("").some(function (y) { return y !== x && set.indexOf(y) >= 0; });
+      });
+    });
+  }
+  // The pool: [kanji, reading] for each kanji word known (or all), one word per reading.
+  function twinKanjiPool(all) {
+    const seen = {};
+    return kanjiPool(all).filter(function (e) {
+      if (seen[e[1]]) return false;
+      seen[e[1]] = 1;
+      return true;
+    }).map(function (e) { return [e[0], e[1]]; });
+  }
+  function twinKanjiChoices(u, list, n, rnd) {
+    rnd = rnd || Math.random;
+    const read = {};
+    list.forEach(function (e) { read[e[0]] = e[1]; });
+    const words = list.map(function (e) { return e[0]; });
+    const out = [u];
+    const ok = function (c) { return out.indexOf(c) < 0 && read[c] !== read[u]; };
+    const add = function (cands) {
+      shuffle(cands.filter(ok), rnd).forEach(function (c) { if (out.length < n && ok(c)) out.push(c); });
+    };
+    add(words.filter(function (c) { return kanjiShare(u, c); }));
+    add(words.filter(function (c) { return kanjiLookAlike(u, c); }));
+    add(words);
+    return shuffle(out, rnd);
+  }
+  // The next word: ones with a sharer or look-alike in the pool come up three times as often.
+  function twinKanjiPick(list, last, rnd) {
+    rnd = rnd || Math.random;
+    const words = list.map(function (e) { return e[0]; });
+    const w = words.filter(function (u) { return u !== last || words.length < 2; }).map(function (u) {
+      return { u: u, w: words.some(function (c) { return kanjiShare(u, c) || kanjiLookAlike(u, c); }) ? 3 : 1 };
+    });
+    let sum = 0;
+    w.forEach(function (e) { sum += e.w; });
+    let r = rnd() * sum;
+    for (let i = 0; i < w.length; i += 1) {
+      r -= w[i].w;
+      if (r <= 0) return w[i].u;
+    }
+    return w.length ? w[w.length - 1].u : null;
+  }
 
   // Party helpers.
   function roundMs(full) { return party ? PARTY_MS : full; }
@@ -422,7 +482,10 @@
     if (!opts.script) opts.script = defaultScript();
     const box = el("div", "hell-kg-menu");
     box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.concat(["party"]).map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) { opts.game = v; }));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", party: "kgPartyHow" }[opts.game] || "kgRainHow")));
+    const kanjiTwins = opts.all || twinKanjiPool(false).length >= TWIN_KANJI_MIN;
+    if (opts.twins === "kanji" && !kanjiTwins) opts.twins = "kana";
+    const howKey = opts.game === "twins" && opts.twins === "kanji" ? "kgTwinsKanjiHow" : { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", party: "kgPartyHow" }[opts.game] || "kgRainHow";
+    box.appendChild(el("p", "hell-kg-how", t(howKey)));
     if (opts.game === "party") {
       renderPartyMenu(box);
       return;
@@ -432,6 +495,7 @@
     // Kanji modes show once enough kanji words are known (or with every kana and kanji ticked).
     const kanjiPairs = opts.all || pairsPool("kanji", "", false).length >= PAIRS_MIN;
     const kanjiTiles = opts.all || tilesPool("", false, "kanji").length >= TILES_MIN;
+    const twins = opts.game === "twins";
     if (opts.mode === "kanji" && !kanjiPairs) opts.mode = "romaji";
     if (opts.words === "kanji" && !kanjiTiles) opts.words = "kana";
     if (pairs) {
@@ -442,19 +506,25 @@
     if (tiles && kanjiTiles) {
       box.appendChild(radios(t("kgTilesWords"), "data-kg-words", [["kana", t("kgTilesKana")], ["kanji", t("kgTilesKanji")]], opts.words, function (v) { opts.words = v; }));
     }
-    const kanjiOn = (pairs && opts.mode === "kanji") || (tiles && opts.words === "kanji");
+    if (twins && kanjiTwins) {
+      box.appendChild(radios(t("kgTilesWords"), "data-kg-twins", [["kana", t("kgTwinsKana")], ["kanji", t("kgTwinsKanji")]], opts.twins, function (v) { opts.twins = v; }));
+    }
+    const twinKanji = twins && opts.twins === "kanji";
+    const kanjiOn = (pairs && opts.mode === "kanji") || (tiles && opts.words === "kanji") || twinKanji;
     // Hiragana with katakana always takes both scripts; kanji words have no script choice.
     if ((!pairs || opts.mode === "romaji") && !kanjiOn) box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
     box.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
-    if (opts.game === "twins") {
+    if (twins && !twinKanji) {
       // Listening needs sound: with the game muted the box is off and says why.
       const muted = !!(host && host.muted && host.muted());
       box.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
     }
-    const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : tiles ? tilesPool(opts.script, opts.all, opts.words).length : pool(opts.script, opts.all).length;
-    const min = pairs ? PAIRS_MIN : tiles ? TILES_MIN : MIN_POOL;
+    const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : tiles ? tilesPool(opts.script, opts.all, opts.words).length :
+      twinKanji ? twinKanjiPool(opts.all).length : pool(opts.script, opts.all).length;
+    const min = pairs ? PAIRS_MIN : tiles ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : MIN_POOL;
     const few = n < min;
-    box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), pairs ?
+    box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), twinKanji ?
+      t("kgTwinsKanjiPool", { n: n }) : pairs ?
       (few ? t("kgPairsFew", { n: min }) : t("kgPairsPool", { n: n })) : tiles ?
       (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) :
       (few ? t("kgFew", { n: min }) : t("kgPool", { n: n }))));
@@ -826,13 +896,17 @@
 
   // --- Twin Trouble -------------------------------------------------------------
   function startTwins() {
-    const list = pool(opts.script, opts.all);
-    if (list.length < MIN_POOL) return;
+    // A party plays the kana mode.
+    const kanji = !party && opts.twins === "kanji";
+    const list = kanji ? twinKanjiPool(opts.all) : pool(opts.script, opts.all);
+    if (list.length < (kanji ? TWIN_KANJI_MIN : MIN_POOL)) return;
     stop();
     result = null;
-    const ear = opts.ear && !party && !(host && host.muted && host.muted());
+    const ear = !kanji && opts.ear && !party && !(host && host.muted && host.muted());
+    const read = {};
+    if (kanji) list.forEach(function (e) { read[e[0]] = e[1]; });
     game = {
-      kind: "twins", pool: list, ear: ear, score: 0, streak: 0, top: 0, right: 0,
+      kind: "twins", pool: list, kanji: kanji, read: read, ear: ear, score: 0, streak: 0, top: 0, right: 0,
       t0: now(), endAt: now() + roundMs(TWIN_MS), q: null, last: "", lock: false, timer: 0,
       caught: {}, landed: {}, slipped: {}, ended: false, hud: twinHud, end: endTwins
     };
@@ -877,9 +951,16 @@
     els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
     els.choices.setAttribute("aria-label", hint("kgTwinsPick"));
     if (game.q) {
-      els.ask.setAttribute("aria-label", game.ear ? hint("kgHearAgain") : t("kgTwinsAsk", { r: K().romajiOf(game.q.u) }));
+      els.ask.setAttribute("aria-label", game.ear ? hint("kgHearAgain") : twinAsk(game));
     }
   }
+
+  // The question: "Which kana is ki?", or for a kanji word "Which kanji is しごと?".
+  function twinAsk(g) {
+    return g.kanji ? t("kgTwinsAskKanji", { r: g.read[g.q.u] }) : t("kgTwinsAsk", { r: K().romajiOf(g.q.u) });
+  }
+  // What a choice reads: its romaji, or a kanji word's reading.
+  function twinReading(g, c) { return g.kanji ? g.read[c] || "" : K().romajiOf(c); }
 
   function hearQ() {
     if (host && host.playUrl && game && game.q) host.playUrl(K().soundUrl(game.q.u));
@@ -888,17 +969,22 @@
   function nextQ() {
     const g = game;
     if (!g || g.ended) return;
-    const u = twinPick(g.pool, g.last);
+    const u = g.kanji ? twinKanjiPick(g.pool, g.last) : twinPick(g.pool, g.last);
     g.last = u;
     const n = twinCount(g.streak);
-    g.q = { u: u, choices: twinChoices(u, g.pool, n), t0: now(), limit: twinMs(g.streak) };
+    g.q = { u: u, choices: g.kanji ? twinKanjiChoices(u, g.pool, n) : twinChoices(u, g.pool, n), t0: now(), limit: twinMs(g.streak) };
     g.lock = false;
-    els.ask.textContent = g.ear ? "🔊" : K().romajiOf(u);
+    els.ask.textContent = g.ear ? "🔊" : g.kanji ? g.read[u] : K().romajiOf(u);
     els.ask.classList.toggle("is-ear", g.ear);
+    els.ask.classList.toggle("is-reading", g.kanji);
     els.ask.tabIndex = g.ear ? 0 : -1;
-    els.ask.lang = g.ear ? "" : "en";
+    els.ask.lang = g.ear ? "" : g.kanji ? "ja" : "en";
     els.choices.innerHTML = "";
     els.choices.classList.toggle("is-three", g.q.choices.length > 2);
+    // Kanji words take smaller type by their length (会社員 in a third of 320 px).
+    const longest = Math.max.apply(null, g.q.choices.map(function (c) { return c.length; }));
+    els.choices.classList.toggle("is-word", g.kanji && longest === 2);
+    els.choices.classList.toggle("is-word3", g.kanji && longest > 2);
     const jp = host && host.lang && host.lang() === "jp";
     const tap = touch();
     g.q.choices.forEach(function (c, i) {
@@ -915,7 +1001,7 @@
     });
     // Screen readers hear the question and the choices in one go.
     // The question in the UI language ("be はどのかな？"), then the choices with its own comma.
-    els.say.textContent = (g.ear ? hint("kgHearAgain") : t("kgTwinsAsk", { r: K().romajiOf(u) })) + " " +
+    els.say.textContent = (g.ear ? hint("kgHearAgain") : twinAsk(g)) + " " +
       g.q.choices.map(function (c, i) { return tap ? c : (i + 1) + " " + c; }).join(jp ? "、" : ", ");
     twinHud();
     if (g.ear) hearQ();
@@ -949,7 +1035,7 @@
       g.score += TWIN_PTS * mult(g.streak);
       g.caught[q.u] = 1;
       btns[i].classList.add("is-right");
-      if (host && host.playUrl && !g.ear && !(host.muted && host.muted())) host.playUrl(K().soundUrl(q.u));
+      if (host && host.playUrl && !g.ear && !(host.muted && host.muted())) host.playUrl(g.kanji ? K().wordSoundUrl(q.u) : K().soundUrl(q.u));
       else if (host && host.sfx) host.sfx("right");
       g.timer = setTimeout(nextQ, 260);
     } else {
@@ -960,10 +1046,11 @@
       if (i >= 0) btns[i].classList.add("is-wrong");
       q.choices.forEach(function (c, j) {
         if (c === q.u) btns[j].classList.add("is-right");
-        const r = el("span", "hell-kg-romaji", K().romajiOf(c));
+        const r = el("span", "hell-kg-romaji", twinReading(g, c));
+        if (g.kanji) r.lang = "ja";
         btns[j].appendChild(r);
       });
-      els.say.textContent = t("kgTwinsWas", { k: q.u, r: K().romajiOf(q.u) });
+      els.say.textContent = t("kgTwinsWas", { k: q.u, r: twinReading(g, q.u) });
       if (host && host.sfx) host.sfx("miss");
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
@@ -1733,6 +1820,12 @@
     twinPick: twinPick,
     twinMs: twinMs,
     twinCount: twinCount,
+    twinKanjiPool: twinKanjiPool,
+    twinKanjiChoices: twinKanjiChoices,
+    twinKanjiPick: twinKanjiPick,
+    kanjiShare: kanjiShare,
+    kanjiLookAlike: kanjiLookAlike,
+    TWIN_KANJI_MIN: TWIN_KANJI_MIN,
     pairsPool: pairsPool,
     pairsDeal: pairsDeal,
     pairsPeekMs: pairsPeekMs,
