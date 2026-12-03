@@ -1437,9 +1437,14 @@
     if (i < 0) return "";
     return trimmed.slice(0, i + 1);
   }
+  // Kana lines are typed without spaces: drop back to the start of the line's current word instead.
+  function dropTypedWord(raw, s) {
+    return raw && isKanaLine(raw) ? ROMAJI.dropWord(lineOf(raw, hero.name), s) : dropLastWord(s);
+  }
   function interruptTyped() {
-    typed = dropLastWord(typed);
-    chant = dropLastWord(chant);
+    const on = target || objTarget;
+    typed = dropTypedWord(on && on.raw, typed);
+    chant = dropTypedWord(spellGoal, chant);
     if (target) target.typed = typed;
     if (objTarget) objTarget.typed = typed;
   }
@@ -2025,18 +2030,27 @@
     const e = jaEntry(raw);
     if (e && e.romaji) {
       const data = lineOf(e.romaji, hero && hero.name);
-      if (romajiLetters(data) === romajiLetters(said)) return data;
+      // Compare with the name's own ' and - left out (Ann-Marie): the matcher skips them, so they
+      // never show in its romaji, while "-" elsewhere is the long mark ー in both.
+      const bare = lineOf(e.romaji, hero && hero.name.replace(/[-']/g, ""));
+      if (romajiLetters(bare) === romajiLetters(said)) return data;
     }
     return said;
   }
   // The part of hint (romajiOf) already typed: as many letters as the typed kana spell.
+  // A "-" in the hint that the done romaji has not got there is a name's hyphen (skipped by the
+  // matcher), not ー: step over it.
   function romajiDoneIn(hint, raw, typedText) {
     if (!hint || !typedText) return "";
     const done = romajiLetters(ROMAJI.romajiDone(lineOf(raw, hero && hero.name), typedText, { particles: true }));
     if (!done) return "";
     let n = 0;
     let i = 0;
-    for (; i < hint.length && n < done.length; i += 1) if (/[a-z-]/i.test(hint.charAt(i))) n += 1;
+    for (; i < hint.length && n < done.length; i += 1) {
+      const c = hint.charAt(i).toLowerCase();
+      if (c === "-" && done.charAt(n) !== "-") continue;
+      if (/[a-z-]/.test(c)) n += 1;
+    }
     return hint.slice(0, i);
   }
   // Romaji on fight, object and tutor labels, by the Romaji hints setting (romajiMode).
@@ -5047,7 +5061,7 @@
       const typing =
         e.key === "Backspace" ||
         e.key === "Enter" ||
-        (e.key.length === 1 && /[a-zA-Z' ]/.test(e.key));
+        (e.key.length === 1 && /[a-zA-Z' -]/.test(e.key));
       if (typing) toast(t("stunned"));
       return;
     }

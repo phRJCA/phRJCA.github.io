@@ -413,6 +413,35 @@
     return segments(line).some(function (sg) { return sg.reading; });
   }
 
+  // A hit that knocks the player back drops the word being typed (English drops back to the last
+  // space). Romaji has no spaces, so the words are the line's own: typed is cut back to where the
+  // current word of the kana line started, or to the word before when the current one has nothing
+  // typed yet. Returns the part of typed that is kept (a valid prefix of the line).
+  function dropWord(line, typed) {
+    const src = String(typed || "");
+    const t = clean(src);
+    const units = tokenize(String(line || ""));
+    const r = parse(units, t);
+    if (!r) return "";
+    const wordStart = function (i) {
+      return i === skipForward(units, 0) || (i > 0 && units[i - 1].kind === "skip");
+    };
+    let keep = 0;
+    let lastI = -1;
+    for (let p = r.path; p; p = p.next) {
+      if (p.j < t.length && wordStart(p.i)) keep = Math.max(keep, p.j);
+      lastI = p.i;
+    }
+    // Letters typed past the last whole unit: the next unit may start a word too.
+    const nx = skipForward(units, lastI + 1);
+    if (r.pend < t.length && nx < units.length && wordStart(nx)) keep = Math.max(keep, r.pend);
+    // Map back to the typed text (clean() only drops spaces and lowers case).
+    let n = 0;
+    let i = 0;
+    for (; i < src.length && n < keep; i += 1) if (!/\s/.test(src.charAt(i))) n += 1;
+    return src.slice(0, i);
+  }
+
   // Can typed (a prefix being built) still match line? Cheap wrapper for targeting.
   function accepts(line, typed) {
     return matchPrefix(line, typed).ok;
@@ -422,6 +451,7 @@
     matchPrefix: matchPrefix,
     isComplete: isComplete,
     accepts: accepts,
+    dropWord: dropWord,
     toRomaji: toRomaji,
     romajiDone: romajiDone,
     hintRomaji: hintRomaji,
