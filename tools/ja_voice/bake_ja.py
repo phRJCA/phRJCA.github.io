@@ -20,7 +20,7 @@ usage (from the site checkout; needs Metal, so run outside a sandbox):
   /Users/rjca/RJCA/RJCA-projects/voice-lines/.venv-ai/bin/python tools/ja_voice/bake_ja.py [kana] [lines] [who ...] [--check]
   --check  transcribe each new clip with the local whisper-small (slow, ~10 s a clip on CPU)
   words        kana school word clips -> kana-words/<slug>.mp3 (KANA.WORDS, and KANA.KANJI when it exists);
-               --only-new bakes only words with no clip yet (Kokoro, or VOICEVOX for extended-katakana words)
+               --only-new bakes only words with no clip yet. VOICEVOX 四国めたん, each reading checked
   examples     kanji example sentences (DATA_JA.kanji[].ex) -> kanji-ex/<slug>.mp3
   check-kana   whisper every kana clip and list the unclear ones
   check [who ...] [--per=2]   whisper the first few baked clips per voice and print line -> heard
@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -112,17 +113,63 @@ def voicevox_synth(style, vowel, text):
     return _vv_wave(q, style)
 
 
-# School words: Kokoro jf_alpha at 0.9 for the words baked before r15. Words with an extended
-# katakana (ファ ティ ヴ: small ァィゥェォ or ヴ, kana-school r15) are in the kana voice, VOICEVOX
-# 四国めたん, read from text (its dictionary gives loanwords their accent), a little slower for learners.
-WORD_VOICE = ("jf_alpha", 0.9)
+# School words and kanji example sentences: the kana voice, VOICEVOX 四国めたん, read from text (its
+# dictionary gives words their accent and particles their sound), a little slower for learners. Kokoro
+# jf_alpha baked them before kana-school r16; since r16 every Japanese clip in the school is one voice.
 WORD_VV_SPEED = 0.9
-EXT_RE = re.compile("[ァィゥェォヴ]")
+# Example sentences VOICEVOX misreads as written (かれは said "kare ha", 何ですか "nani", ははは "wawawa"):
+# the same sentence, spelled so it reads right. Checked by the reading check like every other clip.
+VV_TEXT = {
+    "かれは 会社員[かいしゃいん]です。": "彼は会社員です。",
+    "これは 何[なん]ですか。": "これは なんですか。",
+    "ははは みせで 働[はたら]いて います。": "母は店で働いています。",
+}
 
 
-def voicevox_word(style, word):
-    """One school word from VOICEVOX -> (float32 at cv.SR, the reading it chose in kana notation)."""
-    q = _voicevox().create_audio_query(word, style)
+# Reading check: VOICEVOX's kana notation (ソ'ファア, セ'ンセエ) against the reading we expect, as sounds:
+# accent marks and pauses dropped, ー and the long vowels of おう / えい written as the vowel they hold.
+VOWEL_OF = {}
+for _v, _ks in (("a", "アカサタナハマヤラワガザダバパァャ"), ("i", "イキシチニヒミリギジヂビピィ"),
+                ("u", "ウクスツヌフムユルグズヅブプゥュヴ"), ("e", "エケセテネヘメレゲゼデベペェ"),
+                ("o", "オコソトノホモヨロヲゴゾドボポォョ")):
+    for _k in _ks:
+        VOWEL_OF[_k] = _v
+VOWEL_KANA = {"a": "ア", "i": "イ", "u": "ウ", "e": "エ", "o": "オ"}
+
+
+def sounds(text, particles=False):
+    """Kana (or VOICEVOX notation) -> katakana as said. particles: a は / へ that ends a word before a
+    space or punctuation is read ワ / エ (sentences only; a lone word keeps ハ / ヘ)."""
+    t = unicodedata.normalize("NFKC", text)
+    t = re.sub(r"(\S+?)\[([^\]]+)\]", r"\2", t)  # 学生[がくせい] -> がくせい
+    if particles:
+        t = re.sub("[はへ](?=[\\s。、？！?!,.]|$)", lambda m: "わ" if m.group(0) == "は" else "え", t)
+        t = re.sub("を", "お", t)
+    t = to_kata(t)
+    t = re.sub(r"[\s'/_、。？！?!,.・「」…]", "", t)
+    out = []
+    for c in t:
+        prev = out[-1] if out else ""
+        v = VOWEL_OF.get(prev, "")
+        if c == "ー" and v:
+            c = VOWEL_KANA[v]
+        elif c == "ウ" and v == "o":
+            c = "オ"
+        elif c == "イ" and v == "e":
+            c = "エ"
+        elif c in "ヲヂヅ":
+            c = {"ヲ": "オ", "ヂ": "ジ", "ヅ": "ズ"}[c]
+        out.append(c)
+    return "".join(out)
+
+
+def voicevox_word(style, word, sentence=False):
+    """One school word (or a kanji example sentence) from VOICEVOX -> (float32 at cv.SR, its reading in
+    kana notation). Stops when what it would say is not the reading the school shows."""
+    text = VV_TEXT.get(word) or re.sub(r"\[[^\]]+\]", "", word)  # 学生[がくせい] -> 学生
+    q = _voicevox().create_audio_query(text, style)
+    if sounds(q.kana) != sounds(word, sentence):
+        raise SystemExit(f"voicevox misreads {word!r} (as text {text!r}): says {q.kana}, want {sounds(word, sentence)}; add it to VV_TEXT")
     q.speed_scale = WORD_VV_SPEED
     q.pre_phoneme_length = 0.05
     q.post_phoneme_length = 0.12
@@ -438,26 +485,18 @@ def bake_words(examples=False, only_new=False):
     os.makedirs(WORDS_DIR, exist_ok=True)
     words = sorted(set(kanji_examples() if examples else school_words() + KANJI_READINGS))
     sl = slugs(words)
-    voice, speed = WORD_VOICE
     vv_style = int(KANA_VOICE[0].split(":")[1])
     out = {}
-    vv = []
     for w in words:
         s = sl[w]
         if not s:
             continue
         path = os.path.join(WORDS_DIR, s + ".mp3")
-        ext = not examples and EXT_RE.search(w)
-        if ext:
-            vv.append(s)
         if only_new and os.path.exists(path):
             out[s] = w
             continue
-        if ext:
-            x, reading = voicevox_word(vv_style, w)
-            print(f"voicevox {w} -> {reading}")
-        else:
-            x = js.synth(voice, speed, w)
+        x, reading = voicevox_word(vv_style, w, examples)
+        print(f"{s}: {w} -> {reading}")
         x = np.concatenate([np.zeros(int(0.04 * cv.SR), np.float32), x, np.zeros(int(0.06 * cv.SR), np.float32)])
         mp3(x, (0, len(x)), os.path.join(WORDS_DIR, s + ".mp3"), KANA_DB, "48k")
         out[s] = w
@@ -465,11 +504,9 @@ def bake_words(examples=False, only_new=False):
         if f.endswith(".mp3") and f[:-4] not in out:
             os.remove(os.path.join(WORDS_DIR, f))
             print("removed word", f)
-    man = {"format": "mp3", "voice": "kokoro " + voice, "slug": "LANGUAGE_HELL_ROMAJI.clipSlug(word)",
+    man = {"format": "mp3", "voice": KANA_CREDIT, "slug": "LANGUAGE_HELL_ROMAJI.clipSlug(word)",
            "path": "/assets/audio/language-hell/" + os.path.basename(WORDS_DIR) + "/<slug>.mp3",
            "words": dict(sorted(out.items()))}
-    if vv:
-        man["voicevox"] = {"voice": KANA_CREDIT, "slugs": sorted(vv)}
     with open(os.path.join(WORDS_DIR, "manifest.json"), "w", encoding="utf8") as f:
         json.dump(man, f, ensure_ascii=False, indent=1)
         f.write("\n")
