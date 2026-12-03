@@ -7337,7 +7337,7 @@
     lantern(1);
   }
 
-  function drawTownBuildingLabel(b, view) {
+  function drawTownBuildingLabel(b, view, pills) {
     if (!b || b.nosign || b.label === "well") return;
     const wallH = townWallH(b.label);
     const p = screenOf(b.x + b.w / 2, b.y + b.h / 2);
@@ -7354,6 +7354,8 @@
     }
     ctx.fillText(t(b.label), x, ty);
     worldTags.push({ x: x - tw / 2 - 2, y: ty - 11, w: tw + 4, h: 14, sign: true });
+    // NPC name pills step around signs too: on a phone "Herbalist" sat on "Kana School".
+    if (pills) pills.push({ x: x - tw / 2 - 3, y: ty - 12, w: tw + 6, h: 16 });
   }
 
   // NPC name on a dark pill so it reads over grass, roofs and other labels; when the
@@ -7384,6 +7386,10 @@
     return out;
   }
 
+  const coarseMq = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
+  function coarsePointer() {
+    return !!(coarseMq && coarseMq.matches);
+  }
   function drawNpcLabel(n, hud) {
     const s = screenOf(n.x, n.y);
     const nameFont = "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
@@ -7391,11 +7397,13 @@
     const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
     const name = t(n.id + "Name") + badge;
     const near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
+    // A phone has nothing to click: "Tap to talk" there.
+    const talk = t(coarsePointer() ? "talkHintTouch" : "talkHint");
     ctx.font = nameFont;
     let w = ctx.measureText(name).width + 10;
     if (near) {
       ctx.font = hintFont;
-      w = Math.max(w, ctx.measureText(t("talkHint")).width + 10);
+      w = Math.max(w, ctx.measureText(talk).width + 10);
     }
     // The group's box: name pill from y-18 to y-5, the talk pill 15 px above it.
     const view = hud && hud.view ? hud.view : { x: 0, w: canvas.width };
@@ -7440,7 +7448,7 @@
     }
     ctx.textAlign = "center";
     pill(name, y, "#f5e6c8", nameFont);
-    if (near) pill(t("talkHint"), y - 15, "#6ee7c5", hintFont);
+    if (near) pill(talk, y - 15, "#6ee7c5", hintFont);
     worldTags.push({ x: x - w / 2, y: y - (near ? 25 : 10), w: w, h: near ? 28 : 13 });
   }
 
@@ -7449,7 +7457,7 @@
     const hud = npcHudBoxes();
     hud.pills = [];
     if (level.dlvl === 0 && level.buildings) {
-      level.buildings.forEach(function (b) { drawTownBuildingLabel(b, hud.view); });
+      level.buildings.forEach(function (b) { drawTownBuildingLabel(b, hud.view, hud.pills); });
     }
     if (level.npcs) {
       level.npcs.forEach(function (n) { drawNpcLabel(n, hud); });
