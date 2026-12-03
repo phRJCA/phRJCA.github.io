@@ -3942,6 +3942,8 @@
     btn.type = "button";
     btn.className = "quiz-btn";
     btn.textContent = action;
+    // Six rows of a bare "Buy" read the same to a screen reader: name the item and price.
+    btn.setAttribute("aria-label", action + " " + labelOf(it) + ", " + cost.textContent);
     btn.addEventListener("click", onClick);
     // Show up front when the hero can't afford it, instead of only after a click.
     if (action === t("buy") && (hero.gold || 0) < price) {
@@ -10728,7 +10730,41 @@
       tile.appendChild(iconEl(it));
       bindTip(tile, it);
       bindDrag(tile, { from: "inv", it: it });
+      bindInvKeys(tile, it);
       (els.invItems || els.invGrid).appendChild(tile);
+    });
+  }
+
+  // Keyboard play: Tab reaches each bag item, focus shows its tooltip beside it,
+  // and Enter or Space drinks a potion or wears the item (drag stays the mouse way).
+  function bindInvKeys(tile, it) {
+    const stats = itemStats(it);
+    tile.tabIndex = 0;
+    tile.setAttribute("role", "button");
+    tile.setAttribute("aria-label", labelOf(it) + (stats ? ", " + stats : ""));
+    tile.addEventListener("focus", function () {
+      const r = tile.getBoundingClientRect();
+      showTip(it, { clientX: r.right - 8, clientY: r.bottom - 10 });
+    });
+    tile.addEventListener("blur", hideTip);
+    tile.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const index = Array.prototype.indexOf.call(tile.parentNode.children, tile);
+      hideTip();
+      if (isPot(it)) drinkInv(it);
+      else {
+        let slot = slotOf(it);
+        if (slot === "ring") slot = !hero.ring1 ? "ring1" : !hero.ring2 ? "ring2" : "ring1";
+        if (!slot || !tryEquip(it, slot, { from: "inv", it: it })) return;
+        save();
+        refreshHud();
+        if (invIsOpen()) fillInvSheet();
+      }
+      const box = els.invItems || els.invGrid;
+      const next = box && (box.children[index] || box.children[index - 1]);
+      if (next && next.focus) next.focus();
     });
   }
 
