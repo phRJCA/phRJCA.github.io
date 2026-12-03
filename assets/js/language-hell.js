@@ -9457,10 +9457,24 @@
     const rect = canvas.getBoundingClientRect();
     const scale = canvas.width / Math.max(1, rect.width);
     // Very narrow phones: a smaller minimap so it clears the place box.
-    const size = Math.round(Math.min(148, Math.max(rect.width < 400 ? 90 : 112, rect.width * 0.16)) * scale);
+    let size = Math.round(Math.min(148, Math.max(rect.width < 400 ? 90 : 112, rect.width * 0.16)) * scale);
+    const y0 = Math.round(46 * scale);
+    // A short stage (a phone held sideways): the panel-button column at the right reaches up
+    // under the minimap. Shrink the minimap to fit above it, or leave it out (Tab still opens
+    // the full map) rather than draw it under the buttons.
+    const wrapEl = document.querySelector(".hell-spell-wrap");
+    if (wrapEl && !els.hud.hidden) {
+      const wr = wrapEl.getBoundingClientRect();
+      if (wr.height && wr.width < rect.width * 0.6 && wr.left < rect.right) {
+        const room = Math.round((wr.top - rect.top - 10) * scale) - y0;
+        if (room < size) {
+          if (room < 56 * scale) return;
+          size = room;
+        }
+      }
+    }
     const cell = size / span;
     const x0 = canvas.width - size - Math.round(12 * scale);
-    const y0 = Math.round(46 * scale);
     miniMap = { x0: x0, y0: y0, size: size, cell: cell, range: range };
     const ox = hero.x - range;
     const oy = hero.y - range;
