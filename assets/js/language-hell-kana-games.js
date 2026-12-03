@@ -2500,6 +2500,29 @@
     return h && h.name ? String(h.name) : "";
   }
 
+  // The name others see in a room: the hero's name unless the player typed another one
+  // (kept in the save as hero.kana.mpn). Letters of any script, digits, spaces, ' and -; 16 at most.
+  const ROOM_NAME_MAX = 16;
+  function cleanRoomName(s) {
+    let n = String(s || "");
+    try { n = n.normalize("NFC"); } catch (err) { /* old engines: keep as is */ }
+    try { n = n.replace(/[^\p{L}\p{M}\p{N}' -]/gu, ""); } catch (err) { n = n.replace(/[^A-Za-z0-9' -]/g, ""); }
+    return Array.from(n.replace(/\s+/g, " ").trim()).slice(0, ROOM_NAME_MAX).join("").trim();
+  }
+  function roomName() {
+    const h = host && host.hero ? host.hero() : null;
+    const own = h && h.kana && typeof h.kana.mpn === "string" ? cleanRoomName(h.kana.mpn) : "";
+    return own || cleanRoomName(heroName());
+  }
+  // Remember the typed name (only when it differs from the hero's; empty goes back to the hero's).
+  function setRoomName(s) {
+    const h = host && host.hero ? host.hero() : null;
+    if (!h || !h.kana || typeof h.kana !== "object") return;
+    const n = cleanRoomName(s);
+    if (n && n !== cleanRoomName(heroName())) h.kana.mpn = n;
+    else delete h.kana.mpn;
+  }
+
   function roomBar() {
     const mp = MP();
     const r = mp.room();
@@ -2547,8 +2570,28 @@
     const box = el("div", "hell-kg-mp");
     box.appendChild(el("h3", "hell-kg-mp-head", t("kgMpHead")));
     box.appendChild(el("p", "hell-kg-how", t("kgMpHow")));
+    // Your name in the room: the hero's by default; change it here before hosting or joining.
+    const nameRow = el("label", "hell-kg-mp-name");
+    nameRow.appendChild(el("span", "hell-kg-mp-name-label", t("kgMpName")));
+    const nameInp = el("input", "hell-kana-input hell-kg-name-input");
+    nameInp.type = "text";
+    nameInp.maxLength = 24;
+    nameInp.autocomplete = "off";
+    nameInp.setAttribute("autocorrect", "off");
+    nameInp.spellcheck = false;
+    nameInp.value = roomName();
+    nameInp.placeholder = cleanRoomName(heroName()) || t("kgMpName");
+    nameRow.appendChild(nameInp);
+    box.appendChild(nameRow);
+    // Keep the typed name for this visit (the menu redraws), and in the save on host or join.
+    nameInp.addEventListener("input", function () { setRoomName(nameInp.value); });
+    function useName() {
+      setRoomName(nameInp.value);
+      if (host && host.save) host.save();
+      return roomName();
+    }
     const row = el("div", "hell-kg-mp-row");
-    row.appendChild(button("quiz-btn hell-kg-host", t("kgMpHost"), function () { MP().host(heroName()); }));
+    row.appendChild(button("quiz-btn hell-kg-host", t("kgMpHost"), function () { MP().host(useName()); }));
     const inp = el("input", "hell-kana-input hell-kg-code");
     inp.type = "text";
     inp.lang = "en";
@@ -2559,7 +2602,7 @@
     inp.spellcheck = false;
     inp.placeholder = t("kgMpCode");
     inp.setAttribute("aria-label", t("kgMpCode"));
-    const join = button("quiz-btn hell-kg-join", t("kgMpJoin"), function () { MP().join(inp.value, heroName()); });
+    const join = button("quiz-btn hell-kg-join", t("kgMpJoin"), function () { MP().join(inp.value, useName()); });
     inp.addEventListener("keydown", function (e) {
       if (e.key !== "Enter") return;
       e.preventDefault();
