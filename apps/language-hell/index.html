@@ -80,7 +80,8 @@ permalink: /apps/language-hell/
               <button type="button" class="quiz-btn hell-char-btn" id="hell-bestiary-btn">Bestiary</button>
             </div>
           </div>
-          <p class="hell-toast" id="hell-toast" hidden></p>
+          <p class="hell-toast" id="hell-toast" aria-hidden="true" hidden></p>
+          <p class="hell-sr-only" id="hell-sr-status" role="status" aria-live="polite"></p>
         </div>
 
         <div class="hell-overlay" id="overlay-title">
@@ -190,6 +191,7 @@ permalink: /apps/language-hell/
             <p class="hell-card-lead" id="pause-lead">Press Esc to resume.</p>
             <p class="hell-how" id="pause-how"></p>
             <p class="hell-keys" id="pause-keys"></p>
+            <div class="hell-study hell-ui-lang" id="pause-ui-lang" role="group"></div>
             <div class="hell-settings"></div>
             <div class="quiz-actions">
               <button type="button" class="quiz-btn primary" id="btn-resume">Resume</button>
@@ -235,9 +237,9 @@ permalink: /apps/language-hell/
         </div>
 
         <div class="hell-overlay" id="overlay-tutor" hidden>
-          <div class="hell-card">
-            <h2>Chronicler</h2>
-            <p class="hell-card-lead"></p>
+          <div class="hell-card" role="dialog" aria-modal="true" aria-labelledby="tutor-title" aria-describedby="tutor-lead" tabindex="-1">
+            <h2 id="tutor-title">Chronicler</h2>
+            <p class="hell-card-lead" id="tutor-lead" aria-live="polite"></p>
             <p class="hell-tutor-line"><span class="is-done"></span><span class="is-pending"></span><span class="is-next"></span><span class="is-left"></span></p>
             <p class="hell-tutor-meaning" hidden></p>
             <p class="hell-how hell-tutor-note"></p>
