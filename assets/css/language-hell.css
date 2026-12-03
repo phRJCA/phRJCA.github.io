@@ -2382,9 +2382,9 @@
   cursor: default;
 }
 
-/* The test offer under the drill: quiet, it is not the main path. */
+/* The test offer in the header: quiet, it is not the main path, but always in view. */
 .hell-kana .hell-kana-test {
-  margin-top: 0.15rem;
+  margin: 0 0 0 auto;
   padding: 0.2rem 0.4rem;
   border: 0;
   background: none;
