@@ -4174,23 +4174,62 @@
     if (chebyshev(hero.x, hero.y, pendingTalk.x, pendingTalk.y) <= 2) talkTo(pendingTalk);
   }
 
-  // Learn Japanese: a floor stays shut until the kana school says the player can read it.
-  function stairsLocked(dlvl) {
+  // Learn Japanese: a floor stays shut until the kana school says the player can read it
+  // (a toast and a step back); kana not learned yet past that only warn, once per floor and visit.
+  const floorWarned = {};
+  function stairsBlocked(dlvl, go) {
     const lock = KANA && KANA.floorLock ? KANA.floorLock(dlvl) : "";
-    if (!lock) return false;
-    toast(lock);
-    sfx.blocked();
-    const step = neighborsWalk(hero.x, hero.y);
-    if (step) {
-      path = [step];
-      hero.moving = true;
+    if (lock) {
+      toast(lock);
+      sfx.blocked();
+      const step = neighborsWalk(hero.x, hero.y);
+      if (step) {
+        path = [step];
+        hero.moving = true;
+      }
+      return true;
     }
+    const warn = KANA && KANA.floorWarn && !floorWarned[dlvl] ? KANA.floorWarn(dlvl) : "";
+    if (!warn) return false;
+    confirmCard(t("kanaWarnTitle"), warn, t("kanaWarnGo"), function () {
+      floorWarned[dlvl] = true;
+      go();
+    });
     return true;
   }
+  // A yes/no card on the talk overlay: Close (or Escape) is no.
+  function confirmCard(title, body, yes, onYes) {
+    showMap = false;
+    path = [];
+    hero.moving = false;
+    mode = "talk";
+    shopNpc = null;
+    shopView = "menu";
+    showOverlay("talk");
+    els.talkName.textContent = title;
+    els.talkBody.hidden = false;
+    els.talkBody.textContent = body;
+    els.talkGold.hidden = true;
+    els.talkShop.hidden = false;
+    els.talkShop.innerHTML = "";
+    const leave = document.getElementById("btn-talk-close");
+    if (leave) leave.textContent = t("close");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "quiz-btn";
+    b.textContent = yes;
+    b.addEventListener("click", function () {
+      mode = "play";
+      showOverlay(null);
+      refreshHud();
+      onYes();
+    });
+    els.talkShop.appendChild(b);
+  }
 
-  function useStairs(kind) {
+  function useStairs(kind, checked) {
     if (level.dlvl === 0 && kind === KIND.stairsDown) {
-      if (stairsLocked(1)) return;
+      if (!checked && stairsBlocked(1, function () { useStairs(kind, true); })) return;
       // Return to the plaza tile south of the cathedral door, not on the entrance.
       hero.townX = hero.x;
       hero.townY = hero.y + 1;
@@ -4209,7 +4248,7 @@
     }
     if (kind === KIND.stairsDown) {
       if (level.dlvl === 1) {
-        if (stairsLocked(2)) return;
+        if (!checked && stairsBlocked(2, function () { useStairs(kind, true); })) return;
         sfx.stairs();
         enterLevel(2, "up", hero.seed);
       } else if (level.dlvl >= T.maxDlvl) {
