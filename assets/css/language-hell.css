@@ -4826,3 +4826,80 @@
     font-size: 0.95rem;
   }
 }
+
+/* Games hall (Learn English): the kana games with English phrases. Phrases wrap inside their lane,
+   card or cell in the page's own font. */
+.hell-kana-games.is-en .hell-kg-drop {
+  max-width: 20%;
+  height: auto;
+  min-height: 2.1rem;
+  padding: 0.25rem 0.4rem;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: normal;
+  text-align: center;
+}
+
+.hell-kana-games.is-en .hell-kg-kana {
+  font-family: inherit;
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.hell-kana-games.is-en .hell-kg-slots {
+  flex-wrap: wrap;
+}
+
+.hell-kana-games.is-en .hell-kg-slot {
+  min-width: 1.8rem;
+  font-family: inherit;
+  font-size: 1.2rem;
+}
+
+.hell-kana-games.is-en .hell-kg-sort-card {
+  width: min(14rem, 90%);
+  height: auto;
+  min-height: 5rem;
+  padding: 0.5rem 0.8rem;
+  font-family: inherit;
+  font-size: 1.5rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.hell-kana-games.is-en .hell-kg-truth {
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 100%;
+  text-align: center;
+}
+
+.hell-kana-games.is-en .hell-kg-truth-kana {
+  font-family: inherit;
+  font-size: 1.5rem;
+}
+
+.hell-kana-games.is-en .hell-kg-truth-romaji {
+  font-size: 1.3rem;
+}
+
+.hell-kana-games.is-en .hell-kg-bingo {
+  grid-template-columns: repeat(3, minmax(0, 7.5rem));
+  width: 100%;
+  justify-content: center;
+}
+
+.hell-kana-games.is-en .hell-kg-bcell {
+  height: 3.4rem;
+  padding: 0 0.3rem;
+}
+
+.hell-kana-games.is-en .hell-kg-bcell .hell-kg-kana {
+  font-size: 0.95rem;
+  line-height: 1.1;
+  letter-spacing: normal;
+  white-space: normal;
+}

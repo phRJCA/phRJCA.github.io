@@ -92,6 +92,7 @@
     won: document.getElementById("overlay-won"),
     tutor: document.getElementById("overlay-tutor"),
     kana: document.getElementById("overlay-kana"),
+    party: document.getElementById("overlay-party"),
     summary: document.getElementById("overlay-summary"),
     talkName: document.getElementById("talk-name"),
     talkBody: document.getElementById("talk-body"),
@@ -250,6 +251,8 @@
   const SPEAK = window.LANGUAGE_HELL_SPEAK || null;
   // Kana school (Learn Japanese only): see language-hell-kana.js.
   const KANA = window.LANGUAGE_HELL_KANA || null;
+  // The English town's games hall (language-hell-party.js).
+  const PARTY = window.LANGUAGE_HELL_PARTY || null;
   const GLOSS = I18N.gloss;
   const HINT_MODES = ["always", "after", "off"];
   let hintMode = "always";
@@ -2095,14 +2098,14 @@
   function showOverlay(id) {
     // A confirm card's yes button lives in the talk card's button row: gone with the card.
     document.querySelectorAll(".hell-confirm-yes").forEach(function (el) { el.remove(); });
-    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary", "kana"];
+    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana"].forEach(function (k) {
+      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
       // Death, trial-complete, floor-summary and talk cards: put focus on the main button so Enter
@@ -2852,7 +2855,8 @@
     if (dlvl === 0) {
       dungeonMem = {};
       drops = [];
-      level = GEN.createTown(KANA ? KANA.townOpts() : null);
+      // Learn English: the games hall (the kana school's party games) where the school stands in Japanese.
+      level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, { hall: !!PARTY && !isJa() }));
       hero.dlvl = 0;
       let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
       let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
@@ -4456,6 +4460,10 @@
       openKanaSchool();
       return;
     }
+    if (PARTY && npc.id === PARTY.NPC) {
+      openGamesHall();
+      return;
+    }
     pendingTalk = null;
     if (npc.id === "healer") healFull(true);
     if (npc.id === "herbalist") fillMana();
@@ -4483,6 +4491,18 @@
     showOverlay("kana");
     sfx.talkOpen();
     KANA.open();
+  }
+
+  // The games hall shares the school's "kana" mode: the game waits and its keys stay off.
+  function openGamesHall() {
+    pendingTalk = null;
+    showMap = false;
+    mode = "kana";
+    els.toast.hidden = true;
+    toastTimer = 0;
+    showOverlay("party");
+    sfx.talkOpen();
+    PARTY.open();
   }
 
   function npcAt(tx, ty) {
@@ -6453,7 +6473,7 @@
     if (label === "innSign") return 54;
     if (label === "smithSign") return 26;
     if (label === "herbalistSign") return 18;
-    if (label === "schoolSign") return 24;
+    if (label === "schoolSign" || label === "hallSign") return 24;
     return 30;
   }
 
@@ -6466,6 +6486,7 @@
       if (b && b.label === "innSign") return { top: "#b88860", left: "#9a6848", right: "#6a4430", mortar: "#3a2818", courses: 3, wood: true, stories: 2, inn: true };
       if (b && b.label === "herbalistSign") return { top: "#5a4a30", left: "#3a2c18", right: "#241810", mortar: "#100c08", courses: 5, wood: true, hut: true };
       if (b && b.label === "schoolSign") return { top: "#e4dccb", left: "#cfc6b2", right: "#a39a86", mortar: "#3a2c1c", courses: 1, wood: true };
+      if (b && b.label === "hallSign") return { top: "#e8d4a8", left: "#d0b47e", right: "#a08454", mortar: "#3a2c1c", courses: 1, wood: true };
       return { top: "#c4a882", left: "#8a6a48", right: "#5c4630", mortar: "#3a2c1c", courses: 3, wood: true };
     }
     return { top: "#8a8490", left: "#524c5c", right: "#322e3a", mortar: "#1a1620", courses: 3, wood: false };
@@ -7128,6 +7149,7 @@
     if (b.label === "innSign") { a = "#8a3a28"; c = "#5c2018"; }
     if (b.label === "herbalistSign") { a = "#4a3a24"; c = "#2a1c10"; }
     if (b.label === "schoolSign") { a = "#3a4658"; c = "#232b38"; }
+    if (b.label === "hallSign") { a = "#8a2a30"; c = "#5c1a20"; }
     if (cathedral) {
       drawCathedralRoof(b);
     } else {
@@ -8183,7 +8205,8 @@
       inn: { body: "#8a3a28", pants: "#3a2018", belt: "#c9a227", face: 1 },
       chronicler: { body: "#6a6458", pants: "#3a3830", hood: "#4a463c", book: true, beard: "#d9d0c4", face: -1 },
       herbalist: { body: "#5c3d6a", pants: "#3a243a", hood: "#4a2d58", staff: "#7dcea0", face: -1 },
-      scribe: { body: "#2e4468", pants: "#1a2436", apron: "#e8e0cc", belt: "#a8323a", book: true, face: 1 }
+      scribe: { body: "#2e4468", pants: "#1a2436", apron: "#e8e0cc", belt: "#a8323a", book: true, face: 1 },
+      jester: { body: "#a8323a", pants: "#2e4468", hood: "#c9a227", belt: "#2e4468", face: 1 }
     }[n.id] || { body: n.color || "#c4b49a", face: -1 };
     drawPerson(s.x, s.y, looks);
   }
@@ -12198,6 +12221,22 @@
         refreshHud();
         const recap = KANA.recap ? KANA.recap() : "";
         if (recap) toast(recap);
+      }
+    });
+  }
+  if (PARTY) {
+    PARTY.init({
+      t: t,
+      lang: lang,
+      hero: function () { return hero; },
+      save: save,
+      gloss: GLOSS,
+      muted: function () { return muted; },
+      sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
+      onClose: function () {
+        mode = "play";
+        showOverlay(null);
+        refreshHud();
       }
     });
   }

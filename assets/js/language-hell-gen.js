@@ -706,8 +706,10 @@
   }
 
   // opts.school: add the kana school hut and its scribe (Learn Japanese only).
+  // opts.hall: the games hall and its jester in the same place (Learn English).
   function createTown(opts) {
     const school = !!(opts && opts.school);
+    const hall = !school && !!(opts && opts.hall);
     const w = 40;
     const h = 40;
     const kind = grid(w, KIND.dirt);
@@ -789,6 +791,9 @@
     if (school) {
       npcs.push({ id: "scribe", x: 27, y: 26, color: "#3a5a8a" });
       buildings.push({ x: 24, y: 25, w: 3, h: 2, label: "schoolSign" });
+    } else if (hall) {
+      npcs.push({ id: "jester", x: 27, y: 26, color: "#a8323a" });
+      buildings.push({ x: 24, y: 25, w: 3, h: 2, label: "hallSign" });
     }
     return {
       w: w,
