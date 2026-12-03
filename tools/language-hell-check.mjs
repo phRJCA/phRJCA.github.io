@@ -245,6 +245,16 @@ for (const npc of TOWN_NPCS) {
     }
   }
 }
+// The kana school's answer box and Kana Rain fold a phone's smart punctuation as the game's Type
+// field does (fieldDiff): ’ ‘ ʼ to ' (n' for ん), ‐ – — to - (ー).
+{
+  const kanaSrc = fs.readFileSync(path.join(ROOT, "assets/js/language-hell-kana.js"), "utf8");
+  const gamesSrc = fs.readFileSync(path.join(ROOT, "assets/js/language-hell-kana-games.js"), "utf8");
+  for (const [name, src] of [["kana school (foldIme)", kanaSrc], ["Kana Rain (onInput)", gamesSrc]]) {
+    check(/\[\\u2018\\u2019\\u02bc\\uff07\]\/g, "'"/.test(src), `${name}: curly apostrophes (’ ‘ ʼ) should fold to '`);
+    check(/\[\\uff0d\\u2010-\\u2015\]\/g, "-"/.test(src), `${name}: dashes (‐ – —) should fold to -`);
+  }
+}
 // English clip manifest lists exactly the clips on disk.
 {
   const em = JSON.parse(fs.readFileSync(path.join(CLIPS, "manifest.json"), "utf8")).voices || {};

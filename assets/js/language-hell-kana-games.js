@@ -843,9 +843,10 @@
     const g = game;
     if (!g || g.ended) return;
     // Full-width letters (an IME left on) read as plain ones; anything else is dropped.
+    // A phone's smart punctuation too: ’ ‘ ʼ as ' (n' for ん), ‐ – — as - (ー).
     const raw = els.input.value.replace(/[Ａ-Ｚａ-ｚ]/g, function (c) {
       return String.fromCharCode(c.charCodeAt(0) - 0xfee0);
-    }).toLowerCase().replace(/[^a-z'-]/g, "");
+    }).replace(/[\u2018\u2019\u02bc\uff07]/g, "'").replace(/[\uff0d\u2010-\u2015]/g, "-").toLowerCase().replace(/[^a-z'-]/g, "");
     if (/[ぁ-んァ-ヶ]/.test(els.input.value)) {
       els.tip.textContent = t("tipIme");
       setTyped(g.typed);
