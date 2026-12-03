@@ -414,6 +414,32 @@
     const s = peek(kj[0]);
     return list[(((s && s.r) | 0) + ((s && s.w) | 0)) % list.length];
   }
+  // Games (language-hell-kana-games.js): best scores live in hero.kana.g.
+  function gameData() {
+    const d = data();
+    if (!d) return null;
+    if (!d.g || typeof d.g !== "object") d.g = {};
+    return d.g;
+  }
+  // A good game round counts as one right review for kana that are due (at most max of them):
+  // the same step a right answer in the review drill gives, never more. Returns how many.
+  function credit(units, max) {
+    const n = now();
+    let c = 0;
+    (units || []).forEach(function (u) {
+      if (c >= (max | 0) || !UNIT[u]) return;
+      const s = peek(u);
+      if (!s || !s.k || s.d > n) return;
+      s.s = 1;
+      s.r = (s.r | 0) + 1;
+      s.b = Math.min(5, (s.b | 0) + 1);
+      s.d = n + INTERVAL[s.b];
+      c += 1;
+    });
+    if (c && host && host.save) host.save();
+    return c;
+  }
+  function games() { return window.LANGUAGE_HELL_KANA_GAMES || null; }
   function progress() {
     const n = ALL.filter(learned).length;
     return { learned: n, total: ALL.length, due: dueList().length, frontier: frontier() };
@@ -1361,7 +1387,7 @@
     }
     els.tabs.forEach(function (b) {
       const k = b.getAttribute("data-kana-tab");
-      b.textContent = t({ hira: "kanaHira", kata: "kanaKata", words: "kanaWords", kanji: "kanjiTab", chart: "kanaChart" }[k]);
+      b.textContent = t({ hira: "kanaHira", kata: "kanaKata", words: "kanaWords", kanji: "kanjiTab", chart: "kanaChart", games: "kgTab" }[k]);
       b.setAttribute("aria-selected", k === view ? "true" : "false");
       b.tabIndex = k === view ? 0 : -1;
       if (k === view && els.panel) els.panel.setAttribute("aria-labelledby", b.id);
@@ -1376,9 +1402,16 @@
     els.input.placeholder = t("kanaInput");
     els.input.setAttribute("aria-label", t("kanaInput"));
     const chart = view === "chart";
+    const play = view === "games";
     els.chart.hidden = !chart;
-    els.drill.hidden = chart;
-    els.rows.hidden = chart || view === "words" || view === "kanji" || !!(drill && drill.test);
+    if (els.games) els.games.hidden = !play;
+    els.drill.hidden = chart || play;
+    els.rows.hidden = chart || play || view === "words" || view === "kanji" || !!(drill && drill.test);
+    if (play) {
+      if (els.test) els.test.hidden = true;
+      if (games()) games().render();
+      return;
+    }
     els.drill.classList.toggle("is-full", els.rows.hidden);
     if (chart) {
       const body = els.chart.parentNode;
@@ -1793,6 +1826,7 @@
 
   function close() {
     clearTimeout(busy);
+    if (games()) games().stop();
     stopExample();
     lastRecap = drill ? recapText(drill) : "";
     if (speaking) {
@@ -1826,6 +1860,7 @@
       meaning: root.querySelector("#kana-meaning"),
       ex: root.querySelector("#kana-ex"),
       chart: root.querySelector("#kana-chart"),
+      games: root.querySelector("#kana-games"),
       review: root.querySelector("#btn-kana-review"),
       close: root.querySelector("#btn-kana-close")
     };
@@ -1882,7 +1917,7 @@
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); speakUp(); }
     });
     els.input.addEventListener("keydown", function (e) {
-      if (!drill) return;
+      if (!drill || view === "games") return;
       if (drill.test) {
         // A test: spaces type as spaces, Enter checks the whole answer.
         if (e.key === "Enter") {
@@ -1938,8 +1973,17 @@
     els.tabs.forEach(function (b) {
       b.addEventListener("click", function () {
         const k = b.getAttribute("data-kana-tab");
+        if (view === "games" && k !== "games" && games()) games().stop();
         view = k;
         drill.test = null;
+        if (k === "games") {
+          // Games: its own panel and keys; the drill waits where it was.
+          clearTimeout(busy);
+          stopExample();
+          render();
+          if (games()) games().show();
+          return;
+        }
         if (k === "words" || k === "kanji") {
           drill.words = k === "words";
           drill.kanji = k === "kanji";
@@ -1996,7 +2040,8 @@
       drill.kanji = false;
       drill.reviewed = 0;
       drill.banner = dueList().length ? "" : t("kanaReviewNone");
-      if (view === "chart" || view === "words" || view === "kanji") view = "hira";
+      if (view === "games" && games()) games().stop();
+      if (view === "chart" || view === "words" || view === "kanji" || view === "games") view = "hira";
       newPrompt();
     });
     els.close.addEventListener("click", close);
@@ -2019,10 +2064,13 @@
         e.preventDefault();
         // Keep the game's own Escape (pause menu) from seeing it after we close.
         e.stopPropagation();
+        // A game round (or its score screen) takes Escape first; the school stays open.
+        if (view === "games" && games() && games().escape()) return;
         close();
       }
     });
     window.addEventListener("rjca:langchange", render);
+    if (games() && els.games) games().attach(host, els.games);
   }
 
   window.LANGUAGE_HELL_KANA = {
@@ -2063,6 +2111,8 @@
     exampleUrl: exampleUrl,
     wordSoundUrl: wordSoundUrl,
     progress: progress,
+    gameData: gameData,
+    credit: credit,
     speakRefresh: function () { if (isOpen()) updateMic(); }
   };
 })();
