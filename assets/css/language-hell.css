@@ -3513,3 +3513,22 @@
     padding-right: 0.5rem;
   }
 }
+
+/* The tutorial card takes focus so a screen reader enters it; the card itself needs no ring. */
+.hell-card[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* Read by screen readers only (the toast's words, see announce()). */
+.hell-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
