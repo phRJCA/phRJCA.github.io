@@ -58,7 +58,25 @@ YOON = ("きゃ きゅ きょ しゃ しゅ しょ ちゃ ちゅ ちょ にゃ �
 KATA_EXTRA = "ファ フィ フェ フォ ティ ディ デュ ウィ ウェ シェ ジェ チェ ツァ ヴ"
 # How each kana is said alone. ん alone is a hum; を is said "o"; ぢ/づ sound like じ/ず.
 KANA_SAY = {"を": "お"}
-KANA_VOICE = ("jf_alpha", 0.9)
+# Kokoro reads a lone kana as English ("Bye." for あ, "Yeah." for い), so the kana clips use macOS's
+# Japanese system voice Kyoko through `say`, slowed to 140 words a minute (the user's pick by ear,
+# kana-school r8). ("say:<voice>", rate) for a system voice, (kokoro voice, speed) for Kokoro.
+KANA_VOICE = ("say:Kyoko", 140)
+
+
+def say_synth(voice, rate, text):
+    """One clip from a macOS system voice -> float32 at cv.SR (needs the speech service: outside a sandbox)."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "k.aiff")
+        subprocess.run(["say", "-v", voice, "-r", str(rate), "-o", f, text], check=True)
+        raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", f, "-f", "f32le", "-ar", str(cv.SR), "-ac", "1",
+                              "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, dtype=np.float32).copy()
+    # Kept whole: `say` leaves almost no silence, and trimming ate the soft start of は / ふ / ひ.
+    if np.abs(x).max() < 0.01:
+        raise SystemExit("silent say clip: " + text)
+    return x
 
 
 def kana_groups():
@@ -214,7 +232,7 @@ def bake_kana(check):
             sounds[s]["kana"] += [c for c in (hira, kata) if c]
             continue
         say = KANA_SAY.get(k, k)
-        x = js.synth(voice, speed, say)
+        x = say_synth(voice[4:], speed, say) if voice.startswith("say:") else js.synth(voice, speed, say)
         x = np.concatenate([np.zeros(int(0.04 * cv.SR), np.float32), x, np.zeros(int(0.06 * cv.SR), np.float32)])
         out = os.path.join(KANA_DIR, s + ".mp3")
         mp3(x, (0, len(x)), out, KANA_DB, "48k")
@@ -226,7 +244,8 @@ def bake_kana(check):
         if f.endswith(".mp3") and f[:-4] not in sounds:
             os.remove(os.path.join(KANA_DIR, f))
             print("removed kana", f)
-    man = {"format": "mp3", "voice": "kokoro " + voice, "path": "/assets/audio/language-hell/kana/<slug>.mp3",
+    man = {"format": "mp3", "voice": (f"macOS {voice[4:]} at {speed} wpm" if voice.startswith("say:")
+                                     else "kokoro " + voice), "path": "/assets/audio/language-hell/kana/<slug>.mp3",
            "sounds": dict(sorted(sounds.items())), "kana": kana_map}
     with open(os.path.join(KANA_DIR, "manifest.json"), "w", encoding="utf8") as f:
         json.dump(man, f, ensure_ascii=False, indent=1)
