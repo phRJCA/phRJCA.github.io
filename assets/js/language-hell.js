@@ -7500,18 +7500,28 @@
     // Two townspeople standing near each other ("Herbalist" over "Chronicler"): the later
     // pill steps up above the earlier one.
     if (hud && hud.pills) {
-      for (let tries = 0; tries < 4; tries += 1) {
-        const hit = hud.pills.filter(function (o) {
-          return x + w / 2 > o.x && x - w / 2 < o.x + o.w && y + 5 > o.y && top() < o.y + o.h;
-        })[0];
-        if (!hit) break;
-        // Above it, unless that runs into the HUD (top info, minimap) or off the top: below it.
-        const up = hit.y - 6;
-        const upTop = up - (y - top());
-        const blocked = upTop < hud.view.y || hud.some(function (r) {
-          return x + w / 2 > r.x && x - w / 2 < r.x + r.w && up + 5 > r.y && upTop < r.y + r.h;
+      // Every spot just above or below a pill in the way is a candidate; the nearest one clear of
+      // all pills, signs and the HUD wins. (Stepping one pill at a time, four tries, could end on
+      // a third: "Chronicler" under the Scribe's "Tap to talk" beside the Kana School sign.)
+      const gh = y + 5 - (y - (near ? 33 : 18)); // group height, name pill bottom to top
+      const clear = function (yy) {
+        const tt = yy - (gh - 5);
+        if (tt < hud.view.y || yy + 5 > hud.view.y + hud.view.h) return false;
+        const over = function (o) { return x + w / 2 > o.x && x - w / 2 < o.x + o.w && yy + 5 > o.y && tt < o.y + o.h; };
+        return !hud.pills.some(over) && !hud.some(over);
+      };
+      if (!clear(y)) {
+        const cands = [];
+        hud.pills.forEach(function (o) {
+          if (x + w / 2 <= o.x || x - w / 2 >= o.x + o.w) return;
+          cands.push(o.y - 6);
+          cands.push(o.y + o.h + gh - 5 + 2);
         });
-        y = blocked ? hit.y + hit.h + (y - top()) + 2 : up;
+        const y0 = y;
+        cands.sort(function (a, b2) { return Math.abs(a - y0) - Math.abs(b2 - y0); });
+        for (let i = 0; i < cands.length; i += 1) {
+          if (clear(cands[i])) { y = cands[i]; break; }
+        }
       }
       hud.pills.push({ x: x - w / 2, y: top(), w: w, h: y + 5 - top() });
     }
