@@ -1,0 +1,186 @@
+#!/usr/bin/env node
+// Kana school games balance: node tools/language-hell-kana-balance.mjs [trials]
+// Bot players of three skill levels (beginner: 10 kana, slow; average: 46 kana; fast: every kana)
+// play each game by its rules on a timing model, full rounds and 30 s party rounds, and a party.
+// It reads the game's numbers (LANGUAGE_HELL_KANA_GAMES.TUNE and its speed helpers), so after a
+// change to them, run it and compare: a 30 s round of each game should score about the same for
+// each bot, the beginner should usually reach bronze, the average bot silver about half the time.
+// Overrides for trying numbers: OV='{"RAIN_PTS":6}', FALL=8000, SPAWN=2600 (env).
+// Not a pass/fail check: the bots' timings were checked against bots playing the real page.
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const JS = path.join(ROOT, "assets", "js");
+const window = {};
+const sandbox = vm.createContext({ window });
+for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-kana-games.js"]) {
+  vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
+}
+const K = window.LANGUAGE_HELL_KANA;
+const G = window.LANGUAGE_HELL_KANA_GAMES;
+const T = Object.assign({}, G.TUNE, JSON.parse(process.env.OV || "{}"));
+if (process.env.FALL) G.fallMs = (s) => Number(process.env.FALL) / (1 + 0.07 * Math.min(s, 30));
+if (process.env.SPAWN) G.spawnMs = (s) => Number(process.env.SPAWN) / (1 + 0.08 * Math.min(s, 30));
+const TRIALS = Number(process.argv[2]) || 300;
+
+const hira = G.pool("hira", true);
+const both = G.pool("both", true);
+const BOTS = {
+  beginner: { known: hira.slice(0, 10), read: 1500, key: 260, err: 0.12, twin: 2300, twinErr: 0.18, peek: 0.15, mem: 0.45, flip: 1100, think: 2600, tile: 1300, tileErr: 0.12 },
+  average: { known: hira.slice(0, 46), read: 750, key: 170, err: 0.06, twin: 1300, twinErr: 0.08, peek: 0.35, mem: 0.7, flip: 650, think: 1500, tile: 650, tileErr: 0.05 },
+  fast: { known: both, read: 380, key: 110, err: 0.025, twin: 750, twinErr: 0.03, peek: 0.6, mem: 0.92, flip: 380, think: 800, tile: 330, tileErr: 0.02 }
+};
+const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
+
+function rain(b, ms) {
+  let t = 0, nextSpawn = 0, lives = T.LIVES, streak = 0, score = 0, busy = 0, aim = null, right = 0;
+  let drops = [];
+  const dt = 10;
+  while (t < ms && lives > 0) {
+    nextSpawn -= dt;
+    if (nextSpawn <= 0 && drops.length < T.MAX_ON) {
+      drops.push({ u: pick(b.known), y: 0, speed: 1 / G.fallMs(streak) });
+      nextSpawn = G.spawnMs(streak);
+    }
+    for (const d of drops.slice()) {
+      d.y += dt * d.speed;
+      if (d.y >= 1) { drops = drops.filter((x) => x !== d); lives -= 1; streak = 0; if (aim === d) { aim = null; busy = t; } }
+    }
+    if (!aim && drops.length && t >= busy) {
+      aim = drops.reduce((a, d) => (d.y > a.y ? d : a));
+      let need = jit(b.read) + K.romajiOf(aim.u).length * jit(b.key);
+      if (Math.random() < b.err) { streak = 0; need += 500; }
+      busy = t + need;
+    }
+    if (aim && t >= busy) {
+      drops = drops.filter((x) => x !== aim); aim = null;
+      streak += 1; right += 1; score += T.RAIN_PTS * mult(streak);
+      if (!drops.length) nextSpawn = Math.min(nextSpawn, 300);
+    }
+    t += dt;
+  }
+  return { score, right, ended: lives <= 0 ? "lives" : "time", t };
+}
+
+function twins(b, ms) {
+  let t = 0, end = ms, streak = 0, score = 0, right = 0;
+  while (t < end) {
+    const n = G.twinCount(streak);
+    const limit = G.twinMs(streak);
+    const take = jit(b.twin) * (n > 2 ? 1.15 : 1);
+    const ok = take <= limit && Math.random() > b.twinErr * (n > 2 ? 1.4 : 1);
+    if (ok) {
+      t += take; if (t >= end) break;
+      streak += 1; right += 1; score += T.TWIN_PTS * mult(streak); t += 260;
+    } else {
+      t += Math.min(take, limit); if (t >= end) break;
+      streak = 0; end -= T.TWIN_PENALTY; t += 1100;
+    }
+  }
+  return { score, right };
+}
+
+function pairs(b, ms) {
+  let t = 0, streak = 0, score = 0, right = 0, board = 0;
+  while (t < ms) {
+    // 6 pairs, 12 cards: positions 0..11, pair id = floor(i / 2) after a shuffle (ids only matter).
+    const ids = [];
+    for (let i = 0; i < T.PAIRS_N; i += 1) ids.push(i, i);
+    ids.sort(() => Math.random() - 0.5);
+    const peek = G.pairsPeekMs(board);
+    t += peek;
+    const know = new Map(); // position -> id (remembered)
+    const peekP = Math.min(0.95, b.peek * peek / 1800);
+    ids.forEach((id, i) => { if (Math.random() < peekP) know.set(i, id); });
+    const done = new Set();
+    while (done.size < ids.length && t < ms) {
+      const open = (i) => { t += jit(b.flip); return ids[i]; };
+      // A known pair: flip both.
+      let pair = null;
+      for (const [i, id] of know) {
+        if (done.has(i)) continue;
+        for (const [j, id2] of know) if (j !== i && !done.has(j) && id2 === id) { pair = [i, j]; break; }
+        if (pair) break;
+      }
+      let a, c;
+      if (pair) { [a, c] = pair; open(a); open(c); }
+      else {
+        const unknown = ids.map((_, i) => i).filter((i) => !done.has(i) && !know.has(i));
+        a = unknown.length ? pick(unknown) : pick(ids.map((_, i) => i).filter((i) => !done.has(i)));
+        const ida = open(a);
+        let partner = [...know].find(([j, id]) => j !== a && !done.has(j) && id === ida);
+        if (partner) c = partner[0];
+        else {
+          const rest = unknown.filter((i) => i !== a);
+          c = rest.length ? pick(rest) : pick(ids.map((_, i) => i).filter((i) => !done.has(i) && i !== a));
+        }
+        open(c);
+      }
+      if (t >= ms) break;
+      if (ids[a] === ids[c]) {
+        done.add(a); done.add(c); know.delete(a); know.delete(c);
+        streak += 1; right += 1; score += T.PAIR_PTS * mult(streak);
+      } else {
+        streak = 0;
+        if (Math.random() < b.mem) know.set(a, ids[a]);
+        if (Math.random() < b.mem) know.set(c, ids[c]);
+        t += 250; // looking at the wrong pair
+      }
+    }
+    if (done.size === ids.length && t < ms) { score += T.PAIRS_CLEAR; board += 1; t += 700; }
+  }
+  return { score, right, boards: board };
+}
+
+function tiles(b, ms, words) {
+  let t = 0, streak = 0, score = 0, right = 0;
+  while (t < ms) {
+    const w = pick(words);
+    const toks = K.tokens(w[0]);
+    const decoys = G.tilesDecoys(streak);
+    t += jit(b.think) * (1 + 0.15 * decoys);
+    let misses = 0;
+    for (const tk of toks) {
+      t += jit(b.tile) + K.romajiOf(tk).length * jit(b.key);
+      if (Math.random() < b.tileErr * (1 + 0.5 * decoys)) { misses += 1; streak = 0; t += 700; }
+    }
+    if (t >= ms) break;
+    streak += 1; right += 1; score += (T.TILE_PTS + T.TILE_PER * toks.length) * mult(streak);
+    t += b === BOTS.fast ? 200 : 650;
+  }
+  return { score, right };
+}
+
+const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
+const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
+
+for (const [name, b] of Object.entries(BOTS)) {
+  const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
+  const games = { rain: (ms) => rain(b, ms), twins: (ms) => twins(b, ms), pairs: (ms) => pairs(b, ms) };
+  if (words.length >= 3) games.tiles = (ms) => tiles(b, ms, words);
+  const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS };
+  console.log(`\n${name}: ${b.known.length} kana, ${words.length} tile words   [p10 med p90]`);
+  const party = [];
+  const per = {};
+  for (const g of Object.keys(games)) {
+    const f = [], p = [];
+    let lives = 0;
+    for (let i = 0; i < TRIALS; i += 1) {
+      const r = games[g](full[g]); f.push(r.score); if (r.ended === "lives") lives += 1;
+      p.push(games[g](T.PARTY_MS).score);
+    }
+    per[g] = p;
+    console.log(`  ${g.padEnd(6)} full ${fmt(stats(f))}   30 s ${fmt(stats(p))}${g === "rain" ? `   (lost all lives in ${Math.round(100 * lives / TRIALS)}% of full rounds)` : ""}`);
+  }
+  const n = Object.keys(games).length;
+  for (let i = 0; i < TRIALS; i += 1) party.push(Object.keys(games).reduce((s, g) => s + per[g][i], 0));
+  const ps = stats(party);
+  const medals = { gold: 0, silver: 0, bronze: 0, none: 0 };
+  party.forEach((s) => { medals[G.partyMedal(s, n) || "none"] += 1; });
+  console.log(`  party (${n} rounds) ${fmt(ps)}   medals: ` + Object.entries(medals).map(([k, v]) => `${k} ${Math.round(100 * v / TRIALS)}%`).join(", "));
+}

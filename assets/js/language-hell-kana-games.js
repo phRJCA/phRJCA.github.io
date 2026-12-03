@@ -2,7 +2,7 @@
 // Kana Rain: kana drift down the field; type a kana's romaji to catch it before it lands.
 // A streak speeds the rain up and multiplies the points. 60 seconds or three landed kana.
 // Twin Trouble: a romaji (or its sound) and two or three kana that look alike; pick the right one
-// before the bar runs out. The bar gets shorter with the streak; a miss costs 3 seconds. 45 seconds.
+// before the bar runs out. The bar gets shorter with the streak; a miss costs 2 seconds. 45 seconds.
 // Pair Up: a memory race. A board of face-down cards, kana and romaji (or hiragana and katakana);
 // a look at them all, then flip two at a time to pair them. Clear as many boards as you can in 90 s.
 // Tile Scramble: a practice word's meaning and its kana as shuffled tiles; tap them in order or type
@@ -19,15 +19,15 @@
   const MAX_ON = 6;
   const MIN_POOL = 5;
   // Fall time top to bottom, and the gap between new kana, at streak 0; both shrink with the streak.
-  const FALL_MS = 7000;
-  const SPAWN_MS = 1700;
+  const FALL_MS = 8000;
+  const SPAWN_MS = 2600;
   // Review credit for a good round: only kana due for review, at most this many.
   const CREDIT_MAX = 5;
   const CREDIT_RIGHT = 12;
   const CREDIT_LANDED = 2;
   const LANES = 5;
   const TWIN_MS = 45000;
-  const TWIN_PENALTY = 3000;
+  const TWIN_PENALTY = 2000;
   const GAMES = ["rain", "twins", "pairs", "tiles"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
@@ -39,6 +39,15 @@
   const PAIRS_N = 6;
   const PAIRS_MIN = 4;
   const PAIRS_COLS = 4;
+  // Points (balanced with bot players so a 30 s round of each game scores about the same).
+  const MULT_EVERY = 5;
+  const MULT_MAX = 5;
+  const RAIN_PTS = 5;
+  const TWIN_PTS = 10;
+  const PAIR_PTS = 10;
+  const PAIRS_CLEAR = 50;
+  const TILE_PTS = 20;
+  const TILE_PER = 4;
 
   let host = null;
   let root = null;
@@ -72,9 +81,9 @@
     if (!kana) return "hira";
     return kana.ALL.some(function (u) { return kana.UNITS[u].script === "kata" && kana.isKnown(u); }) ? "both" : "hira";
   }
-  function mult(streak) { return 1 + Math.min(4, Math.floor(streak / 5)); }
+  function mult(streak) { return 1 + Math.min(MULT_MAX - 1, Math.floor(streak / MULT_EVERY)); }
   function fallMs(streak) { return FALL_MS / (1 + 0.07 * Math.min(streak, 30)); }
-  function spawnMs(streak) { return SPAWN_MS / (1 + 0.06 * Math.min(streak, 30)); }
+  function spawnMs(streak) { return SPAWN_MS / (1 + 0.08 * Math.min(streak, 30)); }
 
   // Typed romaji against one kana: "done" (a full answer), "part" (a prefix of one) or "".
   // The romaji matcher (ja-engine) decides when it is there; the kana's accepted spellings otherwise.
@@ -700,7 +709,7 @@
     g.right += 1;
     g.streak += 1;
     g.top = Math.max(g.top, g.streak);
-    g.score += 10 * mult(g.streak);
+    g.score += RAIN_PTS * mult(g.streak);
     d.node.classList.add("is-caught");
     setTimeout(function () { if (d.node.parentNode) d.node.parentNode.removeChild(d.node); }, 380);
     if (host && host.playUrl && K() && !(host.muted && host.muted())) host.playUrl(K().soundUrl(d.u));
@@ -929,14 +938,14 @@
       g.right += 1;
       g.streak += 1;
       g.top = Math.max(g.top, g.streak);
-      g.score += 10 * mult(g.streak);
+      g.score += TWIN_PTS * mult(g.streak);
       g.caught[q.u] = 1;
       btns[i].classList.add("is-right");
       if (host && host.playUrl && !g.ear && !(host.muted && host.muted())) host.playUrl(K().soundUrl(q.u));
       else if (host && host.sfx) host.sfx("right");
       g.timer = setTimeout(nextQ, 260);
     } else {
-      // A miss or the bar ran out: show which was which, take 3 seconds off the round.
+      // A miss or the bar ran out: show which was which, take 2 seconds off the round.
       g.streak = 0;
       g.landed[q.u] = 1;
       g.endAt -= TWIN_PENALTY;
@@ -1072,7 +1081,9 @@
       }
       const cell = el("div", "hell-kg-cell");
       cell.setAttribute("role", "gridcell");
-      const b = button("hell-kg-card" + (c.open || c.done ? " is-open" : "") + (c.done ? " is-done" : "") + (c.side === "b" && g.mode === "romaji" ? " is-romaji" : "") + (c.face.length > 4 ? " is-longer" : c.face.length > 2 ? " is-long" : c.face.length === 2 ? " is-two" : ""), "", function () {
+      // Side and length classes only face up: on a face-down card they would size its "?" and give the card away.
+      const up = c.open || c.done;
+      const b = button("hell-kg-card" + (up ? " is-open" : "") + (c.done ? " is-done" : "") + (up && c.side === "b" && g.mode === "romaji" ? " is-romaji" : "") + (!up ? "" : c.face.length > 4 ? " is-longer" : c.face.length > 2 ? " is-long" : c.face.length === 2 ? " is-two" : ""), "", function () {
         g.focus = i;
         flip(i);
       });
@@ -1152,7 +1163,7 @@
       g.right += 1;
       g.streak += 1;
       g.top = Math.max(g.top, g.streak);
-      g.score += 10 * mult(g.streak);
+      g.score += PAIR_PTS * mult(g.streak);
       a.units.forEach(function (u) { g.caught[u] = 1; });
       els.say.textContent = t("kgPairsMatch", { a: a.face, b: b.face });
       if (host && host.playUrl && K() && !(host.muted && host.muted())) host.playUrl(K().soundUrl(a.units[0]));
@@ -1162,7 +1173,7 @@
         // Board cleared: a bonus, and the next board comes a little faster.
         g.boards += 1;
         g.board += 1;
-        g.score += 50;
+        g.score += PAIRS_CLEAR;
         g.lock = true;
         els.note.textContent = t("kgPairsClear");
         els.say.textContent = t("kgPairsClear");
@@ -1432,7 +1443,7 @@
     g.right += 1;
     g.streak += 1;
     g.top = Math.max(g.top, g.streak);
-    g.score += (10 + 2 * g.toks.length) * mult(g.streak);
+    g.score += (TILE_PTS + TILE_PER * g.toks.length) * mult(g.streak);
     // A kanji word is credited as the word; a kana word as its kana.
     if (!g.misses) {
       if (g.w[3]) g.caught[g.w[3]] = 1;
@@ -1721,6 +1732,13 @@
     kanjiPool: kanjiPool,
     partyGames: partyGames,
     partyMedal: partyMedal,
-    PARTY_MS: PARTY_MS
+    PARTY_MS: PARTY_MS,
+    // The numbers the balance bots read.
+    TUNE: {
+      LIVES: LIVES, MAX_ON: MAX_ON, MULT_EVERY: MULT_EVERY, MULT_MAX: MULT_MAX, RAIN_PTS: RAIN_PTS, TWIN_PTS: TWIN_PTS,
+      PAIR_PTS: PAIR_PTS, PAIRS_CLEAR: PAIRS_CLEAR, PAIRS_N: PAIRS_N, TILE_PTS: TILE_PTS, TILE_PER: TILE_PER,
+      TWIN_PENALTY: TWIN_PENALTY, ROUND_MS: ROUND_MS, TWIN_MS: TWIN_MS, PAIRS_MS: PAIRS_MS, TILES_MS: TILES_MS,
+      PARTY_MS: PARTY_MS, MEDAL: MEDAL
+    }
   };
 })();
