@@ -1209,7 +1209,13 @@
         const typed = v.toLowerCase().replace(/[^a-z'-]/g, "");
         const reads = drill.words ? [drill.cur] : kj[4];
         let key = "";
-        for (let i = 0; i < reads.length && !key && typed; i += 1) key = R.slipTip(reads[i], typed.slice(0, -1), typed.slice(-1));
+        for (let i = 0; i < reads.length && !key && typed; i += 1) {
+          // The key that missed is the first one the reading refuses (more than one letter can
+          // land at once: a paste, an IME composition), not always the last.
+          let n = typed.length - 1;
+          while (n > 0 && !R.accepts(reads[i], typed.slice(0, n))) n -= 1;
+          key = R.slipTip(reads[i], typed.slice(0, n), typed.charAt(n));
+        }
         drill.slip = key ? { word: drill.cur, key: key } : null;
       }
       if (drill.missed || drill.intro) {
