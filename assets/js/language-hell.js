@@ -5210,6 +5210,26 @@
       openObject(obj);
     }
   }
+  // Studying Japanese with a Japanese input method (IME) still on: full-width letters (ａ) are read
+  // as plain ones, and keys the IME takes (e.key "Process") or turns into kana are dropped with a
+  // one-time tip to type romaji, instead of doing nothing silently.
+  let imeTipShown = false;
+  function jaKey(e) {
+    const k = e.key;
+    if (!k || !isJa() || (mode !== "play" && mode !== "tutor")) return k;
+    if (k.length === 1) {
+      const c = k.charCodeAt(0);
+      if ((c >= 0xff21 && c <= 0xff3a) || (c >= 0xff41 && c <= 0xff5a)) return String.fromCharCode(c - 0xfee0);
+      if (k === "－" || k === "ー") return "-";
+      if (k === "　") return " ";
+      if (!/[ぁ-ヺ]/.test(k)) return k;
+    } else if (k !== "Process") return k;
+    if (!imeTipShown) {
+      imeTipShown = true;
+      toast(t("tipIme"));
+    }
+    return "";
+  }
   // A line ending in ん finishes on a single "n"; the "n" or "'" a learner adds out of habit
   // (nn / n') right after is swallowed instead of missing or starting a new line.
   function endsOnSingleN(raw, typedText) {
@@ -10509,7 +10529,14 @@
   window.addEventListener("keydown", function (e) {
     unlockAudio();
     if (peekEl && !peekEl.hidden) hideKanjiPeek();
-    onKey(e);
+    const k = jaKey(e);
+    if (k === e.key) onKey(e);
+    else if (k) {
+      onKey({
+        key: k, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, repeat: e.repeat,
+        preventDefault: function () { e.preventDefault(); }
+      });
+    }
   });
   window.addEventListener("blur", function () {
     if (mode === "play") hold = false;
