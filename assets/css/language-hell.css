@@ -3576,10 +3576,11 @@
   display: none;
 }
 
-/* Pair Up: "Look!" sits on the board's top edge, not over the middle cards it asks you to memorise. */
+/* Pair Up: "Look!" sits just under the board, beside Stop: not over the cards it asks you to
+   memorise, and not over the score line (it covered "Streak 0" when it sat on the top edge). */
 .hell-kg-board .hell-kg-note {
-  top: 0;
-  transform: translate(-50%, -80%);
+  top: 100%;
+  transform: translate(-50%, 0.55rem);
   font-size: 0.95rem;
   padding: 0.1rem 0.7rem;
 }
