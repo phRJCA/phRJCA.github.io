@@ -8445,6 +8445,15 @@
       const cut = h.lastIndexOf(" · ");
       return cut > 0 ? h.slice(0, cut) : h;
     }
+    // A hint row still wider than the screen (a long romaji line on a narrow phone, Bub's
+    // "minasan watashi yori saki ni ..."): a smaller font, down to 60%, instead of cut-off ends.
+    function hintFontFor(h) {
+      if (!h) return hintFont;
+      ctx.font = hintFont;
+      const room = vw - 8 - pad * 2;
+      const tw = ctx.measureText(h).width;
+      return tw <= room ? hintFont : "500 " + (12 * Math.max(0.6, room / tw)).toFixed(1) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    }
     // Kanji label extras: the furigana row height and the text width the readings need.
     function rubyFit(raw, typedText, textW, mon, showNext, font) {
       if (!furiganaOn(raw)) return { rH: 0, textW: textW };
@@ -8571,8 +8580,8 @@
       const shown = displayOf(m.raw, hero.name);
       const left = Math.max(1, (m.lines ? m.lines.length : 1) - (m.lineIndex || 0));
       const kana = isKanaLine(m.raw);
-      const dots = left > 1 ? Math.min(left, 5) : 0;
-      const badgeW = dots ? dots * 7 - 2 : 0;
+      let dots = left > 1 ? Math.min(left, 5) : 0;
+      let badgeW = dots ? dots * 7 - 2 : 0;
       // Kana labels grow by the romaji letters still waiting to become kana.
       const measure = function (font) {
         ctx.font = font;
@@ -8580,10 +8589,17 @@
       };
       let font = mainFont;
       let fit = measure(font);
-      // A line wider than the screen (a long line on a phone): a smaller font, down to 75%.
-      const avail = vw - 8 - pad * 2 - (dots ? gap + badgeW : 0);
+      // A line wider than the screen (a long line on a phone): a smaller font, down to 50%
+      // (Bub's longest line on a 320 px phone needs about 55%).
+      // Still too wide at 50%: the lines-left dots give up their room to the text.
+      let avail = vw - 8 - pad * 2 - (dots ? gap + badgeW : 0);
       if (fit.textW > avail) {
-        const sc = Math.max(0.75, avail / fit.textW);
+        if (dots && fit.textW * 0.5 > avail) {
+          dots = 0;
+          badgeW = 0;
+          avail = vw - 8 - pad * 2;
+        }
+        const sc = Math.max(0.5, avail / fit.textW);
         font = "600 " + (13 * sc).toFixed(1) + "px DM Sans, sans-serif";
         fit = measure(font);
       }
@@ -8597,9 +8613,10 @@
       // The romaji already typed (canonical spelling), drawn green over the hint.
       const hintDone = romaji && m.typed ? romajiDoneIn(romaji, m.raw, m.typed) : "";
       const hint = fitHint(hint0);
+      const hFont = hintFontFor(hint);
       let hw = 0;
       if (hint) {
-        ctx.font = hintFont;
+        ctx.font = hFont;
         hw = Math.min(vw - 8, ctx.measureText(hint).width + pad * 2);
       }
       const bw = Math.max(w, hw);
@@ -8612,7 +8629,7 @@
         const tagTop = (canvas.height / 2 + zoom * (p.y - cam.y + canvas.height / 2 - 47 - 2 - canvas.height / 2)) / k;
         ay = Math.min(ay, tagTop - bh + 13 + fit.rH - 6); // 6: the placer keeps 2 px apart
       }
-      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, font: font, isTarget: isTarget, d2: d2 });
+      labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintFont: hFont, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, font: font, isTarget: isTarget, d2: d2 });
     });
     // Doors, chests, barrels and shrines share the same layout, so their words never
     // sit on top of a monster's line.
@@ -8634,14 +8651,15 @@
       const hint = fitHint(isKanaLine(o.raw) ? [helpRomaji(o.raw), hintMode === "always" ? glossOf(o.raw) : ""].filter(Boolean).join(" · ")
         : hintMode !== "always" ? ""
         : lang() !== "en" && UI.en[wordKey] ? t(wordKey) : "");
+      const hFont = hintFontFor(hint);
       let hw = 0;
       if (hint) {
-        ctx.font = hintFont;
+        ctx.font = hFont;
         hw = Math.min(vw - 8, ctx.measureText(hint).width + pad * 2);
       }
       const d2 = (o.x - hero.px) * (o.x - hero.px) + (o.y - hero.py) * (o.y - hero.py);
       const hintDone = isKanaLine(o.raw) && o.typed && helpRomaji(o.raw) ? romajiDoneIn(helpRomaji(o.raw), o.raw, o.typed) : "";
-      labels.push({ m: o, obj: true, ax: ax, ay: ay, shown: shown, textW: textW, dots: 0, badgeW: 0, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: Math.max(w, hw), bh: tb + (hint ? hintH + 1 : 0), rH: fit.rH, tb: tb, isTarget: o === objTarget && !!o.typed, d2: d2 + 0.5 });
+      labels.push({ m: o, obj: true, ax: ax, ay: ay, shown: shown, textW: textW, dots: 0, badgeW: 0, w: w, hint: hint, hintFont: hFont, hintDone: hintDone, hw: hw, bw: Math.max(w, hw), bh: tb + (hint ? hintH + 1 : 0), rH: fit.rH, tb: tb, isTarget: o === objTarget && !!o.typed, d2: d2 + 0.5 });
     });
     if (!labels.length) {
       labelBoxes = [];
@@ -8808,7 +8826,7 @@
       }
       if (L.hint) {
         ctx.save();
-        ctx.font = hintFont;
+        ctx.font = L.hintFont || hintFont;
         ctx.textAlign = "center";
         ctx.fillStyle = "rgba(8,8,12,0.78)";
         ctx.fillRect(L.cx - L.hw / 2, y0 + tb + 1, L.hw, hintH);
