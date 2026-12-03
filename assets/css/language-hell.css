@@ -2728,6 +2728,24 @@
     font-size: 0.85rem;
   }
 
+  /* A new kana's intro hint runs to four lines (ja: 点や丸 and the look-alike warning), which pushed
+     the answer box out of the drill's view at 320 px. While it shows, the hint, the kana and the
+     gaps are a little smaller so the box stays in view. */
+  .hell-kana-hint.is-new {
+    font-size: 0.78rem;
+    line-height: 1.25;
+  }
+
+  .hell-kana-drill:has(.hell-kana-hint.is-new) {
+    gap: 0.15rem;
+  }
+
+  .hell-kana-drill:has(.hell-kana-hint.is-new) .hell-kana-big {
+    min-width: 3.3rem;
+    height: 3.3rem;
+    font-size: 2.1rem;
+  }
+
   .hell-kana-input {
     padding: 0.35rem 0.6rem;
     font-size: 1.1rem;
