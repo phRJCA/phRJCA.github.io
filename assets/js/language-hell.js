@@ -11671,12 +11671,34 @@
   // on-screen keyboard on a hidden field at the top of the stage; what is typed there goes to
   // the game letter by letter, as keys would. The field keeps a few dots so a Backspace on an
   // "empty" field still registers, and is reset after each change (not mid-composition).
+  // The phone field's change as keys for the game: the Backspaces to send and the letters to add.
+  // took[i] says whether the game took the field's i-th character (the dots of the baseline count
+  // as taken: a Backspace past them deletes the last letter typed, as a key would). A letter the
+  // game refused (a miss) is still in the field while a keyboard composes a word; when the keyboard
+  // then corrects that word, removing the refused letter must not delete a good one. Smart
+  // punctuation folds to what a key would type: ’ ‘ ʼ to ', – — to -.
+  function fieldDiff(last, v, took) {
+    let p = 0;
+    while (p < v.length && p < last.length && v.charAt(p) === last.charAt(p)) p += 1;
+    let back = 0;
+    for (let i = p; i < last.length; i += 1) if (took[i] !== false) back += 1;
+    const add = v.slice(p).replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u2010-\u2015]/g, "-").split("");
+    return { keep: p, back: back, add: add };
+  }
+  // Length of the line being typed now (whichever it is): a key that leaves it unchanged was refused.
+  function typedNow() {
+    if (pbPractice) return "p" + pbPractice.typed;
+    if (mode === "tutor") return "t" + tutorTyped;
+    if (casting) return "c" + chant;
+    return "g" + typed + "|" + (target && target.typed || "") + "|" + (objTarget && objTarget.typed || "");
+  }
   (function touchType() {
     const btn = els.typeBtn;
     const inp = els.typeIn;
     if (!btn || !inp) return;
     const BASE = "...";
     let last = BASE;
+    let took = [true, true, true];
     const coarse = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
     // The tutorial asks for a typed line before the HUD (and its Type button) shows: its card
     // gets its own Type button, or a phone without a keyboard could only Skip.
@@ -11690,6 +11712,7 @@
     const reset = function () {
       inp.value = BASE;
       last = BASE;
+      took = [true, true, true];
       try { inp.setSelectionRange(BASE.length, BASE.length); } catch (err) { /* ignore */ }
     };
     const send = function (key) {
@@ -11739,11 +11762,15 @@
     if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
     inp.addEventListener("input", function (e) {
       const v = inp.value;
-      let p = 0;
-      while (p < v.length && p < last.length && v.charAt(p) === last.charAt(p)) p += 1;
-      for (let i = p; i < last.length; i += 1) send("Backspace");
-      const added = v.slice(p);
-      for (let i = 0; i < added.length; i += 1) send(added.charAt(i));
+      const d = fieldDiff(last, v, took);
+      for (let i = 0; i < d.back; i += 1) send("Backspace");
+      const now = took.slice(0, d.keep);
+      d.add.forEach(function (ch) {
+        const before = typedNow();
+        send(ch);
+        now.push(typedNow() !== before);
+      });
+      took = now;
       last = v;
       if (!e.isComposing) reset();
     });

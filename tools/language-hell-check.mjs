@@ -172,6 +172,79 @@ for (const npc of TOWN_NPCS) {
     check(/function tutorKey[\s\S]*?e\.key === "-" \? " "/.test(game), 'tutorial: "-" should type the space of a hyphen in English, as in a fight');
   }
 }
+// The phone's Type field (touchType): its input events, diffed by fieldDiff into Backspaces and
+// letters, must leave a line where the same keys typed on a keyboard would. A model game takes a
+// key when the line still fits (English: norm prefix, "-" as space; Japanese: the romaji matcher)
+// and refuses it otherwise, as the real one does.
+{
+  const game = fs.readFileSync(path.join(ROOT, "assets/js/language-hell.js"), "utf8");
+  const src = (game.match(/\n  function fieldDiff\(last, v, took\) \{[\s\S]*?\n  \}\n/) || [])[0];
+  check(!!src, "language-hell.js: fieldDiff (the phone Type field's diff) not found");
+  if (src) {
+    const fieldDiff = new Function(src + "; return fieldDiff;")();
+    const model = (line) => {
+      const ja = /[\u3041-\u30ff]/.test(line);
+      const goal = norm(line);
+      let typed = "";
+      return {
+        key(k) {
+          if (k === "Backspace") { typed = typed.slice(0, -1); return; }
+          if (k.length !== 1 || !/[a-zA-Z' -]/.test(k)) return;
+          let ch = k.toLowerCase();
+          if (ja && ch === " ") return;
+          if (!ja && ch === "-") ch = " ";
+          const next = typed + ch;
+          if (ja ? ROMAJI.accepts(line, next) : goal.indexOf(next) === 0) typed = next;
+        },
+        get typed() { return typed; }
+      };
+    };
+    // events: field values in order; "R" resets the field to its dots (an input event that was not mid-composition).
+    const viaField = (line, events) => {
+      const g = model(line);
+      const BASE = "...";
+      let last = BASE;
+      let took = [true, true, true];
+      for (const v of events) {
+        if (v === "R") { last = BASE; took = [true, true, true]; continue; }
+        const d = fieldDiff(last, v, took);
+        for (let i = 0; i < d.back; i += 1) g.key("Backspace");
+        const now = took.slice(0, d.keep);
+        for (const ch of d.add) { const before = g.typed; g.key(ch); now.push(g.typed !== before); }
+        took = now;
+        last = v;
+      }
+      return g.typed;
+    };
+    const viaKeys = (line, keys) => { const g = model(line); for (const k of keys) g.key(k); return g.typed; };
+    const letters = (s) => s.split("").flatMap((c) => ["..." + c, "R"]);
+    const cases = [
+      // Plain letters, one input event each (the field resets after each).
+      ["Don't stop, Bob!", letters("don't"), ["d", "o", "n", "'", "t"], "smart-punctuation-free letters"],
+      // iPhone smart punctuation: the apostrophe arrives curly.
+      ["Don't stop, Bob!", letters("don\u2019t stop"), "don't stop".split(""), "a curly apostrophe types '"],
+      // Backspace on the dot baseline deletes the last letter typed, as the key does.
+      ["Hello there.", [...letters("hel"), "..", "R", "..", "R"], ["h", "e", "l", "Backspace", "Backspace"], "Backspace past the dots"],
+      // A keyboard composing a word (Gboard): a refused letter stays in the field; its correction
+      // must not delete a good letter.
+      ["Hello there.", ["...h", "...he", "...hel", "...helo", "...hello", "R"], ["h", "e", "l", "o", "l", "o"], "an autocorrected composing word"],
+      ["Hello there.", ["...h", "...he", "...hex", "...he", "...hel", "R"], ["h", "e", "l"], "a refused letter deleted while composing (it was never in the line: nothing else goes)"],
+      // Autocorrect or a suggestion inserting a whole word at once.
+      ["The cat sat.", ["...the ", "R", "...cat", "R"], "the cat".split(""), "a whole word inserted"],
+      // An en dash from smart punctuation in a hyphenated name types the space.
+      ["Hello. My name is Ann-Marie.", letters("hello my name is ann\u2013marie"), "hello my name is ann-marie".split(""), "an en dash types -"],
+      // Japanese: a kana IME composing types nothing; the romaji after it goes in.
+      ["こんにちは。", ["...こ", "...こん", "R", ...letters("konnichiha")], "konnichiha".split(""), "kana from an IME are refused, not counted"],
+      ["こんにちは。", ["...k", "...ko", "...kon", "...konn", "...konni", "R"], "konni".split(""), "romaji composed in one go"],
+      ["こんにちは。", ["...k", "...kx", "...ko", "R", ...letters("nnichiha")], "konnichiha".split(""), "a refused key fixed while composing (it was never in the line)"]
+    ];
+    for (const [line, events, keys, what] of cases) {
+      const a = viaField(line, events);
+      const b = viaKeys(line, keys);
+      check(a === b, `phone Type field, ${what} ("${line}"): the field gives "${a}", keys give "${b}"`);
+    }
+  }
+}
 // English clip manifest lists exactly the clips on disk.
 {
   const em = JSON.parse(fs.readFileSync(path.join(CLIPS, "manifest.json"), "utf8")).voices || {};
