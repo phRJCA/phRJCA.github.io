@@ -347,6 +347,44 @@ if (DATA_JA && DATA_JA.talks) {
   for (const key of ["scribeName", "schoolSign"]) check(!!ui.en[key], `ui.en: no ${key}`);
 }
 
+// --- Every Japanese line with odd hero names, typed fast (no spaces) ----------------------
+// Names keep letters, space, ' and - (heroName); each {name} line must complete with the name typed
+// as written or without its punctuation, and the data's own romaji must complete every line.
+{
+  const NAMES = ["Hero", "Ann-Marie", "O'Neil", "Mary Jane", "Nn", "N'", "Jun", "Anne", "Bo-", "-o", "Oo", "Wa", "X"];
+  const lines = [];
+  (function walk(v) {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") {
+      if (typeof v.ja === "string") lines.push(v);
+      Object.values(v).forEach(walk);
+    }
+  })(DATA_JA);
+  let nameLines = 0;
+  for (const e of lines) {
+    const hasName = e.ja.includes("{name}");
+    if (hasName) nameLines += 1;
+    for (const nm of hasName ? NAMES : ["Hero"]) {
+      const line = e.ja.replace(/\{name\}/g, nm);
+      const fast = (ROMAJI.hintRomaji(line) || "").toLowerCase().replace(/[^a-z'-]/g, "");
+      check(ROMAJI.isComplete(line, fast), `ja line ${line}: its romaji typed fast "${fast}" does not complete it`);
+      if (e.romaji) {
+        const own = e.romaji.replace(/\{name\}/g, nm).toLowerCase().replace(/[^a-z'-]/g, "");
+        check(ROMAJI.isComplete(line, own), `ja line ${line}: the data romaji "${e.romaji}" does not complete it`);
+      }
+      if (hasName) {
+        const typedName = nm.toLowerCase().replace(/[^a-z'-]/g, "");
+        const bare = fast.replace(typedName, nm.toLowerCase().replace(/[^a-z]/g, ""));
+        check(ROMAJI.isComplete(line, bare), `ja line ${line}: the name typed without its punctuation ("${bare}") does not complete it`);
+        // A wrong key inside the name is not a kana slip: no tip.
+        const at = fast.lastIndexOf(typedName);
+        if (at >= 0 && typedName.length > 1) check(ROMAJI.slipTip(line, fast.slice(0, at + 1), "q") === "", `ja line ${line}: a slip inside the name gets a kana tip`);
+      }
+    }
+  }
+  check(nameLines >= 1, "ja lines: no {name} line to test hero names on");
+}
+
 // --- Kana school games (language-hell-kana-games.js) -----------------------------------
 {
   check(!!GAMES, "kana games: LANGUAGE_HELL_KANA_GAMES missing");
