@@ -1718,6 +1718,13 @@
     let hint = "";
     // Done: a button to go on (a phone shows no keyboard to press Enter on); the box steps aside.
     els.input.hidden = !!tt.end;
+    // A phone's keyboard may show no Enter: while the test asks, a Check button in the button row
+    // (always in view; under the tall test line the box's own row is a scroll away at 320 px).
+    const check = !tt.end && touch();
+    if (els.check) {
+      els.check.hidden = !check;
+      els.check.textContent = t("kanaTestCheck");
+    }
     if (els.goOn) {
       els.goOn.hidden = !tt.end;
       els.goOn.textContent = t("kanaTestNext");
@@ -1738,7 +1745,7 @@
       const item = tt.items[tt.i];
       els.big.textContent = item;
       els.big.classList.add(kanji ? "is-word" : "is-test");
-      hint = tt.tries ? t("kanaTestRetry") : t(kanji ? "kanjiTestAsk" : "kanaTestAsk");
+      hint = tt.tries ? t("kanaTestRetry") : t((kanji ? "kanjiTestAsk" : "kanaTestAsk") + (check ? "Touch" : ""));
     }
     els.hint.textContent = hint;
     els.hint.className = "hell-kana-hint" + (tt.end === "pass" ? " is-right" : tt.end || tt.tries ? " is-wrong" : "");
@@ -1761,6 +1768,11 @@
     big.classList.remove("is-miss");
     void big.offsetWidth;
     big.classList.add("is-miss");
+  }
+
+  // A touch screen (no hardware Enter key to be expected).
+  function touch() {
+    return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
   }
 
   function focusInput() {
@@ -2091,6 +2103,7 @@
     }
     els.input.hidden = false;
     if (els.goOn) els.goOn.hidden = true;
+    if (els.check) els.check.hidden = true;
     if (drill.listen) {
       renderListen();
       return;
@@ -2423,6 +2436,17 @@
       if (!drill || !drill.test || !drill.test.end) return;
       checkTest();
       focusInput();
+    });
+    // Test on a phone: Check does what Enter in the box does.
+    els.check = document.createElement("button");
+    els.check.type = "button";
+    els.check.className = "quiz-btn primary hell-kana-check";
+    els.check.hidden = true;
+    els.close.parentNode.insertBefore(els.check, els.close);
+    els.check.addEventListener("click", function () {
+      if (!drill || !drill.test || drill.test.end) return;
+      if (els.input.value.trim()) checkTest();
+      else focusInput();
     });
     // Tab list wiring for screen readers: each tab controls the school body (one panel).
     els.panel = els.drill.parentNode;
