@@ -234,6 +234,17 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
   }
+  // Extended katakana (ファ ティ ヴ…): one optional group after every other row, outside the
+  // 208 that progress, the tests and the floors count; ファ reads as one kana inside a word.
+  {
+    const ext = KANA.ROWS.filter((r) => r.group === "extra");
+    const extUnits = ext.flatMap((r) => r.units);
+    check(extUnits.length === 14, `kana extended: ${extUnits.length} kana, want 14`);
+    check(ext.every((r) => r.script === "kata" && r.index > KANA.ROWS.filter((x) => x.group !== "extra").length - 1), "kana extended: rows must be katakana and come after every other row");
+    check(KANA.progress().total === 208, `kana progress: total ${KANA.progress().total}, want 208 (extended kana are optional)`);
+    check(extUnits.every((u) => KANA.UNITS[u].hira === ""), "kana extended: no hiragana twin expected");
+    check(KANA.tokens("ファン").join("|") === "ファ|ン" && KANA.tokens("パーティー").join("|") === "パ|ー|ティ|ー", `kana extended: tokens split ${KANA.tokens("ファン").join("|")} / ${KANA.tokens("パーティー").join("|")}`);
+  }
   // Practice words: every kana is taught, the shown answer is accepted, meanings exist.
   const words = new Set();
   for (const [w, en, kr] of KANA.WORDS) {
@@ -259,7 +270,7 @@ if (DATA_JA && DATA_JA.talks) {
       opened[u] = (opened[u] || 0) + 1;
     }
     for (const r of KANA.ROWS) {
-      if (r.id === "kata:a") continue;
+      if (r.id === "kata:a" || r.group === "extra") continue;
       check((opened[r.index] || 0) >= 2, `kana words: row ${r.id} opens ${opened[r.index] || 0} words (want 2+)`);
     }
   }
@@ -422,7 +433,7 @@ if (DATA_JA && DATA_JA.talks) {
     check(KANA.judgeWord("ほん", "hon") === "ok" && KANA.judgeWord("ほん", "honn") === "ok", "kana words: a final ん takes n or nn");
     // Pools: all of a script with "all"; nothing learned without it (no hero in node).
     check(GAMES.pool("hira", true).length === 104, `kana rain: hiragana pool ${GAMES.pool("hira", true).length}, want 104`);
-    check(GAMES.pool("both", true).length === 208, `kana rain: both pool ${GAMES.pool("both", true).length}, want 208`);
+    check(GAMES.pool("both", true).length === 222, `kana rain: both pool ${GAMES.pool("both", true).length}, want 222 (208 + 14 extended)`);
     check(GAMES.pool("hira", false).length === 0, "kana rain: unlearned kana in the learned-only pool");
     // Speed: faster (shorter fall and gap) as the streak grows, capped.
     check(GAMES.fallMs(10) < GAMES.fallMs(0) && GAMES.fallMs(30) === GAMES.fallMs(99), "kana rain: fall time should shrink with the streak and stop at 30");
