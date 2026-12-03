@@ -273,6 +273,8 @@
       "メニュー ニ ピザ ト パスタ", "ジョギング ノ アト ミルク ヲ ノム", "コンピューター デ ゲーム ヲ スル"
     ]
   };
+  // Longest answer box a test line may need (the check tool holds every TEST_SENT line to it).
+  const TEST_MAX = 80;
   const TEST_LEN = 3;
   const TEST_WAIT = 10 * MIN;
   function shuffled(list) {
@@ -1276,9 +1278,18 @@
         if (host && host.save) host.save();
       }
     }
-    els.input.value = "";
+    // A miss keeps the answer ("Check it and try once more"), cursor at the end to fix the slip.
+    if (ok || tt.end) els.input.value = "";
     render();
+    if (tt.end && els.goOn) {
+      try { els.goOn.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+      return;
+    }
     focusInput();
+    if (!ok) {
+      const n = els.input.value.length;
+      try { els.input.setSelectionRange(n, n); } catch (err) { /* ignore */ }
+    }
   }
   function renderTest() {
     const tt = drill.test;
@@ -1291,14 +1302,20 @@
     els.big.removeAttribute("aria-label");
     els.big.classList.remove("is-right", "is-wrong", "is-combo", "is-word", "is-test");
     let hint = "";
+    // Done: a button to go on (a phone shows no keyboard to press Enter on); the box steps aside.
+    els.input.hidden = !!tt.end;
+    if (els.goOn) {
+      els.goOn.hidden = !tt.end;
+      els.goOn.textContent = t("kanaTestNext");
+    }
     if (tt.end === "pass") {
       els.big.textContent = "✓";
       els.big.classList.add("is-right");
-      hint = joinText(t("kanaTestPass", { name: name }), t("kanaTestGoOn"));
+      hint = t("kanaTestPass", { name: name });
     } else if (tt.end === "fail") {
       els.big.textContent = "…";
       els.big.classList.add("is-wrong");
-      hint = joinText(t("kanaTestFail", { w: whenText(TEST_WAIT) }), t("kanaTestGoOn"));
+      hint = t("kanaTestFail", { w: whenText(TEST_WAIT) });
     } else {
       const item = tt.items[tt.i];
       els.big.textContent = item;
@@ -1395,8 +1412,10 @@
       if (k === "words") b.classList.toggle("is-new", view !== "words" && openWords().length >= WORD_MIN && newWords().length > 0);
     });
     // Nothing due: the button practices what was learned last, so it says so ("Review (0)" read as dead).
-    els.review.textContent = p.due > 0 ? t("kanaReview", { n: p.due }) : t("kanaPractice");
-    els.review.hidden = p.learned === 0;
+    const testing = !!(drill && drill.test && !drill.test.end);
+    els.review.textContent = testing ? t("kanaTestStop") : p.due > 0 ? t("kanaReview", { n: p.due }) : t("kanaPractice");
+    // In a test it stops the test (back to the lessons), so a new player sees it too.
+    els.review.hidden = p.learned === 0 && !testing;
     els.review.classList.toggle("is-due", p.due > 0 && !(drill && drill.review));
     els.close.textContent = t("close");
     els.input.placeholder = t("kanaInput");
@@ -1619,10 +1638,14 @@
     if (els.ex) els.ex.hidden = true;
     els.big.classList.remove("is-word", "is-test");
     els.meaning.textContent = "";
+    // The answer box takes a whole test line (index.html caps it at 20 for single kana and words).
+    els.input.maxLength = drill.test ? TEST_MAX : 20;
     if (drill.test) {
       renderTest();
       return;
     }
+    els.input.hidden = false;
+    if (els.goOn) els.goOn.hidden = true;
     if (drill.words) {
       renderWords();
       return;
@@ -1703,8 +1726,13 @@
     if (from > 0) els.dots.appendChild(el("span", "hell-kana-dot is-more", "…"));
     units.slice(from, to).forEach(function (k) {
       const s = peek(k);
-      const d = el("span", "hell-kana-dot" + (s && s.k ? " is-known" : s && s.s ? " is-learning" : "") + (k === u ? " is-cur" : ""), k);
-      d.lang = "ja";
+      const d = el("span", "hell-kana-dot" + (s && s.k ? " is-known" : s && s.s ? " is-learning" : "") + (k === u ? " is-cur" : ""));
+      const ch = el("span", "", k);
+      ch.lang = "ja";
+      d.appendChild(ch);
+      // Colour alone says learned / learning: screen readers hear it too (as in the Chart).
+      const st = s && s.k ? "kanaRowLearned" : s && s.s ? "kanaCellLearning" : "";
+      if (st) d.appendChild(el("span", "hell-kana-sr", " (" + t(st) + ")"));
       els.dots.appendChild(d);
     });
     if (to < units.length) els.dots.appendChild(el("span", "hell-kana-dot is-more", "…"));
@@ -1877,6 +1905,17 @@
     if (count) count.parentNode.insertBefore(els.test, count);
     else els.drill.insertBefore(els.test, els.drill.firstChild);
     els.test.addEventListener("click", function () { startTest(els.test.getAttribute("data-kind")); });
+    // Test passed or failed: go on (Enter in the box did this; a phone has no Enter to press).
+    els.goOn = document.createElement("button");
+    els.goOn.type = "button";
+    els.goOn.className = "quiz-btn primary hell-kana-goon";
+    els.goOn.hidden = true;
+    els.input.parentNode.insertBefore(els.goOn, els.input.nextSibling);
+    els.goOn.addEventListener("click", function () {
+      if (!drill || !drill.test || !drill.test.end) return;
+      checkTest();
+      focusInput();
+    });
     // Tab list wiring for screen readers: each tab controls the school body (one panel).
     els.panel = els.drill.parentNode;
     if (els.panel) {
@@ -2037,6 +2076,12 @@
       });
     });
     els.review.addEventListener("click", function () {
+      if (drill.test && !drill.test.end) {
+        // "Stop test": back to the lessons; a stopped test is not a failed one (no wait).
+        drill.test = null;
+        newPrompt();
+        return;
+      }
       drill.test = null;
       drill.review = true;
       drill.words = false;
@@ -2099,6 +2144,7 @@
     floorWarn: floorWarn,
     kanjiSets: function () { return kanjiSets().map(function (ws) { return ws.slice(); }); },
     TEST_SENT: TEST_SENT,
+    TEST_MAX: TEST_MAX,
     recap: recap,
     isKnown: isKnown,
     knowsLine: knowsLine,
