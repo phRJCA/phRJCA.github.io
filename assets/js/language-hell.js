@@ -10225,8 +10225,44 @@
       box.appendChild(ico);
       bindTip(box, shown);
       if (interactive) bindDrag(box, { from: "slot", slot: ghost ? "weapon" : slot, it: shown });
+      if (interactive && item) bindGearKeys(box, slot, item);
     }
     parent.appendChild(box);
+  }
+
+  // Keyboard play: a worn item takes Tab focus (tooltip beside it); Enter or Space
+  // takes it off into the bag, when there is room.
+  function bindGearKeys(box, slot, item) {
+    const stats = itemStats(item);
+    box.tabIndex = 0;
+    box.setAttribute("role", "button");
+    box.setAttribute("aria-label", slotLabel(slot) + ": " + labelOf(item) + (stats ? ", " + stats : ""));
+    box.addEventListener("focus", function () {
+      const r = box.getBoundingClientRect();
+      showTip(item, { clientX: r.right - 8, clientY: r.bottom - 10 });
+    });
+    box.addEventListener("blur", hideTip);
+    box.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      hideTip();
+      if (hero[slot] !== item) return;
+      if (!putInInv(item)) {
+        toast(t("full"));
+        return;
+      }
+      hero[slot] = null;
+      syncHeroVitals();
+      sfx.equip();
+      save();
+      refreshHud();
+      if (invIsOpen()) fillInvSheet();
+      // The slot is empty now: follow the item into the bag (it was added last).
+      const box2 = els.invItems || els.invGrid;
+      const tiles = box2 ? box2.querySelectorAll(".hell-inv-item") : [];
+      if (tiles.length) tiles[tiles.length - 1].focus();
+    });
   }
 
   function fillGear(parent, interactive) {
