@@ -3,6 +3,8 @@
 // A streak speeds the rain up and multiplies the points. 60 seconds or three landed kana.
 // Twin Trouble: a romaji (or its sound) and two or three kana that look alike; pick the right one
 // before the bar runs out. The bar gets shorter with the streak; a miss costs 3 seconds. 45 seconds.
+// Pair Up: a memory race. A board of face-down cards, kana and romaji (or hiragana and katakana);
+// a look at them all, then flip two at a time to pair them. Clear as many boards as you can in 90 s.
 // The pool and scoring helpers run without a page (tools/language-hell-check.mjs loads this
 // file in node); the panel is built only when the school calls attach().
 (function () {
@@ -20,12 +22,16 @@
   const LANES = 5;
   const TWIN_MS = 45000;
   const TWIN_PENALTY = 3000;
-  const GAMES = ["rain", "twins"];
+  const GAMES = ["rain", "twins", "pairs"];
+  const PAIRS_MS = 90000;
+  const PAIRS_N = 6;
+  const PAIRS_MIN = 4;
+  const PAIRS_COLS = 4;
 
   let host = null;
   let root = null;
   let els = null;
-  let opts = { game: "rain", script: "", all: false, ear: false };
+  let opts = { game: "rain", script: "", all: false, ear: false, mode: "romaji" };
   let game = null;
   let raf = 0;
   let result = null;
@@ -161,6 +167,45 @@
   function twinMs(streak) { return Math.max(1600, 4500 - 120 * streak); }
   function twinCount(streak) { return streak >= 8 ? 3 : 2; }
 
+  // Pair Up. Pairs a board can use: [kana, romaji] for each kana in the pool ("romaji" mode), or
+  // [hiragana, katakana] where both are in the pool ("kata" mode). Each pair: { key, a, b, units }.
+  function pairsPool(mode, script, all) {
+    const kana = K();
+    if (!kana) return [];
+    if (mode === "kata") {
+      const list = pool("both", all);
+      return list.filter(function (u) { return kana.UNITS[u].script === "hira"; }).map(function (h) {
+        const k = list.filter(function (x) { return kana.UNITS[x].script === "kata" && kana.UNITS[x].hira === h; })[0];
+        return k ? { key: h, a: h, b: k, units: [h, k] } : null;
+      }).filter(Boolean);
+    }
+    return pool(script, all).map(function (u) { return { key: u, a: u, b: kana.romajiOf(u), units: [u] }; });
+  }
+  // One board: up to n pairs whose cards all read differently (じ and ぢ are both "ji"), as
+  // 2n shuffled cards { id, key, face, side ("a" kana, "b" romaji or katakana) }. avoid: keys of the last board.
+  function pairsDeal(pairs, n, avoid, rnd) {
+    rnd = rnd || Math.random;
+    const fresh = pairs.filter(function (p) { return !avoid || avoid.indexOf(p.key) < 0; });
+    const order = shuffle(fresh, rnd).concat(shuffle(pairs.filter(function (p) { return fresh.indexOf(p) < 0; }), rnd));
+    const faces = [];
+    const pick = [];
+    order.forEach(function (p) {
+      if (pick.length >= n || faces.indexOf(p.a) >= 0 || faces.indexOf(p.b) >= 0) return;
+      pick.push(p);
+      faces.push(p.a, p.b);
+    });
+    let id = 0;
+    const cards = [];
+    pick.forEach(function (p) {
+      cards.push({ id: id++, key: p.key, face: p.a, side: "a", units: p.units });
+      cards.push({ id: id++, key: p.key, face: p.b, side: "b", units: p.units });
+    });
+    return shuffle(cards, rnd);
+  }
+  // The look at the whole board before it turns over, and how long a wrong pair stays up: shorter each board.
+  function pairsPeekMs(board) { return Math.max(700, 1800 - 300 * board); }
+  function pairsShowMs(board) { return Math.max(450, 900 - 150 * board); }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -245,23 +290,28 @@
     if (disabled) lab.classList.add("is-off");
     return lab;
   }
-  function gameName(id) { return t(id === "twins" ? "kgTwinsName" : "kgRainName"); }
+  function gameName(id) { return t(id === "twins" ? "kgTwinsName" : id === "pairs" ? "kgPairsName" : "kgRainName"); }
 
   function renderMenu() {
     if (!opts.script) opts.script = defaultScript();
     const box = el("div", "hell-kg-menu");
     box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) { opts.game = v; }));
-    box.appendChild(el("p", "hell-kg-how", t(opts.game === "twins" ? "kgTwinsHow" : "kgRainHow")));
-    box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
+    box.appendChild(el("p", "hell-kg-how", t(opts.game === "twins" ? "kgTwinsHow" : opts.game === "pairs" ? "kgPairsHow" : "kgRainHow")));
+    const pairs = opts.game === "pairs";
+    if (pairs) box.appendChild(radios(t("kgPairsMode"), "data-kg-mode", [["romaji", t("kgPairsRomaji")], ["kata", t("kgPairsKata")]], opts.mode, function (v) { opts.mode = v; }));
+    // Hiragana with katakana always takes both scripts.
+    if (!pairs || opts.mode !== "kata") box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
     box.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
     if (opts.game === "twins") {
       // Listening needs sound: with the game muted the box is off and says why.
       const muted = !!(host && host.muted && host.muted());
       box.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
     }
-    const n = pool(opts.script, opts.all).length;
-    const few = n < MIN_POOL;
-    box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t("kgFew", { n: MIN_POOL }) : t("kgPool", { n: n })));
+    const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : pool(opts.script, opts.all).length;
+    const few = n < (pairs ? PAIRS_MIN : MIN_POOL);
+    box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), pairs ?
+      (few ? t("kgPairsFew", { n: PAIRS_MIN }) : t("kgPairsPool", { n: n })) :
+      (few ? t("kgFew", { n: MIN_POOL }) : t("kgPool", { n: n }))));
     const b = best(opts.game);
     if (b) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t("kgStart"), start);
@@ -279,9 +329,9 @@
     box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t(r.game === "twins" ? "kgTwinsResult" : "kgResult", { n: r.right, s: r.top })));
+    box.appendChild(el("p", "hell-kg-how", t(r.game === "twins" ? "kgTwinsResult" : r.game === "pairs" ? "kgPairsResult" : "kgResult", { n: r.right, s: r.top, b: r.boards | 0 })));
     if (r.landed.length) {
-      const p = el("p", "hell-kg-landed", t(r.game === "twins" ? "kgMixed" : "kgLanded") + " ");
+      const p = el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : "kgMixed") + " ");
       r.landed.forEach(function (u) {
         const s = el("span", "hell-kg-chip");
         const k = el("b", "", u);
@@ -308,11 +358,19 @@
 
   function focusFirst() {
     const b = root && (root.querySelector(".hell-kg-go:not([disabled])") || root.querySelector(".hell-kg-cb-all input"));
-    if (b) b.focus({ preventScroll: true });
+    if (!b) return;
+    b.focus({ preventScroll: true });
+    // A tall menu on a small phone (Pair Up's extra row): scroll the school body, not the page, to Start.
+    const body = root.parentNode;
+    if (body && body.getBoundingClientRect) {
+      const over = b.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
+      if (over > 0) body.scrollTop += over + 8;
+    }
   }
 
   function start() {
-    if (opts.game === "twins") startTwins();
+    if (opts.game === "pairs") startPairs();
+    else if (opts.game === "twins") startTwins();
     else startRain();
   }
 
@@ -329,7 +387,7 @@
     const newBest = why !== "stop" && setBest(id, g.score);
     result = why === "stop" ? null : {
       game: id, why: why, score: g.score, right: g.right, top: g.top, best: old, newBest: newBest && old > 0,
-      landed: Object.keys(g.landed), credited: credited
+      landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0
     };
     game = null;
     els = null;
@@ -764,6 +822,238 @@
     finish("twins", game, why);
   }
 
+  // --- Pair Up ------------------------------------------------------------------
+  function startPairs() {
+    const pairs = pairsPool(opts.mode, opts.script, opts.all);
+    if (pairs.length < PAIRS_MIN) return;
+    stop();
+    result = null;
+    game = {
+      kind: "pairs", pairs: pairs, mode: opts.mode, score: 0, streak: 0, top: 0, right: 0, boards: 0, board: 0,
+      endAt: now() + PAIRS_MS, cards: [], up: [], seen: {}, lock: true, focus: 0, last: null, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: pairsHud, end: endPairs
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      note: el("p", "hell-kg-note"),
+      grid: el("div", "hell-kg-grid"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    // The board: the cards, and the "Look!" / "Board cleared!" note laid over them (no extra line).
+    const board = el("div", "hell-kg-board");
+    els.note.setAttribute("aria-hidden", "true");
+    els.grid.setAttribute("role", "grid");
+    els.grid.addEventListener("keydown", pairsKey);
+    board.appendChild(els.grid);
+    board.appendChild(els.note);
+    root.appendChild(board);
+    els.say.setAttribute("aria-live", "polite");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endPairs("stop"); }));
+    root.appendChild(row);
+    pairsHud();
+    deal();
+    raf = requestAnimationFrame(pairsTick);
+  }
+
+  // A new board: every card face up for a moment, then face down.
+  function deal() {
+    const g = game;
+    g.cards = pairsDeal(g.pairs, PAIRS_N, g.last, Math.random);
+    g.last = g.cards.map(function (c) { return c.key; });
+    g.cards.forEach(function (c) { c.open = true; c.done = false; });
+    g.up = [];
+    g.seen = {};
+    g.lock = true;
+    g.focus = Math.min(g.focus, g.cards.length - 1);
+    drawCards();
+    els.note.textContent = t("kgPairsLook");
+    els.say.textContent = t("kgPairsLook");
+    g.timer = setTimeout(function () {
+      if (game !== g || g.ended) return;
+      g.cards.forEach(function (c) { c.open = false; });
+      g.lock = false;
+      els.note.textContent = "";
+      els.say.textContent = t("kgPairsGo");
+      drawCards();
+      focusCard(g.focus);
+    }, pairsPeekMs(g.board));
+  }
+
+  function cardLabel(c, i) {
+    const pos = t("kgPairsCard", { n: i + 1, r: Math.floor(i / PAIRS_COLS) + 1, c: (i % PAIRS_COLS) + 1 });
+    if (c.done) return pos + ": " + c.face + " ✓";
+    return c.open ? pos + ": " + c.face : pos + ": " + t("kgPairsHidden");
+  }
+
+  // Cards are buttons in rows of four (one tab stop; arrows move, Enter or Space flips).
+  function drawCards() {
+    const g = game;
+    const had = els.grid.contains(document.activeElement);
+    els.grid.innerHTML = "";
+    els.grid.setAttribute("aria-label", t("kgPairsName"));
+    let row = null;
+    g.cards.forEach(function (c, i) {
+      if (i % PAIRS_COLS === 0) {
+        row = el("div", "hell-kg-row");
+        row.setAttribute("role", "row");
+        els.grid.appendChild(row);
+      }
+      const cell = el("div", "hell-kg-cell");
+      cell.setAttribute("role", "gridcell");
+      const b = button("hell-kg-card" + (c.open || c.done ? " is-open" : "") + (c.done ? " is-done" : "") + (c.side === "b" && g.mode === "romaji" ? " is-romaji" : ""), "", function () {
+        g.focus = i;
+        flip(i);
+      });
+      const f = el("span", "hell-kg-face", c.open || c.done ? c.face : "?");
+      f.lang = c.open || c.done ? (c.side === "b" && g.mode === "romaji" ? "en" : "ja") : "en";
+      b.appendChild(f);
+      b.setAttribute("aria-label", cardLabel(c, i));
+      b.tabIndex = i === g.focus ? 0 : -1;
+      b.setAttribute("data-i", String(i));
+      if (c.wrong) b.classList.add("is-wrong");
+      cell.appendChild(b);
+      row.appendChild(cell);
+    });
+    if (had) focusCard(g.focus);
+  }
+
+  function focusCard(i) {
+    const b = els && els.grid.querySelector('[data-i="' + i + '"]');
+    if (!b) return;
+    els.grid.querySelectorAll(".hell-kg-card").forEach(function (x) { x.tabIndex = -1; });
+    b.tabIndex = 0;
+    b.focus({ preventScroll: true });
+  }
+
+  function pairsKey(e) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "pairs") return;
+    const n = g.cards.length;
+    const i = g.focus;
+    const j = e.key === "ArrowRight" ? Math.min(n - 1, i + 1) : e.key === "ArrowLeft" ? Math.max(0, i - 1) :
+      e.key === "ArrowDown" ? (i + PAIRS_COLS < n ? i + PAIRS_COLS : i) : e.key === "ArrowUp" ? (i - PAIRS_COLS >= 0 ? i - PAIRS_COLS : i) :
+      e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (j < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    g.focus = j;
+    focusCard(j);
+  }
+
+  function flip(i) {
+    const g = game;
+    if (!g || g.ended || g.lock) return;
+    const c = g.cards[i];
+    if (!c || c.done || c.open) return;
+    // A wrong pair still showing: a new flip turns it back at once.
+    if (g.up.length === 2) {
+      clearTimeout(g.timer);
+      hideUp();
+    }
+    c.open = true;
+    g.up.push(i);
+    if (g.up.length === 2) judgePair();
+    else {
+      els.say.textContent = c.face;
+      drawCards();
+    }
+  }
+
+  function hideUp() {
+    const g = game;
+    g.up.forEach(function (k) {
+      const c = g.cards[k];
+      c.open = false;
+      c.wrong = false;
+    });
+    g.up = [];
+  }
+
+  function judgePair() {
+    const g = game;
+    const a = g.cards[g.up[0]];
+    const b = g.cards[g.up[1]];
+    if (a.key === b.key) {
+      a.done = b.done = true;
+      a.open = b.open = false;
+      g.up = [];
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += 10 * mult(g.streak);
+      a.units.forEach(function (u) { g.caught[u] = 1; });
+      els.say.textContent = t("kgPairsMatch", { a: a.face, b: b.face });
+      if (host && host.playUrl && K() && !(host.muted && host.muted())) host.playUrl(K().soundUrl(a.units[0]));
+      else if (host && host.sfx) host.sfx("right");
+      drawCards();
+      if (g.cards.every(function (c) { return c.done; })) {
+        // Board cleared: a bonus, and the next board comes a little faster.
+        g.boards += 1;
+        g.board += 1;
+        g.score += 50;
+        g.lock = true;
+        els.note.textContent = t("kgPairsClear");
+        els.say.textContent = t("kgPairsClear");
+        g.timer = setTimeout(function () { if (game === g && !g.ended) deal(); }, 700);
+      }
+    } else {
+      // Both cards seen before: the player could have known (no review credit, listed as mixed up).
+      g.streak = 0;
+      [a, b].forEach(function (c) {
+        c.wrong = true;
+        c.units.forEach(function (u) { g.slipped[u] = 1; });
+      });
+      if (g.seen[a.id] && g.seen[b.id]) {
+        a.units.forEach(function (u) { g.landed[u] = 1; });
+        b.units.forEach(function (u) { g.landed[u] = 1; });
+      }
+      els.say.textContent = t("kgPairsNo", { a: a.face, b: b.face });
+      if (host && host.sfx) host.sfx("miss");
+      drawCards();
+      g.timer = setTimeout(function () {
+        if (game !== g || g.ended || g.up.length !== 2) return;
+        hideUp();
+        drawCards();
+      }, pairsShowMs(g.board));
+    }
+    g.seen[a.id] = g.seen[b.id] = 1;
+    pairsHud();
+  }
+
+  function pairsHud() {
+    if (!game || !els) return;
+    els.score.textContent = t("kgScore", { n: game.score });
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+  }
+
+  function pairsTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "pairs") return;
+    const left = g.endAt - (typeof ts === "number" ? ts : now());
+    if (left <= 0) {
+      endPairs("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    raf = requestAnimationFrame(pairsTick);
+  }
+
+  function endPairs(why) {
+    if (!game || game.ended) return;
+    finish("pairs", game, why);
+  }
+
   // --- School hooks -------------------------------------------------------------
   function attach(h, panel) {
     host = h;
@@ -826,6 +1116,10 @@
     twinChoices: twinChoices,
     twinPick: twinPick,
     twinMs: twinMs,
-    twinCount: twinCount
+    twinCount: twinCount,
+    pairsPool: pairsPool,
+    pairsDeal: pairsDeal,
+    pairsPeekMs: pairsPeekMs,
+    pairsShowMs: pairsShowMs
   };
 })();

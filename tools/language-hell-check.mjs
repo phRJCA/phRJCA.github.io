@@ -457,6 +457,32 @@ if (DATA_JA && DATA_JA.talks) {
     check(again === 0, "twin trouble: the same kana came twice in a row");
     check(GAMES.twinMs(0) === 4500 && GAMES.twinMs(10) < GAMES.twinMs(0) && GAMES.twinMs(100) === 1600, "twin trouble: the bar should start at 4.5 s and shrink to 1.6 s");
     check(GAMES.twinCount(0) === 2 && GAMES.twinCount(8) === 3, "twin trouble: 2 choices, then 3 from a streak of 8");
+    // Pair Up: hiragana+katakana pairs are real twins; every board has its pairs once each, and no
+    // two cards read the same (じ/ぢ "ji", か/カ "ka" never share a board).
+    const pk = GAMES.pairsPool("kata", "both", true);
+    check(pk.length === 104 && pk.every((p) => KANA.UNITS[p.b].hira === p.a && KANA.UNITS[p.a].script === "hira"), `pair up: ${pk.length} hiragana+katakana pairs (want 104, each a real pair)`);
+    for (const [mode, script] of [["romaji", "hira"], ["romaji", "both"], ["kata", "both"]]) {
+      const pp = GAMES.pairsPool(mode, script, true);
+      for (let i = 0; i < 200; i += 1) {
+        const cards = GAMES.pairsDeal(pp, 6);
+        const faces = cards.map((c) => c.face);
+        const keys = {};
+        for (const c of cards) keys[c.key] = (keys[c.key] || 0) + 1;
+        check(cards.length === 12 && Object.values(keys).every((n) => n === 2), `pair up ${mode}/${script}: a board is not 6 pairs (${faces.join(" ")})`);
+        check(new Set(faces).size === 12, `pair up ${mode}/${script}: two cards read the same (${faces.join(" ")})`);
+        if (mode === "romaji") check(cards.every((c) => c.side === "a" || KANA.accepts(c.key)[0] === c.face), `pair up: a romaji card does not match its kana (${faces.join(" ")})`);
+        const romaji = cards.filter((c) => c.side === "a").map((c) => KANA.romajiOf(c.units[0]));
+        check(mode !== "romaji" || new Set(romaji).size === 6, `pair up ${mode}/${script}: two kana with the same romaji on a board`);
+      }
+    }
+    // A small pool still deals what it has; the next board avoids the last one's pairs when it can.
+    const pa = GAMES.pairsPool("romaji", "hira", true).filter((p) => KANA.ROWS[0].units.includes(p.key));
+    check(GAMES.pairsDeal(pa, 6).length === 10, "pair up: a five-kana pool should deal 5 pairs");
+    const p12 = GAMES.pairsPool("romaji", "hira", true).slice(0, 12);
+    const first = GAMES.pairsDeal(p12, 6).map((c) => c.key);
+    const next = GAMES.pairsDeal(p12, 6, first).map((c) => c.key);
+    check(!next.some((k) => first.includes(k)), "pair up: the next board should not repeat the last board's pairs when the pool has enough");
+    check(GAMES.pairsPeekMs(0) > GAMES.pairsPeekMs(2) && GAMES.pairsPeekMs(99) === 700 && GAMES.pairsShowMs(99) === 450, "pair up: the look and the wrong-pair time should shrink each board, down to 0.7 s and 0.45 s");
   }
 }
 
