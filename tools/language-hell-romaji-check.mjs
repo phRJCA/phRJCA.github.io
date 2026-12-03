@@ -205,7 +205,15 @@ export function runRomajiChecks() {
     ["きって", "kit", "e", "tipTsu"], ["いらっしゃいませ。", "irassh", "i", "tipYa"], ["いらっしゃいませ。", "irassha", "x", ""],
     ["きゃく", "ki", "y", "tipYa"], ["コーヒー", "ko", "h", "tipLong"], ["どうも。", "do", "m", "tipOu"],
     ["とうきょう", "to", "k", "tipOu"], ["せんせい。", "sense", "e", "tipEi"], ["せんせい。", "sense", "i", ""],
-    ["ゆうき", "yu", "k", ""], ["こんにちは。", "konn", "a", ""], ["はい", "h", "o", ""]
+    ["ゆうき", "yu", "k", ""], ["こんにちは。", "konn", "a", ""], ["はい", "h", "o", ""],
+    // Inside kanji words the tip reads the kana reading (gakou, sensee, nano).
+    ["学校[がっこう]に 行[い]きます。", "gak", "o", "tipTsu"], ["学校[がっこう]に 行[い]きます。", "gakko", "n", "tipOu"],
+    ["私[わたし]は 先生[せんせい]です。", "watashiwasense", "d", "tipEi"], ["何[なん]の お仕事[しごと]ですか。", "nan", "o", "tipNnNa"],
+    ["病院[びょういん]で 働[はたら]いて います。", "byo", "i", "tipOu"],
+    // "m" for ん stays refused, with its own tip.
+    ["こんばんは。", "ko", "m", "tipNm"], ["しんぶん", "shi", "m", "tipNm"], ["こんばんは。", "kon", "m", ""],
+    // A stall (no key) on a left-out long vowel.
+    ["ありがとう。", "arigato", "", "tipOu"], ["せんせい", "sense", "", "tipEi"], ["ゆうき", "yu", "", ""]
   ];
   for (const [line, typed, ch, want] of slips) {
     const got = R.slipTip(line, typed, ch);
