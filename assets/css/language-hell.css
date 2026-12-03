@@ -2557,9 +2557,10 @@
     margin-bottom: 0.4rem;
   }
 
+  /* Tabs share the row (a one-letter tab such as kr 표 was a 14 px tap target). */
   .hell-kana-tabs button {
     position: relative;
-    flex: none;
+    flex: 1 1 auto;
     white-space: nowrap;
   }
 
