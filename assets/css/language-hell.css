@@ -3974,3 +3974,10 @@
     height: 22px;
   }
 }
+
+/* Touch screens: Twin Trouble's 1 / 2 / 3 badges are keys to press, so they go; the hints say tap. */
+@media (pointer: coarse) {
+  .hell-kg-num {
+    display: none;
+  }
+}

@@ -81,6 +81,12 @@
     if (!kana) return "hira";
     return kana.ALL.some(function (u) { return kana.UNITS[u].script === "kata" && kana.isKnown(u); }) ? "both" : "hira";
   }
+  // A touch screen (coarse pointer): hints say tap, not keys.
+  function touch() {
+    return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  }
+  // The touch wording of a key hint where there is one ("kgPairsGo" -> "kgPairsGoTouch").
+  function hint(key) { return t(touch() ? key + "Touch" : key); }
   function mult(streak) { return 1 + Math.min(MULT_MAX - 1, Math.floor(streak / MULT_EVERY)); }
   function fallMs(streak) { return FALL_MS / (1 + 0.07 * Math.min(streak, 30)); }
   function spawnMs(streak) { return SPAWN_MS / (1 + 0.08 * Math.min(streak, 30)); }
@@ -869,9 +875,9 @@
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
     els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
-    els.choices.setAttribute("aria-label", t("kgTwinsPick"));
+    els.choices.setAttribute("aria-label", hint("kgTwinsPick"));
     if (game.q) {
-      els.ask.setAttribute("aria-label", game.ear ? t("kgHearAgain") : t("kgTwinsAsk", { r: K().romajiOf(game.q.u) }));
+      els.ask.setAttribute("aria-label", game.ear ? hint("kgHearAgain") : t("kgTwinsAsk", { r: K().romajiOf(game.q.u) }));
     }
   }
 
@@ -894,6 +900,7 @@
     els.choices.innerHTML = "";
     els.choices.classList.toggle("is-three", g.q.choices.length > 2);
     const jp = host && host.lang && host.lang() === "jp";
+    const tap = touch();
     g.q.choices.forEach(function (c, i) {
       const b = button("hell-kg-choice", "", function () { answerTwin(i); });
       const num = el("span", "hell-kg-num", String(i + 1));
@@ -902,13 +909,14 @@
       k.lang = "ja";
       b.appendChild(num);
       b.appendChild(k);
-      b.setAttribute("aria-label", (i + 1) + (jp ? "：" : ": ") + c);
+      // The number is the key to press; a touch screen has none to press.
+      b.setAttribute("aria-label", tap ? c : (i + 1) + (jp ? "：" : ": ") + c);
       els.choices.appendChild(b);
     });
     // Screen readers hear the question and the choices in one go.
     // The question in the UI language ("be はどのかな？"), then the choices with its own comma.
-    els.say.textContent = (g.ear ? t("kgHearAgain") : t("kgTwinsAsk", { r: K().romajiOf(u) })) + " " +
-      g.q.choices.map(function (c, i) { return (i + 1) + " " + c; }).join(jp ? "、" : ", ");
+    els.say.textContent = (g.ear ? hint("kgHearAgain") : t("kgTwinsAsk", { r: K().romajiOf(u) })) + " " +
+      g.q.choices.map(function (c, i) { return tap ? c : (i + 1) + " " + c; }).join(jp ? "、" : ", ");
     twinHud();
     if (g.ear) hearQ();
     els.choices.focus({ preventScroll: true });
@@ -1052,7 +1060,7 @@
       g.cards.forEach(function (c) { c.open = false; });
       g.lock = false;
       els.note.textContent = "";
-      els.say.textContent = t("kgPairsGo");
+      els.say.textContent = hint("kgPairsGo");
       drawCards();
       focusCard(g.focus);
     }, pairsPeekMs(g.board));
