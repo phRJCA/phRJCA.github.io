@@ -3945,7 +3945,8 @@
     btn.className = "quiz-btn";
     btn.textContent = action;
     // Six rows of a bare "Buy" read the same to a screen reader: name the item and price.
-    btn.setAttribute("aria-label", action + " " + labelOf(it) + ", " + cost.textContent);
+    // Verb first in English ("Buy Dagger"); the item first in Japanese and Korean ("청동 반지 구입").
+    btn.setAttribute("aria-label", (lang() === "en" ? action + " " + labelOf(it) : labelOf(it) + " " + action) + (lang() === "jp" ? "、" : ", ") + cost.textContent);
     btn.addEventListener("click", onClick);
     // Show up front when the hero can't afford it, instead of only after a click.
     if (action === t("buy") && (hero.gold || 0) < price) {
