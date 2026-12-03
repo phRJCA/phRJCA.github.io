@@ -12204,6 +12204,8 @@
 
   const saved = loadSave();
   document.getElementById("btn-continue").hidden = !saved;
+  // With a saved hero, Continue is the one filled button; New hero steps back to a plain one.
+  document.getElementById("btn-new").classList.toggle("primary", !saved);
   const params = new URLSearchParams(window.location.search);
   const qLvl = Number(params.get("dlvl") || 0);
   const qSeed = params.get("seed");
