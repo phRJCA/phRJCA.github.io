@@ -60,16 +60,31 @@
   const UNIT = {};
   HIRA_ROWS.forEach(function (r) { addRow("hira", r[0], r[1], r[2], false); });
   HIRA_ROWS.forEach(function (r) { addRow("kata", r[0], r[1], r[2], true); });
-  function addRow(script, id, group, list, kata) {
+  // Extended katakana (optional, after every other row): sounds Japanese borrows from other
+  // languages (ファ fa, ティ ti, ヴ vu). No hiragana twin; no floor, test or progress total needs them.
+  const EXT = "extra";
+  const EXT_ROWS = [
+    ["fa", [["ファ", "fa"], ["フィ", "fi"], ["フェ", "fe"], ["フォ", "fo"], ["ヴ", "vu"]]],
+    ["ti", [
+      ["ティ", "ti", "thi"], ["ディ", "di", "dhi"], ["デュ", "dyu", "dhu"],
+      ["シェ", "she", "sye"], ["ジェ", "je", "zye", "jye"], ["チェ", "che", "tye", "cye"],
+      ["ツァ", "tsa"], ["ウィ", "wi"], ["ウェ", "we"]
+    ]]
+  ];
+  EXT_ROWS.forEach(function (r) { addRow("kata", r[0], EXT, r[1], false, true); });
+  function addRow(script, id, group, list, kata, own) {
     const row = { index: ROWS.length, id: script + ":" + id, script: script, group: group, units: [] };
     list.forEach(function (k) {
       const unit = kata ? toKata(k[0]) : k[0];
       row.units.push(unit);
-      UNIT[unit] = { kana: unit, romaji: k[1], accept: k.slice(1), row: row.index, script: script, hira: k[0] };
+      UNIT[unit] = { kana: unit, romaji: k[1], accept: k.slice(1), row: row.index, script: script, hira: own ? "" : k[0] };
     });
     ROWS.push(row);
   }
   const ALL = ROWS.reduce(function (a, r) { return a.concat(r.units); }, []);
+  // The kana that count: progress (n / 208), the checkpoint tests and the lessons' frontier.
+  const CORE = ALL.filter(function (u) { return ROWS[UNIT[u].row].group !== EXT; });
+  const CORE_LAST = ROWS.filter(function (r) { return r.group !== EXT; }).length - 1;
   function unitsWhere(script, group) {
     return ROWS.filter(function (r) { return r.script === script && (!group || r.group === group); })
       .reduce(function (a, r) { return a.concat(r.units); }, []);
@@ -142,7 +157,7 @@
     return i === 0 || (d && i <= d.u) || (i > 0 && rowMastered(i - 1));
   }
   function frontier() {
-    for (let i = 0; i < ROWS.length; i += 1) {
+    for (let i = 0; i <= CORE_LAST; i += 1) {
       if (!rowMastered(i)) return rowOpen(i) ? i : Math.max(0, i - 1);
     }
     return -1;
@@ -256,7 +271,7 @@
     return t("kanjiSet" + i);
   }
   function scriptDone(script) {
-    return ALL.every(function (u) { return UNIT[u].script !== script || learned(u); });
+    return CORE.every(function (u) { return UNIT[u].script !== script || learned(u); });
   }
 
   // Checkpoint tests: sentences written all in one script, typed in romaji (no particles read
@@ -307,7 +322,7 @@
   }
   // Passed: everything the test covered counts as learned; reviews spread over the next days.
   function passTest(kind) {
-    const units = kind.charAt(0) === "j" ? kanjiSets()[+kind.slice(1)] : ALL.filter(function (u) { return UNIT[u].script === kind; });
+    const units = kind.charAt(0) === "j" ? kanjiSets()[+kind.slice(1)] : CORE.filter(function (u) { return UNIT[u].script === kind; });
     const n = now();
     let fresh = 0;
     units.forEach(function (u) {
@@ -322,7 +337,7 @@
     });
     const d = data();
     if (kind === "hira") d.u = Math.max(d.u, ROWS.filter(function (r) { return r.script === "kata"; })[0].index);
-    if (kind === "kata") d.u = ROWS.length - 1;
+    if (kind === "kata") d.u = Math.max(d.u, CORE_LAST);
     drill.nLearned = (drill.nLearned | 0) + fresh;
   }
 
@@ -443,8 +458,8 @@
   }
   function games() { return window.LANGUAGE_HELL_KANA_GAMES || null; }
   function progress() {
-    const n = ALL.filter(learned).length;
-    return { learned: n, total: ALL.length, due: dueList().length, frontier: frontier() };
+    const n = CORE.filter(learned).length;
+    return { learned: n, total: CORE.length, due: dueList().length, frontier: frontier() };
   }
   // Short progress tag for the scribe's name in town: kana due for review, else learned / total.
   let badgeAt = 0;
@@ -592,6 +607,8 @@
   ];
   const WORD_MIN = 3;
   const SMALL_Y = "ゃゅょャュョ";
+  // Small vowels join the kana before them only where that pair is taught (ファ, ティ, ウィ).
+  const SMALL_V = "ァィゥェォ";
 
   // Kana text -> units (digraphs like きょ stay one unit; spaces and punctuation drop out).
   function tokens(text) {
@@ -600,7 +617,7 @@
     for (let i = 0; i < s.length; i += 1) {
       const c = s.charAt(i);
       const two = c + s.charAt(i + 1);
-      if (SMALL_Y.indexOf(s.charAt(i + 1)) >= 0 && UNIT[two]) {
+      if ((SMALL_Y + SMALL_V).indexOf(s.charAt(i + 1)) >= 0 && UNIT[two]) {
         out.push(two);
         i += 1;
       } else if (UNIT[c] || c === "っ" || c === "ッ" || c === "ー") out.push(c);
@@ -1142,7 +1159,9 @@
     if (rowDone) {
       const d = data();
       const nextRow = UNIT[unit].row + 1;
-      if (nextRow < ROWS.length) {
+      // The last core row: the extended row opens, but it is optional, so the drill goes to review.
+      const intoExt = nextRow < ROWS.length && ROWS[nextRow].group === EXT && ROWS[nextRow - 1].group !== EXT;
+      if (nextRow < ROWS.length && !intoExt) {
         d.u = Math.max(d.u, nextRow);
         drill.row = nextRow;
         // Last hiragana row: katakana opens (the drill moves to its tab), so say that.
@@ -1154,7 +1173,7 @@
         const fresh = openWords().length >= WORD_MIN ? wordsOfRow(UNIT[unit].row) : 0;
         if (fresh) drill.banner = joinText(drill.banner, t("kanaRowWords", { n: fresh }));
       } else {
-        drill.banner = t("kanaAllDone");
+        drill.banner = t(intoExt ? "kanaExtOpen" : "kanaAllDone");
         drill.review = true;
       }
     } else if (drill.gain === "learned" && drill.kanji && drill.kset >= 0 && setDone(drill.kset)) {
@@ -1488,12 +1507,12 @@
       if (r.script !== view) return;
       if (r.group !== group) {
         group = r.group;
-        els.rows.appendChild(el("span", "hell-kana-group", t(group === "basic" ? "kanaBasic" : group === "voiced" ? "kanaDaku" : "kanaYoon")));
+        els.rows.appendChild(el("span", "hell-kana-group", t(group === "basic" ? "kanaBasic" : group === "voiced" ? "kanaDaku" : group === EXT ? "kanaExt" : "kanaYoon")));
       }
       const b = el("button", "hell-kana-row");
       b.type = "button";
       b.lang = "ja";
-      b.textContent = r.group === "combo" ? r.units[0] + "…" : r.units[0];
+      b.textContent = r.group === "combo" || r.group === EXT ? r.units[0] + "…" : r.units[0];
       b.title = rowLabel(i);
       const open = rowOpen(i);
       b.disabled = !open;
@@ -1805,6 +1824,17 @@
         });
         sec.appendChild(grid);
       });
+      if (script === "kata") {
+        // Extended katakana: its own labelled block, each row starting on a new line of five.
+        sec.appendChild(el("p", "hell-kana-group", t("kanaExt")));
+        const grid = el("div", "hell-kana-grid is-" + EXT);
+        ROWS.forEach(function (r) {
+          if (r.group !== EXT) return;
+          const width = Math.ceil(r.units.length / 5) * 5;
+          for (let i = 0; i < width; i += 1) grid.appendChild(cell(r.units[i]));
+        });
+        sec.appendChild(grid);
+      }
       els.chart.appendChild(sec);
     });
     // Kanji: the kanji with its reading; locked until its reading's kana are learned.
