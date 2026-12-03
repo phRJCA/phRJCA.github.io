@@ -148,6 +148,9 @@
   let cam = { x: 0, y: 0 };
   let typed = "";
   let target = null;
+  // The enemy chosen with ] / [ instead of a first letter: its label lights up and the letters
+  // typed next go to it while they fit its line.
+  let picked = null;
   let casting = false;
   let chant = "";
   let spellGoal = "";
@@ -3344,6 +3347,7 @@
     fallenFear(mon.x, mon.y);
     monsters = monsters.filter(function (m) { return m !== mon; });
     if (target === mon) target = null;
+    if (picked === mon) picked = null;
     srCombat(t("srKill", { name: srMonName(mon), xp: gained }), true);
     typed = "";
     const won = mon.type.boss && !hero.bossDefeated;
@@ -4746,6 +4750,7 @@
 
   function nearestPrefix(ch) {
     const next = (typed + ch);
+    if (picked && monsters.indexOf(picked) >= 0 && inReach(picked) && goalOk(picked, next)) return picked;
     let best = null;
     let bestKey = null;
     const adx = hero.aimDx || 0;
@@ -4766,6 +4771,28 @@
       }
     });
     return best;
+  }
+
+  // ] / [ choose an enemy in reach without typing its first letter, nearest first, and say its
+  // line through the combat live region (for keyboard and screen-reader players).
+  function cycleTarget(step) {
+    const foes = monsters.filter(inReach).sort(function (a, b) {
+      return chebyshev(hero.x, hero.y, a.x, a.y) - chebyshev(hero.x, hero.y, b.x, b.y) || a.y - b.y || a.x - b.x;
+    });
+    if (!foes.length) {
+      srCombat(t("srNoReach"));
+      toast(t("srNoReach"));
+      return;
+    }
+    const cur = foes.indexOf(picked || target);
+    const mon = foes[cur < 0 ? (step > 0 ? 0 : foes.length - 1) : (cur + step + foes.length) % foes.length];
+    if (target) target.typed = "";
+    if (objTarget) objTarget.typed = "";
+    objTarget = null;
+    typed = "";
+    target = mon;
+    picked = mon;
+    lockOn(mon);
   }
 
   function toggleMap() {
@@ -4901,9 +4928,12 @@
     if (mon.lineT) e.ms += Math.round(performance.now() - mon.lineT);
     run.lines += 1;
   }
+  let srLastLock = null;
   function lockOn(mon) {
     if (!mon.lineT) mon.lineT = performance.now();
-    srCombat(t("srTarget", { name: srMonName(mon), line: srMonLine(mon) }));
+    // Said once per target: typing the first letter of one just chosen with ] does not repeat it.
+    if (mon !== srLastLock) srCombat(t("srTarget", { name: srMonName(mon), line: srMonLine(mon) }));
+    srLastLock = mon;
     if (voiceOnTarget) speakMon(mon);
   }
   // Swap one later line of the family's act for a phrase the player keeps missing.
@@ -5640,6 +5670,7 @@
     // Japanese lines skip spaces (words run together in romaji); "-" types the long mark ー.
     if (isJa() && e.key === " ") return;
     if (e.key === "0") { e.preventDefault(); setZoom(defaultZoom()); return; }
+    if ((e.key === "]" || e.key === "[") && !casting) { e.preventDefault(); cycleTarget(e.key === "]" ? 1 : -1); return; }
     if (e.key === "Enter") { readySpell(); return; }
     if (e.key >= "1" && e.key <= "8") { drink(Number(e.key) - 1); return; }
     if (e.key === "Backspace") {
@@ -5751,6 +5782,7 @@
     }
     // Switching targets mid-line: clear the old target's highlight so only one label shows progress.
     if (target && target !== mon) target.typed = "";
+    if (picked && picked !== mon) picked = null;
     if (objTarget && objTarget !== obj) objTarget.typed = "";
     if (mon) {
       objTarget = null;
@@ -9083,7 +9115,7 @@
       }
       const bw = Math.max(w, hw);
       const bh = tb + (hint ? hintH + 1 : 0);
-      const isTarget = m === target && !!m.typed;
+      const isTarget = m === target && (!!m.typed || m === picked);
       const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
       // The boss's name tag (drawn 47 to 33 px above its feet) is an obstacle: anchor the
       // label so its natural spot ends just above the tag, not under or below it.
