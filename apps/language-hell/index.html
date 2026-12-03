@@ -296,6 +296,20 @@ permalink: /apps/language-hell/
             </div>
           </div>
         </div>
+        <div class="hell-overlay" id="overlay-party" hidden>
+          <div class="hell-card hell-sheet hell-kana hell-party" role="dialog" aria-modal="true" aria-labelledby="party-title" aria-describedby="party-lead">
+            <div class="hell-kana-head">
+              <h2 id="party-title">Games Hall</h2>
+              <p class="hell-kana-count" id="party-lead"></p>
+            </div>
+            <div class="hell-kana-body">
+              <div class="hell-kana-games is-en" id="party-games" data-mp-url="wss://language-hell-rooms.phrjca.workers.dev"></div>
+            </div>
+            <div class="quiz-actions">
+              <button type="button" class="quiz-btn primary" id="btn-party-close">Close</button>
+            </div>
+          </div>
+        </div>
         <div class="hell-tip" id="hell-tip" hidden></div>
         <div class="hell-drag" id="hell-drag" hidden></div>
       </section>
@@ -331,6 +345,7 @@ permalink: /apps/language-hell/
   <script src="/assets/js/language-hell-kana.js" defer></script>
   <script src="/assets/js/language-hell-kana-games.js" defer></script>
   <script src="/assets/js/language-hell-kana-mp.js" defer></script>
+  <script src="/assets/js/language-hell-party.js" defer></script>
   <script src="/assets/js/language-hell.js" defer></script>
 </body>
 </html>
