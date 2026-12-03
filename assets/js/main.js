@@ -60,8 +60,13 @@
     title: "Reynald Joshua Albano · Portfolio",
     bodyClass: "lang-en",
     navApps: "Apps",
+    themeToggle: "Switch light/dark mode",
     navHome: "Home",
     navSommelier: "Sommelier Certification Level 1",
+    navWritten: "Written exam",
+    navPractical: "Practical exam",
+    navPracticalOral: "Oral exam [30]",
+    navPracticalService: "Customer service [20]",
     navQuizAll: "All [95]",
     navPartSelection: "(1) Wine Selection & Purchase [18]",
     navPartCellar: "(2) Wine Cellar Management [5]",
@@ -109,7 +114,7 @@
     catGymOpened: "The gym is open.",
     catUniOpened: "The university is open.",
     appBadge: "Apps",
-    appLead: "Practice the written exam in shuffled quiz cards, or review explanations by section.",
+    appLead: "Practice the written exam in shuffled quiz cards, or switch to the practical exam for oral questions and wine pairing.",
     appRefLabel: "Reference",
     appRefOrg: "Korea Food & Beverage Education Association",
     appTitle: "Sommelier Certification Level 1 · RJCA"
@@ -173,8 +178,13 @@
     title: "アルバノ レイナルド・ジョシュア｜ポートフォリオ",
     bodyClass: "lang-jp",
     navApps: "Apps",
+    themeToggle: "ライト／ダークモード切替",
     navHome: "ホーム",
     navSommelier: "ソムリエ1級",
+    navWritten: "筆記試験",
+    navPractical: "実技試験",
+    navPracticalOral: "口述試験 [30問]",
+    navPracticalService: "接客サービス [20]",
     navQuizAll: "全問 [95問]",
     navPartSelection: "(1) ワイン選定・購入 [18問]",
     navPartCellar: "(2) ワインセラー管理 [5問]",
@@ -222,7 +232,7 @@
     catGymOpened: "ジムが開きました。",
     catUniOpened: "大学が開きました。",
     appBadge: "Apps",
-    appLead: "問題順をシャッフルしたクイズか、分野ごとの解説で筆記試験を復習できます。",
+    appLead: "シャッフルしたクイズと分野別の解説で筆記試験を、実技試験タブで口述問題とワインペアリングを練習できます。",
     appRefLabel: "参考",
     appRefOrg: "韓国飲食料教育協会",
     appTitle: "ソムリエ1級 · RJCA"
@@ -286,8 +296,13 @@
     title: "알바노 레이날드 죠슈아 · 포트폴리오",
     bodyClass: "lang-kr",
     navApps: "Apps",
+    themeToggle: "라이트/다크 모드 전환",
     navHome: "홈",
     navSommelier: "소믈리에 1급",
+    navWritten: "필기시험",
+    navPractical: "실기시험",
+    navPracticalOral: "구술시험 [30문]",
+    navPracticalService: "고객서비스 [20]",
     navQuizAll: "전체 [95문]",
     navPartSelection: "(1) 와인선정 · 구매 [18문]",
     navPartCellar: "(2) 와인셀러관리 [5문]",
@@ -335,7 +350,7 @@
     catGymOpened: "체육관이 열렸습니다.",
     catUniOpened: "대학이 열렸습니다.",
     appBadge: "Apps",
-    appLead: "문제는 섞고 보기는 그대로 둔 카드 퀴즈와, 분야별 해설로 필기시험을 복습할 수 있습니다.",
+    appLead: "카드 퀴즈와 분야별 해설로 필기시험을, 실기시험 탭에서 구술문제와 와인 매칭을 연습할 수 있습니다.",
     appRefLabel: "참고",
     appRefOrg: "사단법인 한국식음료교육협회",
     appTitle: "소믈리에 1급 · RJCA"
@@ -427,6 +442,60 @@
     }
   }
 
+  // Sommelier links are told apart by part (written) or exam+sec (practical).
+  function sommelierKey(url) {
+    const p = url.searchParams;
+    if (p.get("exam") === "practical") return "p:" + (p.get("sec") || "");
+    return "w:" + (p.get("part") || "");
+  }
+
+  function syncAppsNavCurrent() {
+    const here = new URL(window.location.href);
+    const currentPath = here.pathname.replace(/\/$/, "") || "/";
+    const onSommelier = currentPath.endsWith("/apps/sommelier-level-1");
+    document.querySelectorAll(".apps-submenu a").forEach((a) => {
+      const url = new URL(a.getAttribute("href"), window.location.origin);
+      const linkPath = url.pathname.replace(/\/$/, "") || "/";
+      const currentLink =
+        linkPath === currentPath && (!onSommelier || sommelierKey(url) === sommelierKey(here));
+      if (currentLink) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    // Expand the Written/Practical group holding the current page, once per page change.
+    const key = onSommelier ? sommelierKey(here) : "";
+    if (key !== lastNavKey) {
+      lastNavKey = key;
+      const want = !onSommelier ? "" : key.charAt(0) === "p" ? "practical" : "written";
+      document.querySelectorAll(".apps-submenu-group").forEach((g) => {
+        setGroupOpen(g, g.getAttribute("data-group") === want);
+      });
+    }
+  }
+
+  let lastNavKey = null;
+
+  function setGroupOpen(group, open) {
+    group.classList.toggle("is-open", open);
+    const link = group.querySelector(".apps-group-link");
+    if (link) link.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  // Clicking Written/Practical opens its list (and closes the other) and goes to that exam's
+  // main page; clicking it again while already there folds the list away.
+  document.querySelectorAll(".apps-group-link").forEach((link) => {
+    link.addEventListener("click", (e) => {
+      const group = link.closest(".apps-submenu-group");
+      if (!group) return;
+      if (group.classList.contains("is-open") && link.getAttribute("aria-current") === "page") {
+        e.preventDefault();
+        e.stopPropagation();
+        setGroupOpen(group, false);
+        return;
+      }
+      document.querySelectorAll(".apps-submenu-group").forEach((g) => setGroupOpen(g, g === group));
+    });
+  });
+
   function applyLang(lang) {
     const pack = STR[lang];
     if (!pack) return;
@@ -480,18 +549,7 @@
       if (currentPath === "/") homeLink.setAttribute("aria-current", "page");
       else homeLink.removeAttribute("aria-current");
     }
-    const currentPart = new URLSearchParams(window.location.search).get("part");
-    document.querySelectorAll(".apps-submenu a").forEach((a) => {
-      const url = new URL(a.getAttribute("href"), window.location.origin);
-      const linkPart = url.searchParams.get("part");
-      const linkPath = url.pathname.replace(/\/$/, "") || "/";
-      const onSommelier = currentPath.endsWith("/apps/sommelier-level-1");
-      const currentLink = linkPart
-        ? onSommelier && currentPart && linkPart === currentPart
-        : linkPath === currentPath;
-      if (currentLink) a.setAttribute("aria-current", "page");
-      else a.removeAttribute("aria-current");
-    });
+    syncAppsNavCurrent();
 
     refreshPhotoBubbleIfVisible();
   }
@@ -607,6 +665,45 @@
   }
 
   setupAppsNav();
+  setupThemeToggle();
+
+  // Light/dark switch. Only pages that include theme-init.html (data-themeable) can change;
+  // the games stay dark and hide the button.
+  function setupThemeToggle() {
+    const root = document.documentElement;
+    const btn = document.querySelector(".theme-toggle");
+    if (!btn) return;
+    if (!root.hasAttribute("data-themeable")) {
+      btn.hidden = true;
+      return;
+    }
+    const sync = () => {
+      const light = root.getAttribute("data-theme") === "light";
+      btn.setAttribute("aria-pressed", light ? "true" : "false");
+    };
+    const saved = () => {
+      try {
+        const v = localStorage.getItem("rjca-theme");
+        return v === "light" || v === "dark" ? v : null;
+      } catch (err) {
+        return null;
+      }
+    };
+    btn.addEventListener("click", () => {
+      const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("rjca-theme", next); } catch (err) { /* ignore */ }
+      sync();
+    });
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", (e) => {
+        if (saved()) return;
+        root.setAttribute("data-theme", e.matches ? "light" : "dark");
+        sync();
+      });
+    }
+    sync();
+  }
 
   // Once the page scrolls, the fixed menu and language buttons get a dark band behind
   // them (CSS: body.is-scrolled .site-header::before) so page text no longer shows through.
@@ -643,6 +740,7 @@
     t: function (key) {
       const pack = STR[getLang()];
       return (pack && pack[key]) || key;
-    }
+    },
+    syncNav: syncAppsNavCurrent
   };
 })();
