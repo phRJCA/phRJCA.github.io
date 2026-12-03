@@ -4042,7 +4042,22 @@
     });
     return b;
   }
+  // Buying, selling, repairing or opening a sub-menu rebuilds the list, which dropped keyboard
+  // focus onto Leave: a second Enter meant to buy again closed the shop. Keep focus on the
+  // button at the same place in the list.
   function fillTalk() {
+    const box = els.talkShop;
+    const ae = document.activeElement;
+    const btnsOf = function () {
+      return box ? Array.prototype.filter.call(box.querySelectorAll("button"), function (b) { return !b.disabled && b.getClientRects().length; }) : [];
+    };
+    const at = box && ae && box.contains(ae) ? btnsOf().indexOf(ae) : -1;
+    fillTalkList();
+    if (at < 0 || mode !== "talk") return;
+    const now = btnsOf();
+    if (now.length) now[Math.min(at, now.length - 1)].focus({ preventScroll: true });
+  }
+  function fillTalkList() {
     const npc = shopNpc;
     if (!els.talkShop || !els.talkGold || !npc) return;
     const leave = document.getElementById("btn-talk-close");
@@ -5042,7 +5057,15 @@
     const acc = total ? Math.round((run.keys / total) * 100) : 100;
     const stats = document.createElement("p");
     stats.className = "hell-sum-stats";
-    stats.textContent = [t("sumLines", { n: run.lines }), t("sumAcc", { n: acc }), t("sumNew", { n: run.fresh.length })].join(" · ");
+    // Each stat keeps its label and number together: "New phrases:" ended a line with its
+    // number alone on the next (death card, summary).
+    [t("sumLines", { n: run.lines }), t("sumAcc", { n: acc }), t("sumNew", { n: run.fresh.length })].forEach(function (part, i) {
+      if (i) stats.appendChild(document.createTextNode(" · "));
+      const seg = document.createElement("span");
+      seg.className = "hell-sum-stat";
+      seg.textContent = part;
+      stats.appendChild(seg);
+    });
     box.appendChild(stats);
     const review = weakest(Object.keys(run.seen), 3);
     if (review.length) {
