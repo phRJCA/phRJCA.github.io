@@ -3607,6 +3607,7 @@
   // from it ("see you" while "see you later" is in reach waits). If Chrome is clearly hearing a
   // different game line, wait for the key; if Chrome's finished answer strikes, use it.
   const EARLY_QUIET_MS = +new URLSearchParams(location.search).get("speakquiet") || 180; // test knob
+  const PREFIX_QUIET_MS = 450; // "thank you" / "see you" with a longer line in reach: 828 -> ~500 ms (live)
   const EARLY_STABLE_MS = 450; // noisy rooms: the level never drops, but Vosk stops changing
   function lineContinues(text, cands) {
     const f = spokenWords(text).join(" ");
@@ -3693,7 +3694,9 @@
     }
     if (!text) return "";
     const b = speakMatch(text, cands);
-    if (!b || !b.pass || lineContinues(text, cands)) return "";
+    // A line that a longer one in reach starts with ("thank you" / "thank you doctor") waits
+    // to hear whether more comes; hands-free, PREFIX_QUIET_MS of quiet is answer enough.
+    if (!b || !b.pass || (lineContinues(text, cands) && !(st.handsFree && st.silentMs >= PREFIX_QUIET_MS))) return "";
     if (st.handsFree && !handsOk(text, st.checkRaw, cands, true)) return "";
     return text;
   }
