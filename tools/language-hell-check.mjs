@@ -527,6 +527,11 @@ if (DATA_JA && DATA_JA.talks) {
     const kt = GAMES.tilesPool("", true, "kanji");
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
+    // Party: every game when all kana are in; none without a hero; medals by score per round.
+    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
+    check(GAMES.partyGames("both", false).length === 0, "party: games ready with nothing learned");
+    check(GAMES.partyMedal(399, 4) === "" && GAMES.partyMedal(400, 4) === "bronze" && GAMES.partyMedal(1000, 4) === "silver" && GAMES.partyMedal(2000, 4) === "gold" && GAMES.partyMedal(500, 2) === "silver", "party: medal lines should be 100 / 250 / 500 points per round");
+    check(GAMES.PARTY_MS === 30000, "party: rounds should be 30 s");
   }
 }
 
