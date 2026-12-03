@@ -8621,14 +8621,17 @@
     // spot, then steps up or down until it no longer overlaps one already placed.
     labels.sort(function (a, b) { return (b.isTarget - a.isTarget) || a.d2 - b.d2; });
     const placed = obstacles.slice();
-    // How much of a box would sit on labels already placed (0 = free).
+    // How much of a box would sit on labels already placed (0 = free). The HUD (info panel,
+    // buttons, minimap) hides a line completely, so on a crowded phone screen a label would
+    // rather sit on another label than under it: weighted, a little below the hero.
+    const DOM_WEIGHT = 30;
     function overlapArea(x, y, w, h) {
       let sum = 0;
       for (let i = 0; i < placed.length; i += 1) {
         const r = placed[i];
         const ox = Math.min(x + w + 3, r.x + r.w) - Math.max(x, r.x - 3);
         const oy = Math.min(y + h + 2, r.y + r.h) - Math.max(y, r.y - 2);
-        if (ox > 0 && oy > 0) sum += ox * oy * (r.weight || 1);
+        if (ox > 0 && oy > 0) sum += ox * oy * (r.weight || (r.dom ? DOM_WEIGHT : 1));
       }
       return sum;
     }
@@ -9334,11 +9337,28 @@
     if (!level) return null;
     const pad = Math.max(48, canvas.height * 0.08);
     const top = Math.max(pad, mapHeader().bottom);
-    const cell = Math.max(3, Math.min((canvas.width - pad * 2) / level.w, (canvas.height - top - pad) / level.h));
+    // Keep the map above the orbs and belt (and a phone's button band), and clear of the
+    // panel buttons where they stand in a column at the right: on a tablet the map ran under both.
+    let bottom = canvas.height - pad;
+    let side = pad;
+    const r = canvas.getBoundingClientRect();
+    if (r.width && !els.hud.hidden) {
+      const s = canvas.width / r.width;
+      const panelEl = document.querySelector(".hell-panel");
+      const wrapEl = document.querySelector(".hell-spell-wrap");
+      const pr = panelEl ? panelEl.getBoundingClientRect() : null;
+      if (pr && pr.height) bottom = Math.min(bottom, (pr.top - r.top) * s - 8 * s);
+      const wr = wrapEl ? wrapEl.getBoundingClientRect() : null;
+      if (wr && wr.height) {
+        if (wr.width >= r.width * 0.6) bottom = Math.min(bottom, (wr.top - r.top) * s - 8 * s);
+        else side = Math.max(side, (r.right - wr.left) * s + 8 * s);
+      }
+    }
+    const cell = Math.max(3, Math.min((canvas.width - side * 2) / level.w, (bottom - top) / level.h));
     return {
       cell: cell,
       ox: (canvas.width - level.w * cell) / 2,
-      oy: Math.max(top, (canvas.height - level.h * cell) / 2)
+      oy: Math.max(top, (top + bottom - level.h * cell) / 2)
     };
   }
 
