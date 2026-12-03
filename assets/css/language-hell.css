@@ -1321,6 +1321,18 @@
   background: rgba(8, 8, 12, 0.55);
 }
 
+/* A phone: tighter gaps and stats a little smaller, so "Durability 28/28" (kept on one line)
+   beside a 4-digit price leaves the Buy button in the card. */
+@media (max-width: 400px) {
+  .hell-shop-row {
+    gap: 0.32rem;
+  }
+
+  .hell-shop-row .hell-shop-s {
+    font-size: 0.64rem;
+  }
+}
+
 .hell-shop-n {
   font-size: 0.8rem;
   font-weight: 700;
