@@ -2932,3 +2932,28 @@
     display: none;
   }
 }
+
+/* Short windows (a phone held sideways, a small laptop window): the 28rem stage minimum made
+   the stage taller than the window, with the orbs in a black band under a 70vh canvas. Fit the
+   stage to the window height (less the site's fixed menu buttons, which fitStage keeps it
+   below) instead, so the world, orbs and belt are all on screen. */
+@media (max-height: 600px) and (min-width: 561px) {
+  .hell-stage {
+    min-height: 0;
+  }
+
+  .hell-stage canvas {
+    height: max(15rem, calc(100vh - 5.5rem));
+  }
+
+  /* A tighter button column, so the minimap above it keeps some room. */
+  .hell-spell-wrap {
+    gap: 0.2rem;
+  }
+
+  .hell-spell-wrap .quiz-btn,
+  .hell-spell {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+}
