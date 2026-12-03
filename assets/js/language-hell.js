@@ -198,6 +198,9 @@
     if (STUDIES.indexOf(localStorage.getItem(STUDY_KEY)) >= 0) study = localStorage.getItem(STUDY_KEY);
   } catch (err) { /* ignore */ }
   if (!ROMAJI || !DATA_JA) study = "en";
+  // The Japanese study's default name, 勇者 (yuusha): in a Japanese line it carries its reading, so it
+  // shows with furigana and is typed (and spoken) as ゆうしゃ; an English line says "Hero" instead.
+  const JA_HERO = "勇者";
   function isJa() {
     return study === "ja";
   }
@@ -1848,6 +1851,8 @@
   // only what both matchers can type: accents fold to plain letters (José -> Jose), and anything
   // else that is not a letter, space, ' or - goes (digits, kana, kanji). Saves load through here too.
   function heroName(name) {
+    // 勇者 (JA_HERO, the Japanese study's default) is kept: Japanese lines give it its reading.
+    if (String(name || "").trim() === "勇者") return "勇者";
     let s = String(name || "");
     try { s = s.normalize("NFD"); } catch (err) { /* old engines: keep as is */ }
     // A phone's smart punctuation makes O'Neil "O’Neil": curly apostrophes and dashes fold to ' and -.
@@ -2240,7 +2245,10 @@
     return lang() === "jp" ? "：" : ": ";
   }
   function lineOf(text, name) {
-    return String(text || "").replace(/\{name\}/g, name || "Hero");
+    const s = String(text || "");
+    let n = name || "Hero";
+    if (n === JA_HERO) n = isKanaLine(s) ? JA_HERO + "[ゆうしゃ]" : "Hero";
+    return s.replace(/\{name\}/g, n);
   }
   function displayOf(text, name) {
     const s = lineOf(text, name);
@@ -11784,6 +11792,9 @@
       warn.hidden = !sv;
       if (sv) warn.textContent = t("replaceSave", { name: sv.name, n: sv.level });
     }
+    // The default name follows the study: 勇者 when learning Japanese, Hero otherwise (only when the
+    // field still holds a default, so a typed name stays).
+    if (els.name.value === "Hero" || els.name.value === JA_HERO) els.name.value = isJa() ? JA_HERO : "Hero";
     els.name.focus();
     // The field starts as "Hero": select it, so typing a name replaces it (the caret sat before
     // it, and "Rin" became "RinHero").
