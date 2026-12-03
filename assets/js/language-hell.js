@@ -10803,9 +10803,32 @@
     unlockAudio();
     readySpell();
   });
+  // Tab stays inside the open card (pause, talk, kana school): past its last button, focus
+  // went on to the HUD buttons hidden behind the card, or off to the page.
+  function trapFocus(e) {
+    if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return false;
+    const card = [els.pause, els.talk, els.kana].filter(function (o) { return o && !o.hidden; })[0];
+    if (!card) return false;
+    const list = Array.prototype.filter.call(
+      card.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
+      function (el) { return !el.disabled && el.getClientRects().length > 0; }
+    );
+    if (!list.length) return false;
+    const i = list.indexOf(document.activeElement);
+    let next = null;
+    if (i < 0) next = e.shiftKey ? list[list.length - 1] : list[0];
+    else if (!e.shiftKey && i === list.length - 1) next = list[0];
+    else if (e.shiftKey && i === 0) next = list[list.length - 1];
+    if (next) {
+      e.preventDefault();
+      next.focus();
+    }
+    return true;
+  }
   window.addEventListener("keydown", function (e) {
     unlockAudio();
     if (peekEl && !peekEl.hidden) hideKanjiPeek();
+    if (trapFocus(e)) return;
     const k = jaKey(e);
     if (k === e.key) onKey(e);
     else if (k) {
