@@ -1424,6 +1424,7 @@
       const r = el("span", "hell-kana-cell-r", e[4].join("・"));
       r.lang = "ja";
       c.appendChild(r);
+      srState(c, st0);
       c.title = meaningOfKanji(e);
       // Tap: hear the word and see its meaning (a phone has no hover title).
       c.addEventListener("click", function () {
@@ -1451,8 +1452,14 @@
     k.lang = "ja";
     b.appendChild(k);
     b.appendChild(el("span", "hell-kana-cell-r", UNIT[u].romaji));
+    srState(b, s);
     b.addEventListener("click", function () { hear(u); });
     return b;
+  }
+  // Green/yellow say learned/learning only by colour: screen readers get it as hidden text.
+  function srState(b, s) {
+    const k = s && s.k ? "kanaRowLearned" : s && s.s ? "kanaCellLearning" : "";
+    if (k) b.appendChild(el("span", "hell-kana-sr", " (" + t(k) + ")"));
   }
 
   function isOpen() {
