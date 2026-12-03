@@ -5,6 +5,8 @@
 // before the bar runs out. The bar gets shorter with the streak; a miss costs 3 seconds. 45 seconds.
 // Pair Up: a memory race. A board of face-down cards, kana and romaji (or hiragana and katakana);
 // a look at them all, then flip two at a time to pair them. Clear as many boards as you can in 90 s.
+// Tile Scramble: a practice word's meaning and its kana as shuffled tiles; tap them in order or type
+// the romaji. A streak adds look-alike decoy tiles. 60 seconds.
 // The pool and scoring helpers run without a page (tools/language-hell-check.mjs loads this
 // file in node); the panel is built only when the school calls attach().
 (function () {
@@ -22,7 +24,9 @@
   const LANES = 5;
   const TWIN_MS = 45000;
   const TWIN_PENALTY = 3000;
-  const GAMES = ["rain", "twins", "pairs"];
+  const GAMES = ["rain", "twins", "pairs", "tiles"];
+  const TILES_MS = 60000;
+  const TILES_MIN = 3;
   const PAIRS_MS = 90000;
   const PAIRS_N = 6;
   const PAIRS_MIN = 4;
@@ -206,6 +210,55 @@
   function pairsPeekMs(board) { return Math.max(700, 1800 - 300 * board); }
   function pairsShowMs(board) { return Math.max(450, 900 - 150 * board); }
 
+  // Tile Scramble. Words (KANA.WORDS: [kana, en, kr]) of two tiles or more, all kana known (or all),
+  // in the chosen script (a word with any katakana counts as katakana).
+  function tilesPool(script, all) {
+    const kana = K();
+    if (!kana) return [];
+    return kana.WORDS.filter(function (w) {
+      const toks = kana.tokens(w[0]);
+      if (toks.length < 2) return false;
+      const kata = /[\u30a1-\u30fa]/.test(w[0]);
+      if (script === "hira" && kata) return false;
+      if (script === "kata" && !kata) return false;
+      return all || toks.every(kana.isKnown);
+    });
+  }
+  // The tiles for one word: its tokens plus decoys (look-alikes of its kana, same script, not in it).
+  function tilesDeal(word, decoys, rnd) {
+    const kana = K();
+    rnd = rnd || Math.random;
+    const toks = kana.tokens(word);
+    const extra = [];
+    shuffle(toks.filter(function (u) { return kana.UNITS[u]; }), rnd).forEach(function (u) {
+      looks(u).forEach(function (c) {
+        if (extra.length < decoys && toks.indexOf(c) < 0 && extra.indexOf(c) < 0 && kana.UNITS[c] && kana.UNITS[c].script === kana.UNITS[u].script) extra.push(c);
+      });
+    });
+    return shuffle(toks.concat(extra), rnd);
+  }
+  function tilesDecoys(streak) { return streak >= 10 ? 2 : streak >= 4 ? 1 : 0; }
+  // How many tokens of toks (from start) the romaji typed covers, by the matcher's finished kana; -1 if it cannot match.
+  function tilesCovered(toks, start, typed) {
+    const rest = toks.slice(start).join("");
+    const rj = R();
+    let done = "";
+    if (rj && rj.matchPrefix) {
+      const m = rj.matchPrefix(rest, typed);
+      if (!m || !m.ok) return -1;
+      done = m.complete ? rest : (m.doneKana || "");
+    } else {
+      return -1;
+    }
+    let n = 0;
+    let len = 0;
+    for (let i = start; i < toks.length && len + toks[i].length <= done.length; i += 1) {
+      len += toks[i].length;
+      n += 1;
+    }
+    return n;
+  }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -290,13 +343,13 @@
     if (disabled) lab.classList.add("is-off");
     return lab;
   }
-  function gameName(id) { return t(id === "twins" ? "kgTwinsName" : id === "pairs" ? "kgPairsName" : "kgRainName"); }
+  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName" }[id] || "kgRainName"); }
 
   function renderMenu() {
     if (!opts.script) opts.script = defaultScript();
     const box = el("div", "hell-kg-menu");
     box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) { opts.game = v; }));
-    box.appendChild(el("p", "hell-kg-how", t(opts.game === "twins" ? "kgTwinsHow" : opts.game === "pairs" ? "kgPairsHow" : "kgRainHow")));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow" }[opts.game] || "kgRainHow")));
     const pairs = opts.game === "pairs";
     if (pairs) box.appendChild(radios(t("kgPairsMode"), "data-kg-mode", [["romaji", t("kgPairsRomaji")], ["kata", t("kgPairsKata")]], opts.mode, function (v) { opts.mode = v; }));
     // Hiragana with katakana always takes both scripts.
@@ -307,11 +360,14 @@
       const muted = !!(host && host.muted && host.muted());
       box.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
     }
-    const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : pool(opts.script, opts.all).length;
-    const few = n < (pairs ? PAIRS_MIN : MIN_POOL);
+    const tiles = opts.game === "tiles";
+    const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : tiles ? tilesPool(opts.script, opts.all).length : pool(opts.script, opts.all).length;
+    const min = pairs ? PAIRS_MIN : tiles ? TILES_MIN : MIN_POOL;
+    const few = n < min;
     box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), pairs ?
-      (few ? t("kgPairsFew", { n: PAIRS_MIN }) : t("kgPairsPool", { n: n })) :
-      (few ? t("kgFew", { n: MIN_POOL }) : t("kgPool", { n: n }))));
+      (few ? t("kgPairsFew", { n: min }) : t("kgPairsPool", { n: n })) : tiles ?
+      (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) :
+      (few ? t("kgFew", { n: min }) : t("kgPool", { n: n }))));
     const b = best(opts.game);
     if (b) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t("kgStart"), start);
@@ -329,7 +385,7 @@
     box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t(r.game === "twins" ? "kgTwinsResult" : r.game === "pairs" ? "kgPairsResult" : "kgResult", { n: r.right, s: r.top, b: r.boards | 0 })));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: r.boards | 0 })));
     if (r.landed.length) {
       const p = el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : "kgMixed") + " ");
       r.landed.forEach(function (u) {
@@ -369,7 +425,8 @@
   }
 
   function start() {
-    if (opts.game === "pairs") startPairs();
+    if (opts.game === "tiles") startTiles();
+    else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
     else startRain();
   }
@@ -1054,6 +1111,287 @@
     finish("pairs", game, why);
   }
 
+  // --- Tile Scramble -------------------------------------------------------------
+  function startTiles() {
+    const words = tilesPool(opts.script, opts.all);
+    if (words.length < TILES_MIN) return;
+    stop();
+    result = null;
+    game = {
+      kind: "tiles", words: words, score: 0, streak: 0, top: 0, right: 0, endAt: now() + TILES_MS,
+      w: null, toks: [], tiles: [], used: [], base: 0, typed: "", misses: 0, last: "", lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: tilesHud, end: endTiles
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      clue: el("p", "hell-kg-clue"),
+      slots: el("div", "hell-kg-slots"),
+      tiles: el("div", "hell-kg-tiles"),
+      input: el("input", "hell-kana-input hell-kg-input"),
+      tip: el("p", "hell-kg-tip"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    root.appendChild(els.clue);
+    els.slots.lang = "ja";
+    els.slots.setAttribute("aria-hidden", "true");
+    root.appendChild(els.slots);
+    els.tiles.setAttribute("role", "group");
+    root.appendChild(els.tiles);
+    const row = el("div", "hell-kg-play");
+    const inp = els.input;
+    inp.type = "text";
+    inp.lang = "en";
+    inp.autocomplete = "off";
+    inp.setAttribute("autocapitalize", "off");
+    inp.setAttribute("autocorrect", "off");
+    inp.spellcheck = false;
+    inp.maxLength = 24;
+    inp.addEventListener("input", tilesInput);
+    row.appendChild(inp);
+    row.appendChild(button("quiz-btn hell-kg-skip", t("kgTilesSkip"), skipWord));
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endTiles("stop"); }));
+    root.appendChild(row);
+    els.tip.setAttribute("aria-live", "polite");
+    root.appendChild(els.tip);
+    els.say.setAttribute("aria-live", "polite");
+    root.appendChild(els.say);
+    tilesHud();
+    nextWord();
+    inp.focus({ preventScroll: true });
+    raf = requestAnimationFrame(tilesTick);
+  }
+
+  function meaning(w) {
+    const l = host && host.lang ? host.lang() : "en";
+    // The jp interface has no Japanese gloss for these words: the English one is the clue there.
+    return l === "kr" ? w[2] : w[1];
+  }
+
+  function nextWord() {
+    const g = game;
+    if (!g || g.ended) return;
+    const list = g.words.filter(function (w) { return w[0] !== g.last; });
+    const w = (list.length ? list : g.words)[Math.floor(Math.random() * (list.length || g.words.length))];
+    g.w = w;
+    g.last = w[0];
+    g.toks = K().tokens(w[0]);
+    g.tiles = tilesDeal(w[0], tilesDecoys(g.streak));
+    g.used = g.tiles.map(function () { return false; });
+    g.base = 0;
+    g.typed = "";
+    g.misses = 0;
+    g.lock = false;
+    els.input.value = "";
+    els.tip.textContent = "";
+    els.clue.textContent = t("kgTilesMeaning", { m: meaning(w) });
+    els.say.textContent = t("kgTilesMeaning", { m: meaning(w) }) + " — " + g.tiles.join(" ");
+    drawTiles();
+    tilesHud();
+  }
+
+  function placed() {
+    const g = game;
+    const c = g.typed ? tilesCovered(g.toks, g.base, g.typed) : 0;
+    return g.base + Math.max(0, c);
+  }
+
+  function drawTiles() {
+    const g = game;
+    const n = placed();
+    // Mark the tiles the typed romaji has used, in order (the first unused tile with each token's text).
+    g.used = g.tiles.map(function () { return false; });
+    for (let i = 0; i < n; i += 1) {
+      const j = g.tiles.findIndex(function (x, k) { return !g.used[k] && x === g.toks[i]; });
+      if (j >= 0) g.used[j] = true;
+    }
+    els.slots.innerHTML = "";
+    g.toks.forEach(function (tk, i) {
+      const sl = el("span", "hell-kg-slot" + (i < n ? " is-on" : ""), i < n ? tk : "");
+      els.slots.appendChild(sl);
+    });
+    const had = els.tiles.contains(document.activeElement);
+    els.tiles.innerHTML = "";
+    els.tiles.setAttribute("aria-label", t("kgTilesPick"));
+    const reveal = g.misses >= 2;
+    g.tiles.forEach(function (tk, i) {
+      const b = button("hell-kg-tile" + (g.used[i] ? " is-used" : ""), "", function () { tapTile(i); });
+      const k = el("span", "hell-kg-kana", tk);
+      k.lang = "ja";
+      b.appendChild(k);
+      // Two misses on a word: each tile shows its romaji.
+      if (reveal) b.appendChild(el("span", "hell-kg-romaji", tileRomaji(tk)));
+      b.disabled = g.used[i];
+      b.setAttribute("aria-label", (i + 1) + ": " + tk + (reveal ? " " + tileRomaji(tk) : ""));
+      b.setAttribute("data-i", String(i));
+      els.tiles.appendChild(b);
+    });
+    if (had) {
+      const next = els.tiles.querySelector(".hell-kg-tile:not([disabled])");
+      if (next) next.focus({ preventScroll: true });
+      else els.input.focus({ preventScroll: true });
+    }
+    els.input.placeholder = t("kgTilesInput");
+    els.input.setAttribute("aria-label", t("kgTilesInput"));
+  }
+
+  function tileRomaji(tk) {
+    const kana = K();
+    if (kana.UNITS[tk]) return kana.romajiOf(tk);
+    return tk === "ー" ? "-" : tk === "っ" || tk === "ッ" ? "(xtu)" : "";
+  }
+
+  function tapTile(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || g.used[i]) return;
+    const n = placed();
+    if (g.tiles[i] === g.toks[n]) {
+      // Tapping starts the romaji over from the next tile.
+      g.base = n + 1;
+      g.typed = "";
+      els.input.value = "";
+      progressWord();
+    } else {
+      wordMiss(g.toks[n], "");
+    }
+  }
+
+  function tilesInput() {
+    const g = game;
+    if (!g || g.ended) return;
+    if (g.lock) {
+      // Typing during the pause after a word: start the next word now and let the keys land in it.
+      const v = els.input.value;
+      const extra = v.indexOf(g.typed) === 0 ? v.slice(g.typed.length) : v;
+      clearTimeout(g.timer);
+      els.slots.classList.remove("is-done");
+      nextWord();
+      els.input.value = extra;
+      if (!extra) return;
+    }
+    const raw = els.input.value.replace(/[Ａ-Ｚａ-ｚ]/g, function (c) {
+      return String.fromCharCode(c.charCodeAt(0) - 0xfee0);
+    }).toLowerCase().replace(/[^a-z'-]/g, "");
+    if (/[ぁ-んァ-ヶ]/.test(els.input.value)) {
+      els.tip.textContent = t("tipIme");
+      els.input.value = g.typed;
+      return;
+    }
+    if (raw.length < g.typed.length) {
+      // Backspace: take it as it is (never below the tiles already placed by tapping).
+      g.typed = raw;
+      drawTiles();
+      return;
+    }
+    let typed = g.typed;
+    for (let i = typed.length; i < raw.length; i += 1) {
+      const next = typed + raw.charAt(i);
+      if (tilesCovered(g.toks, g.base, next) < 0) {
+        const at = placed();
+        let tip = "";
+        const rj = R();
+        if (rj && rj.slipTip) tip = rj.slipTip(g.toks.slice(g.base).join(""), typed, raw.charAt(i));
+        g.typed = typed;
+        els.input.value = typed;
+        wordMiss(g.toks[at], tip);
+        return;
+      }
+      typed = next;
+    }
+    g.typed = typed;
+    els.input.value = typed;
+    progressWord();
+  }
+
+  function progressWord() {
+    const g = game;
+    const n = placed();
+    drawTiles();
+    if (n < g.toks.length) return;
+    // The whole word: points by length, the streak multiplier, and the word's clip (when not muted).
+    g.lock = true;
+    g.right += 1;
+    g.streak += 1;
+    g.top = Math.max(g.top, g.streak);
+    g.score += (10 + 2 * g.toks.length) * mult(g.streak);
+    if (!g.misses) g.toks.forEach(function (u) { if (K().UNITS[u]) g.caught[u] = 1; });
+    els.slots.classList.add("is-done");
+    els.say.textContent = t("kgTilesDone", { w: g.w[0], r: K().wordRomaji(g.w[0]) });
+    if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(K().wordSoundUrl(g.w[0]));
+    else if (host && host.sfx) host.sfx("right");
+    tilesHud();
+    g.timer = setTimeout(function () {
+      if (game !== g || g.ended) return;
+      els.slots.classList.remove("is-done");
+      nextWord();
+    }, 650);
+  }
+
+  function wordMiss(tk, tip) {
+    const g = game;
+    g.streak = 0;
+    g.misses += 1;
+    if (tk && K().UNITS[tk]) {
+      g.slipped[tk] = 1;
+      g.landed[tk] = 1;
+    }
+    els.tip.textContent = tip ? t(tip) : g.misses === 2 ? t("kgTilesReveal") : "";
+    if (host && host.sfx) host.sfx("miss");
+    els.tiles.classList.remove("is-shake");
+    void els.tiles.offsetWidth;
+    els.tiles.classList.add("is-shake");
+    drawTiles();
+    tilesHud();
+  }
+
+  function skipWord() {
+    const g = game;
+    if (!g || g.ended || g.lock) return;
+    g.streak = 0;
+    g.toks.slice(placed()).forEach(function (u) { if (K().UNITS[u]) { g.landed[u] = 1; g.slipped[u] = 1; } });
+    g.lock = true;
+    els.say.textContent = t("kgTilesWas", { w: g.w[0], r: K().wordRomaji(g.w[0]) });
+    els.tip.textContent = t("kgTilesWas", { w: g.w[0], r: K().wordRomaji(g.w[0]) });
+    g.base = g.toks.length;
+    g.typed = "";
+    drawTiles();
+    tilesHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextWord(); }, 1200);
+    els.input.focus({ preventScroll: true });
+  }
+
+  function tilesHud() {
+    if (!game || !els) return;
+    els.score.textContent = t("kgScore", { n: game.score });
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    if (game.w && !game.lock) els.clue.textContent = t("kgTilesMeaning", { m: meaning(game.w) });
+  }
+
+  function tilesTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "tiles") return;
+    const left = g.endAt - (typeof ts === "number" ? ts : now());
+    if (left <= 0) {
+      endTiles("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    raf = requestAnimationFrame(tilesTick);
+  }
+
+  function endTiles(why) {
+    if (!game || game.ended) return;
+    finish("tiles", game, why);
+  }
+
   // --- School hooks -------------------------------------------------------------
   function attach(h, panel) {
     host = h;
@@ -1120,6 +1458,10 @@
     pairsPool: pairsPool,
     pairsDeal: pairsDeal,
     pairsPeekMs: pairsPeekMs,
-    pairsShowMs: pairsShowMs
+    pairsShowMs: pairsShowMs,
+    tilesPool: tilesPool,
+    tilesDeal: tilesDeal,
+    tilesDecoys: tilesDecoys,
+    tilesCovered: tilesCovered
   };
 })();

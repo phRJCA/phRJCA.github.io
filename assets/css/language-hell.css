@@ -3630,3 +3630,121 @@
     font-size: 1.1rem;
   }
 }
+
+/* Tile Scramble (kana school Games tab). */
+.hell-kg-clue {
+  margin: 0;
+  color: var(--accent);
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.hell-kg-slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 2.6rem;
+}
+
+.hell-kg-slot {
+  display: grid;
+  place-items: center;
+  min-width: 2.4rem;
+  height: 2.4rem;
+  padding: 0 0.2rem;
+  border-bottom: 3px solid rgba(255, 255, 255, 0.3);
+  font: 600 1.6rem/1 "Noto Sans JP", sans-serif;
+}
+
+.hell-kg-slot.is-on {
+  border-bottom-color: var(--accent);
+  animation: hell-kg-pop 0.2s ease-out;
+}
+
+.hell-kg-slots.is-done .hell-kg-slot {
+  border-bottom-color: #3fbf5f;
+  color: #8ee08e;
+}
+
+.hell-kg-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.hell-kg-tiles.is-shake {
+  animation: hell-kg-shake 0.3s;
+}
+
+.hell-kg-tile {
+  display: grid;
+  place-items: center;
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: 0.2rem 0.4rem;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: #f1e8d2;
+  color: #1a1208;
+  cursor: pointer;
+}
+
+.hell-kg-tile .hell-kg-kana {
+  font-size: 1.7rem;
+}
+
+.hell-kg-tile:hover,
+.hell-kg-tile:focus-visible {
+  border-color: var(--accent);
+}
+
+.hell-kg-tile.is-used {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.hell-kg-play .hell-kg-skip,
+.hell-kg-play .hell-kg-stop {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-slot.is-on,
+  .hell-kg-tiles.is-shake {
+    animation-duration: 0.01s;
+  }
+}
+
+@media (max-width: 380px) {
+  .hell-kg-clue {
+    font-size: 0.95rem;
+  }
+
+  .hell-kg-slot {
+    min-width: 2rem;
+    height: 2rem;
+    font-size: 1.3rem;
+  }
+
+  .hell-kg-tile {
+    min-width: 2.6rem;
+    min-height: 2.6rem;
+  }
+
+  .hell-kg-tile .hell-kg-kana {
+    font-size: 1.4rem;
+  }
+
+  /* Skip and Stop leave the answer box room on a small phone. */
+  .hell-kg-play {
+    gap: 0.25rem;
+  }
+
+  .hell-kg-play .quiz-btn {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.78rem;
+  }
+}
