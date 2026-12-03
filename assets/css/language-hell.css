@@ -3041,3 +3041,308 @@
     margin-bottom: 0.45rem;
   }
 }
+
+/* Kana school Games tab (language-hell-kana-games.js): Kana Rain. */
+.hell-kana-games[hidden] {
+  display: none;
+}
+
+.hell-kana-games {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .hell-kana-games {
+    grid-column: 1 / -1;
+  }
+}
+
+.hell-kg-menu {
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
+  text-align: center;
+}
+
+.hell-kg-name {
+  margin: 0.2rem 0 0;
+  color: var(--accent);
+  font-size: 1.35rem;
+}
+
+.hell-kg-how {
+  max-width: 30rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.hell-kg-seg {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.hell-kg-opt {
+  min-height: 2.2rem;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: 600 0.85rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  cursor: pointer;
+}
+
+.hell-kg-opt.is-on {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--accent);
+}
+
+.hell-kg-all {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.hell-kg-all input {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.hell-kg-pool,
+.hell-kg-best,
+.hell-kg-credit {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.hell-kg-pool.is-few {
+  color: #f0a070;
+}
+
+.hell-kg-go {
+  min-width: 9rem;
+}
+
+.hell-kg-big-score {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.hell-kg-newbest {
+  margin: 0;
+  color: #ffd45a;
+  font-weight: 700;
+  animation: hell-kg-pop 0.6s ease-out;
+}
+
+.hell-kg-landed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.hell-kg-chip {
+  padding: 0.05rem 0.45rem;
+  border-radius: 6px;
+  background: #f1e8d2;
+  color: #1a1208;
+}
+
+.hell-kg-chip b {
+  font: 600 1rem "Noto Sans JP", sans-serif;
+}
+
+.hell-kg-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.hell-kg-hud {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.hell-kg-streak.is-hot {
+  color: #ffd45a;
+}
+
+.hell-kg-lives {
+  color: #ff6b6b;
+  letter-spacing: 0.1em;
+}
+
+.hell-kg-time.is-low {
+  color: #ff6b6b;
+}
+
+.hell-kg-field {
+  position: relative;
+  /* Short windows keep the input in view: the field gives up height first. */
+  height: clamp(8rem, calc(100vh - 25rem), 15rem);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: linear-gradient(#141a2a, #241a2e 70%, #3a1e22);
+}
+
+.hell-kg-field::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: #ff6b6b;
+  opacity: 0.6;
+}
+
+.hell-kg-field.is-hit {
+  animation: hell-kg-hit 0.35s ease-out;
+}
+
+.hell-kg-drop {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0 0.3rem;
+  border-radius: 8px;
+  background: #f1e8d2;
+  color: #1a1208;
+  font: 600 1.6rem/1 "Noto Sans JP", sans-serif;
+  white-space: nowrap;
+  will-change: transform;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.hell-kg-drop.is-combo {
+  font-size: 1.25rem;
+}
+
+.hell-kg-drop.is-near {
+  box-shadow: 0 0 0 2px #ff6b6b;
+}
+
+.hell-kg-drop.is-aim {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.hell-kg-drop.is-caught {
+  background: #8ee08e;
+  animation: hell-kg-caught 0.38s ease-out forwards;
+}
+
+.hell-kg-drop.is-landed {
+  background: #ff9b9b;
+  font-size: 1rem;
+  animation: hell-kg-fade 1.2s ease-in forwards;
+}
+
+.hell-kg-play {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.hell-kg-play .hell-kg-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hell-kg-input.is-shake {
+  animation: hell-kg-shake 0.3s;
+}
+
+.hell-kg-tip {
+  min-height: 1.1em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+@keyframes hell-kg-caught {
+  to { opacity: 0; transform: translate(-50%, -1rem) scale(1.4); }
+}
+
+@keyframes hell-kg-fade {
+  0%, 60% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes hell-kg-hit {
+  0% { box-shadow: inset 0 0 0 3px #ff6b6b; }
+  100% { box-shadow: inset 0 0 0 0 transparent; }
+}
+
+@keyframes hell-kg-shake {
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+@keyframes hell-kg-pop {
+  0% { transform: scale(0.6); }
+  70% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-drop.is-caught,
+  .hell-kg-drop.is-landed,
+  .hell-kg-field.is-hit,
+  .hell-kg-input.is-shake,
+  .hell-kg-newbest {
+    animation-duration: 0.01s;
+  }
+}
+
+@media (max-width: 380px) {
+  .hell-kg-field {
+    height: clamp(7rem, calc(100vh - 22rem), 10.5rem);
+  }
+
+  .hell-kg-drop {
+    min-width: 2.1rem;
+    height: 2.1rem;
+    font-size: 1.35rem;
+  }
+
+  .hell-kg-name {
+    font-size: 1.1rem;
+  }
+
+  .hell-kg-how {
+    font-size: 0.76rem;
+    line-height: 1.35;
+  }
+
+  .hell-kg-menu {
+    gap: 0.35rem;
+  }
+
+  .hell-kg-opt {
+    min-height: 2rem;
+    padding: 0.2rem 0.6rem;
+  }
+
+  .hell-kg-pool,
+  .hell-kg-best,
+  .hell-kg-all {
+    font-size: 0.8rem;
+  }
+}
