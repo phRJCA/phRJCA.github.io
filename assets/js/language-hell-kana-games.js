@@ -36,9 +36,9 @@
   const TWIN_MS = 45000;
   const TWIN_PENALTY = 2000;
   const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort"];
-  // The games a room can start: the room server (workers/language-hell-rooms) checks the name, and
-  // the one deployed knows these; add the new ones here once it is deployed with them.
-  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles"];
+  // The games a room can start: the room server (workers/language-hell-rooms) checks the name, so
+  // its GAMES must list each of these. Redeploy the worker before a site with new names goes live.
+  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
