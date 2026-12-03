@@ -2356,9 +2356,18 @@
       if (els.panel) b.setAttribute("aria-controls", els.panel.id);
     });
     // The floating note can sit over the tab row on a small phone: a tap puts it away.
-    els.sound.addEventListener("click", function () {
+    els.sound.addEventListener("click", function (e) {
       clearTimeout(flashTimer);
       els.sound.hidden = true;
+      // On a narrow screen the note lies over the tab row: a tap on it also reaches the tab (or
+      // other control) underneath, so nobody has to tap twice.
+      const under = e && e.clientX != null && document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null;
+      const ctl = under && under.closest ? under.closest("button, [role=tab]") : null;
+      if (ctl && root.contains(ctl) && !ctl.disabled) {
+        ctl.click();
+        if (ctl.getAttribute("role") === "tab") ctl.focus({ preventScroll: true });
+        return;
+      }
       focusInput();
     });
     // Screen readers: the answer box reads the meaning, the hint and (kanji) the example with it.
