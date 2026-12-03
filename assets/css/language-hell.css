@@ -2033,6 +2033,41 @@
   width: min(32rem, 100%);
 }
 
+/* The meanings stay folded until asked for, so a new player first sees eight numbers, not a page of text. */
+.hell-stat-list.is-create:not(.show-help) .hell-stat-help {
+  display: none;
+}
+
+.hell-stat-list.is-create:not(.show-help) {
+  gap: 0.3rem 1rem;
+}
+
+.hell-stat-toggle {
+  display: inline-block;
+  margin: -0.4rem 0 0.9rem;
+  padding: 0.35rem 0;
+  min-height: 2rem;
+  border: 0;
+  background: none;
+  color: #d4a017;
+  font: inherit;
+  font-size: 0.8rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.hell-stat-toggle:focus-visible {
+  outline: 2px solid #d4a017;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .hell-stat-toggle {
+    min-height: 44px;
+  }
+}
+
 /* Cards never run past the stage: they scroll instead. */
 .hell-overlay > .hell-card {
   max-height: 100%;

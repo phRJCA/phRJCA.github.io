@@ -10224,14 +10224,17 @@
       titleHow.textContent = "";
       const ol = document.createElement("ol");
       ol.className = "hell-steps";
+      // A phone has no ground to click and no arrow keys: say tap there.
+      const touchWalk = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
       ["howStep1", "howStep2", "howStep3"].forEach(function (key) {
         const li = document.createElement("li");
-        li.textContent = t(key);
+        li.textContent = t(key === "howStep1" && touchWalk ? "howStep1Touch" : key);
         ol.appendChild(li);
       });
       titleHow.appendChild(ol);
     }
     els.create.querySelector(".hell-card-lead").textContent = t("warriorLead");
+    fillStatsToggle();
     els.create.querySelector("h2").textContent = t("warriorTitle");
     els.create.querySelector(".hell-name span").textContent = t("heroName");
     els.dead.querySelector("h2").textContent = t("died");
@@ -10330,6 +10333,23 @@
       add("armor", DATA.shield.ac);
     }
   }
+
+  // Create screen: the eight numbers show at once, their one-line meanings fold behind a toggle.
+  function fillStatsToggle() {
+    const btn = document.getElementById("create-stats-more");
+    if (!btn) return;
+    const open = els.createStats.classList.contains("show-help");
+    btn.textContent = t(open ? "statsLess" : "statsMore");
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  (function () {
+    const btn = document.getElementById("create-stats-more");
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      els.createStats.classList.toggle("show-help");
+      fillStatsToggle();
+    });
+  })();
 
   function charRow(dl, label, value, opts) {
     opts = opts || {};
