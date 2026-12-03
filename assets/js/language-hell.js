@@ -5452,6 +5452,9 @@
   }
   function refreshTutor() {
     const shown = displayOf(tutorLine(), hero.name);
+    // The card's Type button is for the line: with it typed there is nothing left to type.
+    const tutorType = document.getElementById("btn-tutor-type");
+    if (tutorType) tutorType.hidden = tutorStep !== 1 || !(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
     const line = els.tutor.querySelector(".hell-tutor-line");
     line.hidden = tutorStep !== 1;
     if (isKanaLine(shown)) {
@@ -5565,6 +5568,15 @@
     sfx.type();
     if (goalDone(tl, tutorTyped)) {
       tutorStep = 2;
+      // Line done: put the phone keyboard away (it stayed up into town, over the ground the
+      // player taps to follow the arrow) and leave the card's Let's go in focus.
+      if (els.typeIn && document.activeElement === els.typeIn) {
+        setTimeout(function () {
+          els.typeIn.blur();
+          const go = document.getElementById("btn-tutor");
+          if (go && mode === "tutor") go.focus({ preventScroll: true });
+        }, 0);
+      }
       sfx.kill();
       speakLine(displayOf(tutorLine(), hero.name), "warrior");
     }
