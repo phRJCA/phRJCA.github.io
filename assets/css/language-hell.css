@@ -4078,3 +4078,27 @@
     font-size: 0.7rem;
   }
 }
+
+/* Kana school daily goal: a small ring and "3/10" beside the count. Quiet: muted until met. */
+.hell-kana-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.hell-kana-goal-ring {
+  width: 0.95rem;
+  height: 0.95rem;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) var(--goal, 0%), rgba(255, 255, 255, 0.14) 0);
+  -webkit-mask: radial-gradient(circle, transparent 0.25rem, #000 0.26rem);
+  mask: radial-gradient(circle, transparent 0.25rem, #000 0.26rem);
+}
+
+.hell-kana-goal.is-done {
+  color: var(--accent);
+}

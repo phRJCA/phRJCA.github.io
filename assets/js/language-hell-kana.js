@@ -124,7 +124,8 @@
   }
 
   // hero.kana = { v: 1, u: highest unlocked row, p: { kana: { b: box, d: due ms, k: learned, s: seen, r: right, w: wrong } },
-  //   w: { practice word: right answers }, wm: { practice word: misses } (wm since kana-school r20; older saves have none) }
+  //   w: { practice word: right answers }, wm: { practice word: misses } (wm since kana-school r20; older saves have none),
+  //   dg: daily goal { d: local day "YYYY-MM-DD", n: answers that day, s: day streak, l: last day the goal was met } (r21) }
   function data(h) {
     h = h || hero();
     if (!h) return null;
@@ -906,6 +907,56 @@
     focusInput();
   }
 
+  // --- Daily goal (gentle): right answers in lessons, reviews and the Words tab count toward a small
+  // goal for the local day, and days the goal is met in a row make a streak. Nothing locks or nags:
+  // a missed day only starts the streak over. Listen, Trouble spots and the games stay outside it.
+  const GOAL = 10;
+  function dayKey(ms, back) {
+    const x = new Date(ms);
+    const y = new Date(x.getFullYear(), x.getMonth(), x.getDate() - (back | 0));
+    const pad = function (v) { return (v < 10 ? "0" : "") + v; };
+    return y.getFullYear() + "-" + pad(y.getMonth() + 1) + "-" + pad(y.getDate());
+  }
+  function goalState() {
+    const d = data();
+    if (!d) return null;
+    if (!d.dg || typeof d.dg !== "object") d.dg = { d: "", n: 0, s: 0, l: "" };
+    const today = dayKey(now());
+    if (d.dg.d !== today) {
+      d.dg.d = today;
+      d.dg.n = 0;
+    }
+    return d.dg;
+  }
+  // The streak shown: still alive when the goal was met today or yesterday.
+  function goalView() {
+    const g = goalState();
+    if (!g) return { n: 0, m: GOAL, s: 0, done: false };
+    const n = now();
+    const alive = g.l === dayKey(n) || g.l === dayKey(n, 1);
+    return { n: Math.min(g.n | 0, GOAL), m: GOAL, s: alive ? g.s | 0 : 0, done: g.l === dayKey(n) };
+  }
+  function goalTick() {
+    const g = goalState();
+    if (!g) return;
+    g.n = (g.n | 0) + 1;
+    if (g.n === GOAL && g.l !== g.d) {
+      g.s = g.l === dayKey(now(), 1) ? (g.s | 0) + 1 : 1;
+      g.l = g.d;
+      if (els) flash(t("kanaGoalDone", { m: GOAL, s: g.s }), 3600);
+    }
+  }
+  function renderGoal() {
+    if (!els.goal) return;
+    const v = goalView();
+    els.goal.style.setProperty("--goal", (100 * v.n / v.m).toFixed(1) + "%");
+    els.goal.classList.toggle("is-done", v.done);
+    els.goalText.textContent = v.n + "/" + v.m + (v.s > 1 ? " · " + t("kanaStreak", { s: v.s }) : "");
+    const label = t("kanaGoal", { n: v.n, m: v.m }) + (v.s > 0 ? ". " + t("kanaStreak", { s: v.s }) : "");
+    els.goal.title = label;
+    els.goal.setAttribute("aria-label", label);
+  }
+
   // --- Trouble spots: the kana and kanji words missed most in review, practised in one go -------
   // Practice only (no review box moves, so floor locks stay as they are). Practice words keep no
   // miss count (hero.kana.w counts right answers), so the list is kana and kanji words.
@@ -1236,6 +1287,7 @@
     if (!Object.prototype.hasOwnProperty.call(d.w, drill.cur)) d.w[drill.cur] = 0;
     if (ok) {
       if (!drill.missed) d.w[drill.cur] = (d.w[drill.cur] | 0) + 1;
+      goalTick();
       drill.state = "right";
       if (host && host.sfx) host.sfx("right");
       if (host && host.save) host.save();
@@ -1390,6 +1442,7 @@
         }
         s.d = n + INTERVAL[s.b];
       }
+      goalTick();
       drill.state = "right";
       if (host && host.sfx) host.sfx("right");
     } else {
@@ -1712,6 +1765,7 @@
     els.title.textContent = t("kanaTitle");
     if (els.tabs[0]) els.tabs[0].parentNode.setAttribute("aria-label", t("kanaTitle"));
     els.count.textContent = t("kanaCount", { n: p.learned, m: p.total });
+    renderGoal();
     if (els.bar) {
       // Learned kana fill the bar; kana being learned show as a lighter part after it.
       const part = ALL.filter(function (u) { const s = peek(u); return s && s.s && !s.k; }).length;
@@ -2261,6 +2315,15 @@
     if (count) count.parentNode.insertBefore(els.test, count);
     else els.drill.insertBefore(els.test, els.drill.firstChild);
     els.test.addEventListener("click", function () { startTest(els.test.getAttribute("data-kind")); });
+    // Daily goal: a small ring and "3/10" beside the count (role img: one label says it all).
+    els.goal = document.createElement("span");
+    els.goal.className = "hell-kana-goal";
+    els.goal.setAttribute("role", "img");
+    els.goal.appendChild(document.createElement("span")).className = "hell-kana-goal-ring";
+    els.goalText = els.goal.appendChild(document.createElement("span"));
+    els.goalText.className = "hell-kana-goal-n";
+    els.goalText.setAttribute("aria-hidden", "true");
+    if (count) count.parentNode.insertBefore(els.goal, count);
     // Test passed or failed: go on (Enter in the box did this; a phone has no Enter to press).
     els.goOn = document.createElement("button");
     els.goOn.type = "button";
@@ -2529,6 +2592,8 @@
     TEST_SENT: TEST_SENT,
     TEST_MAX: TEST_MAX,
     troubleList: troubleList,
+    dayKey: dayKey,
+    GOAL: GOAL,
     recap: recap,
     isKnown: isKnown,
     knowsLine: knowsLine,

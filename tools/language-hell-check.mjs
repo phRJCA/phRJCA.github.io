@@ -367,6 +367,13 @@ if (DATA_JA && DATA_JA.talks) {
     check(extUnits.every((u) => KANA.UNITS[u].hira === ""), "kana extended: no hiragana twin expected");
     check(KANA.tokens("ファン").join("|") === "ファ|ン" && KANA.tokens("パーティー").join("|") === "パ|ー|ティ|ー", `kana extended: tokens split ${KANA.tokens("ファン").join("|")} / ${KANA.tokens("パーティー").join("|")}`);
   }
+  // Daily goal: local-day keys roll over months and years (the streak compares today with yesterday).
+  {
+    const jan1 = new Date(2027, 0, 1, 9).getTime();
+    check(KANA.dayKey(jan1) === "2027-01-01" && KANA.dayKey(jan1, 1) === "2026-12-31", `kana goal: dayKey ${KANA.dayKey(jan1)} / ${KANA.dayKey(jan1, 1)}`);
+    check(KANA.dayKey(new Date(2028, 2, 1, 0, 5).getTime(), 1) === "2028-02-29", "kana goal: dayKey misses the leap day");
+    check(KANA.GOAL >= 5 && KANA.GOAL <= 20, `kana goal: ${KANA.GOAL} a day is not gentle`);
+  }
   // Practice words: every kana is taught, the shown answer is accepted, meanings exist.
   const words = new Set();
   for (const [w, en, kr] of KANA.WORDS) {
