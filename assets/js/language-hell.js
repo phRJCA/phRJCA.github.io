@@ -2594,7 +2594,19 @@
     }
     hero.dlvl = dlvl;
     hero.seed = seed != null ? (hero.seed || used) : hero.seed;
-    const tile = at === "up" ? level.up : (at === "down" ? level.down : level.up);
+    const stair = at === "up" ? level.up : (at === "down" ? level.down : level.up);
+    // Arrive beside the stairs, on the floor tile in front of them where there is one: on
+    // the stair tile itself the hero stood half inside the stair block.
+    let tile = stair;
+    const beside = [[1, 1], [1, 0], [0, 1], [-1, 1], [1, -1], [-1, 0], [0, -1], [-1, -1]];
+    for (let i = 0; i < beside.length; i += 1) {
+      const bx = stair.x + beside[i][0];
+      const by = stair.y + beside[i][1];
+      if (by < 0 || bx < 0 || by >= level.h || bx >= level.w) continue;
+      if (level.kind[by][bx] !== KIND.floor || monsterAt(bx, by) || objectAt(bx, by)) continue;
+      tile = { x: bx, y: by };
+      break;
+    }
     hero.moving = false;
     path = [];
     pendingTalk = null;
@@ -4931,7 +4943,14 @@
     const meaning = els.tutor.querySelector(".hell-tutor-meaning");
     const showMeaning = tutorStep === 1 && lang() !== "en";
     meaning.hidden = !showMeaning;
-    meaning.textContent = showMeaning ? t("tutorMeaning", { name: hero.name }) : "";
+    meaning.textContent = "";
+    if (showMeaning) {
+      // The quieter meaning style, as on Japanese lines: in yellow it read like the line to type.
+      const g = document.createElement("span");
+      g.className = "hell-tutor-gloss";
+      g.textContent = t("tutorMeaning", { name: hero.name });
+      meaning.appendChild(g);
+    }
     const note = els.tutor.querySelector(".hell-tutor-note");
     note.hidden = tutorStep !== 1;
     note.textContent = t("tutorNote");
@@ -6625,13 +6644,21 @@
   // hero is close, a second pill says how to talk (click, not type).
   function drawNpcLabel(n) {
     const s = screenOf(n.x, n.y);
+    // The view's left and right edges in these (pre-zoom) coordinates.
+    const half = canvas.width / (2 * zoom);
+    const lo = canvas.width / 2 - half;
+    const hi = canvas.width / 2 + half;
     function pill(text, y, color, font) {
       ctx.font = font;
       const w = ctx.measureText(text).width + 10;
+      // An NPC near the edge of a narrow (phone) view kept its name half off the stage
+      // ("録者"): slide the pill inside while the NPC itself is on screen.
+      let x = s.x;
+      if (s.x >= lo && s.x <= hi && hi - lo > w + 4) x = Math.min(hi - w / 2 - 2, Math.max(lo + w / 2 + 2, s.x));
       ctx.fillStyle = "rgba(8,8,12,0.66)";
-      ctx.fillRect(s.x - w / 2, y - 10, w, 13);
+      ctx.fillRect(x - w / 2, y - 10, w, 13);
       ctx.fillStyle = color;
-      ctx.fillText(text, s.x, y);
+      ctx.fillText(text, x, y);
     }
     ctx.textAlign = "center";
     const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
