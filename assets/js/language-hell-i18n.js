@@ -75,6 +75,10 @@ window.LANGUAGE_HELL_I18N = {
       tipNn: "Tip: before a vowel or y, type ん as nn or n' (きんようび is kin'youbi).",
       tipTsu: "Tip: small っ doubles the next letter: がっこう is gakkou, まっちゃ is matcha.",
       tipLong: "Tip: the long mark ー is typed with - or its vowel again (コーヒー is ko-hi- or koohii).",
+      tipNnNa: "Tip: ん before な, に, ぬ, ね or の is typed nn: こんにちは is konnichiwa.",
+      tipOu: "Tip: a long o is written with う and typed ou: どうも is doumo, とうきょう is toukyou.",
+      tipEi: "Tip: a long e is often written with い and typed ei: せんせい is sensei.",
+      tipIme: "Tip: turn off Japanese input (IME) and type romaji with plain letters: ka for か.",
       romajiLabel: "Romaji hints",
       romajiHelp: "Romaji under Japanese lines. Auto: only while a line has kana you have not learned at the Scribe's school. Always or Off to choose yourself.",
       romajiAuto: "Auto",
@@ -356,6 +360,10 @@ window.LANGUAGE_HELL_I18N = {
       emptyPage: "Empty",
       simplifyHelp: "The target's current phrase becomes the shortest one it knows.",
       bestiary: "Bestiary",
+      // Phone button band (<=560 px): short labels so the five buttons fit on one row.
+      characterShort: "Stats",
+      inventoryShort: "Items",
+      spellbookShort: "Spells",
       bestiaryEmpty: "No enemies recorded yet. Every enemy line you meet in the cathedral is saved here, so you can read it and hear it again."
     },
     jp: {
@@ -430,6 +438,10 @@ window.LANGUAGE_HELL_I18N = {
       tipNn: "ヒント：母音や y の前の ん は nn か n' で打ちます（きんようび = kin'youbi）。",
       tipTsu: "ヒント：小さい っ は次の子音を2回打ちます（がっこう = gakkou、まっちゃ = matcha）。",
       tipLong: "ヒント：のばす ー は - か、前の母音をもう一度打ちます（コーヒー = ko-hi- / koohii）。",
+      tipNnNa: "ヒント：な・に・ぬ・ね・の の前の ん は nn と打ちます（こんにちは = konnichiwa）。",
+      tipOu: "ヒント：のばす「お」は う と書いて ou と打ちます（どうも = doumo、とうきょう = toukyou）。",
+      tipEi: "ヒント：のばす「え」は い と書くことが多く、ei と打ちます（せんせい = sensei）。",
+      tipIme: "ヒント：日本語入力（IME）をオフにして、半角のローマ字で打ちます（か = ka）。",
       romajiLabel: "ローマ字ヒント",
       romajiHelp: "日本語の文の下にローマ字を出します。自動：書記のかな教室でまだ覚えていないかながある文だけ。常に表示・オフも選べます。",
       romajiAuto: "自動",
@@ -711,6 +723,10 @@ window.LANGUAGE_HELL_I18N = {
       emptyPage: "空",
       simplifyHelp: "対象の今のセリフを、知っている最も短いセリフに変える。",
       bestiary: "図鑑",
+      // Phone button band (<=560 px): short labels so the five buttons fit on one row.
+      characterShort: "ステータス",
+      inventoryShort: "持ち物",
+      spellbookShort: "魔導書",
       bestiaryEmpty: "まだ敵を記録していない。聖堂で出会った敵のセリフはここに保存され、読み返したり聞き直したりできる。"
     },
     kr: {
@@ -785,6 +801,10 @@ window.LANGUAGE_HELL_I18N = {
       tipNn: "팁: 모음이나 y 앞의 ん은 nn 또는 n'로 입력해요 (きんようび = kin'youbi).",
       tipTsu: "팁: 작은 っ는 다음 자음을 두 번 입력해요 (がっこう = gakkou, まっちゃ = matcha).",
       tipLong: "팁: 장음 ー는 - 또는 앞 모음을 한 번 더 입력해요 (コーヒー = ko-hi- / koohii).",
+      tipNnNa: "팁: な・に・ぬ・ね・の 앞의 ん은 nn으로 입력해요 (こんにちは = konnichiwa).",
+      tipOu: "팁: 긴 오 소리는 う로 쓰고 ou로 입력해요 (どうも = doumo, とうきょう = toukyou).",
+      tipEi: "팁: 긴 에 소리는 보통 い로 쓰고 ei로 입력해요 (せんせい = sensei).",
+      tipIme: "팁: 일본어 입력기(IME)를 끄고 영문 로마자로 입력해요 (か = ka).",
       romajiLabel: "로마자 힌트",
       romajiHelp: "일본어 문장 아래에 로마자를 보여 줘요. 자동: 서기의 가나 교실에서 아직 익히지 않은 가나가 있는 문장만. 항상·끄기도 고를 수 있어요.",
       romajiAuto: "자동",
@@ -1066,6 +1086,10 @@ window.LANGUAGE_HELL_I18N = {
       emptyPage: "빈 칸",
       simplifyHelp: "대상의 지금 대사를 아는 말 중 가장 짧은 것으로 바꿉니다.",
       bestiary: "도감",
+      // Phone button band (<=560 px): short labels so the five buttons fit on one row.
+      characterShort: "능력치",
+      inventoryShort: "소지품",
+      spellbookShort: "마법서",
       bestiaryEmpty: "아직 기록한 적이 없습니다. 대성당에서 만난 적의 대사는 여기에 저장되어 다시 읽고 들을 수 있습니다."
     }
   },

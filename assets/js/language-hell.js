@@ -115,6 +115,7 @@
   let run = newRun();
   let tutorStep = 0;
   let tutorTyped = "";
+  let tutorTip = "";
   // Wrong-key flash on the targeted label (null target = the nearest labels).
   let missFlash = 0;
   let keyBusyShown = false;
@@ -139,8 +140,9 @@
   let spellGoal = "";
   // A kana line ending in ん completes on a single "n"; swallow the second n of "nn".
   let swallowN = false;
-  // That second n also started a line beginning with n (な, に...): if the next key then
-  // misses, it was the IME-style "nn" after all and is dropped.
+  // That second n also started a line beginning with n (な, に...): if a later key of that line
+  // misses (ありがとう typed as "nari..." after "na" matched a な line), it was the IME-style
+  // "nn" after all: it is dropped and the letters after it are read as a fresh start.
   let extraN = false;
   let toastTimer = 0;
   // A panel key (I, C, B, L, M, Z) this soon after another letter is typing, not a shortcut.
@@ -1437,9 +1439,14 @@
     if (i < 0) return "";
     return trimmed.slice(0, i + 1);
   }
+  // Kana lines are typed without spaces: drop back to the start of the line's current word instead.
+  function dropTypedWord(raw, s) {
+    return raw && isKanaLine(raw) ? ROMAJI.dropWord(lineOf(raw, hero.name), s) : dropLastWord(s);
+  }
   function interruptTyped() {
-    typed = dropLastWord(typed);
-    chant = dropLastWord(chant);
+    const on = target || objTarget;
+    typed = dropTypedWord(on && on.raw, typed);
+    chant = dropTypedWord(spellGoal, chant);
     if (target) target.typed = typed;
     if (objTarget) objTarget.typed = typed;
   }
@@ -2025,18 +2032,27 @@
     const e = jaEntry(raw);
     if (e && e.romaji) {
       const data = lineOf(e.romaji, hero && hero.name);
-      if (romajiLetters(data) === romajiLetters(said)) return data;
+      // Compare with the name's own ' and - left out (Ann-Marie): the matcher skips them, so they
+      // never show in its romaji, while "-" elsewhere is the long mark ー in both.
+      const bare = lineOf(e.romaji, hero && hero.name.replace(/[-']/g, ""));
+      if (romajiLetters(bare) === romajiLetters(said)) return data;
     }
     return said;
   }
   // The part of hint (romajiOf) already typed: as many letters as the typed kana spell.
+  // A "-" in the hint that the done romaji has not got there is a name's hyphen (skipped by the
+  // matcher), not ー: step over it.
   function romajiDoneIn(hint, raw, typedText) {
     if (!hint || !typedText) return "";
     const done = romajiLetters(ROMAJI.romajiDone(lineOf(raw, hero && hero.name), typedText, { particles: true }));
     if (!done) return "";
     let n = 0;
     let i = 0;
-    for (; i < hint.length && n < done.length; i += 1) if (/[a-z-]/i.test(hint.charAt(i))) n += 1;
+    for (; i < hint.length && n < done.length; i += 1) {
+      const c = hint.charAt(i).toLowerCase();
+      if (c === "-" && done.charAt(n) !== "-") continue;
+      if (/[a-z-]/.test(c)) n += 1;
+    }
     return hint.slice(0, i);
   }
   // Romaji on fight, object and tutor labels, by the Romaji hints setting (romajiMode).
@@ -4075,7 +4091,9 @@
   function showGreeting(key) {
     const g = townGreeting(key);
     els.talkBody.innerHTML = rubyHtml(lineOf(g.raw, hero && hero.name));
-    if (isKanaLine(g.raw)) {
+    // Only a study line gets help: in the jp UI with English study the greeting is UI
+    // text, and its romaji (kanji skipped) read as nonsense ("shiihairukai").
+    if (isJa() && isKanaLine(g.raw)) {
       const bits = [helpRomaji(g.raw), hintMode !== "off" ? glossOf(g.raw) : ""].filter(Boolean);
       if (bits.length) {
         const hint = document.createElement("span");
@@ -4548,18 +4566,26 @@
     if (l === "en") return "";
     return (GLOSS[raw] && GLOSS[raw][l]) || "";
   }
-  // First wrong key at a tricky kana (ん before a vowel, small っ, ー): explain it once per visit.
+  // First wrong key at a tricky kana (ん before a vowel or y, ん before な-row, small っ, ー): explain it
+  // once per visit. Fights and the tutorial.
   const kanaTipsShown = {};
-  function kanaTip(o, typedText) {
+  function kanaTip(o, typedText, ch) {
     if (!o || !isKanaLine(o.raw)) return;
     const sp = kanaSplit(lineOf(o.raw, hero.name), typedText);
+    // The vowel of the last kana typed: a long o (おう) or e (えい) written with a kana.
+    const pv = sp.pending ? "" : ROMAJI.toRomaji(sp.done).replace(/[^a-z]/g, "").slice(-1);
     let key = "";
     if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
+    else if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[なにぬねのナニヌネノ]/.test(sp.next)) key = "tipNnNa";
     else if (/^[っッ]/.test(sp.next)) key = "tipTsu";
     else if (sp.next === "ー") key = "tipLong";
+    else if (ch && sp.next === "う" && pv === "o" && ch !== "u") key = "tipOu";
+    else if (ch && sp.next === "い" && pv === "e" && ch !== "i") key = "tipEi";
     if (!key || kanaTipsShown[key]) return;
     kanaTipsShown[key] = true;
-    toast(t(key));
+    // The tutorial card covers the toast: it shows the tip in its own note instead.
+    if (mode === "tutor") tutorTip = key;
+    else toast(t(key));
   }
   // Where a wrong key landed: the letter index for English, the kana index for Japanese.
   function missPos(mon, typedText) {
@@ -4961,7 +4987,7 @@
       }
       const jn = els.tutor.querySelector(".hell-tutor-note");
       jn.hidden = tutorStep !== 1;
-      jn.textContent = t("tutorNote");
+      jn.textContent = tutorTip ? t(tutorTip) : t("tutorNote");
       applyLabels();
       return;
     }
@@ -5015,6 +5041,10 @@
     if (!goalOk(tl, next)) {
       sfx.miss();
       tutorMissFlash();
+      if (tutorTyped) {
+        kanaTip(tl, tutorTyped, e.key.toLowerCase());
+        if (tutorTip) refreshTutor();
+      }
       return;
     }
     tutorTyped = next;
@@ -5063,7 +5093,7 @@
       const typing =
         e.key === "Backspace" ||
         e.key === "Enter" ||
-        (e.key.length === 1 && /[a-zA-Z' ]/.test(e.key));
+        (e.key.length === 1 && /[a-zA-Z' -]/.test(e.key));
       if (typing) toast(t("stunned"));
       return;
     }
@@ -5102,7 +5132,7 @@
         if (!nearestPrefix("n") && !nearestObject("n")) return;
         extraN = true;
       }
-    } else if (extraN && typed !== "n") extraN = false;
+    } else if (extraN && !typed) extraN = false;
     if (!casting && typed === "" && !inBurst) {
       if (ch === "z" && !nearestPrefix("z") && !nearestObject("z")) {
         cycleZoom(e.shiftKey ? 1 : -1);
@@ -5152,18 +5182,22 @@
     }
     let mon = nearestPrefix(ch);
     let obj = mon ? null : nearestObject(ch);
-    if (!mon && !obj && extraN && typed === "n") {
-      // "nn" ended the last line: forget the second n and read this key as a fresh start.
+    if (!mon && !obj && extraN && typed.charAt(0) === "n") {
+      // "nn" ended the last line: forget the second n and read the rest as a fresh start.
       extraN = false;
-      if (target) target.typed = "";
-      if (objTarget) objTarget.typed = "";
-      typed = "";
+      const was = typed;
+      typed = typed.slice(1);
       mon = nearestPrefix(ch);
       obj = mon ? null : nearestObject(ch);
+      if (mon || obj) {
+        if (target) target.typed = "";
+        if (objTarget) objTarget.typed = "";
+        if (mon && mon !== target && typed) lockOn(mon);
+      } else typed = was;
     }
     if (!mon && !obj) {
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
-      if (target && typed) kanaTip(target, typed);
+      if (target && typed) kanaTip(target, typed, ch);
       if (target && typed && monsters.indexOf(target) >= 0) kanjiSlip(target, typed);
       if (target) target.hurt = 0.12;
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
@@ -5206,6 +5240,26 @@
       swallowN = endsOnSingleN(obj.raw, typed);
       openObject(obj);
     }
+  }
+  // Studying Japanese with a Japanese input method (IME) still on: full-width letters (ａ) are read
+  // as plain ones, and keys the IME takes (e.key "Process") or turns into kana are dropped with a
+  // one-time tip to type romaji, instead of doing nothing silently.
+  let imeTipShown = false;
+  function jaKey(e) {
+    const k = e.key;
+    if (!k || !isJa() || (mode !== "play" && mode !== "tutor")) return k;
+    if (k.length === 1) {
+      const c = k.charCodeAt(0);
+      if ((c >= 0xff21 && c <= 0xff3a) || (c >= 0xff41 && c <= 0xff5a)) return String.fromCharCode(c - 0xfee0);
+      if (k === "－" || k === "ー") return "-";
+      if (k === "　") return " ";
+      if (!/[ぁ-ヺ]/.test(k)) return k;
+    } else if (k !== "Process") return k;
+    if (!imeTipShown) {
+      imeTipShown = true;
+      toast(t("tipIme"));
+    }
+    return "";
   }
   // A line ending in ん finishes on a single "n"; the "n" or "'" a learner adds out of habit
   // (nn / n') right after is swallowed instead of missing or starting a new line.
@@ -6678,23 +6732,72 @@
   }
 
   // NPC name on a dark pill so it reads over grass, roofs and other labels; when the
-  // hero is close, a second pill says how to talk (click, not type).
-  function drawNpcLabel(n) {
+  // hero is close, a second pill says how to talk (click, not type). The pills stay on
+  // the canvas and step up above the HUD (orbs and belt, side buttons, top info, minimap)
+  // so an NPC near the stage edge keeps a readable name.
+  function npcHudBoxes() {
+    const out = [];
+    // World labels draw under render()'s zoom about the canvas centre: map canvas pixels
+    // into that space.
+    const crect = canvas.getBoundingClientRect();
+    const f = canvas.width / Math.max(1, crect.width);
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    const box = function (x, y, w, h) {
+      return { x: cx + (x - cx) / zoom, y: cy + (y - cy) / zoom, w: w / zoom, h: h / zoom };
+    };
+    out.view = box(0, 0, canvas.width, canvas.height);
+    if (els.hud.hidden) return out;
+    [".hell-panel", ".hell-spell-wrap", ".hell-top", ".hell-view"].forEach(function (sel) {
+      const el = document.querySelector(sel);
+      if (!el || el.hidden) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      out.push(box((r.left - crect.left) * f, (r.top - crect.top) * f, r.width * f, r.height * f));
+    });
+    if (miniMap) out.push(box(miniMap.x0 - 6, miniMap.y0 - 6, miniMap.size + 12, miniMap.size + 12));
+    return out;
+  }
+
+  function drawNpcLabel(n, hud) {
     const s = screenOf(n.x, n.y);
-    function pill(text, y, color, font) {
+    const nameFont = "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    const hintFont = "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
+    const name = t(n.id + "Name") + badge;
+    const near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
+    ctx.font = nameFont;
+    let w = ctx.measureText(name).width + 10;
+    if (near) {
+      ctx.font = hintFont;
+      w = Math.max(w, ctx.measureText(t("talkHint")).width + 10);
+    }
+    // The group's box: name pill from y-18 to y-5, the talk pill 15 px above it.
+    const view = hud && hud.view ? hud.view : { x: 0, w: canvas.width };
+    let x = Math.max(view.x + w / 2 + 3, Math.min(view.x + view.w - w / 2 - 3, s.x));
+    let y = s.y - 8;
+    const top = function () { return y - (near ? 33 : 18); };
+    // Two passes: stepping above the belt can land on the side buttons.
+    for (let pass = 0; pass < 2; pass += 1) {
+      (hud || []).forEach(function (r) {
+        if (x + w / 2 <= r.x || x - w / 2 >= r.x + r.w) return;
+        if (y + 5 <= r.y || top() >= r.y + r.h) return;
+        // Above the box when there is room, else below it (the top info, the minimap).
+        if (r.y - (y + 5 - top()) - 3 >= hud.view.y) y = r.y - 8;
+        else y = r.y + r.h + (near ? 33 : 18) + 3;
+      });
+    }
+    function pill(text, py, color, font) {
       ctx.font = font;
-      const w = ctx.measureText(text).width + 10;
+      const pw = ctx.measureText(text).width + 10;
       ctx.fillStyle = "rgba(8,8,12,0.66)";
-      ctx.fillRect(s.x - w / 2, y - 10, w, 13);
+      ctx.fillRect(x - pw / 2, py - 10, pw, 13);
       ctx.fillStyle = color;
-      ctx.fillText(text, s.x, y);
+      ctx.fillText(text, x, py);
     }
     ctx.textAlign = "center";
-    const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
-    pill(t(n.id + "Name") + badge, s.y - 8, "#f5e6c8", "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
-    if (chebyshev(hero.x, hero.y, n.x, n.y) <= 2) {
-      pill(t("talkHint"), s.y - 23, "#6ee7c5", "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
-    }
+    pill(name, y, "#f5e6c8", nameFont);
+    if (near) pill(t("talkHint"), y - 15, "#6ee7c5", hintFont);
   }
 
   function drawWorldLabels() {
@@ -6703,7 +6806,8 @@
       level.buildings.forEach(drawTownBuildingLabel);
     }
     if (level.npcs) {
-      level.npcs.forEach(drawNpcLabel);
+      const hud = npcHudBoxes();
+      level.npcs.forEach(function (n) { drawNpcLabel(n, hud); });
     }
   }
 
@@ -9007,6 +9111,18 @@
       const my1 = miniMap.y0 + miniMap.size + pad;
       if (ax > mx0 && ax < mx1 && ay < my1) ay = my1;
     }
+    // Likewise the floor/level/gold box in the top-left corner (a phone's stage is narrow
+    // enough that an arrow pointing up lands on it).
+    const topEl = document.querySelector(".hell-top");
+    if (topEl && !els.hud.hidden) {
+      const tr = topEl.getBoundingClientRect();
+      if (tr.width && tr.height) {
+        const pad = 22 * s;
+        const tx1 = (tr.right - rect.left) * s + pad;
+        const ty1 = (tr.bottom - rect.top) * s + pad;
+        if (ax - 40 * s < tx1 && ay < ty1) ay = ty1; // 40: the arrow or its label
+      }
+    }
     ctx.save();
     ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     const tw = ctx.measureText(label).width + 14 * s;
@@ -9271,13 +9387,15 @@
     els.spell.textContent = t("simplify") + "  " + T.manaCostSimplify;
     els.spell.disabled = !!(hero && hero.dlvl === 0);
     els.spell.classList.toggle("is-off", !!(hero && hero.dlvl === 0));
-    els.charBtn.textContent = hero.points > 0 ? t("character") + " +" + hero.points : t("character");
+    // A phone's button band fits one row only with short labels (en "Character" wraps it).
+    const short = window.matchMedia && window.matchMedia("(max-width: 560px)").matches ? "Short" : "";
+    els.charBtn.textContent = t("character" + short) + (hero.points > 0 ? " +" + hero.points : "");
     els.charBtn.title = t("character") + " (C)";
     els.charBtn.classList.toggle("has-points", hero.points > 0);
-    els.invBtn.textContent = t("inventory");
+    els.invBtn.textContent = t("inventory" + short);
     els.invBtn.title = t("inventory") + " (I)";
     if (els.bookBtn) {
-      els.bookBtn.textContent = t("spellbook");
+      els.bookBtn.textContent = t("spellbook" + short);
       els.bookBtn.title = t("spellbook") + " (B)";
     }
     if (els.bestiaryBtn) {
@@ -10506,7 +10624,14 @@
   window.addEventListener("keydown", function (e) {
     unlockAudio();
     if (peekEl && !peekEl.hidden) hideKanjiPeek();
-    onKey(e);
+    const k = jaKey(e);
+    if (k === e.key) onKey(e);
+    else if (k) {
+      onKey({
+        key: k, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, repeat: e.repeat,
+        preventDefault: function () { e.preventDefault(); }
+      });
+    }
   });
   window.addEventListener("blur", function () {
     if (mode === "play") hold = false;
