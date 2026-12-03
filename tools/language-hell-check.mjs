@@ -347,6 +347,18 @@ if (DATA_JA && DATA_JA.talks) {
     const lone = GAMES.target([{ u: "ん", y: 0.1 }], "n");
     check(lone.hit && !lone.wait, 'kana rain: "n" with only ん on screen should catch it at once');
     check(!GAMES.target([{ u: "し", y: 0.1 }], "x").ok, 'kana rain: "x" for し should be a miss');
+    // ん is n only (never m), and a wrong key gets the matcher's tip, a first key included.
+    check(GAMES.judge("ん", "m") === "", 'kana rain: "m" should not catch ん');
+    check(!GAMES.target([{ u: "ん", y: 0.1 }], "m").ok, 'kana rain: "m" for a lone ん should be a miss');
+    const tipOf = (drops, typed, ch) => GAMES.slipTipFor(drops.map((u, i) => ({ u, y: i / 10 })), typed, ch);
+    check(tipOf(["ん"], "", "m") === "tipNm", `kana rain: "m" for ん should get tipNm (got "${tipOf(["ん"], "", "m")}")`);
+    check(tipOf(["し", "ん"], "", "m") === "tipNm", "kana rain: the ん tip should be found past a kana the key was not aimed at");
+    check(tipOf(["きゃ"], "ki", "a") === "tipYa", `kana rain: "kia" for きゃ should get tipYa (got "${tipOf(["きゃ"], "ki", "a")}")`);
+    check(tipOf(["し"], "", "x") === "", 'kana rain: "x" for し has no tip');
+    check(tipOf(["か"], "k", "x") === "", 'kana rain: "kx" for か has no tip');
+    check(KANA.judgeWord("しんぶん", "shimbun") === "no" && KANA.judgeWord("しんぶん", "shinbun") === "ok", "kana words: ん before b is n (shinbun), never m");
+    check(KANA.judgeWord("こんにちは", "konnichiha") === "ok" && KANA.judgeWord("こんにちは", "konichiha") === "no", "kana words: ん before に needs nn");
+    check(KANA.judgeWord("ほん", "hon") === "ok" && KANA.judgeWord("ほん", "honn") === "ok", "kana words: a final ん takes n or nn");
     // Pools: all of a script with "all"; nothing learned without it (no hero in node).
     check(GAMES.pool("hira", true).length === 104, `kana rain: hiragana pool ${GAMES.pool("hira", true).length}, want 104`);
     check(GAMES.pool("both", true).length === 208, `kana rain: both pool ${GAMES.pool("both", true).length}, want 208`);
