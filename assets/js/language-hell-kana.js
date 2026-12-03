@@ -1495,6 +1495,12 @@
       close: root.querySelector("#btn-kana-close")
     };
     els.input.addEventListener("input", onInput);
+    // The floating note can sit over the tab row on a small phone: a tap puts it away.
+    els.sound.addEventListener("click", function () {
+      clearTimeout(flashTimer);
+      els.sound.hidden = true;
+      focusInput();
+    });
     // Screen readers: the answer box reads the meaning, the hint and (kanji) the example with it.
     els.input.setAttribute("aria-describedby", "kana-meaning kana-hint kana-ex");
     // The mic sits inline after the answer box (one row, also on phones).
@@ -1524,9 +1530,18 @@
     els.input.addEventListener("keydown", function (e) {
       if (!drill) return;
       if (e.key === " " || e.key === "Spacebar") {
-        // Space hears the kana again (romaji answers never need a space).
+        // Space hears the kana again (romaji answers never need a space). With a kanji example
+        // open, the word and then its sentence, as when the reading first showed.
         e.preventDefault();
-        if (drill.cur) hear(drill.cur);
+        if (!drill.cur) return;
+        const muted = host && host.muted && host.muted();
+        if (!muted && drill.kanji && drill.ex && els.ex && els.ex.querySelector(".is-hear")) {
+          stopExample();
+          drill.exSaid = false;
+          sayExample(play(drill.cur));
+          return;
+        }
+        hear(drill.cur);
         return;
       }
       if (drill.state !== "right") return;
