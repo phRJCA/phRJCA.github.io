@@ -497,6 +497,19 @@
     renderHud();
   }
 
+  // The shared matcher's tip for a wrong key, from the first kana on screen the letters were aimed
+  // at. A first key counts too: "m" for ん explains that ん is typed n (tipNm).
+  function slipTipFor(drops, typed, ch) {
+    const rj = R();
+    if (!rj || !rj.slipTip) return "";
+    for (let i = 0; i < drops.length; i += 1) {
+      if (!judge(drops[i].u, typed)) continue;
+      const tip = rj.slipTip(drops[i].u, typed || "", ch);
+      if (tip) return tip;
+    }
+    return "";
+  }
+
   function setTyped(s) {
     game.typed = s;
     els.input.value = s;
@@ -511,13 +524,7 @@
     g.streak = 0;
     // Every kana this key could have been aimed at counts as slipped (no review credit).
     g.drops.forEach(function (d) { if (judge(d.u, typed)) g.slipped[d.u] = 1; });
-    let tip = "";
-    const rj = R();
-    if (rj && rj.slipTip && typed) {
-      for (let i = 0; i < g.drops.length && !tip; i += 1) {
-        if (judge(g.drops[i].u, typed)) tip = rj.slipTip(g.drops[i].u, typed, ch);
-      }
-    }
+    const tip = slipTipFor(g.drops, typed, ch);
     els.tip.textContent = tip ? t(tip) : "";
     if (host && host.sfx) host.sfx("miss");
     els.input.classList.remove("is-shake");
@@ -804,6 +811,7 @@
     pool: pool,
     judge: judge,
     target: target,
+    slipTipFor: slipTipFor,
     mult: mult,
     fallMs: fallMs,
     spawnMs: spawnMs,
