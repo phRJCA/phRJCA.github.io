@@ -1800,7 +1800,8 @@
       ["str", "mag", "dex", "vit", "level", "xp", "points", "life", "mana", "dlvl", "seed", "x", "y", "townX", "townY"].forEach(function (k) {
         if (typeof raw[k] === "number") h[k] = raw[k];
       });
-      if (Array.isArray(raw.belt)) h.belt = raw.belt;
+      // Always 8 slots: a short or long belt array (a hand-edited or damaged save) drew that many.
+      if (Array.isArray(raw.belt)) h.belt = raw.belt.slice(0, 8).concat([null, null, null, null, null, null, null, null]).slice(0, 8);
       if (typeof raw.gold === "number") h.gold = raw.gold;
       if (Array.isArray(raw.inv)) h.inv = packInv(raw.inv);
       if (raw.weapon && typeof raw.weapon === "object") h.weapon = raw.weapon;
@@ -11021,7 +11022,12 @@
       const px = hero.x;
       const py = hero.y;
       enterLevel(hero.dlvl, "up", hero.seed);
-      if (py >= 0 && px >= 0 && py < level.h && px < level.w && tileWalkable(px, py, true)) {
+      // The floor comes back fresh (as after a town trip), monsters included: a save made
+      // mid-fight would put the hero back among them, awake. Then start at the stairs instead.
+      const crowded = monsters.some(function (m) {
+        return m.hp > 0 && Math.max(Math.abs(m.x - px), Math.abs(m.y - py)) <= 4;
+      });
+      if (!crowded && py >= 0 && px >= 0 && py < level.h && px < level.w && tileWalkable(px, py, true)) {
         hero.moving = false;
         path = [];
         setTile(px, py);
