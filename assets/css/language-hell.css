@@ -2431,6 +2431,12 @@
   margin: 0 0 0.5rem;
 }
 
+.hell-kana-chart-set {
+  margin: 0.5rem 0 0.3rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
 .hell-kana-chart-h {
   margin: 0.6rem 0 0.35rem;
   font-size: 0.9rem;
