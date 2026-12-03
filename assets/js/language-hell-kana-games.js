@@ -1467,6 +1467,8 @@
       g.landed[tk] = 1;
     }
     els.tip.textContent = tip ? t(tip) : g.misses === 2 ? t("kgTilesReveal") : "";
+    // A miss with nothing to show still tells a screen reader (a trailing space makes a repeat count as new).
+    if (!els.tip.textContent) els.say.textContent = t("kgTilesMiss") + (els.say.textContent.slice(-1) === "\u00a0" ? "" : "\u00a0");
     if (host && host.sfx) host.sfx("miss");
     els.tiles.classList.remove("is-shake");
     void els.tiles.offsetWidth;
@@ -1623,7 +1625,7 @@
     const ul = el("ul", "hell-kg-rounds");
     r.rounds.forEach(function (x) { ul.appendChild(el("li", "", t("kgPartyLast", { g: gameName(x.id), n: x.score }))); });
     box.appendChild(ul);
-    if (r.credited) box.appendChild(el("p", "hell-kg-credit", t("kgCredit", { n: r.credited })));
+    if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
     const row = el("div", "hell-kg-actions");
     const again = button("quiz-btn primary", t("kgAgain"), start);
     row.appendChild(again);
