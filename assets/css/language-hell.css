@@ -4520,9 +4520,10 @@
   }
 }
 
-/* A short screen (a phone, about 220 px for the game): Word Chain and Sort Rush fit without scrolling
-   while the bar runs; Word Chain's words go in two columns (a third word takes a whole row). */
-@media (max-height: 700px) {
+/* A short screen (a laptop at 768 px, about 300 px for the game; a phone, about 220 px): Word Chain and
+   Sort Rush fit without scrolling while the bar runs; Word Chain's words go in two columns (a third
+   word takes a whole row). */
+@media (max-height: 800px) {
   .hell-kg-chain-word {
     margin: 0;
     font-size: 1.75rem;
@@ -4573,5 +4574,234 @@
 
   .hell-kg-bin {
     min-height: 3.4rem;
+  }
+}
+
+/* True or False: a kana = a romaji, then ○ and ✕. */
+.hell-kg-truth {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0.3rem 0 0;
+  padding: 0.4rem 1.1rem;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.hell-kg-truth-kana {
+  color: #f1e8d2;
+  font: 600 3.6rem/1.05 "Noto Sans JP", sans-serif;
+}
+
+.hell-kg-truth-eq {
+  color: rgba(241, 232, 210, 0.5);
+  font: 700 1.6rem "DM Sans", sans-serif;
+}
+
+.hell-kg-truth-romaji {
+  color: var(--accent);
+  font: 700 2.4rem/1.1 "DM Sans", sans-serif;
+}
+
+.hell-kg-truth.is-right {
+  border-color: #3fbf5f;
+}
+
+.hell-kg-truth.is-wrong {
+  border-color: #ff6b6b;
+  animation: hell-kg-shake 0.3s;
+}
+
+.hell-kg-tf .hell-kg-choice {
+  min-height: 4.6rem;
+  gap: 0.1rem;
+}
+
+.hell-kg-mark {
+  font: 700 2.4rem/1 "DM Sans", "Noto Sans JP", sans-serif;
+}
+
+.hell-kg-yes .hell-kg-mark {
+  color: #2f8f4a;
+}
+
+.hell-kg-no .hell-kg-mark {
+  color: #c43d3d;
+}
+
+.hell-kg-mark-name {
+  font: 700 0.85rem "DM Sans", "Noto Sans JP", sans-serif;
+}
+
+/* Kana Bingo: the calls, then a 3x3 card. */
+.hell-kg-call {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.7rem;
+  min-height: 1.3em;
+  margin: 0.2rem 0 0;
+  color: var(--accent);
+  font: 700 2rem/1.1 "DM Sans", sans-serif;
+}
+
+.hell-kg-call-or {
+  color: rgba(241, 232, 210, 0.45);
+  font-size: 1.4rem;
+}
+
+.hell-kg-bingo {
+  justify-self: center;
+  display: grid;
+  grid-template-columns: repeat(3, 4rem);
+  gap: 0.4rem;
+}
+
+.hell-kg-bcell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 4rem;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: #f1e8d2;
+  color: #1a1208;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.15s;
+}
+
+.hell-kg-bcell .hell-kg-kana {
+  font-size: 2.2rem;
+  white-space: nowrap;
+}
+
+.hell-kg-bcell.is-two .hell-kg-kana {
+  font-size: 1.5rem;
+  letter-spacing: -0.04em;
+}
+
+.hell-kg-bcell:hover,
+.hell-kg-bcell:focus-visible {
+  border-color: var(--accent);
+}
+
+.hell-kg-bcell:active {
+  transform: scale(0.95);
+}
+
+/* A marked cell: a stamp over the kana (still readable). */
+.hell-kg-bcell.is-marked {
+  background: #c9bfa5;
+  cursor: default;
+}
+
+.hell-kg-bcell.is-marked::after {
+  content: "";
+  position: absolute;
+  inset: 14%;
+  border: 4px solid rgba(196, 61, 61, 0.75);
+  border-radius: 50%;
+}
+
+.hell-kg-bcell.is-line {
+  border-color: #3fbf5f;
+  animation: hell-kg-pop 0.35s ease-out;
+}
+
+.hell-kg-bcell.is-show {
+  border-color: #3fbf5f;
+  background: #b9f0c0;
+}
+
+.hell-kg-bcell.is-wrong {
+  border-color: #ff6b6b;
+  background: #ffc2c2;
+  animation: hell-kg-shake 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-truth.is-wrong,
+  .hell-kg-bcell.is-line,
+  .hell-kg-bcell.is-wrong {
+    animation-duration: 0.01s;
+  }
+}
+
+@media (max-height: 800px) {
+  .hell-kg-truth {
+    margin: 0;
+    padding: 0.2rem 0.9rem;
+  }
+
+  .hell-kg-truth-kana {
+    font-size: 2.6rem;
+  }
+
+  .hell-kg-truth-romaji {
+    font-size: 1.8rem;
+  }
+
+  .hell-kg-tf .hell-kg-choice {
+    min-height: 3.6rem;
+  }
+
+  .hell-kg-mark {
+    font-size: 1.8rem;
+  }
+
+  .hell-kg-call {
+    margin: 0;
+    font-size: 1.45rem;
+  }
+}
+
+@media (max-height: 700px) {
+  .hell-kg-bingo {
+    grid-template-columns: repeat(3, 2.9rem);
+    gap: 0.3rem;
+  }
+
+  .hell-kg-bcell {
+    height: 2.9rem;
+  }
+
+  .hell-kg-bcell .hell-kg-kana {
+    font-size: 1.6rem;
+  }
+
+  .hell-kg-bcell.is-two .hell-kg-kana {
+    font-size: 1.1rem;
+  }
+}
+
+/* A very short phone (568 px, about 200 px for the game): Word Chain's meaning stays in the screen
+   reader's line only, Bingo's card is a little smaller. */
+@media (max-height: 600px) {
+  .hell-kg-chain-mean {
+    display: none;
+  }
+
+  .hell-kg-call {
+    font-size: 1.2rem;
+  }
+
+  .hell-kg-bingo {
+    grid-template-columns: repeat(3, 2.45rem);
+    gap: 0.25rem;
+  }
+
+  .hell-kg-bcell {
+    height: 2.45rem;
+  }
+
+  .hell-kg-bcell .hell-kg-kana {
+    font-size: 1.4rem;
+  }
+
+  .hell-kg-bcell.is-two .hell-kg-kana {
+    font-size: 0.95rem;
   }
 }

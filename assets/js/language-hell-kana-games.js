@@ -14,6 +14,10 @@
 // starts right but breaks the chain. 45 seconds.
 // Sort Rush: kana come one at a time; send each left or right by the rule on the two sides
 // (hiragana | katakana, with ゛゜ | without, one row | another). The rule changes every 8 kana. 45 s.
+// True or False (まるばつ): a kana and a romaji; ○ if they match, ✕ if not (a false one is often a
+// look-alike's romaji). The bar gets shorter with the streak; a miss costs 2 seconds. 45 seconds.
+// Kana Bingo: a 3x3 card of kana; two romaji are called at a time, mark either kana. A row, column or
+// diagonal scores a bingo bonus; a full card brings a new one. 45 seconds.
 // Party: every game that has enough kana, 30 seconds each in a random order, one running total, a
 // card between rounds and a bronze, silver or gold medal at the end.
 // Rooms (language-hell-kana-mp.js): a player hosts a room, friends join with its code, the host
@@ -35,10 +39,10 @@
   const LANES = 5;
   const TWIN_MS = 45000;
   const TWIN_PENALTY = 2000;
-  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort"];
+  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo"];
   // The games a room can start: the room server (workers/language-hell-rooms) checks the name, so
   // its GAMES must list each of these. Redeploy the worker before a site with new names goes live.
-  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort"];
+  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
@@ -74,6 +78,16 @@
   const SORT_EVERY = 8;
   const SORT_SIDE = 3;
   const SORT_PTS = 7;
+  // A party plays at most this many games (picked at random from those the pool can play).
+  const PARTY_MAX = 6;
+  // True or False and Kana Bingo.
+  const TRUTH_MS = 45000;
+  const TRUTH_PTS = 6;
+  const BINGO_MS = 45000;
+  const BINGO_SIZE = 3;
+  const BINGO_PTS = 3;
+  const BINGO_LINE = 9;
+  const BINGO_CLEAR = 15;
 
   let host = null;
   let root = null;
@@ -313,6 +327,8 @@
     if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("tiles");
     if (chainLinks(chainPool(script, all)).length >= CHAIN_MIN) out.push("chain");
     if (pool(script, all).length >= MIN_POOL && sortRules(pool(script, all)).length) out.push("sort");
+    if (pool(script, all).length >= MIN_POOL) out.push("truth");
+    if (pool(script, all).length >= bingoMin() && bingoCard(pool(script, all))) out.push("bingo");
     return out;
   }
   function partyMedal(total, rounds) {
@@ -555,6 +571,68 @@
   }
   function sortMs(streak) { return Math.max(1100, 3000 - 80 * streak); }
 
+  // --- True or False helpers -------------------------------------------------------
+  // A question: kana u and a romaji r; yes when r is u's. A false romaji is a look-alike's when it can be
+  // (し with "tsu" for つ), else another kana's of the pool; never one u also reads as (じ/ぢ "ji").
+  function truthQ(list, last, rnd) {
+    rnd = rnd || Math.random;
+    const kana = K();
+    const u = twinPick(list, last, rnd);
+    const own = kana.romajiOf(u);
+    if (rnd() < 0.5) return { u: u, r: own, yes: true };
+    const fits = function (c) { return c !== u && kana.UNITS[c] && !sameSound(c, u) && kana.romajiOf(c) !== own; };
+    const lk = looks(u).filter(fits);
+    const inPool = lk.filter(function (c) { return list.indexOf(c) >= 0; });
+    const others = list.filter(fits);
+    const from = inPool.length && rnd() < 0.8 ? inPool : lk.length && rnd() < 0.6 ? lk : others.length ? others : lk;
+    if (!from.length) return { u: u, r: own, yes: true };
+    return { u: u, r: kana.romajiOf(from[Math.floor(rnd() * from.length)]), yes: false };
+  }
+  function truthMs(streak) { return Math.max(1300, 3400 - 90 * streak); }
+
+  // --- Kana Bingo helpers ----------------------------------------------------------
+  // The lines of a 3x3 card: rows, columns, the two diagonals (cell indexes 0..8).
+  const BINGO_LINES = (function () {
+    const n = BINGO_SIZE;
+    const out = [];
+    for (let i = 0; i < n; i += 1) {
+      const row = [];
+      const col = [];
+      for (let j = 0; j < n; j += 1) { row.push(i * n + j); col.push(j * n + i); }
+      out.push(row, col);
+    }
+    const d1 = [];
+    const d2 = [];
+    for (let i = 0; i < n; i += 1) { d1.push(i * n + i); d2.push(i * n + n - 1 - i); }
+    out.push(d1, d2);
+    return out;
+  })();
+  // A card: n*n kana of the pool, no two that read the same (じ and ぢ); null when the pool is short.
+  function bingoCard(list, rnd) {
+    const out = [];
+    shuffle(list, rnd).forEach(function (u) {
+      if (out.length < BINGO_SIZE * BINGO_SIZE && out.every(function (c) { return !sameSound(c, u); })) out.push(u);
+    });
+    return out.length === BINGO_SIZE * BINGO_SIZE ? out : null;
+  }
+  // The calls: up to two unmarked cells (indexes), never the ones just called when others are left.
+  function bingoCalls(marked, last, rnd) {
+    rnd = rnd || Math.random;
+    const open = [];
+    for (let i = 0; i < BINGO_SIZE * BINGO_SIZE; i += 1) if (!marked[i]) open.push(i);
+    const fresh = open.filter(function (i) { return (last || []).indexOf(i) < 0; });
+    const from = fresh.length >= 2 || fresh.length === open.length ? fresh : open;
+    const a = shuffle(from, rnd).slice(0, 2);
+    if (a.length < 2 && open.length >= 2) a.push(shuffle(open.filter(function (i) { return a.indexOf(i) < 0; }), rnd)[0]);
+    return a;
+  }
+  // The lines a card has whole.
+  function bingoDone(marked) {
+    return BINGO_LINES.filter(function (l) { return l.every(function (i) { return marked[i]; }); });
+  }
+  function bingoMs(streak) { return Math.max(2200, 5000 - 100 * streak); }
+  function bingoMin() { return BINGO_SIZE * BINGO_SIZE + 1; }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -646,7 +724,7 @@
   function scoreText(n) {
     return party ? t("kgScore", { n: n }) + " · " + t("kgPartyTotal", { n: party.total + n }) : t("kgScore", { n: n });
   }
-  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", party: "kgPartyName" }[id] || "kgRainName"); }
+  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", party: "kgPartyName" }[id] || "kgRainName"); }
 
   function renderMenu() {
     if (!opts.script) opts.script = defaultScript();
@@ -669,7 +747,7 @@
     }));
     const kanjiTwins = opts.all || twinKanjiPool(false).length >= TWIN_KANJI_MIN;
     if (opts.twins === "kanji" && !kanjiTwins) opts.twins = "kana";
-    const howKey = opts.game === "twins" && opts.twins === "kanji" ? "kgTwinsKanjiHow" : { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", party: "kgPartyHow" }[opts.game] || "kgRainHow";
+    const howKey = opts.game === "twins" && opts.twins === "kanji" ? "kgTwinsKanjiHow" : { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", party: "kgPartyHow" }[opts.game] || "kgRainHow";
     box.appendChild(el("p", "hell-kg-how", t(howKey)));
     if (opts.game === "party") {
       renderPartyMenu(box);
@@ -708,9 +786,9 @@
     const sort = opts.game === "sort";
     const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : tiles ? tilesPool(opts.script, opts.all, opts.words).length :
       twinKanji ? twinKanjiPool(opts.all).length : chain ? chainLinks(chainPool(opts.script, opts.all)).length : pool(opts.script, opts.all).length;
-    const min = pairs ? PAIRS_MIN : tiles ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : chain ? CHAIN_MIN : MIN_POOL;
-    // Sort Rush also needs a rule with enough kana on both sides.
-    const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length);
+    const min = pairs ? PAIRS_MIN : tiles ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : chain ? CHAIN_MIN : opts.game === "bingo" ? bingoMin() : MIN_POOL;
+    // Sort Rush also needs a rule with enough kana on both sides; Bingo a card of kana that read apart.
+    const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length) || (opts.game === "bingo" && !bingoCard(pool(opts.script, opts.all)));
     box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), chain ?
       (few ? t("kgChainFew", { n: min }) : t("kgChainPool", { n: n })) : sort && few ?
       t("kgSortFew") : twinKanji ?
@@ -736,7 +814,7 @@
     box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: r.boards | 0 })));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
     if (r.landed.length) {
       const p = el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : "kgMixed") + " ");
       r.landed.forEach(function (u) {
@@ -781,9 +859,16 @@
     else if (opts.game === "tiles") startTiles();
     else if (opts.game === "chain") startChain();
     else if (opts.game === "sort") startSort();
+    else if (opts.game === "truth") startTruth();
+    else if (opts.game === "bingo") startBingo();
     else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
     else startRain();
+    toTop();
+  }
+  // A game starts at the top of the school's body (the menu may have scrolled it down to Start).
+  function toTop() {
+    if (game && root && root.parentNode) root.parentNode.scrollTop = 0;
   }
 
   // The end of any round: review credit, best score, the score screen ("stop": straight back to the menu).
@@ -816,7 +901,7 @@
     if (room) roomDone(g.score);
     result = why === "stop" && !room ? null : {
       game: id, why: why, score: g.score, right: g.right, top: g.top, best: old, newBest: newBest && old > 0,
-      landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0, room: room
+      landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0, bingos: g.bingos | 0, room: room
     };
     game = null;
     els = null;
@@ -2183,7 +2268,373 @@
       e.preventDefault();
       e.stopPropagation();
       answerSort(side);
+    } else if (game.kind === "truth") {
+      // ○: O, ← or 1; ✕: X, → or 2 (on the Stop button too).
+      const k = String(e.key).toLowerCase();
+      const yes = k === "o" || k === "arrowleft" || k === "1" ? true : k === "x" || k === "arrowright" || k === "2" ? false : null;
+      if (yes === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      answerTruth(yes);
     }
+  }
+
+  // --- True or False ----------------------------------------------------------------
+  function startTruth() {
+    const list = pool(opts.script, opts.all);
+    if (list.length < MIN_POOL) return;
+    stop();
+    result = null;
+    game = {
+      kind: "truth", pool: list, score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), endAt: now() + roundMs(TRUTH_MS), q: null, last: "", lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: truthHud, end: endTruth
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      card: el("p", "hell-kg-truth"),
+      kana: el("span", "hell-kg-truth-kana"),
+      eq: el("span", "hell-kg-truth-eq", "="),
+      romaji: el("span", "hell-kg-truth-romaji"),
+      bar: el("div", "hell-kg-qbar"),
+      fill: el("span"),
+      choices: el("div", "hell-kg-choices hell-kg-tf"),
+      note: el("p", "hell-kg-sort-note"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    els.kana.lang = "ja";
+    els.romaji.lang = "en";
+    [els.kana, els.eq, els.romaji].forEach(function (e) { els.card.appendChild(e); });
+    els.card.setAttribute("aria-hidden", "true");
+    root.appendChild(els.card);
+    els.bar.setAttribute("aria-hidden", "true");
+    els.bar.appendChild(els.fill);
+    root.appendChild(els.bar);
+    els.choices.setAttribute("role", "group");
+    els.choices.tabIndex = -1;
+    els.yes = button("hell-kg-choice hell-kg-yes", "", function () { answerTruth(true); });
+    els.no = button("hell-kg-choice hell-kg-no", "", function () { answerTruth(false); });
+    [[els.yes, "○", "kgTruthYes"], [els.no, "✕", "kgTruthNo"]].forEach(function (x) {
+      const mark = el("span", "hell-kg-mark", x[1]);
+      mark.setAttribute("aria-hidden", "true");
+      x[0].appendChild(mark);
+      x[0].appendChild(el("span", "hell-kg-mark-name", t(x[2])));
+      els.choices.appendChild(x[0]);
+    });
+    root.appendChild(els.choices);
+    root.appendChild(els.note);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endTruth("stop"); }));
+    root.appendChild(row);
+    nextTruth();
+    raf = requestAnimationFrame(truthTick);
+  }
+
+  function truthHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    els.choices.setAttribute("aria-label", hint("kgTruthPick"));
+  }
+
+  function nextTruth() {
+    const g = game;
+    if (!g || g.ended) return;
+    const q = truthQ(g.pool, g.last);
+    g.last = q.u;
+    g.q = { u: q.u, r: q.r, yes: q.yes, t0: now(), limit: truthMs(g.streak) };
+    g.lock = false;
+    els.kana.textContent = q.u;
+    els.romaji.textContent = q.r;
+    els.card.className = "hell-kg-truth";
+    els.yes.classList.remove("is-right", "is-wrong");
+    els.no.classList.remove("is-right", "is-wrong");
+    els.note.textContent = "";
+    els.say.textContent = t("kgTruthAsk", { k: q.u, r: q.r });
+    truthHud();
+    els.choices.focus({ preventScroll: true });
+  }
+
+  // yes: the player said ○ (null: the bar ran out).
+  function answerTruth(yes) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    g.lock = true;
+    const q = g.q;
+    const ok = yes === q.yes;
+    const right = q.yes ? els.yes : els.no;
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += TRUTH_PTS * mult(g.streak);
+      g.caught[q.u] = 1;
+      right.classList.add("is-right");
+      els.card.classList.add("is-right");
+      if (host && host.sfx) host.sfx("right");
+    } else {
+      // The wrong mark or the bar ran out: say what the kana reads, take 2 seconds off.
+      g.streak = 0;
+      g.landed[q.u] = 1;
+      g.endAt -= TWIN_PENALTY;
+      if (yes !== null) (yes ? els.yes : els.no).classList.add("is-wrong");
+      right.classList.add("is-right");
+      els.card.classList.add("is-wrong");
+      els.note.textContent = t("kgTruthWas", { k: q.u, r: K().romajiOf(q.u) });
+      els.say.textContent = els.note.textContent;
+      if (host && host.sfx) host.sfx("miss");
+      els.time.classList.remove("is-pen");
+      void els.time.offsetWidth;
+      els.time.classList.add("is-pen");
+    }
+    truthHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextTruth(); }, ok ? 260 : 1300);
+  }
+
+  function truthTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "truth") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endTruth("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (g.q && !g.lock) {
+      const f = Math.max(0, 1 - (tnow - g.q.t0) / g.q.limit);
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) answerTruth(null);
+    }
+    raf = requestAnimationFrame(truthTick);
+  }
+
+  function endTruth(why) {
+    if (!game || game.ended) return;
+    finish("truth", game, why);
+  }
+
+  // --- Kana Bingo -------------------------------------------------------------------
+  function startBingo() {
+    const list = pool(opts.script, opts.all);
+    if (list.length < bingoMin() || !bingoCard(list)) return;
+    stop();
+    result = null;
+    game = {
+      kind: "bingo", pool: list, card: null, marked: [], lines: 0, calls: [], score: 0, streak: 0, top: 0, right: 0,
+      boards: 0, bingos: 0, at: 0, t0: now(), endAt: now() + roundMs(BINGO_MS), q: null, lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: bingoHud, end: endBingo
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      call: el("p", "hell-kg-call"),
+      bar: el("div", "hell-kg-qbar"),
+      fill: el("span"),
+      grid: el("div", "hell-kg-bingo"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    els.call.setAttribute("aria-hidden", "true");
+    root.appendChild(els.call);
+    els.bar.setAttribute("aria-hidden", "true");
+    els.bar.appendChild(els.fill);
+    root.appendChild(els.bar);
+    els.grid.setAttribute("role", "group");
+    els.grid.addEventListener("keydown", bingoKey);
+    root.appendChild(els.grid);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endBingo("stop"); }));
+    root.appendChild(row);
+    newCard("");
+    raf = requestAnimationFrame(bingoTick);
+  }
+
+  // A new card; pre: a line said first ("Full card! ...").
+  function newCard(pre) {
+    const g = game;
+    g.card = bingoCard(g.pool);
+    g.marked = [];
+    g.lines = 0;
+    g.calls = [];
+    els.grid.innerHTML = "";
+    els.cells = g.card.map(function (u, i) {
+      // A combined kana (きゃ) takes smaller type to fit its cell.
+      const b = button("hell-kg-bcell" + (u.length > 1 ? " is-two" : ""), "", function () { markBingo(i); });
+      const k = el("span", "hell-kg-kana", u);
+      k.lang = "ja";
+      b.appendChild(k);
+      b.tabIndex = i === g.at ? 0 : -1;
+      els.grid.appendChild(b);
+      return b;
+    });
+    cellLabels();
+    nextCalls(pre);
+    if (els.cells[g.at]) els.cells[g.at].focus({ preventScroll: true });
+  }
+
+  function cellLabels() {
+    const g = game;
+    els.cells.forEach(function (b, i) {
+      b.setAttribute("aria-label", g.marked[i] ? t("kgBingoMarked", { k: g.card[i] }) : g.card[i]);
+      b.setAttribute("aria-pressed", g.marked[i] ? "true" : "false");
+      b.classList.toggle("is-marked", !!g.marked[i]);
+    });
+  }
+
+  function callText(g) {
+    const r = g.calls.map(function (i) { return K().romajiOf(g.card[i]); });
+    return r.length > 1 ? t("kgBingoCall", { a: r[0], b: r[1] }) : t("kgBingoCall1", { a: r[0] });
+  }
+
+  function nextCalls(pre) {
+    const g = game;
+    if (!g || g.ended) return;
+    g.calls = bingoCalls(g.marked, g.calls);
+    g.q = { t0: now(), limit: bingoMs(g.streak) };
+    g.lock = false;
+    els.cells.forEach(function (b) { b.classList.remove("is-show", "is-wrong", "is-line"); });
+    els.call.innerHTML = "";
+    g.calls.forEach(function (i, j) {
+      if (j) els.call.appendChild(el("span", "hell-kg-call-or", "·"));
+      const r = el("span", "hell-kg-call-r", K().romajiOf(g.card[i]));
+      r.lang = "en";
+      els.call.appendChild(r);
+    });
+    els.say.textContent = (pre ? pre + " " : "") + callText(g);
+    bingoHud();
+  }
+
+  function bingoHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    els.grid.setAttribute("aria-label", hint("kgBingoPick") + " · " + callText(game));
+  }
+
+  // Arrow keys move along the card (Home / End too); Enter or Space marks (the buttons' own click).
+  function bingoKey(e) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "bingo") return;
+    const n = BINGO_SIZE;
+    const i = g.at;
+    const to = e.key === "ArrowLeft" ? (i % n ? i - 1 : i) : e.key === "ArrowRight" ? (i % n < n - 1 ? i + 1 : i) :
+      e.key === "ArrowUp" ? (i >= n ? i - n : i) : e.key === "ArrowDown" ? (i < n * (n - 1) ? i + n : i) :
+      e.key === "Home" ? 0 : e.key === "End" ? n * n - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    moveAt(to);
+  }
+  function moveAt(i) {
+    const g = game;
+    g.at = i;
+    els.cells.forEach(function (b, j) { b.tabIndex = j === i ? 0 : -1; });
+    els.cells[i].focus({ preventScroll: true });
+  }
+
+  // i: the cell marked (-1: the bar ran out).
+  function markBingo(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    if (i >= 0) {
+      if (g.marked[i]) return;
+      if (g.at !== i) moveAt(i);
+    }
+    g.lock = true;
+    const ok = i >= 0 && g.calls.indexOf(i) >= 0;
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += BINGO_PTS * mult(g.streak);
+      g.caught[g.card[i]] = 1;
+      g.marked[i] = true;
+      cellLabels();
+      const done = bingoDone(g.marked);
+      const fresh = done.length - g.lines;
+      g.lines = done.length;
+      let pre = "";
+      if (fresh > 0) {
+        g.bingos += fresh;
+        g.score += BINGO_LINE * fresh * mult(g.streak);
+        done.slice(-fresh).forEach(function (l) { l.forEach(function (j) { els.cells[j].classList.add("is-line"); }); });
+        pre = t("kgBingoLine");
+      }
+      if (host && host.sfx) host.sfx("right");
+      bingoHud();
+      if (g.marked.filter(Boolean).length === g.card.length) {
+        g.boards += 1;
+        g.score += BINGO_CLEAR;
+        bingoHud();
+        els.say.textContent = t("kgBingoFull");
+        g.timer = setTimeout(function () { if (game === g && !g.ended) newCard(t("kgBingoFull")); }, 700);
+        return;
+      }
+      if (pre) els.say.textContent = pre;
+      g.timer = setTimeout(function () { if (game === g && !g.ended) nextCalls(pre); }, fresh > 0 ? 600 : 220);
+      return;
+    }
+    // A kana not called, or the bar ran out: light the called ones (a wrong mark costs 2 seconds).
+    g.streak = 0;
+    g.calls.forEach(function (j) { els.cells[j].classList.add("is-show"); });
+    if (i >= 0) {
+      g.landed[g.card[i]] = 1;
+      g.endAt -= TWIN_PENALTY;
+      els.cells[i].classList.add("is-wrong");
+      els.time.classList.remove("is-pen");
+      void els.time.offsetWidth;
+      els.time.classList.add("is-pen");
+      if (host && host.sfx) host.sfx("miss");
+    }
+    const was = g.calls.map(function (j) { return g.card[j] + " (" + K().romajiOf(g.card[j]) + ")"; }).join(", ");
+    els.say.textContent = t(i >= 0 ? "kgBingoWas" : "kgBingoLate", { w: was });
+    bingoHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextCalls(""); }, 1200);
+  }
+
+  function bingoTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "bingo") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endBingo("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (g.q && !g.lock) {
+      const f = Math.max(0, 1 - (tnow - g.q.t0) / g.q.limit);
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) markBingo(-1);
+    }
+    raf = requestAnimationFrame(bingoTick);
+  }
+
+  function endBingo(why) {
+    if (!game || game.ended) return;
+    finish("bingo", game, why);
   }
 
   // --- Party ----------------------------------------------------------------------
@@ -2220,7 +2671,7 @@
     stop();
     // A room party plays the host's order (the games this player can play of it).
     const mine = order && order.length ? order.filter(function (g) { return list.indexOf(g) >= 0; }) : [];
-    party = { order: mine.length >= 2 ? mine : shuffle(list), i: -1, total: 0, rounds: [], credited: 0, between: false, timer: 0, kanji: kanji };
+    party = { order: mine.length >= 2 ? mine : shuffle(list).slice(0, PARTY_MAX), i: -1, total: 0, rounds: [], credited: 0, between: false, timer: 0, kanji: kanji };
     nextRound();
   }
 
@@ -2275,7 +2726,7 @@
   }
 
   function partyTip(id, kanji) {
-    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort" }[id] || "kgTipRain";
+    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo" }[id] || "kgTipRain";
     return t(kanji && ["twins", "pairs", "tiles"].indexOf(id) >= 0 ? key + "Kanji" : key);
   }
 
@@ -2290,10 +2741,15 @@
     else if (id === "tiles") startTiles();
     else if (id === "chain") startChain();
     else if (id === "sort") startSort();
+    else if (id === "truth") startTruth();
+    else if (id === "bingo") startBingo();
     else startRain();
     // A game with too few kana left would not start: skip it.
     if (!game) nextRound();
-    else addLive();
+    else {
+      addLive();
+      toTop();
+    }
   }
 
   function endParty() {
@@ -2345,7 +2801,7 @@
   function play() {
     if (inRoom()) {
       if (!MP().isHost()) return;
-      const order = opts.game === "party" ? shuffle(partyGames(opts.script, opts.all, opts.party === "kanji").filter(function (g) { return ROOM_GAMES.indexOf(g) >= 0; })) : [];
+      const order = opts.game === "party" ? shuffle(partyGames(opts.script, opts.all, opts.party === "kanji").filter(function (g) { return ROOM_GAMES.indexOf(g) >= 0; })).slice(0, PARTY_MAX) : [];
       MP().start(opts.game, { script: opts.script, all: opts.all, mode: opts.mode, words: opts.words, twins: opts.twins, party: opts.party }, order);
       return;
     }
@@ -2360,6 +2816,7 @@
     if (g === "tiles") return tilesPool(opts.script, opts.all, opts.words).length >= TILES_MIN;
     if (g === "chain") return chainLinks(chainPool(opts.script, opts.all)).length >= CHAIN_MIN;
     if (g === "sort") return pool(opts.script, opts.all).length >= MIN_POOL && sortRules(pool(opts.script, opts.all)).length > 0;
+    if (g === "bingo") return pool(opts.script, opts.all).length >= bingoMin() && !!bingoCard(pool(opts.script, opts.all));
     if (g === "twins" && opts.twins === "kanji") return twinKanjiPool(opts.all).length >= TWIN_KANJI_MIN;
     return pool(opts.script, opts.all).length >= MIN_POOL;
   }
@@ -2736,12 +3193,21 @@
     sortRules: sortRules,
     sortRule: sortRule,
     sortMs: sortMs,
+    truthQ: truthQ,
+    truthMs: truthMs,
+    bingoCard: bingoCard,
+    bingoCalls: bingoCalls,
+    bingoDone: bingoDone,
+    bingoMs: bingoMs,
+    bingoMin: bingoMin,
+    BINGO_LINES: BINGO_LINES,
     plainRow: plainRow,
     marked: marked,
     GAMES: GAMES,
     ROOM_GAMES: ROOM_GAMES,
     partyMedal: partyMedal,
     PARTY_MS: PARTY_MS,
+    PARTY_MAX: PARTY_MAX,
     // The numbers the balance bots read.
     TUNE: {
       LIVES: LIVES, MAX_ON: MAX_ON, MULT_EVERY: MULT_EVERY, MULT_MAX: MULT_MAX, RAIN_PTS: RAIN_PTS, TWIN_PTS: TWIN_PTS,
@@ -2749,7 +3215,8 @@
       TWIN_PENALTY: TWIN_PENALTY, ROUND_MS: ROUND_MS, TWIN_MS: TWIN_MS, PAIRS_MS: PAIRS_MS, TILES_MS: TILES_MS,
       PARTY_MS: PARTY_MS, MEDAL: MEDAL, CHAIN_MS: CHAIN_MS, CHAIN_PTS: CHAIN_PTS, CHAIN_TRAP: CHAIN_TRAP, CHAIN_MIN: CHAIN_MIN,
       SORT_MS: SORT_MS, SORT_PTS: SORT_PTS, SORT_EVERY: SORT_EVERY, TWIN_KANJI_PTS: TWIN_KANJI_PTS, PAIR_KANJI_PTS: PAIR_KANJI_PTS,
-      TILE_KANJI_PTS: TILE_KANJI_PTS, TILE_KANJI_PER: TILE_KANJI_PER
+      TILE_KANJI_PTS: TILE_KANJI_PTS, TILE_KANJI_PER: TILE_KANJI_PER, TRUTH_MS: TRUTH_MS, TRUTH_PTS: TRUTH_PTS,
+      BINGO_MS: BINGO_MS, BINGO_SIZE: BINGO_SIZE, BINGO_PTS: BINGO_PTS, BINGO_LINE: BINGO_LINE, BINGO_CLEAR: BINGO_CLEAR
     }
   };
 })();

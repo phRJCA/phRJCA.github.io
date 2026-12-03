@@ -657,7 +657,7 @@ if (DATA_JA && DATA_JA.talks) {
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
     // Party: every game when all kana are in; none without a hero; medals by score per round.
-    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
+    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
     // Word Chain (しりとり): heads and tails as hiragana, small kana big, ー skipped.
     check(GAMES.chainHead("カメラ") === "か" && GAMES.chainTail("カメラ") === "ら", "word chain: カメラ starts with か and ends with ら");
     check(GAMES.chainTail("いしゃ") === "や" && GAMES.chainTail("コーヒー") === "ひ" && GAMES.chainTail("ほん") === "ん", "word chain: いしゃ -> や, コーヒー -> ひ, ほん -> ん");
@@ -704,6 +704,41 @@ if (DATA_JA && DATA_JA.talks) {
       check(r1.id === "rows" && [...Array(20)].every(() => GAMES.sortRule(hiraPlain, r1.key).key !== r1.key), "sort rush: the same two rows twice in a row");
     }
     check(GAMES.sortMs(0) > GAMES.sortMs(20) && GAMES.chainMs(0) > GAMES.chainMs(20), "sort rush / word chain: the bar gets shorter with the streak");
+    // True or False: half true, a false romaji is never one the kana reads as.
+    {
+      const K = window.LANGUAGE_HELL_KANA;
+      let yes = 0;
+      const pk = GAMES.pool("both", true);
+      for (let i = 0; i < 2000; i += 1) {
+        const q = GAMES.truthQ(pk, "");
+        if (q.yes) { yes += 1; check(q.r === K.romajiOf(q.u), `true or false ${q.u}: "true" with ${q.r}`); }
+        else check(K.accepts(q.u).indexOf(q.r) < 0 && q.r !== K.romajiOf(q.u), `true or false ${q.u}: "false" with its own romaji ${q.r}`);
+      }
+      check(yes > 850 && yes < 1150, `true or false: ${yes} of 2000 true`);
+      check(GAMES.truthMs(0) > GAMES.truthMs(20), "true or false: the bar gets shorter with the streak");
+    }
+    // Kana Bingo: 8 lines on a 3x3 card, 9 kana that read apart, calls only on open cells.
+    {
+      check(GAMES.BINGO_LINES.length === 8 && GAMES.BINGO_LINES.every((l) => l.length === 3), "bingo: 8 lines of 3");
+      for (let i = 0; i < 200; i += 1) {
+        const card = GAMES.bingoCard(GAMES.pool("both", true));
+        check(card && card.length === 9 && new Set(card).size === 9, "bingo: a card of 9 kana");
+        check(card.every((a, j) => card.every((b, k) => j === k || !window.LANGUAGE_HELL_KANA.accepts(a).some((r) => window.LANGUAGE_HELL_KANA.accepts(b).indexOf(r) >= 0))), `bingo: two kana that read the same on ${card.join("")}`);
+        const marked = [];
+        let last = [];
+        for (let n = 0; n < 9; n += 1) {
+          const c = GAMES.bingoCalls(marked, last);
+          check(c.length === Math.min(2, 9 - n) && c.every((x) => !marked[x]) && new Set(c).size === c.length, `bingo: calls ${c} with ${n} marked`);
+          marked[c[0]] = true;
+          last = c;
+        }
+        check(GAMES.bingoDone(marked).length === 8, "bingo: a full card has every line");
+      }
+      check(GAMES.bingoDone([true, true, true]).length === 1 && GAMES.bingoDone([true, , , , true, , , , true]).length === 1, "bingo: a row and a diagonal");
+      check(GAMES.bingoCard(GAMES.pool("hira", false).slice(0, 5)) === null, "bingo: a card from 5 kana");
+    }
+    // A party plays at most PARTY_MAX games.
+    check(GAMES.PARTY_MAX === 6 && GAMES.partyGames("both", true).length > GAMES.PARTY_MAX, "party: more games than a party plays");
     // Rooms: only the games the deployed room server knows, all of them real games.
     check(GAMES.ROOM_GAMES.every((g) => GAMES.GAMES.includes(g)), "rooms: a room game that is not a game");
     check(GAMES.partyGames("both", false).length === 0, "party: games ready with nothing learned");
