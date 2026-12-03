@@ -149,6 +149,7 @@
   const LETTER_BURST_MS = 1200;
   let lastLetterAt = -1e9;
   let lastKeyAt = 0;
+  let chantKeyAt = 0; // the last key typed into the Simplify chant (for its stall tip)
   // A learner who stops mid-line at a tricky kana (ん before a vowel, っ, ー, small ゃ) gets its
   // tip after TIP_STALL seconds without a key, once per stall (tipStallAt = the key it followed).
   const TIP_STALL = 4;
@@ -5259,8 +5260,11 @@
     if (casting) {
       const spell = { raw: spellGoal, goal: lineGoal(spellGoal, hero.name) };
       const next = chant + ch;
+      chantKeyAt = performance.now();
       if (!goalOk(spell, next)) {
         sfx.miss();
+        // かんたんに trips the same romaji slips as a monster line (kantani): the same one-time tip.
+        kanaTip({ raw: spellGoal }, chant, ch);
         return;
       }
       chant = next;
@@ -9118,7 +9122,8 @@
     ctx.save();
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.font = "600 13px DM Sans, sans-serif";
-    const textW = ctx.measureText(shown).width;
+    // A kana chant also draws the romaji still waiting to become kana (kantan + "n"): room for it.
+    const textW = ctx.measureText(shown).width + (kanaChant && chant ? ctx.measureText(kanaSplit(lineOf(spellGoal, hero.name), chant).pending).width : 0);
     const w = Math.max(120, pad * 2 + textW);
     const x0 = Math.max(4, Math.min(canvas.width / k - w - 4, ax - w / 2));
     const y0 = Math.max(4, ay - 22);
@@ -9138,7 +9143,17 @@
         ctx.font = "500 12px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
         const hw = ctx.measureText(hint).width + pad * 2;
         const cx = Math.max(4 + hw / 2, Math.min(canvas.width / k - hw / 2 - 4, x0 + w / 2));
-        const hy = y0 - 19;
+        let hy = y0 - 19;
+        // On a phone the row can land under the top info panel (it was dimmed there): below the box instead.
+        const top = document.querySelector(".hell-top");
+        if (top && !top.hidden && !els.hud.hidden) {
+          const r = top.getBoundingClientRect();
+          const f = cssScale / k;
+          const tx0 = (r.left - crect.left) * f;
+          const tx1 = (r.right - crect.left) * f;
+          const ty1 = (r.bottom - crect.top) * f;
+          if (r.width && hy < ty1 && cx + hw / 2 > tx0 && cx - hw / 2 < tx1) hy = y0 + 23;
+        }
         ctx.fillStyle = "rgba(8,8,12,0.78)";
         ctx.fillRect(cx - hw / 2, hy, hw, 18);
         ctx.textAlign = "center";
@@ -10833,6 +10848,10 @@
       if (target && target.typed && tipStallAt !== lastKeyAt && ts - lastKeyAt > TIP_STALL * 1000 && monsters.indexOf(target) >= 0) {
         tipStallAt = lastKeyAt;
         kanaTip(target, target.typed);
+      }
+      if (casting && chant && tipStallAt !== chantKeyAt && ts - chantKeyAt > TIP_STALL * 1000) {
+        tipStallAt = chantKeyAt;
+        kanaTip({ raw: spellGoal }, chant);
       }
       if (hold) {
         if (showMap) clickWorld(mouse.x, mouse.y);
