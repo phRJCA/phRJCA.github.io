@@ -2619,7 +2619,19 @@
     }
     hero.dlvl = dlvl;
     hero.seed = seed != null ? (hero.seed || used) : hero.seed;
-    const tile = at === "up" ? level.up : (at === "down" ? level.down : level.up);
+    const stair = at === "up" ? level.up : (at === "down" ? level.down : level.up);
+    // Arrive beside the stairs, on the floor tile in front of them where there is one: on
+    // the stair tile itself the hero stood half inside the stair block.
+    let tile = stair;
+    const beside = [[1, 1], [1, 0], [0, 1], [-1, 1], [1, -1], [-1, 0], [0, -1], [-1, -1]];
+    for (let i = 0; i < beside.length; i += 1) {
+      const bx = stair.x + beside[i][0];
+      const by = stair.y + beside[i][1];
+      if (by < 0 || bx < 0 || by >= level.h || bx >= level.w) continue;
+      if (level.kind[by][bx] !== KIND.floor || monsterAt(bx, by) || objectAt(bx, by)) continue;
+      tile = { x: bx, y: by };
+      break;
+    }
     hero.moving = false;
     path = [];
     pendingTalk = null;
@@ -4162,8 +4174,23 @@
     if (chebyshev(hero.x, hero.y, pendingTalk.x, pendingTalk.y) <= 2) talkTo(pendingTalk);
   }
 
+  // Learn Japanese: a floor stays shut until the kana school says the player can read it.
+  function stairsLocked(dlvl) {
+    const lock = KANA && KANA.floorLock ? KANA.floorLock(dlvl) : "";
+    if (!lock) return false;
+    toast(lock);
+    sfx.blocked();
+    const step = neighborsWalk(hero.x, hero.y);
+    if (step) {
+      path = [step];
+      hero.moving = true;
+    }
+    return true;
+  }
+
   function useStairs(kind) {
     if (level.dlvl === 0 && kind === KIND.stairsDown) {
+      if (stairsLocked(1)) return;
       // Return to the plaza tile south of the cathedral door, not on the entrance.
       hero.townX = hero.x;
       hero.townY = hero.y + 1;
@@ -4182,6 +4209,7 @@
     }
     if (kind === KIND.stairsDown) {
       if (level.dlvl === 1) {
+        if (stairsLocked(2)) return;
         sfx.stairs();
         enterLevel(2, "up", hero.seed);
       } else if (level.dlvl >= T.maxDlvl) {
@@ -4555,16 +4583,7 @@
   const kanaTipsShown = {};
   function kanaTip(o, typedText, ch) {
     if (!o || !isKanaLine(o.raw)) return;
-    const sp = kanaSplit(lineOf(o.raw, hero.name), typedText);
-    // The vowel of the last kana typed: a long o (おう) or e (えい) written with a kana.
-    const pv = sp.pending ? "" : ROMAJI.toRomaji(sp.done).replace(/[^a-z]/g, "").slice(-1);
-    let key = "";
-    if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
-    else if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[なにぬねのナニヌネノ]/.test(sp.next)) key = "tipNnNa";
-    else if (/^[っッ]/.test(sp.next)) key = "tipTsu";
-    else if (sp.next === "ー") key = "tipLong";
-    else if (ch && sp.next === "う" && pv === "o" && ch !== "u") key = "tipOu";
-    else if (ch && sp.next === "い" && pv === "e" && ch !== "i") key = "tipEi";
+    const key = ROMAJI.slipTip(lineOf(o.raw, hero.name), typedText, ch);
     if (!key || kanaTipsShown[key]) return;
     kanaTipsShown[key] = true;
     // The tutorial card covers the toast: it shows the tip in its own note instead.
@@ -4942,7 +4961,11 @@
     line.hidden = tutorStep !== 1;
     if (isKanaLine(shown)) {
       const sp = kanaSplit(lineOf(tutorLine(), hero.name), tutorTyped);
-      line.querySelector(".is-done").textContent = sp.done + sp.pending;
+      line.querySelector(".is-done").textContent = sp.done;
+      // Letters typed that are not a kana yet: yellow, as on the fight labels.
+      const pend = line.querySelector(".is-pending");
+      if (pend) pend.textContent = sp.pending;
+      else line.querySelector(".is-done").textContent = sp.done + sp.pending;
       line.querySelector(".is-next").textContent = sp.next;
       line.querySelector(".is-left").textContent = sp.rest;
       // The romaji to type (letters typed so far in green, as on fight labels) and, on its own
@@ -4981,12 +5004,20 @@
     while (ni < shown.length && /[^A-Za-z'\s]/.test(shown.charAt(ni))) ni += 1;
     const nextEnd = ni < shown.length ? ni + 1 : ni;
     line.querySelector(".is-done").textContent = shown.slice(0, ni);
+    if (line.querySelector(".is-pending")) line.querySelector(".is-pending").textContent = "";
     line.querySelector(".is-next").textContent = shown.slice(ni, nextEnd);
     line.querySelector(".is-left").textContent = shown.slice(nextEnd);
     const meaning = els.tutor.querySelector(".hell-tutor-meaning");
     const showMeaning = tutorStep === 1 && lang() !== "en";
     meaning.hidden = !showMeaning;
-    meaning.textContent = showMeaning ? t("tutorMeaning", { name: hero.name }) : "";
+    meaning.textContent = "";
+    if (showMeaning) {
+      // The quieter meaning style, as on Japanese lines: in yellow it read like the line to type.
+      const g = document.createElement("span");
+      g.className = "hell-tutor-gloss";
+      g.textContent = t("tutorMeaning", { name: hero.name });
+      meaning.appendChild(g);
+    }
     const note = els.tutor.querySelector(".hell-tutor-note");
     note.hidden = tutorStep !== 1;
     note.textContent = t("tutorNote");
@@ -9091,7 +9122,7 @@
     const insetX = cw / 2 - m;
     const insetY = ch / 2 - 96 * s;
     const tEdge = Math.min(ux ? insetX / Math.abs(ux) : 1e9, uy ? insetY / Math.abs(uy) : 1e9);
-    const ax = cw / 2 + ux * tEdge;
+    let ax = cw / 2 + ux * tEdge;
     let ay = ch / 2 + uy * tEdge;
     // A phone's button band across the stage bottom: keep the arrow and its label above it.
     const wrapEl = document.querySelector(".hell-spell-wrap");
@@ -9103,6 +9134,30 @@
         if (ay > lim) ay = lim;
       }
     }
+    ctx.save();
+    ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    const tw = ctx.measureText(label).width + 14 * s;
+    ctx.restore();
+    // The info panel sits in the top-left corner: slide the arrow and its label right of it
+    // (on a phone the label ran into the panel).
+    const topEl = document.querySelector(".hell-top");
+    if (topEl && !els.hud.hidden) {
+      const tr = topEl.getBoundingClientRect();
+      if (tr.width && tr.height) {
+        const px1 = (tr.right - rect.left) * s + 6 * s;
+        const py1 = (tr.bottom - rect.top) * s + 4 * s;
+        const left = Math.min(ax - 18 * s, ax - tw / 2);
+        if (Math.min(ay - 18 * s, ay + (uy > 0.5 ? -43 : 19) * s) < py1 && left < px1) {
+          // Only as far as the gap before the minimap allows (a phone has little room).
+          let shift = px1 - left;
+          if (miniMap) {
+            const right = Math.max(ax + 18 * s, ax + tw / 2);
+            shift = Math.min(shift, Math.max(0, miniMap.x0 - 4 * s - right));
+          }
+          ax += shift;
+        }
+      }
+    }
     // The minimap sits in the top-right corner: slide the arrow down below it.
     if (miniMap) {
       const pad = 22 * s;
@@ -9111,24 +9166,12 @@
       const my1 = miniMap.y0 + miniMap.size + pad;
       if (ax > mx0 && ax < mx1 && ay < my1) ay = my1;
     }
-    // Likewise the floor/level/gold box in the top-left corner (a phone's stage is narrow
-    // enough that an arrow pointing up lands on it).
-    const topEl = document.querySelector(".hell-top");
-    let topBox = null; // canvas px, for the label below
+    // The info panel's box (canvas px): the label below never moves onto it.
+    let topBox = null;
     if (topEl && !els.hud.hidden) {
       const tr = topEl.getBoundingClientRect();
-      if (tr.width && tr.height) {
-        topBox = { x: (tr.left - rect.left) * s, y: (tr.top - rect.top) * s, w: tr.width * s, h: tr.height * s };
-        const pad = 22 * s;
-        const tx1 = (tr.right - rect.left) * s + pad;
-        const ty1 = (tr.bottom - rect.top) * s + pad;
-        if (ax - 40 * s < tx1 && ay < ty1) ay = ty1; // 40: the arrow or its label
-      }
+      if (tr.width && tr.height) topBox = { x: (tr.left - rect.left) * s, y: (tr.top - rect.top) * s, w: tr.width * s, h: tr.height * s };
     }
-    ctx.save();
-    ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
-    const tw = ctx.measureText(label).width + 14 * s;
-    ctx.restore();
     const lx = Math.max(tw / 2 + 4 * s, Math.min(cw - tw / 2 - 4 * s, ax));
     // World text (building signs, NPC pills) under a box: overlap area in canvas px.
     const tagArea = function (bx0, by0, bx1, by1) {

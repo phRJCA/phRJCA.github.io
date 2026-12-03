@@ -1537,6 +1537,11 @@
   color: var(--accent);
 }
 
+/* Romaji letters not yet a kana (Japanese study), yellow as on fight labels. */
+.hell-tutor-line .is-pending {
+  color: #fde68a;
+}
+
 .hell-tutor-line .is-left {
   color: var(--text);
 }
@@ -1694,9 +1699,11 @@
 #overlay-won .quiz-actions {
   position: sticky;
   bottom: -1.2rem;
-  margin: 0.8rem -1.35rem -1.2rem;
-  padding: 0.7rem 1.35rem 0.9rem;
-  background: linear-gradient(to bottom, rgba(18, 18, 22, 0), rgba(18, 18, 22, 0.96) 35%);
+  margin: 0.5rem -1.35rem -1.2rem;
+  padding: 1rem 1.35rem 0.9rem;
+  /* Opaque by the top of the buttons: a fade reaching into them let the text behind (the
+     name field) show through the Back button. */
+  background: linear-gradient(to bottom, rgba(18, 18, 22, 0), rgba(18, 18, 22, 0.96) 0.85rem);
 }
 
 .hell-name-hint {
@@ -2274,6 +2281,42 @@
 .hell-kana-big.is-word {
   font-size: 2.6rem;
   padding: 0 1rem;
+}
+
+/* Checkpoint test: a whole line in hiragana or katakana, wrapping on a phone. */
+.hell-kana-big.is-test {
+  height: auto;
+  min-height: 4rem;
+  max-width: 100%;
+  padding: 0.6rem 0.9rem;
+  font-size: 1.6rem;
+  line-height: 1.4;
+  text-align: center;
+  cursor: default;
+}
+
+/* The test offer under the drill: quiet, it is not the main path. */
+.hell-kana .hell-kana-test {
+  margin-top: 0.15rem;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 500 0.78rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.hell-kana .hell-kana-test:hover:not(:disabled),
+.hell-kana .hell-kana-test:focus-visible {
+  color: var(--accent);
+}
+
+.hell-kana .hell-kana-test:disabled {
+  text-decoration: none;
+  cursor: default;
+  opacity: 0.7;
 }
 
 .hell-kana-meaning {
