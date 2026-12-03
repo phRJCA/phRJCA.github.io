@@ -2094,6 +2094,15 @@
   color: #fde68a;
   font-size: 0.78rem;
   line-height: 1.35;
+  cursor: pointer;
+}
+
+/* A tap puts the note away (it can cover the tab row on a small phone). */
+.hell-kana .hell-kana-sound::after {
+  content: "\2715";
+  float: right;
+  margin-left: 0.5rem;
+  opacity: 0.6;
 }
 
 /* Reviews are due: the Review button asks to be pressed. */
