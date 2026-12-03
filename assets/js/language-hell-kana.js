@@ -1474,7 +1474,7 @@
     if (e && e.isComposing) return false;
     const v = els.input.value;
     const f = v.replace(/[\uff21-\uff3a\uff41-\uff5a]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
-      .replace(/\uff0d/g, "-").replace(/\u3000/g, " ").replace(/[\u2019\uff07]/g, "'");
+      .replace(/[\uff0d\u2010-\u2015]/g, "-").replace(/\u3000/g, " ").replace(/[\u2018\u2019\u02bc\uff07]/g, "'");
     if (/[\u3041-\u30fa\u3400-\u9fff]/.test(f)) {
       els.input.value = "";
       flash(t("tipIme"), 6000);
