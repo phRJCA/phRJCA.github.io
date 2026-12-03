@@ -531,6 +531,9 @@
   bottom: 5.6rem;
   transform: translateX(-50%);
   margin: 0;
+  /* left: 50% leaves the box only half the stage before it wraps (a phone tip took 4 narrow
+     lines): size to the text, up to max-width. */
+  width: max-content;
   max-width: min(28rem, 90%);
   padding: 0.55rem 0.85rem;
   border-radius: 12px;
