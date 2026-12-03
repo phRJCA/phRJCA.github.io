@@ -32,7 +32,7 @@
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
-  const PARTY_GAP_MS = 3500;
+  const PARTY_GAP_MS = 4500;
   // Medal lines per round played (a party of four: 400 / 1000 / 2000).
   const MEDAL = { bronze: 100, silver: 250, gold: 500 };
   const PAIRS_MS = 90000;
@@ -1703,11 +1703,18 @@
     const last = p.rounds[p.rounds.length - 1];
     if (last) box.appendChild(el("p", "hell-kg-best", t("kgPartyLast", { g: gameName(last.id), n: last.score })));
     box.appendChild(el("h3", "hell-kg-name hell-kg-next", t("kgPartyNext", { g: gameName(p.order[p.i]) })));
+    // One line on how to play it: a party may be the first time a player meets a game.
+    box.appendChild(el("p", "hell-kg-how hell-kg-tip-next", partyTip(p.order[p.i], p.kanji)));
     box.appendChild(el("p", "hell-kg-big-score", t("kgPartyTotal", { n: p.total })));
     const go = button("quiz-btn primary hell-kg-go", t("kgPartyGo"), startRound);
     box.appendChild(go);
     root.appendChild(box);
     setTimeout(function () { if (go.isConnected) go.focus({ preventScroll: true }); }, 0);
+  }
+
+  function partyTip(id, kanji) {
+    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles" }[id] || "kgTipRain";
+    return t(kanji && id !== "rain" ? key + "Kanji" : key);
   }
 
   function startRound() {
@@ -1865,6 +1872,7 @@
     tilesCovered: tilesCovered,
     kanjiPool: kanjiPool,
     partyGames: partyGames,
+    partyTip: partyTip,
     partyMedal: partyMedal,
     PARTY_MS: PARTY_MS,
     // The numbers the balance bots read.
