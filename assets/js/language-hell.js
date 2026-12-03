@@ -318,6 +318,13 @@
   let walkCool = 0;
   const AMBIENT_BASE = "/assets/audio/language-hell/ambience/";
   const AMBIENT_VOL = 0.34;
+  // Town music is a full mix at -22.9 LUFS: at 0.34 it sat ~1 dB under the voice clips (-22 LUFS
+  // through the 0.36 voice gain) and buried them. 0.13 puts it about 10 dB under them (-40.6 vs -30.9 LUFS); the
+  // cathedral bed (-35 LUFS, sparse) keeps 0.34.
+  const AMBIENT_ZONE_VOL = { town: 0.13, "town-ja": 0.13 };
+  function ambientVol(zone) {
+    return AMBIENT_ZONE_VOL[zone] != null ? AMBIENT_ZONE_VOL[zone] : AMBIENT_VOL;
+  }
   const ambCache = {};
   let ambSrc = null;
   let ambZone = null;
@@ -421,7 +428,7 @@
     try {
       ambGain.gain.cancelScheduledValues(t0);
       ambGain.gain.setValueAtTime(0.0001, t0);
-      ambGain.gain.exponentialRampToValueAtTime(AMBIENT_VOL, t0 + 1.1);
+      ambGain.gain.exponentialRampToValueAtTime(ambientVol(zone), t0 + 1.1);
     } catch (err) { /* ignore */ }
     src.start(0);
     ambSrc = src;
