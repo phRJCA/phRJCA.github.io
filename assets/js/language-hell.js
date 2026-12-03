@@ -5102,8 +5102,17 @@
     b.className = "quiz-btn hell-setting";
     b.textContent = label + ": " + value;
     b.addEventListener("click", function () {
+      // fillSettings rebuilds the buttons: put focus back on this one's replacement, or a
+      // keyboard player lands at the top of the page after every switch.
+      const box = b.closest(".hell-settings");
+      const hadFocus = document.activeElement === b;
+      const at = box ? Array.prototype.indexOf.call(box.querySelectorAll(".hell-setting"), b) : -1;
       onClick();
       fillSettings();
+      if (hadFocus && box && at >= 0) {
+        const again = box.querySelectorAll(".hell-setting")[at];
+        if (again) again.focus();
+      }
     });
     if (!help) return b;
     // A plain line under each switch says what it does (tooltips never show on phones).
