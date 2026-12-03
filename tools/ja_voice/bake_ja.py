@@ -19,7 +19,8 @@ voice swapped. Clips no line uses any more are removed.
 usage (from the site checkout; needs Metal, so run outside a sandbox):
   /Users/rjca/RJCA/RJCA-projects/voice-lines/.venv-ai/bin/python tools/ja_voice/bake_ja.py [kana] [lines] [who ...] [--check]
   --check  transcribe each new clip with the local whisper-small (slow, ~10 s a clip on CPU)
-  words        kana school word clips -> kana-words/<slug>.mp3 (KANA.WORDS, and KANA.KANJI when it exists)
+  words        kana school word clips -> kana-words/<slug>.mp3 (KANA.WORDS, and KANA.KANJI when it exists);
+               --only-new bakes only words with no clip yet (Kokoro, or VOICEVOX for extended-katakana words)
   examples     kanji example sentences (DATA_JA.kanji[].ex) -> kanji-ex/<slug>.mp3
   check-kana   whisper every kana clip and list the unclear ones
   check [who ...] [--per=2]   whisper the first few baked clips per voice and print line -> heard
@@ -75,11 +76,8 @@ VOICEVOX = os.environ.get("LH_VOICEVOX") or "/Users/rjca/RJCA/RJCA-projects/voic
 _vvx = None
 
 
-def voicevox_synth(style, vowel, text):
-    """One kana from VOICEVOX -> float32 at cv.SR, each mora's vowel held `vowel` s."""
+def _voicevox():
     global _vvx
-    import io
-    import wave
     if _vvx is None:
         from voicevox_core.blocking import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
         ort = Onnxruntime.load_once(filename=os.path.join(
@@ -87,20 +85,48 @@ def voicevox_synth(style, vowel, text):
         _vvx = Synthesizer(ort, OpenJtalk(os.path.join(VOICEVOX, "dict", "open_jtalk_dic_utf_8-1.11")))
         with VoiceModelFile.open(os.path.join(VOICEVOX, "models", "0.vvm")) as m:
             _vvx.load_voice_model(m)
-    # From kana notation (katakana + accent mark), not text: the text reader says a lone は as "wa"
-    # and へ as "e" (their particle readings).
-    q = _vvx.create_audio_query_from_kana(to_kata(text) + "'", style)
-    for ap in q.accent_phrases:
-        for mo in ap.moras:
-            mo.vowel_length = vowel
-    q.pre_phoneme_length = 0.05
-    q.post_phoneme_length = 0.12
-    with wave.open(io.BytesIO(_vvx.synthesis(q, style))) as w:
+    return _vvx
+
+
+def _vv_wave(q, style):
+    import io
+    import wave
+    with wave.open(io.BytesIO(_voicevox().synthesis(q, style))) as w:
         x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
         sr = w.getframerate()
     if sr != cv.SR:
         raise SystemExit(f"voicevox rate {sr} != {cv.SR}")
     return x
+
+
+def voicevox_synth(style, vowel, text):
+    """One kana from VOICEVOX -> float32 at cv.SR, each mora's vowel held `vowel` s."""
+    # From kana notation (katakana + accent mark), not text: the text reader says a lone は as "wa"
+    # and へ as "e" (their particle readings).
+    q = _voicevox().create_audio_query_from_kana(to_kata(text) + "'", style)
+    for ap in q.accent_phrases:
+        for mo in ap.moras:
+            mo.vowel_length = vowel
+    q.pre_phoneme_length = 0.05
+    q.post_phoneme_length = 0.12
+    return _vv_wave(q, style)
+
+
+# School words: Kokoro jf_alpha at 0.9 for the words baked before r15. Words with an extended
+# katakana (ファ ティ ヴ: small ァィゥェォ or ヴ, kana-school r15) are in the kana voice, VOICEVOX
+# 四国めたん, read from text (its dictionary gives loanwords their accent), a little slower for learners.
+WORD_VOICE = ("jf_alpha", 0.9)
+WORD_VV_SPEED = 0.9
+EXT_RE = re.compile("[ァィゥェォヴ]")
+
+
+def voicevox_word(style, word):
+    """One school word from VOICEVOX -> (float32 at cv.SR, the reading it chose in kana notation)."""
+    q = _voicevox().create_audio_query(word, style)
+    q.speed_scale = WORD_VV_SPEED
+    q.pre_phoneme_length = 0.05
+    q.post_phoneme_length = 0.12
+    return _vv_wave(q, style), q.kana
 # Tone for the held kana (kana_hold.hold): the user found the flat clips boring and picked "Bright"
 # by ear: 3 semitones up, a 2-semitone lift at the start that eases down, a soft fall, a slight sway.
 KANA_TONE = dict(lift=3.0, rise=2.0, fall=0.10, wobble=0.25)
@@ -403,7 +429,7 @@ def kanji_examples():
     return node_json(code, DATA_JA)
 
 
-def bake_words(examples=False):
+def bake_words(examples=False, only_new=False):
     """One plain clip per school word -> kana-words/<clipSlug>.mp3 (or, with examples, each kanji example
     sentence -> kanji-ex/<clipSlug>.mp3) + manifest, in the kana voice."""
     global WORDS_DIR
@@ -412,13 +438,26 @@ def bake_words(examples=False):
     os.makedirs(WORDS_DIR, exist_ok=True)
     words = sorted(set(kanji_examples() if examples else school_words() + KANJI_READINGS))
     sl = slugs(words)
-    voice, speed = KANA_VOICE
+    voice, speed = WORD_VOICE
+    vv_style = int(KANA_VOICE[0].split(":")[1])
     out = {}
+    vv = []
     for w in words:
         s = sl[w]
         if not s:
             continue
-        x = js.synth(voice, speed, w)
+        path = os.path.join(WORDS_DIR, s + ".mp3")
+        ext = not examples and EXT_RE.search(w)
+        if ext:
+            vv.append(s)
+        if only_new and os.path.exists(path):
+            out[s] = w
+            continue
+        if ext:
+            x, reading = voicevox_word(vv_style, w)
+            print(f"voicevox {w} -> {reading}")
+        else:
+            x = js.synth(voice, speed, w)
         x = np.concatenate([np.zeros(int(0.04 * cv.SR), np.float32), x, np.zeros(int(0.06 * cv.SR), np.float32)])
         mp3(x, (0, len(x)), os.path.join(WORDS_DIR, s + ".mp3"), KANA_DB, "48k")
         out[s] = w
@@ -429,6 +468,8 @@ def bake_words(examples=False):
     man = {"format": "mp3", "voice": "kokoro " + voice, "slug": "LANGUAGE_HELL_ROMAJI.clipSlug(word)",
            "path": "/assets/audio/language-hell/" + os.path.basename(WORDS_DIR) + "/<slug>.mp3",
            "words": dict(sorted(out.items()))}
+    if vv:
+        man["voicevox"] = {"voice": KANA_CREDIT, "slugs": sorted(vv)}
     with open(os.path.join(WORDS_DIR, "manifest.json"), "w", encoding="utf8") as f:
         json.dump(man, f, ensure_ascii=False, indent=1)
         f.write("\n")
@@ -464,9 +505,9 @@ def main():
         per = int(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--per=")), 2))
         return check_baked(set(args[1:]), per)
     if args and args[0] == "words":
-        return bake_words()
+        return bake_words(only_new="--only-new" in sys.argv)
     if args and args[0] == "examples":
-        return bake_words(examples=True)
+        return bake_words(examples=True, only_new="--only-new" in sys.argv)
     modes = {a for a in args if a in ("kana", "lines")} or {"kana", "lines"}
     only = {a for a in args if a not in ("kana", "lines")}
     if "kana" in modes:

@@ -604,7 +604,12 @@
     // kata:rya
     ["ジュース", "juice", "주스"], ["ジャム", "jam", "잼"], ["ジョギング", "jogging", "조깅"],
     // kata:bya
-    ["コンピューター", "computer", "컴퓨터"], ["インタビュー", "interview", "인터뷰"], ["ピューマ", "puma", "퓨마"]
+    ["コンピューター", "computer", "컴퓨터"], ["インタビュー", "interview", "인터뷰"], ["ピューマ", "puma", "퓨마"],
+    // kata:fa (extended, optional): clips in VOICEVOX 四国めたん, the kana voice
+    ["ファン", "fan", "팬"], ["フォーク", "fork", "포크"], ["カフェ", "cafe", "카페"], ["ソファー", "sofa", "소파"],
+    // kata:ti (extended, optional)
+    ["パーティー", "party", "파티"], ["ディナー", "dinner", "디너"], ["チェック", "check", "체크"], ["シェフ", "chef", "셰프"],
+    ["ウェブ", "web", "웹"]
   ];
   const WORD_MIN = 3;
   const SMALL_Y = "ゃゅょャュョ";
