@@ -3807,3 +3807,57 @@
     font-size: 0.72rem;
   }
 }
+
+/* Party (kana school Games tab): the card between rounds and the medal screen. */
+.hell-kg-next {
+  font-size: 1.6rem;
+  animation: hell-kg-pop 0.4s ease-out;
+}
+
+.hell-kg-medal {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  animation: hell-kg-pop 0.6s ease-out;
+}
+
+.hell-kg-medal.is-gold {
+  color: #ffd45a;
+}
+
+.hell-kg-medal.is-silver {
+  color: #d8dde6;
+}
+
+.hell-kg-medal.is-bronze {
+  color: #e0a070;
+}
+
+.hell-kg-rounds {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-next,
+  .hell-kg-medal {
+    animation-duration: 0.01s;
+  }
+}
+
+@media (max-width: 380px) {
+  .hell-kg-next {
+    font-size: 1.25rem;
+  }
+
+  .hell-kg-medal {
+    font-size: 1.15rem;
+  }
+
+  .hell-kg-hud {
+    font-size: 0.78rem;
+  }
+}
