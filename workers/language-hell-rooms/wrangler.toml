@@ -1,6 +1,7 @@
 # Language Hell party rooms (Cloudflare Worker + Durable Object).
-# Deploy: npx wrangler login, then npx wrangler deploy (from this folder). Put the printed
-# https://...workers.dev address, as wss://..., in apps/language-hell/index.html (LANGUAGE_HELL_MP_URL).
+# Deploy: ./node_modules/.bin/wrangler login, then ./node_modules/.bin/wrangler deploy (from this
+# folder). The printed https://...workers.dev address goes, as wss://..., in the data-mp-url of
+# #kana-games in apps/language-hell/index.html. Live at wss://language-hell-rooms.phrjca.workers.dev.
 name = "language-hell-rooms"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
