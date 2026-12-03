@@ -115,6 +115,7 @@
   let run = newRun();
   let tutorStep = 0;
   let tutorTyped = "";
+  let tutorTip = "";
   // Wrong-key flash on the targeted label (null target = the nearest labels).
   let missFlash = 0;
   let keyBusyShown = false;
@@ -4547,18 +4548,22 @@
     if (l === "en") return "";
     return (GLOSS[raw] && GLOSS[raw][l]) || "";
   }
-  // First wrong key at a tricky kana (ん before a vowel, small っ, ー): explain it once per visit.
+  // First wrong key at a tricky kana (ん before a vowel or y, ん before な-row, small っ, ー): explain it
+  // once per visit. Fights and the tutorial.
   const kanaTipsShown = {};
   function kanaTip(o, typedText) {
     if (!o || !isKanaLine(o.raw)) return;
     const sp = kanaSplit(lineOf(o.raw, hero.name), typedText);
     let key = "";
     if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
+    else if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[なにぬねのナニヌネノ]/.test(sp.next)) key = "tipNnNa";
     else if (/^[っッ]/.test(sp.next)) key = "tipTsu";
     else if (sp.next === "ー") key = "tipLong";
     if (!key || kanaTipsShown[key]) return;
     kanaTipsShown[key] = true;
-    toast(t(key));
+    // The tutorial card covers the toast: it shows the tip in its own note instead.
+    if (mode === "tutor") tutorTip = key;
+    else toast(t(key));
   }
   // Where a wrong key landed: the letter index for English, the kana index for Japanese.
   function missPos(mon, typedText) {
@@ -4960,7 +4965,7 @@
       }
       const jn = els.tutor.querySelector(".hell-tutor-note");
       jn.hidden = tutorStep !== 1;
-      jn.textContent = t("tutorNote");
+      jn.textContent = tutorTip ? t(tutorTip) : t("tutorNote");
       applyLabels();
       return;
     }
@@ -5014,6 +5019,10 @@
     if (!goalOk(tl, next)) {
       sfx.miss();
       tutorMissFlash();
+      if (tutorTyped) {
+        kanaTip(tl, tutorTyped);
+        if (tutorTip) refreshTutor();
+      }
       return;
     }
     tutorTyped = next;
