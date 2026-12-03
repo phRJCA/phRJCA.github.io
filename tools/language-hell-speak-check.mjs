@@ -80,7 +80,7 @@ const CASES = [
   ["where do you like", ["where do you work", "what do you do"], ""],
   ["what do you study", ["what do you do", "where do you work"], ""],
   ["excuse you me", ["excuse me", "i am sorry"], ""],
-  ["how where you", ["how are you", "where do you work"], ""],
+  ["how where you", ["how are you", "where do you work"], "how are you"], // accented "are" (Vosk)
   ["go to morning everyone", ["good morning everyone", "good morning", "good afternoon"], ""],
   ["long is over", ["class is over", "it is ok", "that is ok"], ""],
   ["good night help you", ["can i help you", "i can", "i help people"], ""],
@@ -130,7 +130,7 @@ const LOOSE = [
   // Still not a strike: a lesson word missing, wrong or added.
   ["i work [unk]", ["i work at a bank", "i work at a school"], ""],
   ["where do you [unk]", ["where do you work", "what do you do"], ""],
-  ["how where you", ["how are you", "where do you work"], ""],
+  ["how where you", ["how are you", "where do you work"], "how are you"], // accented "are" (Vosk)
   ["you are welcome", ["welcome", "thank you"], ""],
   ["i am a [unk]", ["i am a teacher", "i am a doctor"], ""],
 ];
