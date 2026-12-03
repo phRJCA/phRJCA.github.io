@@ -1857,6 +1857,9 @@
     els.input.setAttribute("aria-label", t("kanaInput"));
     const chart = view === "chart";
     const play = view === "games";
+    // In Games the menu's Start (or a round's Go!) is the one filled button: Close stood next
+    // to it just as loud.
+    els.close.classList.toggle("primary", !play);
     els.chart.hidden = !chart;
     if (els.games) els.games.hidden = !play;
     els.drill.hidden = chart || play;
