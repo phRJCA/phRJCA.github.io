@@ -199,6 +199,20 @@ export function runRomajiChecks() {
   check(R.clipSlug("学校[がっこう]へ いきます。") === "gakkouhe-ikimasu", `romaji: clipSlug with kanji is "${R.clipSlug("学校[がっこう]へ いきます。")}"`);
   check(R.untypeable("にほんです。").length === 0, "romaji: kana lines are typeable");
 
+  // dropWord: a knock-back cuts typed back to the start of the kana line's current word.
+  const drops = [
+    ["わたしの なまえは ケンです。", "watashi", ""], ["わたしの なまえは ケンです。", "watashino", ""],
+    ["わたしの なまえは ケンです。", "watashinon", "watashino"], ["わたしの なまえは ケンです。", "watashinonamaeha", "watashino"],
+    ["わたしの なまえは ケンです。", "watashinonamaewake", "watashinonamaewa"],
+    ["学校[がっこう]で 働[はたら]いて います。", "gakkoudehata", "gakkoude"], ["学校[がっこう]で 働[はたら]いて います。", "gakkoudehataraitei", "gakkoudehataraite"],
+    ["こんにちは。", "konni", ""], ["xyz", "q", ""]
+  ];
+  for (const [line, typed, want] of drops) {
+    const got = R.dropWord(line, typed);
+    check(got === want, `romaji: dropWord(${line}, ${typed}) is "${got}", want "${want}"`);
+    check(R.accepts(line, got), `romaji: dropWord(${line}, ${typed}) keeps a valid prefix`);
+  }
+
   return { checks, failures };
 }
 
