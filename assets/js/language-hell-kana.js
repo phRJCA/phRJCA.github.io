@@ -2560,6 +2560,18 @@
         e.stopPropagation();
         // A game round (or its score screen) takes Escape first; the school stays open.
         if (view === "games" && games() && games().escape()) return;
+        // Escape steps back one level, as in the games: a test, Listen or Trouble spots go back to
+        // the lessons (a test stopped this way is not failed: no wait); from the lessons it closes.
+        if (drill && (drill.test || drill.listen || drill.trouble)) {
+          drill.test = null;
+          drill.listen = null;
+          drill.trouble = null;
+          drill.banner = "";
+          clearTimeout(flashTimer);
+          if (els.sound) els.sound.hidden = true;
+          newPrompt();
+          return;
+        }
         close();
       }
     });
