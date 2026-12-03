@@ -2726,15 +2726,23 @@
     font-size: 1.1rem;
   }
 
+  /* Six tabs on one line ran together ("HiraganaKatakanaWords..."): the row takes the sheet's side
+     padding for room and a thin rule separates the tabs. */
   .hell-kana-tabs {
-    gap: 0.1rem;
+    gap: 0;
+    margin-left: -0.55rem;
+    margin-right: -0.55rem;
   }
 
   .hell-kana-tabs button {
-    padding-left: 0.1rem;
-    padding-right: 0.1rem;
+    padding-left: 0.05rem;
+    padding-right: 0.05rem;
     font-size: 0.7rem;
     letter-spacing: -0.01em;
+  }
+
+  .hell-kana-tabs button + button {
+    border-left: 1px solid rgba(255, 255, 255, 0.12);
   }
 
   /* The school is as tall as the game (about 450 px at 320 px wide): give the drill the room.
