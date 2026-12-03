@@ -3107,6 +3107,8 @@
 
 .hell-kg-seg {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.3rem;
 }
 
@@ -3511,5 +3513,124 @@
   .hell-kg-seg .hell-kg-opt {
     padding-left: 0.5rem;
     padding-right: 0.5rem;
+  }
+}
+
+/* Pair Up (kana school Games tab). */
+.hell-kg-board {
+  position: relative;
+}
+
+.hell-kg-note {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: 0;
+  padding: 0.2rem 0.8rem;
+  border-radius: 999px;
+  background: rgba(20, 16, 30, 0.85);
+  color: #ffd45a;
+  font-size: 1.1rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.hell-kg-note:empty {
+  display: none;
+}
+
+.hell-kg-grid {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.hell-kg-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.hell-kg-cell {
+  display: grid;
+}
+
+.hell-kg-card {
+  display: grid;
+  place-items: center;
+  /* Three rows, the score line and Stop fit the school's body (about 300 px tall in the game frame). */
+  min-height: 3.3rem;
+  padding: 0.2rem;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: linear-gradient(135deg, #3a2a5a, #23304f);
+  color: rgba(255, 255, 255, 0.35);
+  font: 700 1.4rem "DM Sans", sans-serif;
+  cursor: pointer;
+  transition: transform 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.hell-kg-card:hover,
+.hell-kg-card:focus-visible {
+  border-color: var(--accent);
+}
+
+.hell-kg-card.is-open {
+  background: #f1e8d2;
+  color: #1a1208;
+  transform: rotateY(0deg);
+  animation: hell-kg-flip 0.18s ease-out;
+}
+
+.hell-kg-card.is-open .hell-kg-face {
+  font: 600 2.2rem/1 "Noto Sans JP", sans-serif;
+}
+
+.hell-kg-card.is-romaji .hell-kg-face {
+  font: 700 1.45rem/1 "DM Sans", sans-serif;
+}
+
+.hell-kg-card.is-done {
+  border-color: #3fbf5f;
+  background: #b9f0c0;
+  opacity: 0.6;
+  cursor: default;
+}
+
+.hell-kg-card.is-wrong {
+  border-color: #ff6b6b;
+  background: #ffc2c2;
+  animation: hell-kg-shake 0.3s;
+}
+
+@keyframes hell-kg-flip {
+  0% { transform: scaleX(0.2); }
+  100% { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-card.is-open,
+  .hell-kg-card.is-wrong {
+    animation-duration: 0.01s;
+  }
+}
+
+@media (max-width: 380px) {
+  .hell-kg-grid,
+  .hell-kg-row {
+    gap: 0.3rem;
+  }
+
+  .hell-kg-card {
+    min-height: 2.6rem;
+  }
+
+  .hell-kg-card.is-open .hell-kg-face {
+    font-size: 1.7rem;
+  }
+
+  .hell-kg-card.is-romaji .hell-kg-face {
+    font-size: 1.1rem;
   }
 }
