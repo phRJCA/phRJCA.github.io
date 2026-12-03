@@ -1,6 +1,8 @@
 // Language Hell kana school: quick party-style games (the school's Games tab).
-// Round 1: Kana Rain. Kana drift down the field; type a kana's romaji to catch it before it lands.
+// Kana Rain: kana drift down the field; type a kana's romaji to catch it before it lands.
 // A streak speeds the rain up and multiplies the points. 60 seconds or three landed kana.
+// Twin Trouble: a romaji (or its sound) and two or three kana that look alike; pick the right one
+// before the bar runs out. The bar gets shorter with the streak; a miss costs 3 seconds. 45 seconds.
 // The pool and scoring helpers run without a page (tools/language-hell-check.mjs loads this
 // file in node); the panel is built only when the school calls attach().
 (function () {
@@ -16,11 +18,14 @@
   const CREDIT_RIGHT = 12;
   const CREDIT_LANDED = 2;
   const LANES = 5;
+  const TWIN_MS = 45000;
+  const TWIN_PENALTY = 3000;
+  const GAMES = ["rain", "twins"];
 
   let host = null;
   let root = null;
   let els = null;
-  let opts = { script: "", all: false };
+  let opts = { game: "rain", script: "", all: false, ear: false };
   let game = null;
   let raf = 0;
   let result = null;
@@ -87,6 +92,75 @@
     return g.right >= CREDIT_RIGHT && Object.keys(g.landed).length <= CREDIT_LANDED;
   }
 
+  // Twin Trouble: the school's look-alike sets (KANA.LOOKALIKE), as a map kana -> look-alikes.
+  let lookMap = null;
+  function looks(u) {
+    if (!lookMap) {
+      lookMap = {};
+      ((K() && K().LOOKALIKE) || []).forEach(function (set) {
+        const cs = set.split("");
+        cs.forEach(function (c) {
+          lookMap[c] = (lookMap[c] || []).concat(cs.filter(function (o) { return o !== c && (lookMap[c] || []).indexOf(o) < 0; }));
+        });
+      });
+    }
+    return lookMap[u] || [];
+  }
+  // Two kana a romaji cannot tell apart (じ/ぢ both ji, ず/づ both zu) never share a question.
+  function sameSound(a, b) {
+    const kana = K();
+    if (!kana) return a === b;
+    const x = kana.accepts(a);
+    return kana.accepts(b).some(function (r) { return x.indexOf(r) >= 0; });
+  }
+  // The choices for one question: u, then its look-alikes (from the pool first), then other kana of
+  // its script and length, shuffled. n is 2 or 3.
+  function twinChoices(u, list, n, rnd) {
+    const kana = K();
+    rnd = rnd || Math.random;
+    const out = [u];
+    const ok = function (c) { return c && kana.UNITS[c] && out.indexOf(c) < 0 && !sameSound(c, u); };
+    const add = function (cands) {
+      shuffle(cands.filter(ok), rnd).forEach(function (c) { if (out.length < n && ok(c)) out.push(c); });
+    };
+    const lk = looks(u);
+    add(lk.filter(function (c) { return list.indexOf(c) >= 0; }));
+    add(lk);
+    const like = function (c) { return kana.UNITS[c].script === kana.UNITS[u].script && c.length === u.length; };
+    add(list.filter(like));
+    add(kana.ALL.filter(like));
+    return shuffle(out, rnd);
+  }
+  function shuffle(a, rnd) {
+    const b = a.slice();
+    rnd = rnd || Math.random;
+    for (let i = b.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rnd() * (i + 1));
+      const x = b[i];
+      b[i] = b[j];
+      b[j] = x;
+    }
+    return b;
+  }
+  // The next kana to ask: ones with a look-alike in the pool come up three times as often.
+  function twinPick(list, last, rnd) {
+    rnd = rnd || Math.random;
+    const w = list.filter(function (u) { return u !== last || list.length < 2; }).map(function (u) {
+      return { u: u, w: looks(u).some(function (c) { return list.indexOf(c) >= 0; }) ? 3 : 1 };
+    });
+    let sum = 0;
+    w.forEach(function (e) { sum += e.w; });
+    let r = rnd() * sum;
+    for (let i = 0; i < w.length; i += 1) {
+      r -= w[i].w;
+      if (r <= 0) return w[i].u;
+    }
+    return w.length ? w[w.length - 1].u : null;
+  }
+  // Time for one question, and how many choices, by streak.
+  function twinMs(streak) { return Math.max(1600, 4500 - 120 * streak); }
+  function twinCount(streak) { return streak >= 8 ? 3 : 2; }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -117,7 +191,7 @@
   function render() {
     if (!root) return;
     if (game) {
-      renderHud();
+      if (game.hud) game.hud();
       return;
     }
     root.innerHTML = "";
@@ -125,55 +199,70 @@
     else renderMenu();
   }
 
-  function renderMenu() {
-    if (!opts.script) opts.script = defaultScript();
-    const box = el("div", "hell-kg-menu");
-    box.appendChild(el("h3", "hell-kg-name", t("kgRainName")));
-    box.appendChild(el("p", "hell-kg-how", t("kgRainHow")));
+  // A row of radio buttons (arrows move, as in any radio group); onPick re-renders the menu.
+  function radios(label, attr, list, cur, onPick) {
     const seg = el("div", "hell-kg-seg");
     seg.setAttribute("role", "radiogroup");
-    seg.setAttribute("aria-label", t("kgScript"));
-    [["hira", "kanaHira"], ["kata", "kanaKata"], ["both", "kgBoth"]].forEach(function (o) {
-      const b = button("hell-kg-opt", t(o[1]), function () {
-        opts.script = o[0];
+    seg.setAttribute("aria-label", label);
+    list.forEach(function (o, i) {
+      const b = button("hell-kg-opt", o[1], function () {
+        onPick(o[0]);
         render();
-        const again = root.querySelector('[data-kg-script="' + o[0] + '"]');
+        const again = root.querySelector("[" + attr + '="' + o[0] + '"]');
         if (again) again.focus();
       });
-      b.setAttribute("data-kg-script", o[0]);
+      b.setAttribute(attr, o[0]);
       b.setAttribute("role", "radio");
-      b.setAttribute("aria-checked", opts.script === o[0] ? "true" : "false");
-      b.tabIndex = opts.script === o[0] ? 0 : -1;
-      b.classList.toggle("is-on", opts.script === o[0]);
+      b.setAttribute("aria-checked", cur === o[0] ? "true" : "false");
+      b.tabIndex = cur === o[0] ? 0 : -1;
+      b.classList.toggle("is-on", cur === o[0]);
       b.addEventListener("keydown", function (e) {
-        const list = ["hira", "kata", "both"];
-        const i = list.indexOf(o[0]);
-        const j = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % 3 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i + 2) % 3 : -1;
+        const n = list.length;
+        const j = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % n : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i + n - 1) % n : -1;
         if (j < 0) return;
         e.preventDefault();
         e.stopPropagation();
-        root.querySelector('[data-kg-script="' + list[j] + '"]').click();
+        root.querySelector("[" + attr + '="' + list[j][0] + '"]').click();
       });
       seg.appendChild(b);
     });
-    box.appendChild(seg);
-    const lab = el("label", "hell-kg-all");
+    return seg;
+  }
+  function checkbox(cls, text, on, disabled, onChange) {
+    const lab = el("label", "hell-kg-all " + cls);
     const cb = el("input");
     cb.type = "checkbox";
-    cb.checked = opts.all;
+    cb.checked = on;
+    cb.disabled = disabled;
     cb.addEventListener("change", function () {
-      opts.all = cb.checked;
+      onChange(cb.checked);
       render();
-      const again = root.querySelector(".hell-kg-all input");
+      const again = root.querySelector("." + cls + " input");
       if (again) again.focus();
     });
     lab.appendChild(cb);
-    lab.appendChild(document.createTextNode(" " + t("kgAll")));
-    box.appendChild(lab);
+    lab.appendChild(document.createTextNode(" " + text));
+    if (disabled) lab.classList.add("is-off");
+    return lab;
+  }
+  function gameName(id) { return t(id === "twins" ? "kgTwinsName" : "kgRainName"); }
+
+  function renderMenu() {
+    if (!opts.script) opts.script = defaultScript();
+    const box = el("div", "hell-kg-menu");
+    box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) { opts.game = v; }));
+    box.appendChild(el("p", "hell-kg-how", t(opts.game === "twins" ? "kgTwinsHow" : "kgRainHow")));
+    box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
+    box.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
+    if (opts.game === "twins") {
+      // Listening needs sound: with the game muted the box is off and says why.
+      const muted = !!(host && host.muted && host.muted());
+      box.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
+    }
     const n = pool(opts.script, opts.all).length;
     const few = n < MIN_POOL;
     box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t("kgFew", { n: MIN_POOL }) : t("kgPool", { n: n })));
-    const b = best("rain");
+    const b = best(opts.game);
     if (b) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t("kgStart"), start);
     go.disabled = few;
@@ -186,12 +275,13 @@
     const box = el("div", "hell-kg-menu hell-kg-result");
     box.setAttribute("role", "status");
     box.appendChild(el("h3", "hell-kg-name", t(r.why === "time" ? "kgEndTime" : "kgEndLives")));
+    box.appendChild(el("p", "hell-kg-how", gameName(r.game)));
     box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t("kgResult", { n: r.right, s: r.top })));
+    box.appendChild(el("p", "hell-kg-how", t(r.game === "twins" ? "kgTwinsResult" : "kgResult", { n: r.right, s: r.top })));
     if (r.landed.length) {
-      const p = el("p", "hell-kg-landed", t("kgLanded") + " ");
+      const p = el("p", "hell-kg-landed", t(r.game === "twins" ? "kgMixed" : "kgLanded") + " ");
       r.landed.forEach(function (u) {
         const s = el("span", "hell-kg-chip");
         const k = el("b", "", u);
@@ -217,12 +307,38 @@
   }
 
   function focusFirst() {
-    const b = root && (root.querySelector(".hell-kg-go:not([disabled])") || root.querySelector(".hell-kg-all input"));
+    const b = root && (root.querySelector(".hell-kg-go:not([disabled])") || root.querySelector(".hell-kg-cb-all input"));
     if (b) b.focus({ preventScroll: true });
   }
 
-  // --- Kana Rain --------------------------------------------------------------
   function start() {
+    if (opts.game === "twins") startTwins();
+    else startRain();
+  }
+
+  // The end of any round: review credit, best score, the score screen ("stop": straight back to the menu).
+  function finish(id, g, why) {
+    g.ended = true;
+    cancelAnimationFrame(raf);
+    clearTimeout(g.timer);
+    let credited = 0;
+    if (why !== "stop" && earnsCredit(g) && K() && K().credit) {
+      credited = K().credit(creditUnits(g), CREDIT_MAX);
+    }
+    const old = best(id);
+    const newBest = why !== "stop" && setBest(id, g.score);
+    result = why === "stop" ? null : {
+      game: id, why: why, score: g.score, right: g.right, top: g.top, best: old, newBest: newBest && old > 0,
+      landed: Object.keys(g.landed), credited: credited
+    };
+    game = null;
+    els = null;
+    render();
+    if (why === "stop") focusFirst();
+  }
+
+  // --- Kana Rain --------------------------------------------------------------
+  function startRain() {
     const list = pool(opts.script, opts.all);
     if (list.length < MIN_POOL) return;
     stop();
@@ -230,7 +346,7 @@
     game = {
       pool: list, drops: [], typed: "", score: 0, streak: 0, top: 0, right: 0, lives: LIVES,
       t0: now(), last: now(), nextSpawn: 0, id: 0, lastLane: -1, lastUnit: "",
-      caught: {}, landed: {}, slipped: {}, ended: false
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: renderHud, end: end
     };
     root.innerHTML = "";
     const hud = el("div", "hell-kg-hud");
@@ -468,25 +584,177 @@
   }
 
   function end(why) {
+    if (!game || game.ended) return;
+    finish("rain", game, why);
+  }
+
+  // --- Twin Trouble -------------------------------------------------------------
+  function startTwins() {
+    const list = pool(opts.script, opts.all);
+    if (list.length < MIN_POOL) return;
+    stop();
+    result = null;
+    const ear = opts.ear && !(host && host.muted && host.muted());
+    game = {
+      kind: "twins", pool: list, ear: ear, score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), endAt: now() + TWIN_MS, q: null, last: "", lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: twinHud, end: endTwins
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      ask: el("button", "hell-kg-ask"),
+      bar: el("div", "hell-kg-qbar"),
+      fill: el("span"),
+      choices: el("div", "hell-kg-choices"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    // The prompt: the romaji, or a speaker that plays the kana again.
+    els.ask.type = "button";
+    els.ask.addEventListener("click", function () { if (game && game.ear && game.q) hearQ(); });
+    root.appendChild(els.ask);
+    els.bar.setAttribute("aria-hidden", "true");
+    els.bar.appendChild(els.fill);
+    root.appendChild(els.bar);
+    els.choices.setAttribute("role", "group");
+    els.choices.tabIndex = -1;
+    els.choices.addEventListener("keydown", twinKey);
+    root.appendChild(els.choices);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endTwins("stop"); }));
+    root.appendChild(row);
+    nextQ();
+    raf = requestAnimationFrame(twinTick);
+  }
+
+  function twinHud() {
+    if (!game || !els) return;
+    els.score.textContent = t("kgScore", { n: game.score });
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    els.choices.setAttribute("aria-label", t("kgTwinsPick"));
+    if (game.q) {
+      els.ask.setAttribute("aria-label", game.ear ? t("kgHearAgain") : t("kgTwinsAsk", { r: K().romajiOf(game.q.u) }));
+    }
+  }
+
+  function hearQ() {
+    if (host && host.playUrl && game && game.q) host.playUrl(K().soundUrl(game.q.u));
+  }
+
+  function nextQ() {
     const g = game;
     if (!g || g.ended) return;
-    g.ended = true;
-    cancelAnimationFrame(raf);
-    let credited = 0;
-    if (why !== "stop" && earnsCredit(g) && K() && K().credit) {
-      credited = K().credit(creditUnits(g), CREDIT_MAX);
+    const u = twinPick(g.pool, g.last);
+    g.last = u;
+    const n = twinCount(g.streak);
+    g.q = { u: u, choices: twinChoices(u, g.pool, n), t0: now(), limit: twinMs(g.streak) };
+    g.lock = false;
+    els.ask.textContent = g.ear ? "🔊" : K().romajiOf(u);
+    els.ask.classList.toggle("is-ear", g.ear);
+    els.ask.tabIndex = g.ear ? 0 : -1;
+    els.ask.lang = g.ear ? "" : "en";
+    els.choices.innerHTML = "";
+    els.choices.classList.toggle("is-three", g.q.choices.length > 2);
+    g.q.choices.forEach(function (c, i) {
+      const b = button("hell-kg-choice", "", function () { answerTwin(i); });
+      const num = el("span", "hell-kg-num", String(i + 1));
+      num.setAttribute("aria-hidden", "true");
+      const k = el("span", "hell-kg-kana", c);
+      k.lang = "ja";
+      b.appendChild(num);
+      b.appendChild(k);
+      b.setAttribute("aria-label", (i + 1) + ": " + c);
+      els.choices.appendChild(b);
+    });
+    // Screen readers hear the question and the choices in one go.
+    els.say.textContent = (g.ear ? t("kgHearAgain") : K().romajiOf(u)) + " — " + g.q.choices.map(function (c, i) { return (i + 1) + " " + c; }).join(", ");
+    twinHud();
+    if (g.ear) hearQ();
+    els.choices.focus({ preventScroll: true });
+  }
+
+  function twinKey(e) {
+    if (!game || game.ended) return;
+    const n = parseInt(e.key, 10);
+    if (n >= 1 && n <= 3) {
+      e.preventDefault();
+      if (game.q && n <= game.q.choices.length) answerTwin(n - 1);
+    } else if (e.key === " " && game.ear) {
+      e.preventDefault();
+      hearQ();
     }
-    const old = best("rain");
-    const newBest = why !== "stop" && setBest("rain", g.score);
-    result = {
-      why: why, score: g.score, right: g.right, top: g.top, best: old, newBest: newBest && old > 0,
-      landed: Object.keys(g.landed), credited: credited
-    };
-    game = null;
-    els = null;
-    if (why === "stop") result = null;
-    render();
-    if (why === "stop") focusFirst();
+  }
+
+  function answerTwin(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    g.lock = true;
+    const q = g.q;
+    const ok = i >= 0 && q.choices[i] === q.u;
+    const btns = els.choices.querySelectorAll(".hell-kg-choice");
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += 10 * mult(g.streak);
+      g.caught[q.u] = 1;
+      btns[i].classList.add("is-right");
+      if (host && host.playUrl && !g.ear && !(host.muted && host.muted())) host.playUrl(K().soundUrl(q.u));
+      else if (host && host.sfx) host.sfx("right");
+      g.timer = setTimeout(nextQ, 260);
+    } else {
+      // A miss or the bar ran out: show which was which, take 3 seconds off the round.
+      g.streak = 0;
+      g.landed[q.u] = 1;
+      g.endAt -= TWIN_PENALTY;
+      if (i >= 0) btns[i].classList.add("is-wrong");
+      q.choices.forEach(function (c, j) {
+        if (c === q.u) btns[j].classList.add("is-right");
+        const r = el("span", "hell-kg-romaji", K().romajiOf(c));
+        btns[j].appendChild(r);
+      });
+      els.say.textContent = t("kgTwinsWas", { k: q.u, r: K().romajiOf(q.u) });
+      if (host && host.sfx) host.sfx("miss");
+      els.time.classList.remove("is-pen");
+      void els.time.offsetWidth;
+      els.time.classList.add("is-pen");
+      g.timer = setTimeout(nextQ, 1100);
+    }
+    twinHud();
+  }
+
+  function twinTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "twins") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endTwins("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (g.q && !g.lock) {
+      const f = Math.max(0, 1 - (tnow - g.q.t0) / g.q.limit);
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) answerTwin(-1);
+    }
+    raf = requestAnimationFrame(twinTick);
+  }
+
+  function endTwins(why) {
+    if (!game || game.ended) return;
+    finish("twins", game, why);
   }
 
   // --- School hooks -------------------------------------------------------------
@@ -504,6 +772,7 @@
     if (game) {
       game.ended = true;
       cancelAnimationFrame(raf);
+      clearTimeout(game.timer);
       game = null;
       els = null;
     }
@@ -512,7 +781,7 @@
   // Escape: stops a round in play (true: handled, the school stays open).
   function escape() {
     if (game) {
-      end("stop");
+      game.end("stop");
       return true;
     }
     if (result) {
@@ -540,6 +809,12 @@
     spawnMs: spawnMs,
     creditUnits: creditUnits,
     earnsCredit: earnsCredit,
-    MIN_POOL: MIN_POOL
+    MIN_POOL: MIN_POOL,
+    looks: looks,
+    sameSound: sameSound,
+    twinChoices: twinChoices,
+    twinPick: twinPick,
+    twinMs: twinMs,
+    twinCount: twinCount
   };
 })();
