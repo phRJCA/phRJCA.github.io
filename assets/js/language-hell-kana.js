@@ -2198,7 +2198,8 @@
   function renderChart() {
     els.chart.innerHTML = "";
     renderTroubleBlock();
-    els.chart.appendChild(el("p", "hell-how hell-kana-chart-note", t("kanaListen")));
+    // Muted: "tap to hear" would not happen, so the note says how to get the sound.
+    els.chart.appendChild(el("p", "hell-how hell-kana-chart-note", t(listenMuted() ? "kanaListenOff" : "kanaListen")));
     const rd = readable();
     if (rd.m) {
       const list = rd.floors.map(function (f) { return t("kanaReadFloor", { f: f[0], n: f[1], m: f[2] }); }).join(", ");
