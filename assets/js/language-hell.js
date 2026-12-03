@@ -4942,7 +4942,11 @@
     line.hidden = tutorStep !== 1;
     if (isKanaLine(shown)) {
       const sp = kanaSplit(lineOf(tutorLine(), hero.name), tutorTyped);
-      line.querySelector(".is-done").textContent = sp.done + sp.pending;
+      line.querySelector(".is-done").textContent = sp.done;
+      // Letters typed that are not a kana yet: yellow, as on the fight labels.
+      const pend = line.querySelector(".is-pending");
+      if (pend) pend.textContent = sp.pending;
+      else line.querySelector(".is-done").textContent = sp.done + sp.pending;
       line.querySelector(".is-next").textContent = sp.next;
       line.querySelector(".is-left").textContent = sp.rest;
       // The romaji to type (letters typed so far in green, as on fight labels) and, on its own
@@ -4981,6 +4985,7 @@
     while (ni < shown.length && /[^A-Za-z'\s]/.test(shown.charAt(ni))) ni += 1;
     const nextEnd = ni < shown.length ? ni + 1 : ni;
     line.querySelector(".is-done").textContent = shown.slice(0, ni);
+    if (line.querySelector(".is-pending")) line.querySelector(".is-pending").textContent = "";
     line.querySelector(".is-next").textContent = shown.slice(ni, nextEnd);
     line.querySelector(".is-left").textContent = shown.slice(nextEnd);
     const meaning = els.tutor.querySelector(".hell-tutor-meaning");
