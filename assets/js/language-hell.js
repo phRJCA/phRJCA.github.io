@@ -459,6 +459,7 @@
     // Town bed follows the study: Village Morning for English, Paper Garden for Japanese
     // (both made by tools/language-hell-town-synth.mjs).
     if (dlvl === 0) return isJa() ? "town-ja" : "town";
+    // Cathedral bed: Hollow Nave, drips, scrapes and far doors on near-silence (tools/language-hell-cathedral-synth.mjs e).
     if (dlvl >= 1 && dlvl <= 4) return "cathedral";
     if (dlvl >= 5 && dlvl <= 8) return "catacombs";
     if (dlvl >= 9 && dlvl <= 12) return "caves";
