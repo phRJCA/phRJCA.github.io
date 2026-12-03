@@ -6676,23 +6676,72 @@
   }
 
   // NPC name on a dark pill so it reads over grass, roofs and other labels; when the
-  // hero is close, a second pill says how to talk (click, not type).
-  function drawNpcLabel(n) {
+  // hero is close, a second pill says how to talk (click, not type). The pills stay on
+  // the canvas and step up above the HUD (orbs and belt, side buttons, top info, minimap)
+  // so an NPC near the stage edge keeps a readable name.
+  function npcHudBoxes() {
+    const out = [];
+    // World labels draw under render()'s zoom about the canvas centre: map canvas pixels
+    // into that space.
+    const crect = canvas.getBoundingClientRect();
+    const f = canvas.width / Math.max(1, crect.width);
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    const box = function (x, y, w, h) {
+      return { x: cx + (x - cx) / zoom, y: cy + (y - cy) / zoom, w: w / zoom, h: h / zoom };
+    };
+    out.view = box(0, 0, canvas.width, canvas.height);
+    if (els.hud.hidden) return out;
+    [".hell-panel", ".hell-spell-wrap", ".hell-top", ".hell-view"].forEach(function (sel) {
+      const el = document.querySelector(sel);
+      if (!el || el.hidden) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      out.push(box((r.left - crect.left) * f, (r.top - crect.top) * f, r.width * f, r.height * f));
+    });
+    if (miniMap) out.push(box(miniMap.x0 - 6, miniMap.y0 - 6, miniMap.size + 12, miniMap.size + 12));
+    return out;
+  }
+
+  function drawNpcLabel(n, hud) {
     const s = screenOf(n.x, n.y);
-    function pill(text, y, color, font) {
+    const nameFont = "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    const hintFont = "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
+    const name = t(n.id + "Name") + badge;
+    const near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
+    ctx.font = nameFont;
+    let w = ctx.measureText(name).width + 10;
+    if (near) {
+      ctx.font = hintFont;
+      w = Math.max(w, ctx.measureText(t("talkHint")).width + 10);
+    }
+    // The group's box: name pill from y-18 to y-5, the talk pill 15 px above it.
+    const view = hud && hud.view ? hud.view : { x: 0, w: canvas.width };
+    let x = Math.max(view.x + w / 2 + 3, Math.min(view.x + view.w - w / 2 - 3, s.x));
+    let y = s.y - 8;
+    const top = function () { return y - (near ? 33 : 18); };
+    // Two passes: stepping above the belt can land on the side buttons.
+    for (let pass = 0; pass < 2; pass += 1) {
+      (hud || []).forEach(function (r) {
+        if (x + w / 2 <= r.x || x - w / 2 >= r.x + r.w) return;
+        if (y + 5 <= r.y || top() >= r.y + r.h) return;
+        // Above the box when there is room, else below it (the top info, the minimap).
+        if (r.y - (y + 5 - top()) - 3 >= hud.view.y) y = r.y - 8;
+        else y = r.y + r.h + (near ? 33 : 18) + 3;
+      });
+    }
+    function pill(text, py, color, font) {
       ctx.font = font;
-      const w = ctx.measureText(text).width + 10;
+      const pw = ctx.measureText(text).width + 10;
       ctx.fillStyle = "rgba(8,8,12,0.66)";
-      ctx.fillRect(s.x - w / 2, y - 10, w, 13);
+      ctx.fillRect(x - pw / 2, py - 10, pw, 13);
       ctx.fillStyle = color;
-      ctx.fillText(text, s.x, y);
+      ctx.fillText(text, x, py);
     }
     ctx.textAlign = "center";
-    const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
-    pill(t(n.id + "Name") + badge, s.y - 8, "#f5e6c8", "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
-    if (chebyshev(hero.x, hero.y, n.x, n.y) <= 2) {
-      pill(t("talkHint"), s.y - 23, "#6ee7c5", "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif");
-    }
+    pill(name, y, "#f5e6c8", nameFont);
+    if (near) pill(t("talkHint"), y - 15, "#6ee7c5", hintFont);
   }
 
   function drawWorldLabels() {
@@ -6701,7 +6750,8 @@
       level.buildings.forEach(drawTownBuildingLabel);
     }
     if (level.npcs) {
-      level.npcs.forEach(drawNpcLabel);
+      const hud = npcHudBoxes();
+      level.npcs.forEach(function (n) { drawNpcLabel(n, hud); });
     }
   }
 

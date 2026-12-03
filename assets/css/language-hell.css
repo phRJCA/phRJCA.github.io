@@ -31,6 +31,15 @@
   touch-action: none;
 }
 
+/* A portrait tablet has room under the 36rem stage: grow it to what fits under the page
+   title (about 18rem), never shorter than before. */
+@media (min-width: 561px) and (orientation: portrait) {
+  .hell-stage canvas {
+    height: max(min(70vh, 36rem), min(100vh - 18rem, 46rem));
+    height: max(min(70vh, 36rem), min(100svh - 18rem, 46rem));
+  }
+}
+
 .hell-hud {
   position: absolute;
   inset: 0;
