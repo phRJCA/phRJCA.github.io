@@ -27,6 +27,8 @@
   const useVosk = PARAM === null || PARAM === "vosk";
   if (PARAM === "vosk") useWeb = false;
   const VOSK_LIB = "https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js";
+  // Subresource Integrity: the browser refuses the file if the CDN ever serves different bytes.
+  const VOSK_SRI = "sha384-nqyY8clHf93uBYFkgkACShMTuvE3U57yXSJaf0Ws+XgzcoUe6OB/1BiOfHqKOWeg";
   const VOSK_MODEL = "/assets/models/vosk-model-small-en-us-0.15.tar.gz";
   const FILLERS = ["um", "uh"];
   const MODEL = ASR === "moonshine" ? "onnx-community/moonshine-tiny-ONNX" : "onnx-community/whisper-base.en";
@@ -288,6 +290,8 @@
       if (window.Vosk) { resolve(); return; }
       const tag = document.createElement("script");
       tag.src = VOSK_LIB;
+      tag.integrity = VOSK_SRI;
+      tag.crossOrigin = "anonymous";
       tag.onload = resolve;
       tag.onerror = function () { reject(new Error("vosk library")); };
       document.head.appendChild(tag);

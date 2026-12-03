@@ -4775,7 +4775,7 @@
   // A kana line as HTML: kanji words get <ruby> furigana (when furiganaOn), and kana missed
   // (pos: display index -> count, as missPos records) are wrapped in <mark>.
   function rubyHtml(line, pos, noTap) {
-    const esc = function (c) { return c.replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
+    const esc = function (c) { return c.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); };
     const marked = function (text, at) {
       return Array.from(text).map(function (c, i) {
         return pos && pos[at + i] ? "<mark>" + esc(c) + "</mark>" : esc(c);
