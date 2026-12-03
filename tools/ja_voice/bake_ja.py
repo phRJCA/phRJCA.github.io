@@ -104,13 +104,55 @@ def voicevox_synth(style, vowel, text):
     """One kana from VOICEVOX -> float32 at cv.SR, each mora's vowel held `vowel` s."""
     # From kana notation (katakana + accent mark), not text: the text reader says a lone は as "wa"
     # and へ as "e" (their particle readings).
-    q = _voicevox().create_audio_query_from_kana(to_kata(text) + "'", style)
-    for ap in q.accent_phrases:
-        for mo in ap.moras:
-            mo.vowel_length = vowel
-    q.pre_phoneme_length = 0.05
-    q.post_phoneme_length = 0.12
-    return _vv_wave(q, style)
+    # VOICEVOX is unstable on one held mora: depending on the vowel length and the silence around
+    # it, the vowel comes out whispered or creaky (え with no voicing at all, う at 100 Hz from the
+    # throat, い mostly breath: the user heard "a whisper from the throat"). So try a few settings,
+    # longest vowel first, and keep the first take that is voiced to the end; else the most voiced.
+    best = None
+    for vl in (vowel, vowel - 0.04, vowel - 0.08, vowel - 0.13):
+        for pre, post in ((0.1, 0.1), (0.2, 0.2), (0.15, 0.25), (0.3, 0.3), (0.05, 0.12)):
+            q = _voicevox().create_audio_query_from_kana(to_kata(text) + "'", style)
+            for ap in q.accent_phrases:
+                for mo in ap.moras:
+                    mo.vowel_length = vl
+            q.pre_phoneme_length = pre
+            q.post_phoneme_length = post
+            x = _vv_wave(q, style)
+            score, ok = _voiced_score(x, vl)
+            if ok:
+                return x
+            if best is None or score > best[0]:
+                best = (score, x)
+    print("  kana not fully voiced in any take, kept the most voiced:", text, round(best[0], 2), flush=True)
+    return best[1]
+
+
+def _voiced_score(x, vowel):
+    """(score, ok) for a VOICEVOX kana take: ok when the vowel is voiced (pitch found) for most of its
+    length, through its end, periodic rather than breathy (WORLD aperiodicity below 3 kHz), and not
+    creaky (median pitch well above 100 Hz)."""
+    import pyworld as pw
+    y = x.astype(np.float64)
+    f0, t = pw.harvest(y, cv.SR, frame_period=5.0)
+    sp = pw.cheaptrick(y, f0, t, cv.SR)
+    ap = pw.d4c(y, f0, t, cv.SR)
+    en = 10 * np.log10(sp.mean(axis=1) + 1e-12)
+    act = np.flatnonzero(en > en.max() - 30)
+    if not len(act):
+        return 0.0, False
+    voiced = f0 > 0
+    k = max(1, int(3000 / (cv.SR / 2) * ap.shape[1]))
+    vframes = np.flatnonzero(voiced[act[0]:act[-1] + 1]) + act[0]
+    vms = len(vframes) * 5.0
+    breath = float(ap[vframes][:, :k].mean()) if len(vframes) else 1.0
+    tail = act[-1] - max(1, (act[-1] - act[0]) // 5)  # the last fifth of the sound
+    tail_voiced = float(voiced[tail:act[-1] + 1].mean())
+    # Creaky voice (vocal fry, "from the throat") shows as pitch near 100 Hz; this voice speaks at ~300.
+    f0med = float(np.median(f0[vframes])) if len(vframes) else 0.0
+    creak = f0med < 180
+    score = min(1.0, vms / (vowel * 1000)) + tail_voiced - breath - (1.0 if creak else 0.0)
+    ok = vms >= 0.75 * vowel * 1000 and tail_voiced >= 0.6 and breath < 0.35 and not creak
+    return score, ok
 
 
 # School words and kanji example sentences: the kana voice, VOICEVOX 四国めたん, read from text (its
