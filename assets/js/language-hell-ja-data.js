@@ -143,12 +143,12 @@ window.LANGUAGE_HELL_DATA_JA = {
     scavenger: {
       1: [
         { ja: "おや、こんにちは。", romaji: "oya konnichiwa", en: "Oh, hello there.", kr: "어, 안녕하세요." },
-        { ja: "ごきげん いかがですか。", romaji: "gokigen ikaga desu ka", en: "How are you?", kr: "잘 지내세요?" },
+        { ja: "げんきですか。", romaji: "genki desu ka", en: "How are you?", kr: "잘 지내세요?" },
         { ja: "はい、げんきです。ありがとう。", romaji: "hai genki desu arigatou", en: "I am fine, thank you.", kr: "네, 잘 지내요. 고마워요." },
         { ja: "すみません。", romaji: "sumimasen", en: "Excuse me.", kr: "실례합니다." },
         { ja: "もうしわけ ありません。", romaji: "moushiwake arimasen", en: "I am sorry.", kr: "죄송합니다." },
         { ja: "よろしく おねがいします。", romaji: "yoroshiku onegaishimasu", en: "Nice to meet you. (Please be kind to me.)", kr: "잘 부탁드려요." },
-        { ja: "のちほど。", romaji: "nochihodo", en: "See you later.", kr: "이따 봬요." }
+        { ja: "きを つけて ください。", romaji: "ki wo tsukete kudasai", en: "Take care.", kr: "조심히 가세요." }
       ],
       2: [
         { ja: "いらっしゃいませ。", romaji: "irasshaimase", en: "Welcome. (Can I help you?)", kr: "어서 오세요." },
@@ -168,7 +168,7 @@ window.LANGUAGE_HELL_DATA_JA = {
         { ja: "ようこそ。", romaji: "youkoso", en: "Welcome.", kr: "환영합니다." },
         { ja: "しつれいします。", romaji: "shitsurei shimasu", en: "Excuse me. (Pardon me.)", kr: "실례합니다." },
         { ja: "おやすみなさい。", romaji: "oyasuminasai", en: "Good night.", kr: "안녕히 주무세요." },
-        { ja: "ごきげんよう。", romaji: "gokigen'you", en: "Good day. (A very polite goodbye.)", kr: "안녕히 가십시오." }
+        { ja: "また あいましょう。", romaji: "mata aimashou", en: "Let's meet again.", kr: "또 만나요." }
       ],
       2: [
         { ja: "大学[だいがく]で おしえて います。", romaji: "daigaku de oshiete imasu", en: "I teach at a university.", kr: "대학교에서 가르쳐요." },
