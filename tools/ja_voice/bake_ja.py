@@ -58,12 +58,49 @@ YOON = ("きゃ きゅ きょ しゃ しゅ しょ ちゃ ちゅ ちょ にゃ �
 # Loanword sounds written in katakana only.
 KATA_EXTRA = "ファ フィ フェ フォ ティ ディ デュ ウィ ウェ シェ ジェ チェ ツァ ヴ"
 # How each kana is said alone. ん alone is a hum; を is said "o"; ぢ/づ sound like じ/ず.
-KANA_SAY = {"を": "お"}
+KANA_SAY = {"を": "お", "ぢ": "じ", "づ": "ず"}
 # Kokoro reads a lone kana as English ("Bye." for あ, "Yeah." for い), so the kana clips use macOS's
 # Japanese system voice Kyoko through `say`, slowed to 140 words a minute (the user's pick by ear,
 # kana-school r8), each vowel held ~0.35 s and faded (kana_hold.py; the user heard them as cut).
 # ("say:<voice>", rate) for a system voice, (kokoro voice, speed) for Kokoro.
 KANA_VOICE = ("say:Kyoko", 140)
+# Since kana-school r12: VOICEVOX 四国めたん (style 2, ノーマル), the user's pick by ear over Kyoko and the
+# other VOICEVOX voices. ("voicevox:<style id>", vowel seconds). Kana clips only: the user found
+# VOICEVOX too anime-like for monsters and NPCs. Its terms need the credit "VOICEVOX:四国めたん" on the
+# page (apps/language-hell/index.html footer). Installed outside the repo: $LH_VOICEVOX or
+# voice-lines/voicevox (voicevox_core 0.17.1 in .venv-ai, voicevox onnxruntime, Open JTalk dic, models/0.vvm).
+KANA_VOICE = ("voicevox:2", 0.38)
+KANA_CREDIT = "VOICEVOX:四国めたん"
+VOICEVOX = os.environ.get("LH_VOICEVOX") or "/Users/rjca/RJCA/RJCA-projects/voice-lines/voicevox"
+_vvx = None
+
+
+def voicevox_synth(style, vowel, text):
+    """One kana from VOICEVOX -> float32 at cv.SR, each mora's vowel held `vowel` s."""
+    global _vvx
+    import io
+    import wave
+    if _vvx is None:
+        from voicevox_core.blocking import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
+        ort = Onnxruntime.load_once(filename=os.path.join(
+            VOICEVOX, "ort", "voicevox_onnxruntime-osx-arm64-1.17.3", "lib", "libvoicevox_onnxruntime.1.17.3.dylib"))
+        _vvx = Synthesizer(ort, OpenJtalk(os.path.join(VOICEVOX, "dict", "open_jtalk_dic_utf_8-1.11")))
+        with VoiceModelFile.open(os.path.join(VOICEVOX, "models", "0.vvm")) as m:
+            _vvx.load_voice_model(m)
+    # From kana notation (katakana + accent mark), not text: the text reader says a lone は as "wa"
+    # and へ as "e" (their particle readings).
+    q = _vvx.create_audio_query_from_kana(to_kata(text) + "'", style)
+    for ap in q.accent_phrases:
+        for mo in ap.moras:
+            mo.vowel_length = vowel
+    q.pre_phoneme_length = 0.05
+    q.post_phoneme_length = 0.12
+    with wave.open(io.BytesIO(_vvx.synthesis(q, style))) as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
+        sr = w.getframerate()
+    if sr != cv.SR:
+        raise SystemExit(f"voicevox rate {sr} != {cv.SR}")
+    return x
 # Tone for the held kana (kana_hold.hold): the user found the flat clips boring and picked "Bright"
 # by ear: 3 semitones up, a 2-semitone lift at the start that eases down, a soft fall, a slight sway.
 KANA_TONE = dict(lift=3.0, rise=2.0, fall=0.10, wobble=0.25)
@@ -237,7 +274,9 @@ def bake_kana(check):
             sounds[s]["kana"] += [c for c in (hira, kata) if c]
             continue
         say = KANA_SAY.get(k, k)
-        if voice.startswith("say:"):
+        if voice.startswith("voicevox:"):
+            x = voicevox_synth(int(voice.split(":")[1]), speed, say)
+        elif voice.startswith("say:"):
             # A system voice clips a lone kana (~0.1 s of vowel): hold it and let it fade (kana_hold).
             x = kh.hold(say_synth(voice[4:], speed, say), cv.SR, **KANA_TONE).astype(np.float32)
         else:
@@ -253,7 +292,8 @@ def bake_kana(check):
         if f.endswith(".mp3") and f[:-4] not in sounds:
             os.remove(os.path.join(KANA_DIR, f))
             print("removed kana", f)
-    man = {"format": "mp3", "voice": (f"macOS {voice[4:]} at {speed} wpm, vowel held, bright tone" if voice.startswith("say:")
+    man = {"format": "mp3", "voice": (KANA_CREDIT if voice.startswith("voicevox:") else
+                                     f"macOS {voice[4:]} at {speed} wpm, vowel held, bright tone" if voice.startswith("say:")
                                      else "kokoro " + voice), "path": "/assets/audio/language-hell/kana/<slug>.mp3",
            "sounds": dict(sorted(sounds.items())), "kana": kana_map}
     with open(os.path.join(KANA_DIR, "manifest.json"), "w", encoding="utf8") as f:
