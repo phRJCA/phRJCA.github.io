@@ -743,10 +743,15 @@
   let exTok = 0;
   let exPlaying = false;
   let exEnd = 0;
-  function sayExample(wordDone) {
+  function sayExample(wordDone, again) {
     if (!drill || !drill.kanji || drill.exSaid || !drill.ex) return false;
     const url = exampleUrl(drill.ex);
     if (!url || (host && host.muted && host.muted())) return false;
+    // A right answer plays a sentence only the first time this sitting: 33 cards each held ~3 s
+    // on every right answer dragged. The intro, a miss, a tap and Space still play it.
+    const heard = drill.exHeard || (drill.exHeard = {});
+    if (heard[url] && drill.state === "right" && !again) return false;
+    heard[url] = true;
     drill.exSaid = true;
     const d = drill;
     const cur = d.cur;
@@ -1562,7 +1567,7 @@
         if (!muted && drill.kanji && drill.ex && els.ex && els.ex.querySelector(".is-hear")) {
           stopExample();
           drill.exSaid = false;
-          sayExample(play(drill.cur));
+          sayExample(play(drill.cur), true);
           return;
         }
         hear(drill.cur);
