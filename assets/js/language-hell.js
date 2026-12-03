@@ -10806,12 +10806,13 @@
           SPEAK.prepare(lines);
           return new Promise(function (resolve) {
             let over = false;
+            let last = null; // the last utterance's result, for a miss
             const decide = function (text, early, st) {
               if (over) return;
               over = true;
               const b = text ? speakMatch(text, cands) : null;
               SPEAK.handsFree(false);
-              resolve({ text: text, goal: b ? b.goal : "", pass: !!(b && b.pass), early: early, at: performance.now(), raw: st ? st.voskRaw : "", checkRaw: st ? st.checkRaw : "" });
+              resolve({ text: text, goal: b ? b.goal : "", pass: !!(b && b.pass), early: early, at: performance.now(), raw: st ? st.voskRaw : (last ? last.voskRaw : ""), checkRaw: st ? st.checkRaw : (last ? last.checkRaw : ""), partialLine: last ? last.partialLine : "", lastText: last ? last.text : "" });
             };
             SPEAK.handsFree(true, {
               update: function (st) {
@@ -10819,6 +10820,7 @@
                 if (text) { SPEAK.finish(); decide(text, true, st); }
               },
               done: function (r) {
+                if (r) last = r;
                 const b = r ? handsFinal(r, cands) : null;
                 if (b) decide(r.text || b.goal, false, { voskRaw: r.voskRaw, checkRaw: r.checkRaw });
               }
