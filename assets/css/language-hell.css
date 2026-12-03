@@ -38,6 +38,11 @@
     height: max(min(70vh, 36rem), min(100vh - 18rem, 46rem));
     height: max(min(70vh, 36rem), min(100svh - 18rem, 46rem));
   }
+
+  /* The taller stage gives the bestiary's pages more room than its 20rem cap. */
+  .hell-stage .hell-bestiary-spread {
+    max-height: min(30rem, 46vh);
+  }
 }
 
 .hell-hud {
@@ -1887,7 +1892,7 @@
   .hell-spell,
   .hell-speak {
     min-width: 0;
-    padding: 0.28rem 0.55rem;
+    padding: 0.28rem 0.45rem;
     font-size: 0.7rem;
   }
 
