@@ -270,7 +270,7 @@ if (DATA_JA && DATA_JA.talks) {
       opened[u] = (opened[u] || 0) + 1;
     }
     for (const r of KANA.ROWS) {
-      if (r.id === "kata:a" || r.group === "extra") continue;
+      if (r.id === "kata:a") continue;
       check((opened[r.index] || 0) >= 2, `kana words: row ${r.id} opens ${opened[r.index] || 0} words (want 2+)`);
     }
   }
@@ -295,6 +295,8 @@ if (DATA_JA && DATA_JA.talks) {
     check(KANA.exampleUrl(e.ex) === want && /\/[a-z][a-z-]*\.mp3$/.test(want), `kanji ${e.word}: example clip url ${KANA.exampleUrl(e.ex)} (want ${want})`);
   }
   for (const [w] of KANA.WORDS) check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.wordSoundUrl(w)), `kana word ${w}: bad sound url ${KANA.wordSoundUrl(w)}`);
+  // Every practice word has its clip (bake_ja.py words --only-new bakes the missing ones).
+  for (const [w] of KANA.WORDS) check(fs.existsSync(path.join(ROOT, KANA.wordSoundUrl(w))), `kana word ${w}: no clip ${KANA.wordSoundUrl(w)}`);
   for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `kana look-alike ${c} is not taught`);
   // Checkpoint tests: each line is in its own script only and passes with its own romaji
   // (with or without the spaces); the kanji sets hold every kanji card exactly once.
