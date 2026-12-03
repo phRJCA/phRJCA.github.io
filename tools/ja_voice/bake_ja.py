@@ -120,11 +120,37 @@ def voicevox_synth(style, vowel, text):
             x = _vv_wave(q, style)
             score, ok = _voiced_score(x, vl)
             if ok:
-                return x
+                return debreath(x)
             if best is None or score > best[0]:
                 best = (score, x)
     print("  kana not fully voiced in any take, kept the most voiced:", text, round(best[0], 2), flush=True)
-    return best[1]
+    return debreath(best[1])
+
+
+def debreath(x, keep=0.35, fade_ms=20):
+    """A plainer, less airy voice: 四国めたん's voiced sounds carry a lot of breath noise above 3 kHz
+    (WORLD aperiodicity ~0.74 there; the user still heard "a breathy voice"). The voiced frames are
+    resynthesised with their aperiodicity scaled by `keep` (~0.33 after); everywhere else (k, t, s
+    bursts, which WORLD smears) the original samples stay, crossfaded over `fade_ms`."""
+    import pyworld as pw
+    y = x.astype(np.float64)
+    fp = 5.0
+    f0, t = pw.harvest(y, cv.SR, frame_period=fp)
+    sp = pw.cheaptrick(y, f0, t, cv.SR)
+    ap = pw.d4c(y, f0, t, cv.SR)
+    v = f0 > 0
+    if not v.any():
+        return x
+    ap[v] *= keep
+    z = pw.synthesize(f0, sp, ap, cv.SR, fp)[:len(y)]
+    if len(z) < len(y):
+        z = np.concatenate([z, y[len(z):]])
+    # Frame mask (1 = voiced) -> samples, ramps of fade_ms at each edge.
+    hop = fp / 1000 * cv.SR
+    m = np.interp(np.arange(len(y)), np.arange(len(v)) * hop, v.astype(np.float64))
+    n = max(1, int(fade_ms / 1000 * cv.SR))
+    m = np.convolve(np.round(m), np.ones(n) / n, mode="same")
+    return (y * (1 - m) + z * m).astype(np.float32)
 
 
 def _voiced_score(x, vowel):
@@ -215,7 +241,7 @@ def voicevox_word(style, word, sentence=False):
     q.speed_scale = WORD_VV_SPEED
     q.pre_phoneme_length = 0.05
     q.post_phoneme_length = 0.12
-    return _vv_wave(q, style), q.kana
+    return debreath(_vv_wave(q, style)), q.kana
 # Tone for the held kana (kana_hold.hold): the user found the flat clips boring and picked "Bright"
 # by ear: 3 semitones up, a 2-semitone lift at the start that eases down, a soft fall, a slight sway.
 KANA_TONE = dict(lift=3.0, rise=2.0, fall=0.10, wobble=0.25)
