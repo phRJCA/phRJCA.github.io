@@ -26,7 +26,15 @@
     try { ja = isJa(); } catch (err) { /* before the study setting loads */ }
     let s = (ja && (pack[key + "Ja"] || UI.en[key + "Ja"])) || pack[key] || UI.en[key] || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.replace("{" + k + "}", vars[k]); });
-    return s;
+    return lang() === "kr" ? krParticles(s) : s;
+  }
+  // Korean "을(를)" / "이(가)" after a name: pick the one the last syllable takes (받침 or not),
+  // "사브르를", "팔시온을". After a non-Hangul letter (romaji) both stay written.
+  function krParticles(s) {
+    return String(s).replace(/([\uac00-\ud7a3])(['\u2019\u201d"」)]?)(을\(를\)|이\(가\)|은\(는\)|과\(와\))/g, function (all, ch, q, p) {
+      const final = (ch.charCodeAt(0) - 0xac00) % 28 !== 0;
+      return ch + q + (final ? p.charAt(0) : p.charAt(2));
+    });
   }
 
   // Floor theme in the interface language; DATA.themes holds the English name.
@@ -2023,6 +2031,13 @@
 
   // The line with the hero's name in it. Kana lines may carry kanji readings (日本[にほん]);
   // lineOf keeps them for the romaji matcher, displayOf drops them for the screen.
+  // Separators for labels read out by screen readers: Japanese takes its own 、 and ：.
+  function ariaComma() {
+    return lang() === "jp" ? "、" : ", ";
+  }
+  function ariaColon() {
+    return lang() === "jp" ? "：" : ": ";
+  }
   function lineOf(text, name) {
     return String(text || "").replace(/\{name\}/g, name || "Hero");
   }
@@ -3951,7 +3966,7 @@
     btn.textContent = action;
     // Six rows of a bare "Buy" read the same to a screen reader: name the item and price.
     // Verb first in English ("Buy Dagger"); the item first in Japanese and Korean ("청동 반지 구입").
-    btn.setAttribute("aria-label", (lang() === "en" ? action + " " + labelOf(it) : labelOf(it) + " " + action) + (lang() === "jp" ? "、" : ", ") + cost.textContent);
+    btn.setAttribute("aria-label", (lang() === "en" ? action + " " + labelOf(it) : labelOf(it) + " " + action) + ariaComma() + cost.textContent);
     btn.addEventListener("click", onClick);
     // Show up front when the hero can't afford it, instead of only after a click.
     if (action === t("buy") && (hero.gold || 0) < price) {
@@ -4858,7 +4873,7 @@
       play.type = "button";
       play.className = "quiz-btn hell-pb-play";
       play.textContent = "▶";
-      play.setAttribute("aria-label", t("pbListen") + ": " + displayOf(raw, hero.name));
+      play.setAttribute("aria-label", t("pbListen") + ariaColon() + displayOf(raw, hero.name));
       play.addEventListener("click", function () {
         unlockAudio();
         speakLine(raw, e.talk || "zombie");
@@ -4869,7 +4884,7 @@
       prac.className = "quiz-btn hell-pb-prac";
       prac.textContent = t("pbPractise");
       prac.setAttribute("aria-pressed", "false");
-      prac.setAttribute("aria-label", t("pbPractise") + ": " + displayOf(raw, hero.name));
+      prac.setAttribute("aria-label", t("pbPractise") + ariaColon() + displayOf(raw, hero.name));
       // Focus stays on the button (keyboard users keep their place; letters go to the line, and
       // Enter on it stops), rather than dropping to the page.
       prac.addEventListener("click", function () {
@@ -5092,7 +5107,7 @@
         play.type = "button";
         play.className = "quiz-btn hell-pb-play";
         play.textContent = "▶";
-        play.setAttribute("aria-label", t("pbListen") + ": " + displayOf(raw, hero.name));
+        play.setAttribute("aria-label", t("pbListen") + ariaColon() + displayOf(raw, hero.name));
         play.addEventListener("click", function () {
           unlockAudio();
           speakLine(raw, hero.phrasebook[raw].talk || "zombie");
@@ -10389,7 +10404,7 @@
           play.type = "button";
           play.className = "hell-bestiary-play";
           play.textContent = "▶";
-          play.setAttribute("aria-label", t("pbListen") + ": " + displayOf(line, hero.name));
+          play.setAttribute("aria-label", t("pbListen") + ariaColon() + displayOf(line, hero.name));
           play.title = t("pbListen");
           play.addEventListener("click", function () {
             unlockAudio();
@@ -10438,6 +10453,9 @@
     const h = els.tip.offsetHeight || 40;
     if (x + w + pad > window.innerWidth) x = e.clientX - w - 10;
     if (y + h + pad > window.innerHeight) y = e.clientY - h - 10;
+    // Flipped left on a phone, a long name (활력의 청동 팔시온) ran off the left edge: keep it in view.
+    x = Math.max(pad / 2, Math.min(x, window.innerWidth - w - pad / 2));
+    y = Math.max(pad / 2, Math.min(y, window.innerHeight - h - pad / 2));
     els.tip.style.left = x + "px";
     els.tip.style.top = y + "px";
   }
@@ -10511,7 +10529,7 @@
     const stats = itemStats(item);
     box.tabIndex = 0;
     box.setAttribute("role", "button");
-    box.setAttribute("aria-label", slotLabel(slot) + ": " + labelOf(item) + (stats ? ", " + stats : ""));
+    box.setAttribute("aria-label", slotLabel(slot) + ariaColon() + labelOf(item) + (stats ? ariaComma() + stats : ""));
     box.addEventListener("focus", function () {
       const r = box.getBoundingClientRect();
       showTip(item, { clientX: r.right - 8, clientY: r.bottom - 10 });
@@ -10991,7 +11009,7 @@
     const stats = itemStats(it);
     tile.tabIndex = 0;
     tile.setAttribute("role", "button");
-    tile.setAttribute("aria-label", labelOf(it) + (stats ? ", " + stats : ""));
+    tile.setAttribute("aria-label", labelOf(it) + (stats ? ariaComma() + stats : ""));
     tile.addEventListener("focus", function () {
       const r = tile.getBoundingClientRect();
       showTip(it, { clientX: r.right - 8, clientY: r.bottom - 10 });
