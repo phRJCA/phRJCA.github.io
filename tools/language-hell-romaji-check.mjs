@@ -213,7 +213,15 @@ export function runRomajiChecks() {
     // "m" for ん stays refused, with its own tip.
     ["こんばんは。", "ko", "m", "tipNm"], ["しんぶん", "shi", "m", "tipNm"], ["こんばんは。", "kon", "m", ""],
     // A stall (no key) on a left-out long vowel.
-    ["ありがとう。", "arigato", "", "tipOu"], ["せんせい", "sense", "", "tipEi"], ["ゆうき", "yu", "", ""]
+    ["ありがとう。", "arigato", "", "tipOu"], ["せんせい", "sense", "", "tipEi"], ["ゆうき", "yu", "", ""],
+    // て/で + いる (a verb, not a long e): no tipEi, on a key or a stall; a real long e still gets it.
+    ["ねこが いぬと あそんでいる", "nekogainutoasonde", "r", ""], ["ねこが いぬと あそんでいる", "nekogainutoasonde", "", ""],
+    ["英語[えいご]を おしえて います。", "eigowooshiete", "m", ""], ["せんせいです", "sense", "d", "tipEi"],
+    ["ていねいに", "te", "n", "tipEi"],
+    // Checkpoint test lines: dropped っ / long vowel / nn get their tips.
+    ["きのう ともだちと しゃしんを とった", "kinoutomodachitoshashinwoto", "a", "tipTsu"],
+    ["びょういんで くすりを もらった", "byo", "i", "tipOu"],
+    ["コンピューター デ ゲーム ヲ スル", "konpyu", "t", "tipLong"]
   ];
   for (const [line, typed, ch, want] of slips) {
     const got = R.slipTip(line, typed, ch);
