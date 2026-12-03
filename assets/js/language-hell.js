@@ -440,7 +440,9 @@
   }
 
   function ambientZoneFor(dlvl) {
-    if (dlvl === 0) return "town";
+    // Town bed follows the study: Village Morning for English, Paper Garden for Japanese
+    // (both made by tools/language-hell-town-synth.mjs).
+    if (dlvl === 0) return isJa() ? "town-ja" : "town";
     if (dlvl >= 1 && dlvl <= 4) return "cathedral";
     if (dlvl >= 5 && dlvl <= 8) return "catacombs";
     if (dlvl >= 9 && dlvl <= 12) return "caves";
@@ -458,7 +460,8 @@
       stopAmbient(1.2);
       return;
     }
-    if (ambZone === "town" && zone !== "town") sfx.enterDungeon();
+    const inTown = (z) => z === "town" || z === "town-ja";
+    if (inTown(ambZone) && !inTown(zone)) sfx.enterDungeon();
     setAmbient(zone);
   }
 
@@ -9921,6 +9924,7 @@
       objTarget = null;
     }
     applyLabels();
+    syncAmbient(); // the town bed differs by study
   }
 
   // Static labels; runs before a hero exists (title and create screens).
