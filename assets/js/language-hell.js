@@ -1763,6 +1763,8 @@
   function heroName(name) {
     let s = String(name || "");
     try { s = s.normalize("NFD"); } catch (err) { /* old engines: keep as is */ }
+    // A phone's smart punctuation makes O'Neil "O’Neil": curly apostrophes and dashes fold to ' and -.
+    s = s.replace(/[\u2018\u2019\u02bc\u0060\u00b4]/g, "'").replace(/[\u2010-\u2015]/g, "-");
     s = s.replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^A-Za-z' -]/g, "");
     return s.replace(/\s+/g, " ").trim().slice(0, 16).trim() || "Hero";
   }
@@ -2517,7 +2519,15 @@
     while (i < shown.length && ti < typed.length) {
       const low = shown.charAt(i).toLowerCase();
       if (/[^a-z'\s]/.test(low)) {
-        i += 1;
+        // A run of punctuation between two letters is a space in norm() (Ann-Marie -> "ann marie"):
+        // it takes the typed space, or the green part stalls at "Ann-".
+        let j = i;
+        while (j < shown.length && /[^a-z'\s]/i.test(shown.charAt(j))) j += 1;
+        if (i > 0 && /[a-z']/i.test(shown.charAt(i - 1)) && j < shown.length && /[a-z']/i.test(shown.charAt(j))) {
+          if (typed.charAt(ti) !== " ") break;
+          ti += 1;
+        }
+        i = j;
         continue;
       }
       if (/\s/.test(low)) {
@@ -5485,15 +5495,18 @@
       refreshTutor();
       return;
     }
-    if (e.key.length !== 1 || !(isJa() ? /[a-zA-Z'-]/ : /[a-zA-Z' ]/).test(e.key)) return;
+    if (e.key.length !== 1 || !/[a-zA-Z' -]/.test(e.key)) return;
+    if (isJa() && e.key === " ") return;
     if (e.key === "-") e.preventDefault();
+    // English: "-" stands for the space norm() makes of a hyphen (Ann-Marie), as in a fight.
+    const key = !isJa() && e.key === "-" ? " " : e.key.toLowerCase();
     const tl = { raw: tutorLine(), goal: lineGoal(tutorLine(), hero.name) };
-    const next = tutorTyped + e.key.toLowerCase();
+    const next = tutorTyped + key;
     if (!goalOk(tl, next)) {
       sfx.miss();
       tutorMissFlash();
       if (tutorTyped) {
-        kanaTip(tl, tutorTyped, e.key.toLowerCase());
+        kanaTip(tl, tutorTyped, key);
         if (tutorTip) refreshTutor();
       }
       return;
