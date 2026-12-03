@@ -1141,6 +1141,10 @@
     root.appendChild(row);
     pairsHud();
     deal();
+    // Start was removed with the menu: without this, focus fell to the page while the cards
+    // showed (Escape still worked, but a screen reader lost its place). The face-up cards are
+    // locked, so arrows can read them before they turn.
+    focusCard(game.focus);
     raf = requestAnimationFrame(pairsTick);
   }
 
