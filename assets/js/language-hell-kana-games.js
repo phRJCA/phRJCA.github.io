@@ -54,7 +54,7 @@
   let host = null;
   let root = null;
   let els = null;
-  let opts = { game: "rain", script: "", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana" };
+  let opts = { game: "rain", script: "", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana", party: "kana" };
   let game = null;
   let raf = 0;
   let result = null;
@@ -259,8 +259,15 @@
   // Party helpers.
   function roundMs(full) { return party ? PARTY_MS : full; }
   // The games a party can play with these options (each needs its own minimum pool).
-  function partyGames(script, all) {
+  // kanji: the kanji-word party (Pair Up kanji + reading, Tile Scramble kanji words, Twin Trouble kanji words).
+  function partyGames(script, all, kanji) {
     const out = [];
+    if (kanji) {
+      if (twinKanjiPool(all).length >= TWIN_KANJI_MIN) out.push("twins");
+      if (pairsPool("kanji", "", all).length >= PAIRS_MIN) out.push("pairs");
+      if (tilesPool("", all, "kanji").length >= TILES_MIN) out.push("tiles");
+      return out;
+    }
     if (pool(script, all).length >= MIN_POOL) out.push("rain", "twins");
     if (pairsPool("romaji", script, all).length >= PAIRS_MIN) out.push("pairs");
     if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("tiles");
@@ -897,7 +904,7 @@
   // --- Twin Trouble -------------------------------------------------------------
   function startTwins() {
     // A party plays the kana mode.
-    const kanji = !party && opts.twins === "kanji";
+    const kanji = party ? party.kanji : opts.twins === "kanji";
     const list = kanji ? twinKanjiPool(opts.all) : pool(opts.script, opts.all);
     if (list.length < (kanji ? TWIN_KANJI_MIN : MIN_POOL)) return;
     stop();
@@ -1088,7 +1095,7 @@
   // --- Pair Up ------------------------------------------------------------------
   function startPairs() {
     // A party plays the kana modes (kana + romaji, kana words).
-    const mode = party ? "romaji" : opts.mode;
+    const mode = party ? (party.kanji ? "kanji" : "romaji") : opts.mode;
     const pairs = pairsPool(mode, opts.script, opts.all);
     if (pairs.length < PAIRS_MIN) return;
     stop();
@@ -1325,7 +1332,7 @@
 
   // --- Tile Scramble -------------------------------------------------------------
   function startTiles() {
-    const kinds = party ? "kana" : opts.words;
+    const kinds = party ? (party.kanji ? "kanji" : "kana") : opts.words;
     const words = tilesPool(opts.script, opts.all, kinds);
     if (words.length < TILES_MIN) return;
     stop();
@@ -1630,14 +1637,19 @@
 
   // --- Party ----------------------------------------------------------------------
   function renderPartyMenu(box) {
-    box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
+    // "Kanji words" shows once at least two kanji games can be played (or with everything ticked).
+    const kanjiOk = partyGames("", opts.all, true).length >= 2;
+    if (opts.party === "kanji" && !kanjiOk) opts.party = "kana";
+    if (kanjiOk) box.appendChild(radios(t("kgTilesWords"), "data-kg-party", [["kana", t("kgTwinsKana")], ["kanji", t("kgTwinsKanji")]], opts.party, function (v) { opts.party = v; }));
+    const kanji = opts.party === "kanji";
+    if (!kanji) box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
     box.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
-    const list = partyGames(opts.script, opts.all);
+    const list = partyGames(opts.script, opts.all, kanji);
     const few = list.length < 2;
     box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t("kgPartyFew") : t("kgPartyPool", { n: list.length })));
     const n = list.length || 4;
     box.appendChild(el("p", "hell-kg-best", t("kgPartyMedals", { b: MEDAL.bronze * n, s: MEDAL.silver * n, g: MEDAL.gold * n })));
-    const b = best("party");
+    const b = best(partyId(kanji));
     if (b) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t("kgStart"), start);
     go.disabled = few;
@@ -1645,11 +1657,15 @@
     root.appendChild(box);
   }
 
+  // The kanji-word party keeps its own best.
+  function partyId(kanji) { return kanji ? "partyKanji" : "party"; }
+
   function startParty() {
-    const list = partyGames(opts.script, opts.all);
+    const kanji = opts.party === "kanji";
+    const list = partyGames(opts.script, opts.all, kanji);
     if (list.length < 2) return;
     stop();
-    party = { order: shuffle(list), i: -1, total: 0, rounds: [], credited: 0, between: false, timer: 0 };
+    party = { order: shuffle(list), i: -1, total: 0, rounds: [], credited: 0, between: false, timer: 0, kanji: kanji };
     nextRound();
   }
 
@@ -1699,8 +1715,8 @@
   function endParty() {
     const p = party;
     const medal = partyMedal(p.total, p.order.length);
-    const old = best("party");
-    const newBest = setBest("party", p.total);
+    const old = best(partyId(p.kanji));
+    const newBest = setBest(partyId(p.kanji), p.total);
     party = null;
     result = {
       party: true, game: "party", total: p.total, rounds: p.rounds, medal: medal, rmax: p.order.length,
