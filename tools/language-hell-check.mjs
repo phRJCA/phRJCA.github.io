@@ -661,6 +661,14 @@ if (DATA_JA && DATA_JA.talks) {
     check(GAMES.partyGames("both", false).length === 0, "party: games ready with nothing learned");
     check(GAMES.partyMedal(399, 4) === "" && GAMES.partyMedal(400, 4) === "bronze" && GAMES.partyMedal(1000, 4) === "silver" && GAMES.partyMedal(2000, 4) === "gold" && GAMES.partyMedal(500, 2) === "silver", "party: medal lines should be 100 / 250 / 500 points per round");
     check(GAMES.PARTY_MS === 30000, "party: rounds should be 30 s");
+    // The card between party rounds says how to play the next game (kana and kanji parties).
+    for (const id of ["rain", "twins", "pairs", "tiles"]) {
+      for (const kanji of [false, true]) {
+        // In node t() gives the key: every language needs a text for it.
+        const key = GAMES.partyTip(id, kanji);
+        for (const l of ["en", "jp", "kr"]) check(!!(ui[l] && ui[l][key]), `party tip ${id}${kanji ? " kanji" : ""} ${l}: no text for ${key}`);
+      }
+    }
     // The kanji-word party: the three kanji modes with everything ticked, none without a hero.
     check(JSON.stringify(GAMES.partyGames("", true, true)) === JSON.stringify(["twins", "pairs", "tiles"]), `party kanji: games ${GAMES.partyGames("", true, true).join(",")}`);
     check(GAMES.partyGames("", false, true).length === 0, "party kanji: games ready without a hero");
