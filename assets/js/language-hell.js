@@ -10542,10 +10542,10 @@
     const pauseKeys = document.getElementById("pause-keys");
     const titleHow = document.getElementById("title-how");
     if (pauseTitle) pauseTitle.textContent = t("paused");
-    if (pauseLead) pauseLead.textContent = t("pauseLead");
-    // A phone has no arrow keys and no C / I / Tab: the pause card says tap there, and the key
-    // list (all physical keys) is left out.
+    // A phone has no arrow keys and no C / I / Tab (nor Esc): the pause card says tap there,
+    // and the key list (all physical keys) is left out.
     const touchHelp = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    if (pauseLead) pauseLead.textContent = t(touchHelp ? "pauseLeadTouch" : "pauseLead");
     if (pauseHow) pauseHow.textContent = t(touchHelp ? "howToTouch" : "howTo");
     if (pauseKeys) {
       pauseKeys.textContent = t("keysHelp");
@@ -10832,7 +10832,8 @@
     const chant = objWord("Simplify");
     const chantWord = isJa() && DATA_JA && DATA_JA.words && DATA_JA.words.Simplify;
     const chantRomaji = !isKanaLine(chant) ? "" : (chantWord && chantWord.romaji) || ROMAJI.toRomaji(chant, { particles: true });
-    how.appendChild(document.createTextNode(t("spellCastHow", {
+    // A phone has no Enter key: say to tap the Simplify button.
+    how.appendChild(document.createTextNode(t(coarsePointer() ? "spellCastHowTouch" : "spellCastHow", {
       s: t("simplify"),
       w: chantRomaji ? chant + " (" + chantRomaji + ")" : chant
     })));
