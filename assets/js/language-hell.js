@@ -30,11 +30,12 @@
   }
   // Korean "을(를)" / "이(가)" after a name: pick the one the last syllable takes (받침 or not),
   // "사브르를", "팔시온을". After a non-Hangul letter (romaji) both stay written.
+  // A particle also stays on the line of the quoted word before it (「계속하기」로, not 「계속하기」 / 로).
   function krParticles(s) {
     return String(s).replace(/([\uac00-\ud7a3])(['\u2019\u201d"」)]?)(을\(를\)|이\(가\)|은\(는\)|과\(와\))/g, function (all, ch, q, p) {
       const final = (ch.charCodeAt(0) - 0xac00) % 28 !== 0;
       return ch + q + (final ? p.charAt(0) : p.charAt(2));
-    });
+    }).replace(/([\u300d\u300f\u201d])(?=[\uac00-\ud7a3])/g, "$1\u2060");
   }
 
   // Floor theme in the interface language; DATA.themes holds the English name.
