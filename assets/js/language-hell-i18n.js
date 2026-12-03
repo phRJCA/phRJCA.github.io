@@ -1124,7 +1124,7 @@ window.LANGUAGE_HELL_I18N = {
       kgMixed: "헷갈린 가나:",
       kgTwinsPick: "가나 고르기: 1, 2, 3",
       kgHearAgain: "다시 듣기 (스페이스)",
-      kgTwinsAsk: "{r}는 어느 가나?",
+      kgTwinsAsk: "어느 가나가 {r}일까요?",
       kgTwinsWas: "정답은 {k} ({r}).",
       kanaBasic: "기본",
       kanaDaku: "탁음·반탁음",
