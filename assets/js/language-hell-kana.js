@@ -70,6 +70,11 @@
     ROWS.push(row);
   }
   const ALL = ROWS.reduce(function (a, r) { return a.concat(r.units); }, []);
+  function unitsWhere(script, group) {
+    return ROWS.filter(function (r) { return r.script === script && (!group || r.group === group); })
+      .reduce(function (a, r) { return a.concat(r.units); }, []);
+  }
+  const BASIC_HIRA = unitsWhere("hira", "basic");
 
   // Marks the school does not drill on their own: known once the kana they come with is.
   const TAUGHT_BY = {
@@ -314,19 +319,36 @@
     drill.nLearned = (drill.nLearned | 0) + fresh;
   }
 
-  // Floors open as the player can read them (Learn Japanese only): floor 1 wants every hiragana
-  // and katakana; floor 2 also the kanji sets its lines lean on most. Returns why it is shut, or "".
+  // Floors open as the player can read them (Learn Japanese only). Hard locks: floor 1 wants the
+  // 46 basic hiragana; floor 2 also the kanji set its lines lean on most. Returns why it is shut, or "".
   const FLOOR_SETS = { 2: [0] };
   function floorLock(dlvl) {
     if (!studyJa() || !hero() || !(dlvl >= 1)) return "";
-    const kana = ALL.filter(learned).length;
-    if (kana < ALL.length) return t("kanaLockFloor", { n: kana, m: ALL.length });
+    const basic = BASIC_HIRA.filter(learned).length;
+    if (basic < BASIC_HIRA.length) return t("kanaLockFloor", { n: basic, m: BASIC_HIRA.length });
     const need = FLOOR_SETS[dlvl] || [];
     for (let j = 0; j < need.length; j += 1) {
       const ws = kanjiSets()[need[j]];
       if (ws && !setDone(need[j])) return t("kanjiLockFloor", { set: setName(need[j]), n: ws.filter(learned).length, m: ws.length, f: dlvl });
     }
     return "";
+  }
+  // Soft lock: the rest of the kana (basic katakana, voiced, combined) only warn before a floor,
+  // and the player may go in anyway. Returns the warning, or "" when there is nothing to say.
+  function floorWarn(dlvl) {
+    if (!studyJa() || !hero() || !(dlvl >= 1) || floorLock(dlvl)) return "";
+    const parts = [];
+    let left = 0;
+    [["kanaPartKata", unitsWhere("kata", "basic")],
+      ["kanaPartVoiced", unitsWhere("hira", "voiced").concat(unitsWhere("kata", "voiced"))],
+      ["kanaPartCombo", unitsWhere("hira", "combo").concat(unitsWhere("kata", "combo"))]].forEach(function (p) {
+      const n = p[1].filter(function (u) { return !learned(u); }).length;
+      if (n) parts.push(t(p[0], { n: n }));
+      left += n;
+    });
+    if (!left) return "";
+    const l = host && host.lang ? host.lang() : "en";
+    return t("kanaWarnFloor", { list: parts.join(l === "jp" ? "、" : ", "), n: left });
   }
 
   // --- Public helpers for the rest of the game --------------------------------
@@ -1974,6 +1996,7 @@
     kanjiList: function () { return kanjiList().list.slice(); },
     townNudge: townNudge,
     floorLock: floorLock,
+    floorWarn: floorWarn,
     kanjiSets: function () { return kanjiSets().map(function (ws) { return ws.slice(); }); },
     TEST_SENT: TEST_SENT,
     recap: recap,

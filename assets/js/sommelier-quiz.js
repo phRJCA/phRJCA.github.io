@@ -726,6 +726,36 @@
     return flat;
   }
 
+  const EXAM_TABS = {
+    en: { written: "Written exam", practical: "Practical exam" },
+    jp: { written: "筆記試験", practical: "実技試験" },
+    kr: { written: "필기시험", practical: "실기시험" }
+  };
+
+  function isPractical() {
+    return currentParams().get("exam") === "practical" && !!window.SOMMELIER_PRACTICAL_APP;
+  }
+
+  function examTabsHtml(active) {
+    const labels = EXAM_TABS[lang()] || EXAM_TABS.en;
+    return (
+      '<nav class="exam-tabs" aria-label="Exam">' +
+      '<a href="' +
+      appHref({}) +
+      '"' +
+      (active === "written" ? ' aria-current="true"' : "") +
+      ">" +
+      labels.written +
+      '</a><a href="' +
+      appHref({ exam: "practical" }) +
+      '"' +
+      (active === "practical" ? ' aria-current="true"' : "") +
+      ">" +
+      labels.practical +
+      "</a></nav>"
+    );
+  }
+
   function renderHub() {
     const cards = [
       '<article class="hub-card hub-all"><a class="hub-card-link" href="' +
@@ -768,7 +798,8 @@
           "</a></div></article>"
       );
     });
-    root.innerHTML = imageNoteHtml() + '<div class="hub-grid">' + cards.join("") + "</div>";
+    root.innerHTML =
+      imageNoteHtml() + '<div class="hub-grid">' + cards.join("") + "</div>";
   }
 
   function startQuiz(part, reshuffle) {
@@ -936,7 +967,27 @@
     if (next) next.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
+  function renderExamTabs() {
+    const slot = document.getElementById("exam-tabs-slot");
+    if (slot) slot.innerHTML = examTabsHtml(isPractical() ? "practical" : "written");
+  }
+
   function render() {
+    renderExamTabs();
+    if (window.RJCA_I18N && window.RJCA_I18N.syncNav) window.RJCA_I18N.syncNav();
+    if (isPractical()) {
+      state.queue = [];
+      window.SOMMELIER_PRACTICAL_APP.render(root, {
+        lang: lang,
+        appHref: appHref,
+        escapeHtml: escapeHtml,
+        examTabsHtml: examTabsHtml,
+        wikiThumb: wikiThumb,
+        commonsFileThumb: commonsFileThumb,
+        rerender: render
+      });
+      return;
+    }
     const route = parseRoute();
     setHeader(route);
     if (!route.part) {
@@ -952,6 +1003,10 @@
   }
 
   root.addEventListener("click", function (e) {
+    if (isPractical()) {
+      window.SOMMELIER_PRACTICAL_APP.onClick(e, root);
+      return;
+    }
     const retry = e.target.closest("[data-action=retry]");
     if (retry) {
       startQuiz(state.part, true);
@@ -1003,6 +1058,11 @@
   }
 
   document.addEventListener("keydown", function (e) {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (isPractical()) {
+      window.SOMMELIER_PRACTICAL_APP.onKey(e);
+      return;
+    }
     if (state.finished || !state.queue.length || parseRoute().mode !== "quiz") return;
     if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
     if (e.key === "ArrowLeft") {
