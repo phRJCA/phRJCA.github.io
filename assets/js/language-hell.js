@@ -4465,6 +4465,10 @@
     pendingTalk = null;
     showMap = false;
     mode = "kana";
+    // A town toast still showing (often "Reviews waiting at the kana school") would sit over
+    // the sheet's title and progress line: the school is open now, so it goes.
+    els.toast.hidden = true;
+    toastTimer = 0;
     showOverlay("kana");
     sfx.talkOpen();
     KANA.open();
