@@ -81,12 +81,13 @@ permalink: /apps/language-hell/
               <button type="button" class="quiz-btn hell-char-btn" id="hell-bestiary-btn">Bestiary</button>
             </div>
           </div>
-          <p class="hell-toast" id="hell-toast" aria-hidden="true" hidden></p>
           <p class="hell-sr-only" id="hell-sr-status" role="status" aria-live="polite"></p>
           <!-- Combat is drawn on the canvas: these two say it in words for a screen reader. -->
           <p class="hell-sr-only" id="hell-sr-combat" aria-live="polite" aria-atomic="true"></p>
           <ul class="hell-sr-only" id="hell-sr-foes" aria-label="Enemies in view" aria-hidden="true"></ul>
         </div>
+        <!-- Outside the HUD (z-index 6) so it can show above a modal card (7): a shop's "Bought ...". -->
+        <p class="hell-toast" id="hell-toast" aria-hidden="true" hidden></p>
         <input class="hell-type-in" id="hell-type-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Type the line" tabindex="-1">
 
         <div class="hell-overlay" id="overlay-title">

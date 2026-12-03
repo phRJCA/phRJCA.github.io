@@ -544,6 +544,13 @@
   font-weight: 600;
   text-align: center;
   pointer-events: none;
+  /* Above the modal cards (z-index 7), so a shop's "Bought ..." is seen. */
+  z-index: 8;
+}
+
+/* It sits next to the HUD, not in it: hidden with it (title, new hero, death...) as before. */
+.hell-hud[hidden] + .hell-toast {
+  display: none;
 }
 
 .hell-overlay {
