@@ -4559,8 +4559,10 @@
     let key = "";
     if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[あいうえおやゆよアイウエオヤユヨ]/.test(sp.next)) key = "tipNn";
     else if (/[んン][^ぁ-んァ-ヶー]*$/.test(sp.done) && /[^n]n$|^n$/.test(typedText) && /^[なにぬねのナニヌネノ]/.test(sp.next)) key = "tipNnNa";
-    else if (/^[っッ]/.test(sp.next)) key = "tipTsu";
+    // っ already typed right (the doubled letter is pending): the trouble is what comes after it.
+    else if (/^[っッ]/.test(sp.next) && !/^([b-df-hj-np-tv-z])\1|^tc|^[xl]/.test(sp.pending)) key = "tipTsu";
     else if (sp.next === "ー") key = "tipLong";
+    else if (/^[っッ]?[^っッ][ゃゅょャュョ]/.test(sp.next)) key = "tipYa";
     else if (ch && sp.next === "う" && pv === "o" && ch !== "u") key = "tipOu";
     else if (ch && sp.next === "い" && pv === "e" && ch !== "i") key = "tipEi";
     if (!key || kanaTipsShown[key]) return;
