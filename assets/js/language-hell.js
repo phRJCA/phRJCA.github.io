@@ -5145,8 +5145,9 @@
       head.className = "hell-settings-head";
       head.textContent = t("settings");
       box.appendChild(head);
-      // English speakers have no meaning hints to show (Japanese study always has romaji hints).
-      if (lang() !== "en" || isJa()) {
+      // Meaning hints exist only in a language other than the one studied: none for the en UI
+      // studying English, none for the jp UI studying Japanese (glossOf returns "" there).
+      if (isJa() ? lang() !== "jp" : lang() !== "en") {
         box.appendChild(settingButton(t("hintsLabel"), hintLabel[hintMode], function () {
           hintMode = HINT_MODES[(HINT_MODES.indexOf(hintMode) + 1) % HINT_MODES.length];
           storeSetting(HINT_KEY, hintMode);
