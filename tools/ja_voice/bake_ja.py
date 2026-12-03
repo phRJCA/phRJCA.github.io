@@ -299,7 +299,9 @@ JA_VOICE = {
     "healer":    ("jf_alpha", 0.92, 1.0),
     "herbalist": ("jf_gongitsune", 0.98, 1.0),
     "inn":       ("jm_kumo", 0.95, 1.0),
-    "chronicler": ("jf_tebukuro", 0.92, 1.0),
+    # An old man, like the English chronicler (the female jf_tebukuro read as a happy young woman):
+    # the one male voice, slower, about 2 semitones lower, then the chronicler's aged wobble.
+    "chronicler": ("jm_kumo", 0.8, 0.89),
 }
 
 # Per-line fixes found by the whisper QA (qa_ja.py / `check`): (speed factor, seed). The creature effects
@@ -336,6 +338,9 @@ def _recipe(who):
     p["voice"] = ("kokoro-ja", voice, speed)
     if who not in cv.HUMANS:
         p["pitch"] = base.get("pitch", 1.0) * pk
+    elif pk != 1.0:
+        # Humans skip the creature body, so their pitch moves in the ffmpeg chain (tempo kept).
+        p["fx"] = f"asetrate={cv.SR}*{pk},aresample={cv.SR},atempo={1 / pk:.4f}," + p.get("fx", "")
     return p
 
 
