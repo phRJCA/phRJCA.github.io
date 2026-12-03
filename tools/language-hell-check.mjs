@@ -284,6 +284,25 @@ if (DATA_JA && DATA_JA.talks) {
   }
   for (const [w] of KANA.WORDS) check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.wordSoundUrl(w)), `kana word ${w}: bad sound url ${KANA.wordSoundUrl(w)}`);
   for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `kana look-alike ${c} is not taught`);
+  // Checkpoint tests: each line is in its own script only and passes with its own romaji
+  // (with or without the spaces); the kanji sets hold every kanji card exactly once.
+  for (const script of ["hira", "kata"]) {
+    for (const line of KANA.TEST_SENT[script]) {
+      const toks = KANA.tokens(line);
+      check(toks.join("") === line.replace(/ /g, ""), `test line ${line}: has characters the school does not teach`);
+      check(toks.every((u) => (KANA.UNITS[KANA.TAUGHT_BY[u] || u] || { script: script }).script === script || u === "ー"), `test line ${line}: mixes scripts`);
+      const r = KANA.wordRomaji(line);
+      check(KANA.judgeWord(line, r) === "ok", `test line ${line}: its own romaji "${r}" is not accepted`);
+      const spaced = line.split(" ").map((w) => KANA.wordRomaji(w)).join(" ");
+      check(KANA.judgeWord(line, spaced) === "ok", `test line ${line}: spaced romaji "${spaced}" is not accepted`);
+    }
+  }
+  {
+    const sets = KANA.kanjiSets();
+    const seen = sets.flat();
+    check(sets.length >= 2 && sets.every((s) => s.length >= 3 && s.length <= 9), `kanji sets: ${sets.map((s) => s.length).join(",")} cards (want 3-9 each)`);
+    check(new Set(seen).size === seen.length && seen.length === kanji.length, `kanji sets: ${seen.length} cards, ${kanji.length} kanji (each once)`);
+  }
   for (const [small, base] of Object.entries(KANA.TAUGHT_BY)) check(!!KANA.UNITS[base], `kana: ${small} taught by unknown ${base}`);
   // The school hut and scribe exist only when asked for, and the scribe can be reached.
   const plain = GEN.createTown();

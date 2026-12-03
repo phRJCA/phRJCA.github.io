@@ -31,6 +31,20 @@
   touch-action: none;
 }
 
+/* A portrait tablet has room under the 36rem stage: grow it to what fits under the page
+   title (about 18rem), never shorter than before. */
+@media (min-width: 561px) and (orientation: portrait) {
+  .hell-stage canvas {
+    height: max(min(70vh, 36rem), min(100vh - 18rem, 46rem));
+    height: max(min(70vh, 36rem), min(100svh - 18rem, 46rem));
+  }
+
+  /* The taller stage gives the bestiary's pages more room than its 20rem cap. */
+  .hell-stage .hell-bestiary-spread {
+    max-height: min(30rem, 46vh);
+  }
+}
+
 .hell-hud {
   position: absolute;
   inset: 0;
@@ -1883,7 +1897,7 @@
   .hell-spell,
   .hell-speak {
     min-width: 0;
-    padding: 0.28rem 0.55rem;
+    padding: 0.28rem 0.45rem;
     font-size: 0.7rem;
   }
 
@@ -2099,6 +2113,26 @@
   color: #fde68a;
   font-size: 0.78rem;
   line-height: 1.35;
+  cursor: pointer;
+}
+
+/* Read by screen readers only (chart cell state). */
+.hell-kana-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A tap puts the note away (it can cover the tab row on a small phone). */
+.hell-kana .hell-kana-sound::after {
+  content: "\2715";
+  float: right;
+  margin-left: 0.5rem;
+  opacity: 0.6;
 }
 
 /* Reviews are due: the Review button asks to be pressed. */
@@ -2245,6 +2279,42 @@
 .hell-kana-big.is-word {
   font-size: 2.6rem;
   padding: 0 1rem;
+}
+
+/* Checkpoint test: a whole line in hiragana or katakana, wrapping on a phone. */
+.hell-kana-big.is-test {
+  height: auto;
+  min-height: 4rem;
+  max-width: 100%;
+  padding: 0.6rem 0.9rem;
+  font-size: 1.6rem;
+  line-height: 1.4;
+  text-align: center;
+  cursor: default;
+}
+
+/* The test offer under the drill: quiet, it is not the main path. */
+.hell-kana .hell-kana-test {
+  margin-top: 0.15rem;
+  padding: 0.2rem 0.4rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 500 0.78rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.hell-kana .hell-kana-test:hover:not(:disabled),
+.hell-kana .hell-kana-test:focus-visible {
+  color: var(--accent);
+}
+
+.hell-kana .hell-kana-test:disabled {
+  text-decoration: none;
+  cursor: default;
+  opacity: 0.7;
 }
 
 .hell-kana-meaning {
@@ -2544,9 +2614,10 @@
     margin-bottom: 0.4rem;
   }
 
+  /* Tabs share the row (a one-letter tab such as kr 표 was a 14 px tap target). */
   .hell-kana-tabs button {
     position: relative;
-    flex: none;
+    flex: 1 1 auto;
     white-space: nowrap;
   }
 
