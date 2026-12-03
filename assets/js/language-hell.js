@@ -318,6 +318,13 @@
   let walkCool = 0;
   const AMBIENT_BASE = "/assets/audio/language-hell/ambience/";
   const AMBIENT_VOL = 0.34;
+  // Town music is a full mix at -22.9 LUFS: at 0.34 it sat ~1 dB under the voice clips (-22 LUFS
+  // through the 0.36 voice gain) and buried them. 0.13 puts it about 10 dB under them (-40.6 vs -30.9 LUFS); the
+  // cathedral bed (-35 LUFS, sparse) keeps 0.34.
+  const AMBIENT_ZONE_VOL = { town: 0.13, "town-ja": 0.13 };
+  function ambientVol(zone) {
+    return AMBIENT_ZONE_VOL[zone] != null ? AMBIENT_ZONE_VOL[zone] : AMBIENT_VOL;
+  }
   const ambCache = {};
   let ambSrc = null;
   let ambZone = null;
@@ -421,7 +428,7 @@
     try {
       ambGain.gain.cancelScheduledValues(t0);
       ambGain.gain.setValueAtTime(0.0001, t0);
-      ambGain.gain.exponentialRampToValueAtTime(AMBIENT_VOL, t0 + 1.1);
+      ambGain.gain.exponentialRampToValueAtTime(ambientVol(zone), t0 + 1.1);
     } catch (err) { /* ignore */ }
     src.start(0);
     ambSrc = src;
@@ -1108,21 +1115,84 @@
     return true;
   }
 
+  // A hero name typed in letters, as katakana for a Japanese voice (Rin -> リン): read as letters
+  // inside a Japanese line it was spelled out or broke the sentence (は then read "ha", not "wa").
+  // Names it cannot spell (l, v, x...) stay as typed.
+  const NAME_KANA = {
+    hero: "ヒーロー",
+    kya: "キャ", kyu: "キュ", kyo: "キョ", sha: "シャ", shu: "シュ", sho: "ショ", she: "シェ", chi: "チ",
+    cha: "チャ", chu: "チュ", cho: "チョ", che: "チェ", tsu: "ツ", nya: "ニャ", nyu: "ニュ", nyo: "ニョ",
+    hya: "ヒャ", hyu: "ヒュ", hyo: "ヒョ", mya: "ミャ", myu: "ミュ", myo: "ミョ", rya: "リャ", ryu: "リュ",
+    ryo: "リョ", gya: "ギャ", gyu: "ギュ", gyo: "ギョ", bya: "ビャ", byu: "ビュ", byo: "ビョ", pya: "ピャ",
+    pyu: "ピュ", pyo: "ピョ", shi: "シ", ja: "ジャ", ju: "ジュ", jo: "ジョ", je: "ジェ", ji: "ジ",
+    a: "ア", i: "イ", u: "ウ", e: "エ", o: "オ", ka: "カ", ki: "キ", ku: "ク", ke: "ケ", ko: "コ",
+    sa: "サ", si: "シ", su: "ス", se: "セ", so: "ソ", ta: "タ", ti: "チ", tu: "ツ", te: "テ", to: "ト",
+    na: "ナ", ni: "ニ", nu: "ヌ", ne: "ネ", no: "ノ", ha: "ハ", hi: "ヒ", hu: "フ", fu: "フ", he: "ヘ", ho: "ホ",
+    fa: "ファ", fi: "フィ", fe: "フェ", fo: "フォ", ma: "マ", mi: "ミ", mu: "ム", me: "メ", mo: "モ",
+    ya: "ヤ", yu: "ユ", yo: "ヨ", ra: "ラ", ri: "リ", ru: "ル", re: "レ", ro: "ロ", wa: "ワ", wo: "ヲ",
+    ga: "ガ", gi: "ギ", gu: "グ", ge: "ゲ", go: "ゴ", za: "ザ", zi: "ジ", zu: "ズ", ze: "ゼ", zo: "ゾ",
+    da: "ダ", di: "ディ", du: "ドゥ", de: "デ", do: "ド", ba: "バ", bi: "ビ", bu: "ブ", be: "ベ", bo: "ボ",
+    pa: "パ", pi: "ピ", pu: "プ", pe: "ペ", po: "ポ"
+  };
+  function nameKana(name) {
+    const raw = String(name || "Hero").trim();
+    const s = raw.toLowerCase();
+    if (NAME_KANA[s] && s.length > 3) return NAME_KANA[s];
+    if (!/^[a-z]+$/.test(s)) return raw;
+    let out = "";
+    let i = 0;
+    while (i < s.length) {
+      const c = s.charAt(i);
+      if (c === "n" && (i + 1 === s.length || !/[aiueoy]/.test(s.charAt(i + 1)))) {
+        out += "ン";
+        i += 1;
+        continue;
+      }
+      if (/[bcdfghjkmprstwz]/.test(c) && s.charAt(i + 1) === c) {
+        out += "ッ";
+        i += 1;
+        continue;
+      }
+      let hit = "";
+      for (let n = 3; n >= 1; n -= 1) {
+        if (NAME_KANA[s.substr(i, n)] && s.substr(i, n).length === n) { hit = s.substr(i, n); break; }
+      }
+      if (!hit) return raw;
+      out += NAME_KANA[hit];
+      i += hit.length;
+    }
+    return out;
+  }
+  // The clearest Japanese voice the browser has (higher-quality voices first), else the first one.
+  const JA_VOICE_PREF = [/kyoko.*(premium|enhanced)/i, /o-?ren.*(premium|enhanced)/i, /google\s*日本語/i, /nanami/i,
+    /o-?ren/i, /kyoko/i, /otoya/i];
+  function pickJaVoice() {
+    const list = speechSynthesis.getVoices().filter(function (v) { return /^ja/i.test(v.lang); });
+    for (let i = 0; i < JA_VOICE_PREF.length; i += 1) {
+      const v = list.filter(function (x) { return JA_VOICE_PREF[i].test(x.name); })[0];
+      if (v) return v;
+    }
+    return list[0] || null;
+  }
+
   function speakBrowser(text, who) {
     if (!window.speechSynthesis) return;
     const conf = VOICE[who] || VOICE.warrior;
-    const u = new SpeechSynthesisUtterance(monsterSay(isKanaLine(text) ? ROMAJI.readingText(lineOf(text, hero && hero.name)) : text, who));
-    if (isKanaLine(text)) {
+    const ja = isKanaLine(text);
+    const u = new SpeechSynthesisUtterance(monsterSay(ja ? ROMAJI.readingText(lineOf(text, nameKana(hero && hero.name))) : text, who));
+    if (ja) {
       u.lang = "ja-JP";
-      const jv = speechSynthesis.getVoices().filter(function (v) { return /^ja/i.test(v.lang); })[0];
+      const jv = pickJaVoice();
       if (jv) u.voice = jv;
     } else {
       const voice = pickVoice(conf);
       if (voice) u.voice = voice;
       u.lang = (voice && voice.lang) || "en-US";
     }
-    u.rate = conf.rate;
-    u.pitch = conf.pitch;
+    // People speak Japanese at the voice's own pace and pitch (the warrior's slower, lower English
+    // setting made the Japanese voice drag); monsters keep their own.
+    u.rate = ja && !conf.monster ? 1 : conf.rate;
+    u.pitch = ja && !conf.monster ? 1 : conf.pitch;
     u.volume = (conf.monster ? 0.34 : 0.38) * (conf.vol == null ? 1 : conf.vol) * soundVol;
     u.onstart = function () { if (conf.monster) startGrowl(conf); };
     u.onend = stopGrowl;
