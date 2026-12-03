@@ -483,6 +483,24 @@ if (DATA_JA && DATA_JA.talks) {
     const next = GAMES.pairsDeal(p12, 6, first).map((c) => c.key);
     check(!next.some((k) => first.includes(k)), "pair up: the next board should not repeat the last board's pairs when the pool has enough");
     check(GAMES.pairsPeekMs(0) > GAMES.pairsPeekMs(2) && GAMES.pairsPeekMs(99) === 700 && GAMES.pairsShowMs(99) === 450, "pair up: the look and the wrong-pair time should shrink each board, down to 0.7 s and 0.45 s");
+    // Tile Scramble: every practice word of two tiles or more is in play; its own romaji covers all of its
+    // tiles; decoys are look-alikes of the same script that are not in the word.
+    const tw = GAMES.tilesPool("both", true);
+    check(tw.length === KANA.WORDS.filter((w) => KANA.tokens(w[0]).length >= 2).length, `tile scramble: ${tw.length} words in play`);
+    check(GAMES.tilesPool("hira", true).length + GAMES.tilesPool("kata", true).length === tw.length, "tile scramble: hiragana and katakana words should split the list");
+    check(GAMES.tilesPool("both", false).length === 0, "tile scramble: words with unlearned kana in the learned-only pool");
+    for (const [w] of tw) {
+      const toks = KANA.tokens(w);
+      const r = KANA.wordRomaji(w);
+      check(GAMES.tilesCovered(toks, 0, r) === toks.length, `tile scramble ${w}: "${r}" does not cover all ${toks.length} tiles`);
+      check(GAMES.tilesCovered(toks, 0, "q") === -1 || toks[0].startsWith("く") || toks[0].startsWith("ク"), `tile scramble ${w}: "q" should not match`);
+      const tiles = GAMES.tilesDeal(w, 2);
+      const extra = tiles.slice();
+      for (const tk of toks) extra.splice(extra.indexOf(tk), 1);
+      check(extra.length <= 2 && extra.every((c) => !toks.includes(c) && toks.some((u) => GAMES.looks(u).includes(c) && KANA.UNITS[c].script === KANA.UNITS[u].script)), `tile scramble ${w}: bad decoys ${extra.join("")}`);
+      if (toks.length > 1) check(GAMES.tilesCovered(toks, 1, KANA.wordRomaji(toks.slice(1).join(""))) === toks.length - 1, `tile scramble ${w}: romaji after a tapped first tile does not cover the rest`);
+    }
+    check(GAMES.tilesDecoys(0) === 0 && GAMES.tilesDecoys(4) === 1 && GAMES.tilesDecoys(10) === 2, "tile scramble: decoys 0, then 1 from a streak of 4, 2 from 10");
   }
 }
 
