@@ -1894,7 +1894,39 @@
     const sr = stageEl.getBoundingClientRect();
     const wr = wrap.getBoundingClientRect();
     const band = wr.height && wr.width >= sr.width * 0.6;
-    stageEl.style.setProperty("--bar-clear", band ? Math.round(sr.bottom - wr.top + 6) + "px" : "");
+    // A short stage (a phone held sideways) has rows to spare at neither end: sheets end just
+    // above the orbs, not at the taller default, and a sheet clear of the sound / menu row
+    // at the top right starts at the stage top. At 812x375 the character sheet was 140 px
+    // tall, with the stat + buttons scrolled out of sight.
+    const short = window.matchMedia && window.matchMedia("(max-height: 600px) and (min-width: 561px)").matches;
+    let clear = "";
+    if (band) clear = Math.round(sr.bottom - wr.top + 6) + "px";
+    else if (short) {
+      const orb = document.querySelector(".hell-orb");
+      const or = orb && orb.getBoundingClientRect();
+      if (or && or.height) clear = Math.round(sr.bottom - or.top + 6) + "px";
+    }
+    stageEl.style.setProperty("--bar-clear", clear);
+    const view = document.querySelector(".hell-view");
+    const vr = view && !view.hidden ? view.getBoundingClientRect() : null;
+    document.querySelectorAll(".hell-overlay.is-sheet").forEach(function (ov) {
+      const card = ov.firstElementChild;
+      ov.style.paddingTop = "";
+      if (card) card.style.maxWidth = "";
+      if (!short || ov.hidden || !card) return;
+      const r = card.getBoundingClientRect();
+      if (!r.width) return;
+      if (!vr || !vr.width || r.right < vr.left - 4 || r.left > vr.right + 4) {
+        ov.style.paddingTop = "0.5rem";
+        return;
+      }
+      // A left sheet a little wider than the room left of that row: narrow it to fit.
+      const room = Math.floor(vr.left - r.left - 8);
+      if (r.left < vr.left && room >= 320) {
+        card.style.maxWidth = room + "px";
+        ov.style.paddingTop = "0.5rem";
+      }
+    });
     // The info panel (floor, XP, gold) sits over the sheets: where an open sheet runs under it
     // (a tablet's spellbook), it steps aside rather than covering the spells.
     const top = document.querySelector(".hell-top");
@@ -9916,6 +9948,17 @@
     syncSheets();
     fillCharSheet();
     refreshHud();
+    // Points to spend in a sheet too short to show it all (a phone held sideways): scroll the
+    // stat rows into view so the + buttons are where the "press +" line says.
+    if (hero.points > 0 && els.char) {
+      const plus = els.char.querySelectorAll(".hell-plus");
+      const box = els.char.querySelector(".hell-d1");
+      if (plus.length && box && box.scrollHeight > box.clientHeight + 2) {
+        const last = plus[plus.length - 1].getBoundingClientRect();
+        const br = box.getBoundingClientRect();
+        if (last.bottom > br.bottom - 8) box.scrollTop += Math.ceil(last.bottom - br.bottom + 12);
+      }
+    }
   }
 
   function fillBook() {

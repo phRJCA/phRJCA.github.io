@@ -2956,4 +2956,13 @@
     padding-top: 0.25rem;
     padding-bottom: 0.25rem;
   }
+
+  /* Side sheets get little height here: a tighter card head leaves more of it for the rows. */
+  .hell-overlay.is-sheet > .hell-d1 {
+    padding: 0.7rem 0.9rem 0.75rem;
+  }
+
+  .hell-overlay.is-sheet .hell-d1-class {
+    margin-bottom: 0.45rem;
+  }
 }
