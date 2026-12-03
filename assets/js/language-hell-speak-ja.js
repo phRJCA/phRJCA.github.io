@@ -53,6 +53,7 @@
     "大事": "だいじ", "出て": "でて",
     // おや (oh) comes back as 親 (parent), same sound; 親切 keeps its own reading.
     "親切": "しんせつ", "親": "おや",
+    "気を付けて": "きをつけて", "気をつけて": "きをつけて", "気を付け": "きをつけ",
     "時": "じ", "分": "ふん", "円": "えん", "歳": "さい", "人": "ひと", "方": "かた", "大": "だい"
   };
   const READ_KEYS = Object.keys(READINGS).sort(function (a, b) { return b.length - a.length; });
