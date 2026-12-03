@@ -3541,6 +3541,14 @@
   display: none;
 }
 
+/* Pair Up: "Look!" sits on the board's top edge, not over the middle cards it asks you to memorise. */
+.hell-kg-board .hell-kg-note {
+  top: 0;
+  transform: translate(-50%, -80%);
+  font-size: 0.95rem;
+  padding: 0.1rem 0.7rem;
+}
+
 .hell-kg-grid {
   display: grid;
   gap: 0.45rem;
