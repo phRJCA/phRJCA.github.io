@@ -2825,3 +2825,11 @@
   visibility: hidden;
 }
 
+
+/* On a phone the page intro just above the stage already says this: the title card's copy of
+   it pushed Continue / New hero below the card's fold. */
+@media (max-width: 560px) {
+  #overlay-title .hell-card-lead {
+    display: none;
+  }
+}
