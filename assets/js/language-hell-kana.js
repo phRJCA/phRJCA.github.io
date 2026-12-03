@@ -1317,7 +1317,11 @@
     if (tt.end === "pass") {
       els.big.textContent = "✓";
       els.big.classList.add("is-right");
-      hint = t("kanaTestPass", { name: name });
+      // A kanji set's name is quoted as in the offer ("「動詞など」はもう読める？"): bare, 時間とお金
+      // or 動詞など ran into the sentence ("動詞などを覚えた…"). Hiragana/Katakana stay bare.
+      const l = host && host.lang ? host.lang() : "en";
+      const shown = !kanji ? name : l === "jp" ? "「" + name + "」" : l === "kr" ? "'" + name + "'" : "\u201c" + name + "\u201d";
+      hint = t("kanaTestPass", { name: shown });
     } else if (tt.end === "fail") {
       els.big.textContent = "…";
       els.big.classList.add("is-wrong");
