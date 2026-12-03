@@ -9095,6 +9095,18 @@
       const my1 = miniMap.y0 + miniMap.size + pad;
       if (ax > mx0 && ax < mx1 && ay < my1) ay = my1;
     }
+    // Likewise the floor/level/gold box in the top-left corner (a phone's stage is narrow
+    // enough that an arrow pointing up lands on it).
+    const topEl = document.querySelector(".hell-top");
+    if (topEl && !els.hud.hidden) {
+      const tr = topEl.getBoundingClientRect();
+      if (tr.width && tr.height) {
+        const pad = 22 * s;
+        const tx1 = (tr.right - rect.left) * s + pad;
+        const ty1 = (tr.bottom - rect.top) * s + pad;
+        if (ax - 40 * s < tx1 && ay < ty1) ay = ty1; // 40: the arrow or its label
+      }
+    }
     ctx.save();
     ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     const tw = ctx.measureText(label).width + 14 * s;
