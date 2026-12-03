@@ -5370,10 +5370,17 @@
     const hintLabel = { always: t("hintAlways"), after: t("hintAfter"), off: t("hintOff") };
     document.querySelectorAll(".hell-settings").forEach(function (box) {
       box.innerHTML = "";
-      const head = document.createElement("p");
-      head.className = "hell-settings-head";
-      head.textContent = t("settings");
-      box.appendChild(head);
+      // On the title card the settings fold away under a Settings summary, so a first look
+      // shows only how to play and the start buttons; the pause card lists them open.
+      const fold = box.parentElement && box.parentElement.tagName === "DETAILS" ? box.parentElement : null;
+      if (fold) {
+        fold.querySelector("summary").textContent = t("settings");
+      } else {
+        const head = document.createElement("p");
+        head.className = "hell-settings-head";
+        head.textContent = t("settings");
+        box.appendChild(head);
+      }
       // Meaning hints exist only in a language other than the one studied: none for the en UI
       // studying English, none for the jp UI studying Japanese (glossOf returns "" there).
       if (isJa() ? lang() !== "jp" : lang() !== "en") {
@@ -10346,13 +10353,13 @@
     fillStudy();
     fillUiLang();
     if (titleHow) {
-      // Three numbered steps read faster than one long sentence for a first-time learner.
+      // Two short steps: walk, then attack. The rest is in Settings or learned in play.
       titleHow.textContent = "";
       const ol = document.createElement("ol");
       ol.className = "hell-steps";
       // A phone has no ground to click and no arrow keys: say tap there.
       const touchWalk = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-      ["howStep1", "howStep2", "howStep3"].forEach(function (key) {
+      ["howStep1", "howStep2"].forEach(function (key) {
         const li = document.createElement("li");
         li.textContent = t(key === "howStep1" && touchWalk ? "howStep1Touch" : key);
         ol.appendChild(li);
