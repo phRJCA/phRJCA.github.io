@@ -4090,7 +4090,9 @@
   function showGreeting(key) {
     const g = townGreeting(key);
     els.talkBody.innerHTML = rubyHtml(lineOf(g.raw, hero && hero.name));
-    if (isKanaLine(g.raw)) {
+    // Only a study line gets help: in the jp UI with English study the greeting is UI
+    // text, and its romaji (kanji skipped) read as nonsense ("shiihairukai").
+    if (isJa() && isKanaLine(g.raw)) {
       const bits = [helpRomaji(g.raw), hintMode !== "off" ? glossOf(g.raw) : ""].filter(Boolean);
       if (bits.length) {
         const hint = document.createElement("span");
@@ -9344,13 +9346,15 @@
     els.spell.textContent = t("simplify") + "  " + T.manaCostSimplify;
     els.spell.disabled = !!(hero && hero.dlvl === 0);
     els.spell.classList.toggle("is-off", !!(hero && hero.dlvl === 0));
-    els.charBtn.textContent = hero.points > 0 ? t("character") + " +" + hero.points : t("character");
+    // A phone's button band fits one row only with short labels (en "Character" wraps it).
+    const short = window.matchMedia && window.matchMedia("(max-width: 560px)").matches ? "Short" : "";
+    els.charBtn.textContent = t("character" + short) + (hero.points > 0 ? " +" + hero.points : "");
     els.charBtn.title = t("character") + " (C)";
     els.charBtn.classList.toggle("has-points", hero.points > 0);
-    els.invBtn.textContent = t("inventory");
+    els.invBtn.textContent = t("inventory" + short);
     els.invBtn.title = t("inventory") + " (I)";
     if (els.bookBtn) {
-      els.bookBtn.textContent = t("spellbook");
+      els.bookBtn.textContent = t("spellbook" + short);
       els.bookBtn.title = t("spellbook") + " (B)";
     }
     if (els.bestiaryBtn) {

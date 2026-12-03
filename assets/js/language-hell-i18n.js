@@ -336,6 +336,10 @@ window.LANGUAGE_HELL_I18N = {
       emptyPage: "Empty",
       simplifyHelp: "The target's current phrase becomes the shortest one it knows.",
       bestiary: "Bestiary",
+      // Phone button band (<=560 px): short labels so the five buttons fit on one row.
+      characterShort: "Stats",
+      inventoryShort: "Items",
+      spellbookShort: "Spells",
       bestiaryEmpty: "No enemies recorded yet. Every enemy line you meet in the cathedral is saved here, so you can read it and hear it again."
     },
     jp: {
@@ -671,6 +675,10 @@ window.LANGUAGE_HELL_I18N = {
       emptyPage: "空",
       simplifyHelp: "対象の今のセリフを、知っている最も短いセリフに変える。",
       bestiary: "図鑑",
+      // Phone button band (<=560 px): short labels so the five buttons fit on one row.
+      characterShort: "ステータス",
+      inventoryShort: "持ち物",
+      spellbookShort: "魔導書",
       bestiaryEmpty: "まだ敵を記録していない。聖堂で出会った敵のセリフはここに保存され、読み返したり聞き直したりできる。"
     },
     kr: {
@@ -1006,6 +1014,10 @@ window.LANGUAGE_HELL_I18N = {
       emptyPage: "빈 칸",
       simplifyHelp: "대상의 지금 대사를 아는 말 중 가장 짧은 것으로 바꿉니다.",
       bestiary: "도감",
+      // Phone button band (<=560 px): short labels so the five buttons fit on one row.
+      characterShort: "능력치",
+      inventoryShort: "소지품",
+      spellbookShort: "마법서",
       bestiaryEmpty: "아직 기록한 적이 없습니다. 대성당에서 만난 적의 대사는 여기에 저장되어 다시 읽고 들을 수 있습니다."
     }
   },
