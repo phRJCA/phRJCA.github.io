@@ -3760,3 +3760,50 @@
     font-size: 0.78rem;
   }
 }
+
+/* Kanji modes (Pair Up kanji + reading, Tile Scramble kanji words). */
+.hell-kg-kanji {
+  margin: 0;
+  font: 600 2.4rem/1.1 "Noto Sans JP", sans-serif;
+  text-align: center;
+}
+
+.hell-kg-kanji[hidden] {
+  display: none;
+}
+
+.hell-kg-card.is-open.is-long .hell-kg-face {
+  font-size: 1.25rem;
+}
+
+.hell-kg-card.is-open.is-longer .hell-kg-face {
+  font-size: 0.95rem;
+}
+
+.hell-kg-card {
+  overflow: hidden;
+}
+
+.hell-kg-card.is-open .hell-kg-face {
+  line-height: 1.1;
+  word-break: break-all;
+}
+
+@media (max-width: 380px) {
+  .hell-kg-kanji {
+    font-size: 1.8rem;
+  }
+
+  /* A card is about 55 px wide here: two kanji or kana on one line, longer readings in two small lines. */
+  .hell-kg-card.is-open.is-two .hell-kg-face {
+    font-size: 1.2rem;
+  }
+
+  .hell-kg-card.is-open.is-long .hell-kg-face {
+    font-size: 0.85rem;
+  }
+
+  .hell-kg-card.is-open.is-longer .hell-kg-face {
+    font-size: 0.72rem;
+  }
+}

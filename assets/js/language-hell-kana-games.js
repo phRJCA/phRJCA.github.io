@@ -7,6 +7,8 @@
 // a look at them all, then flip two at a time to pair them. Clear as many boards as you can in 90 s.
 // Tile Scramble: a practice word's meaning and its kana as shuffled tiles; tap them in order or type
 // the romaji. A streak adds look-alike decoy tiles. 60 seconds.
+// Kanji: Pair Up can pair kanji words with their readings, and Tile Scramble can build a kanji word's
+// reading, from the kanji words the player has learned at the school or met in the dungeon.
 // The pool and scoring helpers run without a page (tools/language-hell-check.mjs loads this
 // file in node); the panel is built only when the school calls attach().
 (function () {
@@ -35,7 +37,7 @@
   let host = null;
   let root = null;
   let els = null;
-  let opts = { game: "rain", script: "", all: false, ear: false, mode: "romaji" };
+  let opts = { game: "rain", script: "", all: false, ear: false, mode: "romaji", words: "kana" };
   let game = null;
   let raf = 0;
   let result = null;
@@ -173,9 +175,30 @@
 
   // Pair Up. Pairs a board can use: [kana, romaji] for each kana in the pool ("romaji" mode), or
   // [hiragana, katakana] where both are in the pool ("kata" mode). Each pair: { key, a, b, units }.
+  // Kanji words (KANA.kanjiList rows: [word, reading, en, kr, readings, examples]) learned at the
+  // school or met in the dungeon (hero.kanji["仕事[しごと]"] with met or a right answer); all: every one.
+  function kanjiPool(all) {
+    const kana = K();
+    if (!kana || !kana.kanjiList) return [];
+    const list = kana.kanjiList();
+    if (all) return list;
+    const learned = kana.knownKanji ? kana.knownKanji() : [];
+    const h = host && host.hero ? host.hero() : null;
+    const met = {};
+    if (h && h.kanji && typeof h.kanji === "object") {
+      Object.keys(h.kanji).forEach(function (k) {
+        const r = h.kanji[k];
+        if (r && (r.met || r.ok > 0)) met[k.split("[")[0]] = 1;
+      });
+    }
+    return list.filter(function (e) { return learned.indexOf(e[0]) >= 0 || met[e[0]]; });
+  }
   function pairsPool(mode, script, all) {
     const kana = K();
     if (!kana) return [];
+    if (mode === "kanji") {
+      return kanjiPool(all).map(function (e) { return { key: e[0], a: e[0], b: e[1], units: [e[0]] }; });
+    }
     if (mode === "kata") {
       const list = pool("both", all);
       return list.filter(function (u) { return kana.UNITS[u].script === "hira"; }).map(function (h) {
@@ -212,9 +235,15 @@
 
   // Tile Scramble. Words (KANA.WORDS: [kana, en, kr]) of two tiles or more, all kana known (or all),
   // in the chosen script (a word with any katakana counts as katakana).
-  function tilesPool(script, all) {
+  // words "kanji": kanji words of two reading tiles or more, as [reading, en, kr, kanji].
+  function tilesPool(script, all, words) {
     const kana = K();
     if (!kana) return [];
+    if (words === "kanji") {
+      return kanjiPool(all).filter(function (e) { return kana.tokens(e[1]).length >= 2; }).map(function (e) {
+        return [e[1], e[2], e[3], e[0]];
+      });
+    }
     return kana.WORDS.filter(function (w) {
       const toks = kana.tokens(w[0]);
       if (toks.length < 2) return false;
@@ -351,17 +380,30 @@
     box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) { opts.game = v; }));
     box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow" }[opts.game] || "kgRainHow")));
     const pairs = opts.game === "pairs";
-    if (pairs) box.appendChild(radios(t("kgPairsMode"), "data-kg-mode", [["romaji", t("kgPairsRomaji")], ["kata", t("kgPairsKata")]], opts.mode, function (v) { opts.mode = v; }));
-    // Hiragana with katakana always takes both scripts.
-    if (!pairs || opts.mode !== "kata") box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
+    const tiles = opts.game === "tiles";
+    // Kanji modes show once enough kanji words are known (or with every kana and kanji ticked).
+    const kanjiPairs = opts.all || pairsPool("kanji", "", false).length >= PAIRS_MIN;
+    const kanjiTiles = opts.all || tilesPool("", false, "kanji").length >= TILES_MIN;
+    if (opts.mode === "kanji" && !kanjiPairs) opts.mode = "romaji";
+    if (opts.words === "kanji" && !kanjiTiles) opts.words = "kana";
+    if (pairs) {
+      const modes = [["romaji", t("kgPairsRomaji")], ["kata", t("kgPairsKata")]];
+      if (kanjiPairs) modes.push(["kanji", t("kgPairsKanji")]);
+      box.appendChild(radios(t("kgPairsMode"), "data-kg-mode", modes, opts.mode, function (v) { opts.mode = v; }));
+    }
+    if (tiles && kanjiTiles) {
+      box.appendChild(radios(t("kgTilesWords"), "data-kg-words", [["kana", t("kgTilesKana")], ["kanji", t("kgTilesKanji")]], opts.words, function (v) { opts.words = v; }));
+    }
+    const kanjiOn = (pairs && opts.mode === "kanji") || (tiles && opts.words === "kanji");
+    // Hiragana with katakana always takes both scripts; kanji words have no script choice.
+    if ((!pairs || opts.mode === "romaji") && !kanjiOn) box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
     box.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
     if (opts.game === "twins") {
       // Listening needs sound: with the game muted the box is off and says why.
       const muted = !!(host && host.muted && host.muted());
       box.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
     }
-    const tiles = opts.game === "tiles";
-    const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : tiles ? tilesPool(opts.script, opts.all).length : pool(opts.script, opts.all).length;
+    const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : tiles ? tilesPool(opts.script, opts.all, opts.words).length : pool(opts.script, opts.all).length;
     const min = pairs ? PAIRS_MIN : tiles ? TILES_MIN : MIN_POOL;
     const few = n < min;
     box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), pairs ?
@@ -393,7 +435,7 @@
         const k = el("b", "", u);
         k.lang = "ja";
         s.appendChild(k);
-        s.appendChild(document.createTextNode(" " + (K() ? K().romajiOf(u) : "")));
+        s.appendChild(document.createTextNode(" " + unitLabel(u)));
         p.appendChild(s);
       });
       box.appendChild(p);
@@ -410,6 +452,15 @@
     box.appendChild(row);
     root.appendChild(box);
     setTimeout(function () { if (again.isConnected) again.focus({ preventScroll: true }); }, 0);
+  }
+
+  // A kana's romaji, or a kanji word's reading.
+  function unitLabel(u) {
+    const kana = K();
+    if (!kana) return "";
+    if (kana.UNITS[u]) return kana.romajiOf(u);
+    const e = kana.kanjiList ? kana.kanjiList().filter(function (x) { return x[0] === u; })[0] : null;
+    return e ? e[1] : "";
   }
 
   function focusFirst() {
@@ -971,7 +1022,7 @@
       }
       const cell = el("div", "hell-kg-cell");
       cell.setAttribute("role", "gridcell");
-      const b = button("hell-kg-card" + (c.open || c.done ? " is-open" : "") + (c.done ? " is-done" : "") + (c.side === "b" && g.mode === "romaji" ? " is-romaji" : ""), "", function () {
+      const b = button("hell-kg-card" + (c.open || c.done ? " is-open" : "") + (c.done ? " is-done" : "") + (c.side === "b" && g.mode === "romaji" ? " is-romaji" : "") + (c.face.length > 4 ? " is-longer" : c.face.length > 2 ? " is-long" : c.face.length === 2 ? " is-two" : ""), "", function () {
         g.focus = i;
         flip(i);
       });
@@ -1118,7 +1169,7 @@
 
   // --- Tile Scramble -------------------------------------------------------------
   function startTiles() {
-    const words = tilesPool(opts.script, opts.all);
+    const words = tilesPool(opts.script, opts.all, opts.words);
     if (words.length < TILES_MIN) return;
     stop();
     result = null;
@@ -1134,6 +1185,7 @@
       streak: el("span", "hell-kg-streak"),
       time: el("span", "hell-kg-time"),
       clue: el("p", "hell-kg-clue"),
+      kanji: el("p", "hell-kg-kanji"),
       slots: el("div", "hell-kg-slots"),
       tiles: el("div", "hell-kg-tiles"),
       input: el("input", "hell-kana-input hell-kg-input"),
@@ -1143,6 +1195,10 @@
     els.time.setAttribute("aria-hidden", "true");
     [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
     root.appendChild(hud);
+    // Kanji words: the word itself above its meaning; the tiles spell its reading.
+    els.kanji.lang = "ja";
+    els.kanji.hidden = opts.words !== "kanji";
+    root.appendChild(els.kanji);
     root.appendChild(els.clue);
     els.slots.lang = "ja";
     els.slots.setAttribute("aria-hidden", "true");
@@ -1195,8 +1251,9 @@
     g.lock = false;
     els.input.value = "";
     els.tip.textContent = "";
+    els.kanji.textContent = w[3] || "";
     els.clue.textContent = t("kgTilesMeaning", { m: meaning(w) });
-    els.say.textContent = t("kgTilesMeaning", { m: meaning(w) }) + " — " + g.tiles.join(" ");
+    els.say.textContent = (w[3] ? w[3] + " — " : "") + t("kgTilesMeaning", { m: meaning(w) }) + " — " + g.tiles.join(" ");
     drawTiles();
     tilesHud();
   }
@@ -1325,10 +1382,14 @@
     g.streak += 1;
     g.top = Math.max(g.top, g.streak);
     g.score += (10 + 2 * g.toks.length) * mult(g.streak);
-    if (!g.misses) g.toks.forEach(function (u) { if (K().UNITS[u]) g.caught[u] = 1; });
+    // A kanji word is credited as the word; a kana word as its kana.
+    if (!g.misses) {
+      if (g.w[3]) g.caught[g.w[3]] = 1;
+      else g.toks.forEach(function (u) { if (K().UNITS[u]) g.caught[u] = 1; });
+    }
     els.slots.classList.add("is-done");
-    els.say.textContent = t("kgTilesDone", { w: g.w[0], r: K().wordRomaji(g.w[0]) });
-    if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(K().wordSoundUrl(g.w[0]));
+    els.say.textContent = t("kgTilesDone", { w: wordShown(g.w), r: K().wordRomaji(g.w[0]) });
+    if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(K().wordSoundUrl(g.w[3] || g.w[0]));
     else if (host && host.sfx) host.sfx("right");
     tilesHud();
     g.timer = setTimeout(function () {
@@ -1338,11 +1399,17 @@
     }, 650);
   }
 
+  // "仕事 しごと" for a kanji word, the kana for a kana word.
+  function wordShown(w) { return w[3] ? w[3] + " " + w[0] : w[0]; }
+
   function wordMiss(tk, tip) {
     const g = game;
     g.streak = 0;
     g.misses += 1;
-    if (tk && K().UNITS[tk]) {
+    if (g.w[3]) {
+      g.slipped[g.w[3]] = 1;
+      g.landed[g.w[3]] = 1;
+    } else if (tk && K().UNITS[tk]) {
       g.slipped[tk] = 1;
       g.landed[tk] = 1;
     }
@@ -1359,10 +1426,13 @@
     const g = game;
     if (!g || g.ended || g.lock) return;
     g.streak = 0;
-    g.toks.slice(placed()).forEach(function (u) { if (K().UNITS[u]) { g.landed[u] = 1; g.slipped[u] = 1; } });
+    if (g.w[3]) {
+      g.landed[g.w[3]] = 1;
+      g.slipped[g.w[3]] = 1;
+    } else g.toks.slice(placed()).forEach(function (u) { if (K().UNITS[u]) { g.landed[u] = 1; g.slipped[u] = 1; } });
     g.lock = true;
-    els.say.textContent = t("kgTilesWas", { w: g.w[0], r: K().wordRomaji(g.w[0]) });
-    els.tip.textContent = t("kgTilesWas", { w: g.w[0], r: K().wordRomaji(g.w[0]) });
+    els.say.textContent = t("kgTilesWas", { w: wordShown(g.w), r: K().wordRomaji(g.w[0]) });
+    els.tip.textContent = t("kgTilesWas", { w: wordShown(g.w), r: K().wordRomaji(g.w[0]) });
     g.base = g.toks.length;
     g.typed = "";
     drawTiles();
@@ -1467,6 +1537,7 @@
     tilesPool: tilesPool,
     tilesDeal: tilesDeal,
     tilesDecoys: tilesDecoys,
-    tilesCovered: tilesCovered
+    tilesCovered: tilesCovered,
+    kanjiPool: kanjiPool
   };
 })();
