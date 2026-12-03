@@ -2847,3 +2847,17 @@
   visibility: hidden;
 }
 
+
+/* A 320 px phone: the five band buttons fit one row only a little smaller and tighter. */
+@media (max-width: 380px) {
+  .hell-spell-wrap {
+    gap: 0.1rem;
+  }
+
+  .hell-spell-wrap .hell-char-btn,
+  .hell-spell,
+  .hell-speak {
+    padding: 0.28rem 0.26rem;
+    font-size: 0.62rem;
+  }
+}
