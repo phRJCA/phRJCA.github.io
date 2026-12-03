@@ -728,6 +728,7 @@
     els.ask.lang = g.ear ? "" : "en";
     els.choices.innerHTML = "";
     els.choices.classList.toggle("is-three", g.q.choices.length > 2);
+    const jp = host && host.lang && host.lang() === "jp";
     g.q.choices.forEach(function (c, i) {
       const b = button("hell-kg-choice", "", function () { answerTwin(i); });
       const num = el("span", "hell-kg-num", String(i + 1));
@@ -736,11 +737,13 @@
       k.lang = "ja";
       b.appendChild(num);
       b.appendChild(k);
-      b.setAttribute("aria-label", (i + 1) + ": " + c);
+      b.setAttribute("aria-label", (i + 1) + (jp ? "：" : ": ") + c);
       els.choices.appendChild(b);
     });
     // Screen readers hear the question and the choices in one go.
-    els.say.textContent = (g.ear ? t("kgHearAgain") : K().romajiOf(u)) + " — " + g.q.choices.map(function (c, i) { return (i + 1) + " " + c; }).join(", ");
+    // The question in the UI language ("be はどのかな？"), then the choices with its own comma.
+    els.say.textContent = (g.ear ? t("kgHearAgain") : t("kgTwinsAsk", { r: K().romajiOf(u) })) + " " +
+      g.q.choices.map(function (c, i) { return (i + 1) + " " + c; }).join(jp ? "、" : ", ");
     twinHud();
     if (g.ear) hearQ();
     els.choices.focus({ preventScroll: true });
@@ -890,8 +893,10 @@
 
   function cardLabel(c, i) {
     const pos = t("kgPairsCard", { n: i + 1, r: Math.floor(i / PAIRS_COLS) + 1, c: (i % PAIRS_COLS) + 1 });
-    if (c.done) return pos + ": " + c.face + " ✓";
-    return c.open ? pos + ": " + c.face : pos + ": " + t("kgPairsHidden");
+    // Japanese takes its own colon: "カード1（1行1列）：か".
+    const sep = host && host.lang && host.lang() === "jp" ? "：" : ": ";
+    if (c.done) return pos + sep + c.face + " ✓";
+    return c.open ? pos + sep + c.face : pos + sep + t("kgPairsHidden");
   }
 
   // Cards are buttons in rows of four (one tab stop; arrows move, Enter or Space flips).
