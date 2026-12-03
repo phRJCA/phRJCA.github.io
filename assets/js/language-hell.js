@@ -4245,14 +4245,14 @@
     }
     const warn = KANA && KANA.floorWarn && !floorWarned[dlvl] ? KANA.floorWarn(dlvl) : "";
     if (!warn) return false;
-    confirmCard(t("kanaWarnTitle"), warn, t("kanaWarnGo"), function () {
+    confirmCard(t("kanaWarnTitle"), warn, t("kanaWarnGo"), t("kanaWarnStay"), function () {
       floorWarned[dlvl] = true;
       go();
     });
     return true;
   }
-  // A yes/no card on the talk overlay: Close (or Escape) is no.
-  function confirmCard(title, body, yes, onYes) {
+  // A yes/no card on the talk overlay: the main button (focused, so Enter) and Escape are no.
+  function confirmCard(title, body, yes, no, onYes) {
     showMap = false;
     path = [];
     hero.moving = false;
@@ -4267,7 +4267,7 @@
     els.talkShop.hidden = false;
     els.talkShop.innerHTML = "";
     const leave = document.getElementById("btn-talk-close");
-    if (leave) leave.textContent = t("close");
+    if (leave) leave.textContent = no;
     const b = document.createElement("button");
     b.type = "button";
     b.className = "quiz-btn";
