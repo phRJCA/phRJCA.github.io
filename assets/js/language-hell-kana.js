@@ -1854,7 +1854,10 @@
     // a second, different thing to press. There it goes back to the lessons, or hides once every
     // kana is learned (the review is then all there is).
     const inReview = !testing && !!(drill && drill.review && !drill.listen && !drill.trouble && (view === "hira" || view === "kata"));
-    els.review.textContent = testing ? t("kanaTestStop") : inReview ? t("kanaListenStop") : p.due > 0 ? t("kanaReview", { n: p.due }) : t("kanaPractice");
+    // Trouble spots: the same "Back to lessons" as Listen's button (there "Practice" read as one more
+    // drill to start, and only Escape or a tab left the practice).
+    const inTrouble = !testing && !!(drill && drill.trouble);
+    els.review.textContent = testing ? t("kanaTestStop") : inReview || inTrouble ? t("kanaListenStop") : p.due > 0 ? t("kanaReview", { n: p.due }) : t("kanaPractice");
     // In a test it stops the test (back to the lessons), so a new player sees it too.
     els.review.hidden = (p.learned === 0 && !testing) || (inReview && frontier() < 0);
     els.toLessons.hidden = true;
@@ -2635,6 +2638,13 @@
       if (drill.test && !drill.test.end) {
         // "Stop test": back to the lessons; a stopped test is not a failed one (no wait).
         drill.test = null;
+        newPrompt();
+        return;
+      }
+      if (drill.trouble) {
+        // In Trouble spots: back to where the drill was (as Escape does).
+        drill.trouble = null;
+        drill.banner = "";
         newPrompt();
         return;
       }
