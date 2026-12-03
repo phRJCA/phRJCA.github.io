@@ -1545,7 +1545,10 @@
     const s = document.createElement("span");
     const have = hero ? (key === "dex" ? dexOf(hero) : strOf(hero)) : need;
     s.className = "hell-req" + (have < need ? " is-need" : "");
-    s.textContent = t(key === "dex" ? "reqDex" : "reqStr", { n: need }) +
+    // The number stays with the word before it ("Strength 30"): a shop row left "30" alone on
+    // a line. Only that space is kept; the whole of "Needs Strength 30" unbroken pushed the
+    // shop's Buy buttons out of the card.
+    s.textContent = t(key === "dex" ? "reqDex" : "reqStr", { n: need }).replace(/ (\S+)$/, "\u00a0$1") +
       (have < need ? " (" + t("reqHave", { n: have }) + ")" : "");
     return s;
   }
@@ -4176,7 +4179,15 @@
     if (stats) {
       const s = document.createElement("span");
       s.className = "hell-shop-s";
-      s.textContent = stats;
+      // Each stat keeps its label and number together: a narrow Korean row broke "내구도" from
+      // "16/16". Lines break only at the " · " between stats.
+      stats.split(" · ").forEach(function (part, i) {
+        if (i) s.appendChild(document.createTextNode(" · "));
+        const seg = document.createElement("span");
+        seg.className = "hell-sum-stat";
+        seg.textContent = part;
+        s.appendChild(seg);
+      });
       info.appendChild(s);
     }
     const rs = reqEl(it, "str");
