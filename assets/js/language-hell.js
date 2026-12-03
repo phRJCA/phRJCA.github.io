@@ -1508,6 +1508,18 @@
   function stunned() {
     return !!(hero && hero.hurt > 0);
   }
+  // Keys typed while stunned (onKey), played back when the stun ends (loop).
+  let stunQueue = [];
+  let stunToastAt = -1e9;
+  function flushStunQueue() {
+    if (!stunQueue.length || stunned()) return;
+    const keys = stunQueue;
+    stunQueue = [];
+    if (mode !== "play") return;
+    keys.forEach(function (key) {
+      onKey({ key: key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: function () {} });
+    });
+  }
 
   // DevilutionX StartPlrHit: Warrior stuns when floor(dam) >= character level.
   // Barbarian would use clvl + clvl/4; this trial is Warrior-only.
@@ -5447,6 +5459,9 @@
   }
   function refreshTutor() {
     const shown = displayOf(tutorLine(), hero.name);
+    // The card's Type button is for the line: with it typed there is nothing left to type.
+    const tutorType = document.getElementById("btn-tutor-type");
+    if (tutorType) tutorType.hidden = tutorStep !== 1 || !(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
     const line = els.tutor.querySelector(".hell-tutor-line");
     line.hidden = tutorStep !== 1;
     if (isKanaLine(shown)) {
@@ -5560,6 +5575,15 @@
     sfx.type();
     if (goalDone(tl, tutorTyped)) {
       tutorStep = 2;
+      // Line done: put the phone keyboard away (it stayed up into town, over the ground the
+      // player taps to follow the arrow) and leave the card's Let's go in focus.
+      if (els.typeIn && document.activeElement === els.typeIn) {
+        setTimeout(function () {
+          els.typeIn.blur();
+          const go = document.getElementById("btn-tutor");
+          if (go && mode === "tutor") go.focus({ preventScroll: true });
+        }, 0);
+      }
       sfx.kill();
       speakLine(displayOf(tutorLine(), hero.name), "warrior");
     }
@@ -5676,7 +5700,18 @@
         e.key === "Backspace" ||
         e.key === "Enter" ||
         (e.key.length === 1 && /[a-zA-Z' -]/.test(e.key));
-      if (typing) toast(t("stunned"));
+      if (typing) {
+        // Letters typed while stunned are held and typed the moment the hero recovers. Dropped,
+        // they left the line short of what the player typed (every key after was a miss), and
+        // two or three monsters hitting a level-1 hero kept them stunned most of the time.
+        if (e.key !== "Enter" && stunQueue.length < 24) stunQueue.push(e.key);
+        const at = performance.now();
+        if (at - stunToastAt > 2000) {
+          stunToastAt = at;
+          toast(t("stunned"));
+          toastTimer = 1;
+        }
+      }
       return;
     }
     if (arrowWalk(e)) return;
@@ -11488,6 +11523,7 @@
       stepWalk(dt);
       stepMonsters(dt);
       if (hero.hurt > 0) hero.hurt -= dt;
+      flushStunQueue();
       if (hero.miss > 0) hero.miss -= dt;
       if (hero.shake > 0) hero.shake -= dt;
       fx = fx.filter(function (f) {
