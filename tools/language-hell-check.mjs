@@ -643,6 +643,13 @@ if (fs.existsSync(path.join(KANA_DIR, "manifest.json"))) {
   const km = JSON.parse(fs.readFileSync(path.join(KANA_DIR, "manifest.json"), "utf8"));
   for (const s of Object.keys(km.sounds)) check(fs.existsSync(path.join(KANA_DIR, s + ".mp3")), `kana: no clip ${s}.mp3`);
   for (const [k, s] of Object.entries(km.kana)) check(s in km.sounds, `kana: ${k} -> ${s} has no sound entry`);
+  // The school plays kana/<slug>.mp3 from its own romaji: every taught kana's slug must be baked
+  // (a rebake that renames clips would otherwise go silent with no error).
+  for (const u of KANA.ALL) {
+    const s = KANA.soundUrl(u).split("/").pop().replace(/\.mp3$/, "");
+    check(s in km.sounds, `kana ${u}: plays ${s}.mp3, which the clip manifest has no entry for`);
+    if (u in km.kana) check(km.kana[u] === s, `kana ${u}: plays ${s}.mp3 but the manifest bakes it as ${km.kana[u]}`);
+  }
   for (const k of "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん") {
     check(k in km.kana, `kana: no clip for ${k}`);
   }

@@ -873,7 +873,9 @@
       flash(t("kanaMuted"), 2600);
       return;
     }
-    play(unit);
+    const said = play(unit);
+    // Heard again while a right answer waits: wait for this clip too, or the next card cuts it.
+    if (drill && drill.state === "right" && drill.cur === unit) holdForClip(said);
   }
 
   // A short floating note under the title (does not move the drill).
@@ -984,12 +986,28 @@
 
   // After a right answer: short pause, then the next prompt. The input keeps focus (so a
   // phone keyboard stays up) and the next key skips the pause.
+  let busyAt = 0;
   function waitNext(ms) {
     els.input.readOnly = true;
     clearTimeout(busy);
+    busyAt = now() + ms;
     busy = setTimeout(function () {
       if (isOpen()) newPrompt();
     }, ms);
+  }
+  // A kana clip runs 0.65-0.8 s, longer than the 650 ms pause, and a new kana's card plays its own
+  // clip at once, which stopped the last one mid-sound and ran the two together. Hold the right
+  // answer until its clip ends, plus a breath (any key still skips). The pause is never shortened.
+  const CLIP_GAP = 220;
+  function holdForClip(said) {
+    const d = drill;
+    const cur = d.cur;
+    const t0 = now();
+    Promise.resolve(said).then(function (sec) {
+      if (!sec || drill !== d || d.cur !== cur || d.state !== "right" || !isOpen()) return;
+      const end = t0 + sec * 1000 + CLIP_GAP;
+      if (end > busyAt) waitNext(Math.max(0, end - now()));
+    });
   }
 
   // --- Speak in the Words and Kanji drills (ja-speak) --------------------------------------
@@ -1119,7 +1137,8 @@
     }
     // The sentence still playing (from the card's intro or a miss): let it finish, no word clip over it.
     const left = exPlaying ? exEnd - now() : 0;
-    const saying = left > 0 ? false : sayExample(play(unit));
+    const said = left > 0 ? null : play(unit);
+    const saying = said ? sayExample(said) : false;
     if (rowDone) {
       const d = data();
       const nextRow = UNIT[unit].row + 1;
@@ -1164,7 +1183,9 @@
     render();
     if (ok) {
       // Saying the example: wait for it (sayExample sets the real pause); typing still skips.
-      waitNext(saying ? 6000 : left > 0 ? Math.max(650, left + 400) : rowDone ? 1400 : 650);
+      const ms = saying ? 6000 : left > 0 ? Math.max(650, left + 400) : rowDone ? 1400 : 650;
+      waitNext(ms);
+      if (said && !saying) holdForClip(said);
     } else {
       els.input.value = "";
       shake();
