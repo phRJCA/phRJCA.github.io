@@ -1718,6 +1718,7 @@
       return;
     }
     p.between = true;
+    p.startAt = Date.now() + PARTY_GAP_MS;
     render();
     clearTimeout(p.timer);
     p.timer = setTimeout(function () { if (party === p && p.between) startRound(); }, PARTY_GAP_MS);
@@ -1740,7 +1741,19 @@
     }
     const go = button("quiz-btn primary hell-kg-go", t("kgPartyGo"), startRound);
     box.appendChild(go);
+    // The next round starts by itself after a short wait: say so, or a player who looked away
+    // came back to a round already over with 0 points. Seen only (a status line read out every
+    // second would talk over the card).
+    const auto = el("p", "hell-kg-how hell-kg-auto", "");
+    auto.setAttribute("aria-hidden", "true");
+    box.appendChild(auto);
+    const tick = function () {
+      if (!auto.isConnected || party !== p || !p.between) return;
+      auto.textContent = t("kgPartyAuto", { n: Math.max(1, Math.ceil((p.startAt - Date.now()) / 1000)) });
+      setTimeout(tick, 250);
+    };
     root.appendChild(box);
+    tick();
     drawBoard(liveEl, true);
     setTimeout(function () { if (go.isConnected) go.focus({ preventScroll: true }); }, 0);
   }
