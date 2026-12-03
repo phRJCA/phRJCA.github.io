@@ -6712,7 +6712,10 @@
     ctx.font = "600 11px DM Sans, sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = "#f5e6c8";
-    ctx.fillText(t(b.label), p.x, p.y - (b.label === "cathedral" ? 130 : wallH + 18));
+    const ty = p.y - (b.label === "cathedral" ? 130 : wallH + 18);
+    ctx.fillText(t(b.label), p.x, ty);
+    const tw = ctx.measureText(t(b.label)).width;
+    worldTags.push({ x: p.x - tw / 2 - 2, y: ty - 11, w: tw + 4, h: 14, sign: true });
   }
 
   // NPC name on a dark pill so it reads over grass, roofs and other labels; when the
@@ -6782,6 +6785,7 @@
     ctx.textAlign = "center";
     pill(name, y, "#f5e6c8", nameFont);
     if (near) pill(t("talkHint"), y - 15, "#6ee7c5", hintFont);
+    worldTags.push({ x: x - w / 2, y: y - (near ? 25 : 10), w: w, h: near ? 28 : 13 });
   }
 
   function drawWorldLabels() {
@@ -7860,7 +7864,10 @@
       ctx.fillStyle = "#f5e6c8";
       ctx.font = "700 11px DM Sans, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(localName(m.type.id, m.type.name || "Bub"), s.x, s.y - 36);
+      const bossName = localName(m.type.id, m.type.name || "Bub");
+      ctx.fillText(bossName, s.x, s.y - 36);
+      const bw = ctx.measureText(bossName).width;
+      worldTags.push({ x: s.x - bw / 2 - 2, y: s.y - 47, w: bw + 4, h: 14 });
     }
     if (target === m && light) {
       ctx.beginPath();
@@ -8415,19 +8422,16 @@
         obstacles.push({ x: c0x, y: c0y, w: c1x - c0x, h: c1y - c0y });
       });
     }
-    // Town NPC name/talk pills are drawn in the world; keep word labels off them.
-    if (level && level.npcs) {
-      level.npcs.forEach(function (n) {
-        const sp = screenOf(n.x, n.y);
-        const near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
-        const toScreen = function (x, y) {
-          return { x: (canvas.width / 2 + zoom * (x - canvas.width / 2)) / k, y: (canvas.height / 2 + zoom * (y - canvas.height / 2)) / k };
-        };
-        const a0 = toScreen(sp.x - 42, sp.y - (near ? 35 : 20));
-        const a1 = toScreen(sp.x + 42, sp.y + 6);
-        obstacles.push({ x: a0.x, y: a0.y, w: a1.x - a0.x, h: a1.y - a0.y });
-      });
-    }
+    // Text drawn in the world (NPC name/talk pills, building signs, the boss's name tag):
+    // keep word labels off it.
+    worldTags.forEach(function (r) {
+      const toScreen = function (x, y) {
+        return { x: (canvas.width / 2 + zoom * (x - canvas.width / 2)) / k, y: (canvas.height / 2 + zoom * (y - canvas.height / 2)) / k };
+      };
+      const a0 = toScreen(r.x - 3, r.y - 2);
+      const a1 = toScreen(r.x + r.w + 3, r.y + r.h + 2);
+      obstacles.push({ x: a0.x, y: a0.y, w: a1.x - a0.x, h: a1.y - a0.y });
+    });
     const viewL = 4;
     const viewR = vw - 4;
     const viewT = 4;
@@ -8442,7 +8446,7 @@
       const wx = p.x - cam.x + canvas.width / 2;
       const wy = p.y - cam.y + canvas.height / 2 - 28 - (m.type.boss ? 24 : 0); // above the boss's name tag
       const ax = (canvas.width / 2 + zoom * (wx - canvas.width / 2)) / k;
-      const ay = (canvas.height / 2 + zoom * (wy - canvas.height / 2)) / k;
+      let ay = (canvas.height / 2 + zoom * (wy - canvas.height / 2)) / k;
       const shown = displayOf(m.raw, hero.name);
       const left = Math.max(1, (m.lines ? m.lines.length : 1) - (m.lineIndex || 0));
       const kana = isKanaLine(m.raw);
@@ -8481,6 +8485,12 @@
       const bh = tb + (hint ? hintH + 1 : 0);
       const isTarget = m === target && !!m.typed;
       const d2 = (m.px - hero.px) * (m.px - hero.px) + (m.py - hero.py) * (m.py - hero.py);
+      // The boss's name tag (drawn 47 to 33 px above its feet) is an obstacle: anchor the
+      // label so its natural spot ends just above the tag, not under or below it.
+      if (m.type.boss) {
+        const tagTop = (canvas.height / 2 + zoom * (p.y - cam.y + canvas.height / 2 - 47 - 2 - canvas.height / 2)) / k;
+        ay = Math.min(ay, tagTop - bh + 13 + fit.rH - 6); // 6: the placer keeps 2 px apart
+      }
       labels.push({ m: m, ax: ax, ay: ay, shown: shown, textW: textW, dots: dots, badgeW: badgeW, w: w, hint: hint, hintDone: hintDone, hw: hw, bw: bw, bh: bh, rH: fit.rH, tb: tb, font: font, isTarget: isTarget, d2: d2 });
     });
     // Doors, chests, barrels and shrines share the same layout, so their words never
@@ -8544,7 +8554,9 @@
       const ys = [baseY];
       const xs = [cx0];
       placed.forEach(function (r) {
-        ys.push(clampY(r.y - bh - 3), clampY(r.y + r.h + 3));
+        // Above: 5 px clear, as overlapArea keeps boxes 2 px apart (at 3 px every spot just
+        // above a box counted as covering it, so labels never sat directly above anything).
+        ys.push(clampY(r.y - bh - 5), clampY(r.y + r.h + 3));
         xs.push(clampX(r.x - bw / 2 - 4), clampX(r.x + r.w + bw / 2 + 4));
       });
       for (let n = 1; n <= 6; n += 1) ys.push(clampY(baseY - n * (bh + 3)), clampY(baseY + n * (bh + 3)));
@@ -8699,7 +8711,11 @@
     ctx.restore();
   }
 
+  // World-space text drawn this frame that word labels and the guide arrow keep off: NPC
+  // pills, building signs, the boss's name tag ({ x, y, w, h } before render()'s zoom).
+  let worldTags = [];
   function render() {
+    worldTags = [];
     ctx.fillStyle = "#070605";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!level) return;
@@ -9098,9 +9114,11 @@
     // Likewise the floor/level/gold box in the top-left corner (a phone's stage is narrow
     // enough that an arrow pointing up lands on it).
     const topEl = document.querySelector(".hell-top");
+    let topBox = null; // canvas px, for the label below
     if (topEl && !els.hud.hidden) {
       const tr = topEl.getBoundingClientRect();
       if (tr.width && tr.height) {
+        topBox = { x: (tr.left - rect.left) * s, y: (tr.top - rect.top) * s, w: tr.width * s, h: tr.height * s };
         const pad = 22 * s;
         const tx1 = (tr.right - rect.left) * s + pad;
         const ty1 = (tr.bottom - rect.top) * s + pad;
@@ -9111,8 +9129,44 @@
     ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     const tw = ctx.measureText(label).width + 14 * s;
     ctx.restore();
-    const ly = ay + (uy > 0.5 ? -30 * s : 32 * s);
     const lx = Math.max(tw / 2 + 4 * s, Math.min(cw - tw / 2 - 4 * s, ax));
+    // World text (building signs, NPC pills) under a box: overlap area in canvas px.
+    const tagArea = function (bx0, by0, bx1, by1) {
+      let area = 0;
+      worldTags.forEach(function (r) {
+        const rx = cw / 2 + zoom * (r.x - cw / 2);
+        const ry = ch / 2 + zoom * (r.y - ch / 2);
+        const ox = Math.min(bx1, rx + r.w * zoom) - Math.max(bx0, rx);
+        const oy = Math.min(by1, ry + r.h * zoom) - Math.max(by0, ry);
+        if (ox > 0 && oy > 0) area += ox * oy;
+      });
+      return area;
+    };
+    // How much the arrow (at y aY) and its label (at y lY) cover: world text, and never
+    // the top-left info box.
+    const covered = function (aY, lY) {
+      let area = tagArea(lx - tw / 2, lY - 13 * s, lx + tw / 2, lY + 6 * s) + tagArea(ax - 18 * s, aY - 18 * s, ax + 18 * s, aY + 18 * s);
+      if (topBox && lx - tw / 2 < topBox.x + topBox.w && lY - 13 * s < topBox.y + topBox.h) area += 1e9;
+      return area;
+    };
+    // The label goes below the arrow (above it when the arrow points down); if that covers
+    // a building sign or an NPC pill, the other side.
+    let ly = ay + (uy > 0.5 ? -30 * s : 32 * s);
+    const lyAlt = ay + (uy > 0.5 ? 32 * s : -30 * s);
+    if (covered(ay, ly) > 0 && covered(ay, lyAlt) < covered(ay, ly) && lyAlt - 13 * s > 0) ly = lyAlt;
+    // Still covered (a sign right at the arrow, the info box above it): step the arrow and
+    // its label down the screen edge until both are clear.
+    if (covered(ay, ly) > 0 && uy <= 0.5) {
+      for (let n = 1; n <= 6; n += 1) {
+        const d = n * 18 * s;
+        if (ly + d + 6 * s > ch * 0.7) break;
+        if (covered(ay + d, ly + d) === 0) {
+          ay += d;
+          ly += d;
+          break;
+        }
+      }
+    }
     const x0 = Math.min(ax - 18 * s, lx - tw / 2);
     const x1 = Math.max(ax + 18 * s, lx + tw / 2);
     const y0 = Math.min(ay - 18 * s, ly - 13 * s);
