@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const SR = 44100;
 const TAU = Math.PI * 2;
@@ -620,6 +621,7 @@ function measure(file) {
 }
 
 const PIECES = { a: pieceA, b: pieceB, c: pieceC, d: pieceD };
+function main() {
 const outDir = process.argv[2] || "assets/audio/language-hell/ambience/town-audition";
 const which = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(PIECES);
 fs.mkdirSync(outDir, { recursive: true });
@@ -647,3 +649,12 @@ for (const k of which) {
   console.log(`town-${k}: ${(L.length / SR).toFixed(1)} s, ${after.I} LUFS, peak ${after.peak} dBFS, ${(Date.now() - t0) / 1000}s`);
 }
 fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// shared with tools/language-hell-cathedral-synth.mjs
+export {
+  SR, TAU, makeRng, mtof, Mix, freeverb, attackRamp, fadeTail, pluck, wind, bowed, pad, bell, bowl,
+  drum, knock, noiseBed, mel, writeWavFloat, measure,
+};
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
