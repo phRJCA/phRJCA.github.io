@@ -4784,6 +4784,8 @@
     const foes = monsters.filter(inReach).sort(function (a, b) {
       return chebyshev(hero.x, hero.y, a.x, a.y) - chebyshev(hero.x, hero.y, b.x, b.y) || a.y - b.y || a.x - b.x;
     });
+    // Town has no enemies: the keys do nothing there, quietly (a toast there read as an error).
+    if (level && level.dlvl === 0) return;
     if (!foes.length) {
       srCombat(t("srNoReach"));
       toast(t("srNoReach"));
@@ -11907,6 +11909,11 @@
       playUrl: playUrl,
       stopUrl: stopClipPlay,
       muted: function () { return muted; },
+      // The school's Listen asks twice, then turns the game's sound on (Muted is behind the school).
+      unmute: function () {
+        unlockAudio();
+        setMute(false);
+      },
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       // Speak in the school's Words/Kanji drills (Japanese study, Speak mode on).
       speak: {
