@@ -472,7 +472,10 @@
     if (k === "m" && !pend && /^[んン]/.test(next)) return "tipNm";
     // A long o or e left out: on the wrong key, or on a stall with no key (ありがとう typed arigato).
     if (next === "う" && pv === "o" && k !== "u") return "tipOu";
-    if (next === "い" && pv === "e" && k !== "i") return "tipEi";
+    // Not after て/で when the い starts いる / います / いた / いて / いない (あそんでいる, おしえて います):
+    // that い is its own verb, not a long e.
+    const teIru = /[てでテデ]\s*$/.test(done) && /^\s*[るまたてな]/.test(m.restKana);
+    if (next === "い" && pv === "e" && k !== "i" && !teIru) return "tipEi";
     return "";
   }
 

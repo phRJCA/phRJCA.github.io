@@ -301,6 +301,29 @@ if (DATA_JA && DATA_JA.talks) {
       check(longest.length <= KANA.TEST_MAX, `test line ${line}: "${longest}" is longer than the answer box (${KANA.TEST_MAX})`);
     }
   }
+  // Test lines and kanji readings with the learner spellings (si/ti/tu/zi/hu/sya..., ー as the
+  // vowel again, を/ヲ as o): all accepted. Common slips (a dropped っ, long vowel or ー, a single n
+  // before a vowel or the な row, m for ん) are refused with a tip, never silently.
+  {
+    const SUBS = [["shi", "si"], ["chi", "ti"], ["tsu", "tu"], ["ji", "zi"], ["fu", "hu"], ["sha", "sya"], ["sho", "syo"], ["shu", "syu"],
+      ["cha", "tya"], ["cho", "tyo"], ["ja", "zya"], ["ju", "zyu"], ["jo", "zyo"], ["wo", "o"]];
+    const items = [...KANA.TEST_SENT.hira, ...KANA.TEST_SENT.kata, ...(DATA_JA.kanji || []).map((k) => k.reading)];
+    for (const w of items) {
+      const r = KANA.wordRomaji(w);
+      for (const [a, b] of SUBS) if (r.includes(a)) check(KANA.judgeWord(w, r.split(a).join(b)) === "ok", `${w}: "${r.split(a).join(b)}" (${a} as ${b}) is not accepted`);
+      if (r.includes("-")) check(KANA.judgeWord(w, r.replace(/([aiueo])-/g, "$1$1")) === "ok", `${w}: ー typed as its vowel again is not accepted`);
+      const slips = [r.replace(/([kstpgzdbcfhj])\1/, "$1"), r.replace(/ou/, "o"), /[td]e ?i ?(ru|ma|ta|te|na)/.test(r) ? r : r.replace(/ei/, "e"), r.replace(/nn([aiueo])/, "n$1"), r.replace(/n'/, "n"), r.replace(/n([bmp])/, "m$1"), r.replace(/-/, "")];
+      for (const v of slips) {
+        if (v === r) continue;
+        check(KANA.judgeWord(w, v) !== "ok", `${w}: the slip "${v}" is accepted`);
+        const t = v.replace(/ /g, "");
+        let i = 0;
+        while (i < t.length && ROMAJI.accepts(w, t.slice(0, i + 1))) i += 1;
+        const tip = i >= t.length ? ROMAJI.slipTip(w, t, "") : ROMAJI.slipTip(w, t.slice(0, i), t.charAt(i));
+        check(!!tip, `${w}: the slip "${v}" gets no tip`);
+      }
+    }
+  }
   {
     const sets = KANA.kanjiSets();
     const seen = sets.flat();
