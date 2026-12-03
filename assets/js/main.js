@@ -79,7 +79,7 @@
     navLanguageHell: "Language Hell",
     catTitle: "English Cat · RJCA",
     hellTitle: "Language Hell · RJCA",
-    hellLead: "A typing trial in a cursed cathedral. Write English to fight. Warrior only. Two floors.",
+    hellLead: "A typing trial in a cursed cathedral. Type English to fight. Warrior only. Two floors.",
     catLead: "Talk to the cat as it moves through the house. The words you use become words it can say, and its English opens up as it levels with you.",
     catSay: "Say",
     catPlaceholder: "Say something in English",
