@@ -17,7 +17,7 @@
     hi: ["high", "hai", "hy"], i: ["hi", "eye", "aye"], bye: ["by", "buy", "bi"],
     yes: ["yeah", "yep", "yah"], hello: ["hallo", "hullo"], hey: ["hay", "hei"], there: ["their"],
     you: ["ya", "u"], see: ["sea", "c"], to: ["too", "two"], here: ["hear"], night: ["knight"],
-    morning: ["mourning"], wait: ["weight"], ok: ["k", "kay"]
+    morning: ["mourning"], wait: ["weight"], ok: ["k", "kay"], are: ["where"]
   };
   // Small words a learner may drop or a recognizer may mishear without changing the
   // meaning. The lesson words (teacher, school, work...) are never in here.
