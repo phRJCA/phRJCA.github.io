@@ -918,7 +918,23 @@
   const CLIP_BASE_JA = "/assets/audio/language-hell/voice-lines-ja/";
   let clipTok = 0;
   let clipSources = [];
-  const clipCache = {};
+  // Decoded clips cost ~260 KB a line (~130 KB a kana) at 48 kHz: kept for every clip ever
+  // heard, a long session held 100 MB+ of audio. The 80 most recently played stay (≤ ~20 MB).
+  const CLIP_CACHE_MAX = 80;
+  const clipCacheMap = new Map();
+  function clipCached(url) {
+    if (!url || !clipCacheMap.has(url)) return null;
+    const buf = clipCacheMap.get(url);
+    clipCacheMap.delete(url);
+    clipCacheMap.set(url, buf);
+    return buf;
+  }
+  function clipStore(url, buf) {
+    if (!url || !buf) return;
+    clipCacheMap.delete(url);
+    clipCacheMap.set(url, buf);
+    while (clipCacheMap.size > CLIP_CACHE_MAX) clipCacheMap.delete(clipCacheMap.keys().next().value);
+  }
   const clipMiss = {};
 
   function clipSlug(text) {
@@ -959,13 +975,19 @@
     g.connect(voiceGain || master);
     src.start();
     clipSources.push(src);
+    // Played-out sources leave the list (it only emptied on the next stop).
+    src.onended = function () {
+      const i = clipSources.indexOf(src);
+      if (i >= 0) clipSources.splice(i, 1);
+    };
     return true;
   }
 
   function loadClip(who, text) {
     const url = clipUrl(who, text);
     if (!url || clipMiss[url]) return Promise.resolve(null);
-    if (clipCache[url]) return Promise.resolve(clipCache[url]);
+    const hit = clipCached(url);
+    if (hit) return Promise.resolve(hit);
     return fetch(url).then(function (res) {
       if (!res.ok) throw new Error("miss");
       return res.arrayBuffer();
@@ -974,7 +996,7 @@
       return audioCtx.decodeAudioData(raw.slice(0));
     }).then(function (buf) {
       if (!buf) return null;
-      clipCache[url] = buf;
+      clipStore(url, buf);
       return buf;
     }).catch(function () {
       clipMiss[url] = true;
@@ -991,7 +1013,8 @@
     const go = function (buf) {
       return buf && tok === clipTok && !muted && playClipBuf(buf, vol) ? buf.duration : 0;
     };
-    if (clipCache[url]) return Promise.resolve(go(clipCache[url]));
+    const hit = clipCached(url);
+    if (hit) return Promise.resolve(go(hit));
     return fetch(url).then(function (res) {
       if (!res.ok) throw new Error("miss");
       return res.arrayBuffer();
@@ -999,7 +1022,7 @@
       if (!unlockAudio()) return null;
       return audioCtx.decodeAudioData(raw.slice(0));
     }).then(function (buf) {
-      if (buf) clipCache[url] = buf;
+      if (buf) clipStore(url, buf);
       return go(buf);
     }).catch(function () {
       clipMiss[url] = true;
@@ -1068,6 +1091,10 @@
           src.start(t0);
           t0 += buf.duration;
           phononSources.push(src);
+          src.onended = function () {
+            const i = phononSources.indexOf(src);
+            if (i >= 0) phononSources.splice(i, 1);
+          };
         }
       } catch (err) { /* cancelled or unsupported */ }
     })();
@@ -1111,7 +1138,7 @@
     if (window.speechSynthesis) speechSynthesis.cancel();
     const tok = clipTok;
     const clipVol = conf.vol == null ? 1 : conf.vol;
-    const cached = clipCache[clipUrl(who, text)];
+    const cached = clipCached(clipUrl(who, text));
     if (cached && playClipBuf(cached, clipVol)) return;
     loadClip(who, text).then(function (buf) {
       if (tok !== clipTok || muted) return;
@@ -11286,9 +11313,16 @@
         return f.life > 0;
       });
     }
-    render();
+    // Behind the pause, kana school, talk and summary cards the world stands still (and is
+    // blurred): one frame is drawn, then none until the mode, canvas size or language changes.
+    // Redrawing it 60 times a second there only spent phone battery.
+    const still = mode === "pause" || mode === "kana" || mode === "talk" || mode === "summary";
+    const stillKey = still ? mode + ":" + canvas.width + "x" + canvas.height + ":" + lang() : "";
+    if (!still || stillKey !== stillDrawn) render();
+    stillDrawn = stillKey;
     window.requestAnimationFrame(loop);
   }
+  let stillDrawn = "";
 
   // Kanji words in the talk card, phrasebook, summary and bestiary: tap (or Enter) for the card.
   function kanjiTapDom(e) {
