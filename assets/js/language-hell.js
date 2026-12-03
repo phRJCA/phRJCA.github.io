@@ -9325,7 +9325,7 @@
     // Place the target first, then the nearest monsters; each label tries its natural
     // spot, then steps up or down until it no longer overlaps one already placed.
     labels.sort(function (a, b) { return (b.isTarget - a.isTarget) || a.d2 - b.d2; });
-    const placed = obstacles.slice();
+    let placed = obstacles.slice();
     // How much of a box would sit on labels already placed (0 = free). The HUD (info panel,
     // buttons, minimap) hides a line completely, so on a crowded phone screen a label would
     // rather sit on another label than under it: weighted, a little below the hero.
@@ -9371,7 +9371,21 @@
       });
       return best;
     }
-    labels.forEach(function (L, li) {
+    // Each label's full size, so a second pass can start over (the first may drop hint rows).
+    labels.forEach(function (L) { L.full = { hint: L.hint, hint2: L.hint2, bw: L.bw, bh: L.bh }; });
+    function placeAll(list) {
+      placed = obstacles.slice();
+      let crowded = false;
+      list.forEach(function (L, li) {
+        L.hint = L.full.hint;
+        L.hint2 = L.full.hint2;
+        L.bw = L.full.bw;
+        L.bh = L.full.bh;
+        crowded = placeOne(L, li) || crowded;
+      });
+      return crowded;
+    }
+    function placeOne(L, li) {
       let best = bestSpot(L, L.bw, L.bh);
       // No room: a label other than the target drops its hint row (romaji/meaning) to fit.
       // The first label (the target, or the nearest line before any typing) always keeps its
@@ -9389,7 +9403,31 @@
       L.cx = best.x;
       L.y = best.y;
       placed.push({ x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh });
-    });
+      L.crowded = best.area > 0.5;
+      return L.crowded;
+    }
+    // A crowd on a phone (six monsters round the hero, three saying はじめまして。) left labels
+    // on top of each other, none readable. While labels overlap: first, a line already shown
+    // is not shown again for a farther monster (typing it hits the nearest one saying it);
+    // then a label still on another goes if its monster is out of reach (it can't be typed
+    // yet). The target always keeps its label. The rest are placed again after each step.
+    const keepOnly = function (keep) {
+      const fewer = labels.filter(function (L) { return L.obj || L.isTarget || keep(L); });
+      if (fewer.length === labels.length) return false;
+      labels.length = 0;
+      fewer.forEach(function (L) { labels.push(L); });
+      return true;
+    };
+    if (placeAll(labels)) {
+      const seen = {};
+      const deduped = keepOnly(function (L) {
+        if (seen[L.m.raw]) return false;
+        seen[L.m.raw] = true;
+        return true;
+      });
+      const still = deduped ? placeAll(labels) : true;
+      if (still && keepOnly(function (L) { return !L.crowded || inReach(L.m); })) placeAll(labels);
+    }
     labelBoxes = labels.map(function (L) { return { raw: L.m.raw, x: L.cx - L.bw / 2, y: L.y, w: L.bw, h: L.bh, hint: L.hint }; });
     labelBoxes.hero = heroBox;
     labelBoxes.obstacles = obstacles;
