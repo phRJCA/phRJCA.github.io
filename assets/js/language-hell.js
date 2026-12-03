@@ -11545,7 +11545,8 @@
       // Hands-free test: listen on `track` for `lines` and decide as the game does; resolves with
       // the first decision ({ text, goal, pass, early, at }) or null after `ms`.
       speakHands: function (track, lines, ms) {
-        const cands = lines.map(function (l) { return { goal: norm(l, hero.name), obj: true }; });
+        // Japanese lines are matched on their kana (jaShown falls back to the goal itself).
+        const cands = lines.map(function (l) { return { goal: jaSpeech() ? lineOf(l, hero.name) : norm(l, hero.name), obj: true }; });
         speakTest = true;
         return SPEAK.warm(track).then(function () {
           SPEAK.prepare(lines);
