@@ -2478,6 +2478,19 @@
   letter-spacing: 0.06em;
 }
 
+/* A checkpoint test line is a whole sentence: the answer box gets room for all of it. */
+.hell-kana-answer:has(.hell-kana-input.is-long) {
+  width: 100%;
+}
+
+.hell-kana .hell-kana-input.is-long {
+  width: min(26rem, 100%);
+  padding-left: 0.4rem;
+  padding-right: 0.4rem;
+  font-size: clamp(0.85rem, 4vw, 1.05rem);
+  letter-spacing: 0.01em;
+}
+
 /* A locked Words/Kanji tab has nothing to answer: no box that looks typeable (space kept so nothing jumps). */
 .hell-kana-input:disabled {
   visibility: hidden;

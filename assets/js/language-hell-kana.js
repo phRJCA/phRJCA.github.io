@@ -1643,6 +1643,8 @@
     if (drill.test) els.input.maxLength = Math.max(TEST_MAX, els.inputMax);
     else if (els.inputMax >= 0) els.input.maxLength = els.inputMax;
     else els.input.removeAttribute("maxlength");
+    // A hiragana/katakana test line is a whole sentence: the box widens to fit it (kanji tests ask single words).
+    els.input.classList.toggle("is-long", !!drill.test && drill.test.kind.charAt(0) !== "j");
     if (drill.test) {
       renderTest();
       return;
