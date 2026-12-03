@@ -1523,6 +1523,11 @@
   color: var(--accent);
 }
 
+/* Romaji letters not yet a kana (Japanese study), yellow as on fight labels. */
+.hell-tutor-line .is-pending {
+  color: #fde68a;
+}
+
 .hell-tutor-line .is-left {
   color: var(--text);
 }
