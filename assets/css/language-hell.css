@@ -4162,3 +4162,131 @@
   padding-top: 0;
   border-top: 0;
 }
+
+/* Party rooms (play the school's games with friends). */
+.hell-kg-mp {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  margin-top: 1rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: center;
+}
+
+.hell-kg-mp-head {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.hell-kg-mp-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hell-kana-input.hell-kg-code {
+  width: 6.5rem;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 1.05rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.hell-kg-room {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem 0.7rem;
+  margin: 0 0 0.7rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.85rem;
+}
+
+.hell-kg-room-code {
+  margin: 0;
+}
+
+.hell-kg-room-code b {
+  color: var(--accent);
+  font-size: 1.1rem;
+  letter-spacing: 0.12em;
+}
+
+.hell-kg-room-players {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.hell-kg-room-players .is-you,
+.hell-kg-board .is-you {
+  color: var(--text, #fff);
+  font-weight: 700;
+}
+
+.hell-kg-room .hell-kg-how {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+}
+
+.hell-kg-leave {
+  min-height: 2rem;
+  padding: 0.2rem 0.8rem;
+}
+
+.hell-kg-board {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 12rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.hell-kg-board li {
+  display: flex;
+  gap: 0.6rem;
+  justify-content: space-between;
+}
+
+.hell-kg-board-still {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.hell-kg-board.is-live {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem 0.9rem;
+  min-width: 0;
+  margin-bottom: 0.4rem;
+  font-size: 0.8rem;
+}
+
+.hell-kg-board.is-live li {
+  gap: 0.3rem;
+}
+
+.hell-kg-board-head {
+  margin: 0.3rem 0 0;
+  font-size: 0.9rem;
+}
+
+.hell-kg-count {
+  font-size: 2.6rem;
+}
