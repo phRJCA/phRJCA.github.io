@@ -4075,7 +4075,9 @@
   function showGreeting(key) {
     const g = townGreeting(key);
     els.talkBody.innerHTML = rubyHtml(lineOf(g.raw, hero && hero.name));
-    if (isKanaLine(g.raw)) {
+    // Only a study line gets help: in the jp UI with English study the greeting is UI
+    // text, and its romaji (kanji skipped) read as nonsense ("shiihairukai").
+    if (isJa() && isKanaLine(g.raw)) {
       const bits = [helpRomaji(g.raw), hintMode !== "off" ? glossOf(g.raw) : ""].filter(Boolean);
       if (bits.length) {
         const hint = document.createElement("span");
