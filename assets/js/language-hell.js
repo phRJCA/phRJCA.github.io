@@ -5849,7 +5849,7 @@
     if (!isJa() && ch === "-") ch = " ";
     ch = ch.toLowerCase();
     // Letters arriving in a burst are the rest of a word, even when the line just reset (its
-    // timer ran out, or a hit knocked it back): they never open panels, the map or the zoom.
+    // timer ran out, the target went out of reach, or a hit cost a bow user a word; melee hits keep it): they never open panels, the map or the zoom.
     const keyAt = performance.now();
     const inBurst = keyAt - lastLetterAt < LETTER_BURST_MS;
     lastLetterAt = keyAt;
