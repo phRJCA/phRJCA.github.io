@@ -4327,3 +4327,251 @@
 .hell-kg-count {
   font-size: 2.6rem;
 }
+
+/* Word Chain (kana school Games tab): the word with its last kana lit, then words to pick in a list. */
+.hell-kg-chain-word {
+  margin: 0.2rem 0 0;
+  color: #f1e8d2;
+  font: 600 2.6rem/1.15 "Noto Sans JP", sans-serif;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.hell-kg-tail {
+  padding: 0 0.08em;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #1a1208;
+}
+
+.hell-kg-chain-mean {
+  margin: 0;
+  color: rgba(241, 232, 210, 0.7);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+.hell-kg-chain-next {
+  min-height: 1.4em;
+  margin: 0.3rem 0 0;
+  color: var(--accent);
+  font-weight: 700;
+  text-align: center;
+}
+
+.hell-kg-choices.is-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.45rem;
+}
+
+.hell-kg-choices.is-list .hell-kg-choice {
+  grid-template-columns: auto 1fr auto;
+  min-height: 3.4rem;
+  padding: 0.3rem 0.9rem;
+  gap: 0.6rem;
+}
+
+.hell-kg-choices.is-list .hell-kg-num {
+  position: static;
+}
+
+.hell-kg-choices.is-list .hell-kg-kana {
+  font-size: 1.9rem;
+  white-space: nowrap;
+}
+
+.hell-kg-choices.is-list .hell-kg-kana {
+  grid-column: 2;
+}
+
+.hell-kg-choices.is-list .hell-kg-romaji {
+  grid-column: 3;
+}
+
+/* Sort Rush: one kana, two bins (left and right). */
+.hell-kg-sort-card {
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 7.5rem;
+  height: 7.5rem;
+  margin: 0.4rem 0 0;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  background: #f1e8d2;
+  color: #1a1208;
+  font: 600 4.2rem/1 "Noto Sans JP", sans-serif;
+}
+
+.hell-kg-sort-card.is-go-left {
+  animation: hell-kg-go-left 0.22s ease-in forwards;
+}
+
+.hell-kg-sort-card.is-go-right {
+  animation: hell-kg-go-right 0.22s ease-in forwards;
+}
+
+.hell-kg-sort-card.is-wrong {
+  border-color: #ff6b6b;
+  background: #ffc2c2;
+  animation: hell-kg-shake 0.3s;
+}
+
+@keyframes hell-kg-go-left {
+  to { opacity: 0; transform: translateX(-4rem) rotate(-12deg) scale(0.8); }
+}
+
+@keyframes hell-kg-go-right {
+  to { opacity: 0; transform: translateX(4rem) rotate(12deg) scale(0.8); }
+}
+
+.hell-kg-bins {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.hell-kg-bin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 4.2rem;
+  padding: 0.4rem 0.6rem;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f1e8d2;
+  font: 700 1.05rem/1.2 "DM Sans", "Noto Sans JP", sans-serif;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.15s;
+}
+
+.hell-kg-bin:hover,
+.hell-kg-bin:focus-visible {
+  border-color: var(--accent);
+}
+
+.hell-kg-bin:active {
+  transform: scale(0.96);
+}
+
+.hell-kg-arrow {
+  color: var(--accent);
+  font-size: 1.2rem;
+}
+
+.hell-kg-bin-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.hell-kg-bin.is-show {
+  border-color: #3fbf5f;
+  background: rgba(63, 191, 95, 0.25);
+  animation: hell-kg-pop 0.3s ease-out;
+}
+
+.hell-kg-bins.is-new .hell-kg-bin {
+  animation: hell-kg-pop 0.4s ease-out;
+}
+
+.hell-kg-sort-note {
+  min-height: 1.4em;
+  margin: 0;
+  color: rgba(241, 232, 210, 0.8);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-sort-card.is-go-left,
+  .hell-kg-sort-card.is-go-right,
+  .hell-kg-sort-card.is-wrong,
+  .hell-kg-bin.is-show,
+  .hell-kg-bins.is-new .hell-kg-bin {
+    animation-duration: 0.01s;
+  }
+}
+
+@media (max-width: 380px) {
+  .hell-kg-chain-word {
+    font-size: 2.1rem;
+  }
+
+  .hell-kg-choices.is-list .hell-kg-choice {
+    min-height: 3rem;
+    padding: 0.25rem 0.7rem;
+  }
+
+  .hell-kg-choices.is-list .hell-kg-kana {
+    font-size: 1.6rem;
+  }
+
+  .hell-kg-sort-card {
+    width: 6rem;
+    height: 6rem;
+    font-size: 3.4rem;
+  }
+
+  .hell-kg-bin {
+    min-height: 3.8rem;
+    font-size: 0.95rem;
+  }
+}
+
+/* A short screen (a phone, about 220 px for the game): Word Chain and Sort Rush fit without scrolling
+   while the bar runs; Word Chain's words go in two columns (a third word takes a whole row). */
+@media (max-height: 700px) {
+  .hell-kg-chain-word {
+    margin: 0;
+    font-size: 1.75rem;
+  }
+
+  .hell-kg-chain-mean {
+    font-size: 0.8rem;
+    line-height: 1.1;
+  }
+
+  .hell-kg-chain-next {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+
+  .hell-kg-choices.is-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  .hell-kg-choices.is-list .hell-kg-choice:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .hell-kg-choices.is-list .hell-kg-choice {
+    min-height: 2.6rem;
+    padding: 0.2rem 0.5rem;
+    gap: 0.3rem;
+  }
+
+  .hell-kg-choices.is-list .hell-kg-kana {
+    font-size: 1.25rem;
+  }
+
+  .hell-kg-choices.is-list .hell-kg-romaji {
+    position: absolute;
+    right: 0.4rem;
+    bottom: 0.1rem;
+    font-size: 0.7rem;
+  }
+
+  .hell-kg-sort-card {
+    width: 5rem;
+    height: 5rem;
+    margin: 0;
+    font-size: 2.9rem;
+  }
+
+  .hell-kg-bin {
+    min-height: 3.4rem;
+  }
+}

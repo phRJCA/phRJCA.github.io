@@ -657,7 +657,55 @@ if (DATA_JA && DATA_JA.talks) {
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
     // Party: every game when all kana are in; none without a hero; medals by score per round.
-    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
+    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
+    // Word Chain (しりとり): heads and tails as hiragana, small kana big, ー skipped.
+    check(GAMES.chainHead("カメラ") === "か" && GAMES.chainTail("カメラ") === "ら", "word chain: カメラ starts with か and ends with ら");
+    check(GAMES.chainTail("いしゃ") === "や" && GAMES.chainTail("コーヒー") === "ひ" && GAMES.chainTail("ほん") === "ん", "word chain: いしゃ -> や, コーヒー -> ひ, ほん -> ん");
+    check(GAMES.chainTailIndex("コーヒー") === 2, "word chain: コーヒー lights ヒ (the token before the final ー)");
+    const cw = GAMES.chainPool("both", true);
+    const cl = GAMES.chainLinks(cw);
+    check(cl.length >= 20, `word chain: only ${cl.length} words link up with all kana`);
+    check(cl.every((w) => GAMES.chainTail(w[0]) !== "ん"), "word chain: a word ending in ん counted as linking");
+    check(GAMES.chainLinks(GAMES.chainPool("both", false)).length === 0, "word chain: words link with nothing learned");
+    for (const [w] of cl) {
+      for (const n of [2, 3]) {
+        for (const trap of [false, true]) {
+          const q = GAMES.chainChoices(w, cw, n, trap);
+          const tail = GAMES.chainTail(w);
+          if (!q) { check(false, `word chain ${w}: no choices though it links`); continue; }
+          const starts = q.choices.filter((x) => GAMES.chainHead(x) === tail);
+          check(q.choices.length === n && new Set(q.choices).size === n && q.choices.includes(q.right) && !q.choices.includes(w), `word chain ${w}: choices ${q.choices.join(" ")}`);
+          check(GAMES.chainHead(q.right) === tail && GAMES.chainTail(q.right) !== "ん", `word chain ${w}: right word ${q.right} does not follow`);
+          // Only the right word starts right, apart from a trap that ends in ん.
+          check(starts.every((x) => x === q.right || GAMES.chainTail(x) === "ん") && (trap || starts.length === 1), `word chain ${w}: two right answers (${starts.join(" ")})`);
+        }
+      }
+    }
+    {
+      // A word used lately is the right answer only when nothing else follows.
+      const nexts = (w) => cw.filter((x) => x[0] !== w && GAMES.chainHead(x[0]) === GAMES.chainTail(w) && GAMES.chainTail(x[0]) !== "ん").map((x) => x[0]);
+      const w = cl.map((x) => x[0]).find((x) => nexts(x).length >= 2);
+      const q = GAMES.chainChoices(w, cw, 2, false, null, nexts(w).slice(1));
+      check(q.right === nexts(w)[0], `word chain ${w}: a recent word ${q.right} was the answer though ${nexts(w)[0]} was free`);
+    }
+    // Sort Rush: rules by pool; both sides of each rule disjoint and SORT_SIDE strong.
+    const allK = GAMES.pool("both", true);
+    const rules = GAMES.sortRules(allK);
+    check(JSON.stringify(rules.map((r) => r.id)) === '["script","marks","rows"]', `sort rush: rules with all kana ${rules.map((r) => r.id)}`);
+    for (const r of rules) check(r.a.length >= 3 && r.b.length >= 3 && r.a.every((u) => r.b.indexOf(u) < 0), `sort rush ${r.id}: sides too small or shared`);
+    check(GAMES.sortRules(GAMES.pool("hira", true)).every((r) => r.id !== "script"), "sort rush: hiragana alone has a script rule");
+    check(GAMES.marked("が") && GAMES.marked("ぱ") && GAMES.marked("ガ") && !GAMES.marked("か"), "sort rush: marks");
+    check(GAMES.plainRow("か") === GAMES.plainRow("カ") && GAMES.plainRow("か") !== GAMES.plainRow("さ") && GAMES.plainRow("が") === -1 && GAMES.plainRow("きゃ") === -1, "sort rush: rows");
+    check(GAMES.sortRule(allK, "script").id !== "script", "sort rush: the same rule twice in a row");
+    {
+      // Rows the only kind (hiragana alone, nothing marked): the next rule is two other rows.
+      const hiraPlain = GAMES.pool("hira", true).filter((u) => GAMES.plainRow(u) >= 0);
+      const r1 = GAMES.sortRule(hiraPlain, "");
+      check(r1.id === "rows" && [...Array(20)].every(() => GAMES.sortRule(hiraPlain, r1.key).key !== r1.key), "sort rush: the same two rows twice in a row");
+    }
+    check(GAMES.sortMs(0) > GAMES.sortMs(20) && GAMES.chainMs(0) > GAMES.chainMs(20), "sort rush / word chain: the bar gets shorter with the streak");
+    // Rooms: only the games the deployed room server knows, all of them real games.
+    check(GAMES.ROOM_GAMES.every((g) => GAMES.GAMES.includes(g)), "rooms: a room game that is not a game");
     check(GAMES.partyGames("both", false).length === 0, "party: games ready with nothing learned");
     check(GAMES.partyMedal(399, 4) === "" && GAMES.partyMedal(400, 4) === "bronze" && GAMES.partyMedal(1000, 4) === "silver" && GAMES.partyMedal(2000, 4) === "gold" && GAMES.partyMedal(500, 2) === "silver", "party: medal lines should be 100 / 250 / 500 points per round");
     check(GAMES.PARTY_MS === 30000, "party: rounds should be 30 s");
