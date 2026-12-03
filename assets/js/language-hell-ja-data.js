@@ -197,7 +197,7 @@ window.LANGUAGE_HELL_DATA_JA = {
   // ex: one short beginner sentence using that word (kanji only from its own entry), for the
   // Kanji tab and the first-meeting toast.
   kanji: [
-    { word: "私", reading: "わたし", en: "I", kr: "나, 저",
+    { word: "私", reading: "わたし", en: "I, me", kr: "나, 저",
       ex: { ja: "私[わたし]の なまえは ケンです。", romaji: "watashi no namae wa ken desu", en: "My name is Ken.", kr: "제 이름은 켄이에요." } },
     { word: "仕事", reading: "しごと", en: "work, job", kr: "일",
       ex: { ja: "仕事[しごと]は たのしいです。", romaji: "shigoto wa tanoshii desu", en: "My work is fun.", kr: "일은 즐거워요." } },
