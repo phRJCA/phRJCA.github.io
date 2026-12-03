@@ -1953,6 +1953,8 @@
   }
 
   function showOverlay(id) {
+    // A confirm card's yes button lives in the talk card's button row: gone with the card.
+    document.querySelectorAll(".hell-confirm-yes").forEach(function (el) { el.remove(); });
     const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary", "kana"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
@@ -4252,7 +4254,8 @@
     return true;
   }
   // A yes/no card on the talk overlay. The "no" button gets focus, so Enter and Escape both mean no;
-  // only a deliberate click or Tab to "yes" goes ahead.
+  // only a deliberate click or Tab to "yes" goes ahead. The two answers sit side by side in the
+  // button row ("yes" was a wide list row in the body above a lone "no", read as a list, not a choice).
   function confirmCard(title, body, yes, no, onYes) {
     showMap = false;
     path = [];
@@ -4265,13 +4268,13 @@
     els.talkBody.hidden = false;
     els.talkBody.textContent = body;
     els.talkGold.hidden = true;
-    els.talkShop.hidden = false;
+    els.talkShop.hidden = true;
     els.talkShop.innerHTML = "";
     const leave = document.getElementById("btn-talk-close");
     if (leave) leave.textContent = no;
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "quiz-btn";
+    b.className = "quiz-btn hell-confirm-yes";
     b.textContent = yes;
     b.addEventListener("click", function () {
       mode = "play";
@@ -4279,7 +4282,11 @@
       refreshHud();
       onYes();
     });
-    els.talkShop.appendChild(b);
+    if (leave && leave.parentNode) leave.parentNode.insertBefore(b, leave);
+    else {
+      els.talkShop.hidden = false;
+      els.talkShop.appendChild(b);
+    }
   }
 
   function useStairs(kind, checked) {
@@ -9465,10 +9472,13 @@
       return area;
     };
     // How much the arrow (at y aY) and its label (at y lY) cover: world text, and never
-    // the top-left info box.
+    // the top-left info box or the minimap (on a phone the label flipped above the arrow to
+    // clear an NPC pill and went under the minimap: "Cathedral" read "Cath").
     const covered = function (aY, lY) {
       let area = tagArea(lx - tw / 2, lY - 13 * s, lx + tw / 2, lY + 6 * s) + tagArea(ax - 18 * s, aY - 18 * s, ax + 18 * s, aY + 18 * s);
       if (topBox && lx - tw / 2 < topBox.x + topBox.w && lY - 13 * s < topBox.y + topBox.h) area += 1e9;
+      if (miniMap && lx + tw / 2 > miniMap.x0 - 4 * s && lx - tw / 2 < miniMap.x0 + miniMap.size + 4 * s &&
+        lY - 13 * s < miniMap.y0 + miniMap.size + 4 * s) area += 1e9;
       return area;
     };
     // The label goes below the arrow (above it when the arrow points down); if that covers
@@ -11188,6 +11198,15 @@
       if (sv) warn.textContent = t("replaceSave", { name: sv.name, n: sv.level });
     }
     els.name.focus();
+    // The field starts as "Hero": select it, so typing a name replaces it (the caret sat before
+    // it, and "Rin" became "RinHero").
+    els.name.select();
+  });
+  // Enter in the name field enters town, as the main button would.
+  els.name.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    document.getElementById("btn-create").click();
   });
   document.getElementById("btn-create-back").addEventListener("click", function () {
     showOverlay("title");
