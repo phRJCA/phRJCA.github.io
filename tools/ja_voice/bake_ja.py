@@ -37,6 +37,7 @@ SITE = os.path.abspath(os.environ.get("LH_SITE") or os.path.join(HERE, "..", "..
 import numpy as np  # noqa: E402
 
 import ja_synth as js  # noqa: E402  (adds voice-lines to sys.path)
+import kana_hold as kh  # noqa: E402
 import creature_voices as cv  # noqa: E402
 
 AUDIO = os.path.join(SITE, "assets", "audio", "language-hell")
@@ -60,7 +61,8 @@ KATA_EXTRA = "ファ フィ フェ フォ ティ ディ デュ ウィ ウェ シ
 KANA_SAY = {"を": "お"}
 # Kokoro reads a lone kana as English ("Bye." for あ, "Yeah." for い), so the kana clips use macOS's
 # Japanese system voice Kyoko through `say`, slowed to 140 words a minute (the user's pick by ear,
-# kana-school r8). ("say:<voice>", rate) for a system voice, (kokoro voice, speed) for Kokoro.
+# kana-school r8), each vowel held ~0.35 s and faded (kana_hold.py; the user heard them as cut).
+# ("say:<voice>", rate) for a system voice, (kokoro voice, speed) for Kokoro.
 KANA_VOICE = ("say:Kyoko", 140)
 
 
@@ -232,7 +234,11 @@ def bake_kana(check):
             sounds[s]["kana"] += [c for c in (hira, kata) if c]
             continue
         say = KANA_SAY.get(k, k)
-        x = say_synth(voice[4:], speed, say) if voice.startswith("say:") else js.synth(voice, speed, say)
+        if voice.startswith("say:"):
+            # A system voice clips a lone kana (~0.1 s of vowel): hold it and let it fade (kana_hold).
+            x = kh.hold(say_synth(voice[4:], speed, say), cv.SR).astype(np.float32)
+        else:
+            x = js.synth(voice, speed, say)
         x = np.concatenate([np.zeros(int(0.04 * cv.SR), np.float32), x, np.zeros(int(0.06 * cv.SR), np.float32)])
         out = os.path.join(KANA_DIR, s + ".mp3")
         mp3(x, (0, len(x)), out, KANA_DB, "48k")
@@ -244,7 +250,7 @@ def bake_kana(check):
         if f.endswith(".mp3") and f[:-4] not in sounds:
             os.remove(os.path.join(KANA_DIR, f))
             print("removed kana", f)
-    man = {"format": "mp3", "voice": (f"macOS {voice[4:]} at {speed} wpm" if voice.startswith("say:")
+    man = {"format": "mp3", "voice": (f"macOS {voice[4:]} at {speed} wpm, vowel held" if voice.startswith("say:")
                                      else "kokoro " + voice), "path": "/assets/audio/language-hell/kana/<slug>.mp3",
            "sounds": dict(sorted(sounds.items())), "kana": kana_map}
     with open(os.path.join(KANA_DIR, "manifest.json"), "w", encoding="utf8") as f:
