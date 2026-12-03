@@ -1412,9 +1412,15 @@
   // Small screens: the drill body scrolls. Keep the input (and the hint and kana above it)
   // in view so the player never types blind; the row buttons below stay a scroll away.
   function keepInputInView() {
-    const body = els.input.closest(".hell-kana-body");
+    // The drill box scrolls; on short landscape screens the whole card does instead, with its
+    // button row pinned over the card's bottom edge.
+    let body = els.input.closest(".hell-kana-body");
+    if (body && body.scrollHeight <= body.clientHeight) body = els.input.closest(".hell-kana");
     if (!body || body.scrollHeight <= body.clientHeight) return;
-    const b = body.getBoundingClientRect();
+    const box = body.getBoundingClientRect();
+    const b = { top: box.top, bottom: box.bottom };
+    const acts = body.querySelector(":scope > .quiz-actions");
+    if (acts && getComputedStyle(acts).position === "sticky") b.bottom = Math.min(b.bottom, acts.getBoundingClientRect().top);
     const i = els.input.getBoundingClientRect();
     const big = els.big.getBoundingClientRect();
     // Scroll down to the input, but never so far that the kana's top leaves the view.
