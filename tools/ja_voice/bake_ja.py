@@ -70,11 +70,16 @@ KANA_VOICE = ("say:Kyoko", 140)
 # other VOICEVOX voices. ("voicevox:<style id>", vowel seconds). Kana clips only: the user found
 # VOICEVOX too anime-like for monsters and NPCs. Its terms need the credit "VOICEVOX:四国めたん" on the
 # page (apps/language-hell/index.html footer). Installed outside the repo: $LH_VOICEVOX or
-# voice-lines/voicevox (voicevox_core 0.17.1 in .venv-ai, voicevox onnxruntime, Open JTalk dic, models/0.vvm).
+# voice-lines/voicevox (voicevox_core 0.17.1 in .venv-ai, voicevox onnxruntime, Open JTalk dic, models/0.vvm and 14.vvm).
 # Since the round-2 audition (2026-12-03): 春日部つむぎ (style 8), the user's pick for all school audio over
 # 四国めたん (heard as breathy) and Kyoko; kana are said long (かー), unprocessed. Credit "VOICEVOX:春日部つむぎ".
-KANA_VOICE = ("voicevox:8", 0.38)
-KANA_CREDIT = "VOICEVOX:春日部つむぎ"
+# Since round 5 (2026-12-03): 琴詠ニア (style 74, models/14.vvm), the user's pick over つむぎ after 4 more rounds
+# (VOICEVOX adults, then the least breathy of 22 women's voices). Keep つむぎ (style 8) in mind for other uses:
+# the user liked it too; its clips are archived in voice-lines/archive/kana-school-tsumugi.
+KANA_VOICE = ("voicevox:74", 0.38)
+KANA_CREDIT = "VOICEVOX:琴詠ニア"
+# Which VOICEVOX model file holds each style used here (voicevox_vvm 0.17.1 table).
+VV_MODEL_OF = {8: "0.vvm", 74: "14.vvm"}
 VOICEVOX = os.environ.get("LH_VOICEVOX") or "/Users/rjca/RJCA/RJCA-projects/voice-lines/voicevox"
 _vvx = None
 
@@ -86,8 +91,9 @@ def _voicevox():
         ort = Onnxruntime.load_once(filename=os.path.join(
             VOICEVOX, "ort", "voicevox_onnxruntime-osx-arm64-1.17.3", "lib", "libvoicevox_onnxruntime.1.17.3.dylib"))
         _vvx = Synthesizer(ort, OpenJtalk(os.path.join(VOICEVOX, "dict", "open_jtalk_dic_utf_8-1.11")))
-        with VoiceModelFile.open(os.path.join(VOICEVOX, "models", "0.vvm")) as m:
-            _vvx.load_voice_model(m)
+        for f in sorted(set(VV_MODEL_OF.values())):
+            with VoiceModelFile.open(os.path.join(VOICEVOX, "models", f)) as m:
+                _vvx.load_voice_model(m)
     return _vvx
 
 
