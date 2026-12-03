@@ -3346,3 +3346,142 @@
     font-size: 0.8rem;
   }
 }
+
+/* Twin Trouble (kana school Games tab). */
+.hell-kg-all.is-off {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.hell-kg-ask {
+  justify-self: center;
+  min-width: 8rem;
+  padding: 0.3rem 1rem;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--accent);
+  font: 700 2.4rem/1.1 "DM Sans", sans-serif;
+  letter-spacing: 0.04em;
+  cursor: default;
+}
+
+.hell-kg-ask.is-ear {
+  cursor: pointer;
+}
+
+.hell-kg-qbar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.hell-kg-qbar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.hell-kg-qbar.is-low span {
+  background: #ff6b6b;
+}
+
+.hell-kg-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  outline: none;
+}
+
+.hell-kg-choices.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hell-kg-choice {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 6.5rem;
+  padding: 0.4rem;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: #f1e8d2;
+  color: #1a1208;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.15s;
+}
+
+.hell-kg-choice:hover,
+.hell-kg-choice:focus-visible {
+  border-color: var(--accent);
+}
+
+.hell-kg-choice:active {
+  transform: scale(0.96);
+}
+
+.hell-kg-kana {
+  font: 600 3.6rem/1 "Noto Sans JP", sans-serif;
+}
+
+.hell-kg-num {
+  position: absolute;
+  top: 0.3rem;
+  left: 0.45rem;
+  color: rgba(26, 18, 8, 0.5);
+  font: 700 0.8rem "DM Sans", sans-serif;
+}
+
+.hell-kg-romaji {
+  font: 700 0.9rem "DM Sans", sans-serif;
+}
+
+.hell-kg-choice.is-right {
+  border-color: #3fbf5f;
+  background: #b9f0c0;
+  animation: hell-kg-pop 0.26s ease-out;
+}
+
+.hell-kg-choice.is-wrong {
+  border-color: #ff6b6b;
+  background: #ffc2c2;
+  animation: hell-kg-shake 0.3s;
+}
+
+.hell-kg-time.is-pen {
+  animation: hell-kg-pen 0.6s ease-out;
+}
+
+@keyframes hell-kg-pen {
+  0% { color: #ff6b6b; transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-choice.is-right,
+  .hell-kg-choice.is-wrong,
+  .hell-kg-time.is-pen {
+    animation-duration: 0.01s;
+  }
+}
+
+@media (max-width: 380px) {
+  .hell-kg-ask {
+    font-size: 1.9rem;
+  }
+
+  .hell-kg-choice {
+    min-height: 5rem;
+  }
+
+  .hell-kg-kana {
+    font-size: 2.8rem;
+  }
+
+  .hell-kg-seg .hell-kg-opt {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+}
