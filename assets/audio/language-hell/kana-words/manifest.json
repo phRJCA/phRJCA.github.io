@@ -1,6 +1,6 @@
 {
  "format": "mp3",
- "voice": "kokoro jf_alpha",
+ "voice": "VOICEVOX:四国めたん",
  "slug": "LANGUAGE_HELL_ROMAJI.clipSlug(word)",
  "path": "/assets/audio/language-hell/kana-words/<slug>.mp3",
  "words": {
@@ -155,19 +155,5 @@
   "yuumoa": "ユーモア",
   "zasshi": "ざっし",
   "zero": "ゼロ"
- },
- "voicevox": {
-  "voice": "VOICEVOX:四国めたん",
-  "slugs": [
-   "chekku",
-   "dinaa",
-   "fan",
-   "fooku",
-   "kafe",
-   "paatii",
-   "shefu",
-   "sofaa",
-   "webu"
-  ]
  }
 }

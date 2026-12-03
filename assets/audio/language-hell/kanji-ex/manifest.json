@@ -1,6 +1,6 @@
 {
  "format": "mp3",
- "voice": "kokoro jf_alpha",
+ "voice": "VOICEVOX:四国めたん",
  "slug": "LANGUAGE_HELL_ROMAJI.clipSlug(word)",
  "path": "/assets/audio/language-hell/kanji-ex/<slug>.mp3",
  "words": {
