@@ -8958,7 +8958,7 @@
     const insetX = cw / 2 - m;
     const insetY = ch / 2 - 96 * s;
     const tEdge = Math.min(ux ? insetX / Math.abs(ux) : 1e9, uy ? insetY / Math.abs(uy) : 1e9);
-    const ax = cw / 2 + ux * tEdge;
+    let ax = cw / 2 + ux * tEdge;
     let ay = ch / 2 + uy * tEdge;
     // A phone's button band across the stage bottom: keep the arrow and its label above it.
     const wrapEl = document.querySelector(".hell-spell-wrap");
@@ -8970,6 +8970,30 @@
         if (ay > lim) ay = lim;
       }
     }
+    ctx.save();
+    ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    const tw = ctx.measureText(label).width + 14 * s;
+    ctx.restore();
+    // The info panel sits in the top-left corner: slide the arrow and its label right of it
+    // (on a phone the label ran into the panel).
+    const topEl = document.querySelector(".hell-top");
+    if (topEl && !els.hud.hidden) {
+      const tr = topEl.getBoundingClientRect();
+      if (tr.width && tr.height) {
+        const px1 = (tr.right - rect.left) * s + 6 * s;
+        const py1 = (tr.bottom - rect.top) * s + 4 * s;
+        const left = Math.min(ax - 18 * s, ax - tw / 2);
+        if (Math.min(ay - 18 * s, ay + (uy > 0.5 ? -43 : 19) * s) < py1 && left < px1) {
+          // Only as far as the gap before the minimap allows (a phone has little room).
+          let shift = px1 - left;
+          if (miniMap) {
+            const right = Math.max(ax + 18 * s, ax + tw / 2);
+            shift = Math.min(shift, Math.max(0, miniMap.x0 - 4 * s - right));
+          }
+          ax += shift;
+        }
+      }
+    }
     // The minimap sits in the top-right corner: slide the arrow down below it.
     if (miniMap) {
       const pad = 22 * s;
@@ -8978,10 +9002,6 @@
       const my1 = miniMap.y0 + miniMap.size + pad;
       if (ax > mx0 && ax < mx1 && ay < my1) ay = my1;
     }
-    ctx.save();
-    ctx.font = "700 " + Math.round(13 * s) + "px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
-    const tw = ctx.measureText(label).width + 14 * s;
-    ctx.restore();
     const ly = ay + (uy > 0.5 ? -30 * s : 32 * s);
     const lx = Math.max(tw / 2 + 4 * s, Math.min(cw - tw / 2 - 4 * s, ax));
     const x0 = Math.min(ax - 18 * s, lx - tw / 2);
