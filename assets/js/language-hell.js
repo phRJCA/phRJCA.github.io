@@ -77,6 +77,8 @@
     restart: document.getElementById("hell-restart"),
     toast: document.getElementById("hell-toast"),
     srStatus: document.getElementById("hell-sr-status"),
+    srCombat: document.getElementById("hell-sr-combat"),
+    srFoes: document.getElementById("hell-sr-foes"),
     title: document.getElementById("overlay-title"),
     create: document.getElementById("overlay-create"),
     char: document.getElementById("overlay-char"),
@@ -2055,6 +2057,59 @@
     clearTimeout(announceTimer);
     announceTimer = setTimeout(function () { els.srStatus.textContent = msg; }, 60);
   }
+  // Combat for a screen reader. The canvas says nothing, so locking a target, a hit and a kill
+  // are put in words here. Throttled: at most one message every 1.2 s, the latest wins, and a
+  // kill is never dropped for a hit that came after it.
+  let srCombatMsg = "";
+  let srCombatKill = false;
+  let srCombatAt = 0;
+  let srCombatTimer = 0;
+  function srCombat(msg, isKill) {
+    if (!els.srCombat) return;
+    if (srCombatKill && !isKill && srCombatTimer) return;
+    srCombatMsg = msg;
+    srCombatKill = !!isKill;
+    if (srCombatTimer) return;
+    const wait = Math.max(0, 1200 - (performance.now() - srCombatAt));
+    srCombatTimer = setTimeout(function () {
+      srCombatTimer = 0;
+      srCombatAt = performance.now();
+      els.srCombat.textContent = srCombatMsg;
+      srCombatKill = false;
+    }, Math.max(60, wait));
+  }
+  function srMonName(mon) {
+    return localName(mon.type.id, mon.type.name);
+  }
+  // The line as read aloud, with the romaji to type after a Japanese one.
+  function srMonLine(mon) {
+    const shown = displayOf(mon.raw, hero && hero.name);
+    const ro = romajiOf(mon.raw);
+    return ro && ro !== shown ? shown + " (" + ro + ")" : shown;
+  }
+  // An off-screen list of the enemies in view (on a lit tile) and their lines, rewritten only when it changes,
+  // at most every half second. Hidden from screen readers outside play.
+  let srFoesKey = null;
+  let srFoesAt = 0;
+  function srFoesTick(ts) {
+    if (!els.srFoes) return;
+    const playing = mode === "play" && !!level;
+    els.srFoes.setAttribute("aria-hidden", playing ? "false" : "true");
+    if (!playing || ts - srFoesAt < 500) return;
+    srFoesAt = ts;
+    const items = monsters.filter(function (m) { return lit[m.y] && lit[m.y][m.x]; }).map(function (m) {
+      return srMonName(m) + ariaColon() + srMonLine(m);
+    });
+    const key = items.join("\n");
+    if (key === srFoesKey) return;
+    srFoesKey = key;
+    els.srFoes.textContent = "";
+    (items.length ? items : [t("srNoFoes")]).forEach(function (txt) {
+      const li = document.createElement("li");
+      li.textContent = txt;
+      els.srFoes.appendChild(li);
+    });
+  }
   // On a phone the action buttons wrap into a band across the stage bottom and the labels
   // need every free spot in between: the toast moves to the top, over the info panel and the
   // minimap (which labels already keep clear of), just under the zoom/map buttons.
@@ -3279,6 +3334,7 @@
     fallenFear(mon.x, mon.y);
     monsters = monsters.filter(function (m) { return m !== mon; });
     if (target === mon) target = null;
+    srCombat(t("srKill", { name: srMonName(mon), xp: gained }), true);
     typed = "";
     const won = mon.type.boss && !hero.bossDefeated;
     if (won) hero.bossDefeated = true;
@@ -3756,6 +3812,7 @@
     if (mon.flee) mon.flee = 0;
     setLine(mon, mon.lineIndex + 1);
     if (mon.swap) mon.swapLeft = swapTime(mon);
+    srCombat(t("srHit", { name: srMonName(mon), dmg: hit.dmg, line: srMonLine(mon) }));
   }
 
   function applyPotion(id) {
@@ -4836,6 +4893,7 @@
   }
   function lockOn(mon) {
     if (!mon.lineT) mon.lineT = performance.now();
+    srCombat(t("srTarget", { name: srMonName(mon), line: srMonLine(mon) }));
     if (voiceOnTarget) speakMon(mon);
   }
   // Swap one later line of the family's act for a phrase the player keeps missing.
@@ -10042,6 +10100,8 @@
       tutorType.title = t("typeBtnTip");
     }
     if (els.typeIn) els.typeIn.setAttribute("aria-label", t("typeInLabel"));
+    if (els.srFoes) els.srFoes.setAttribute("aria-label", t("srFoesLabel"));
+    srFoesKey = null;
     const pauseBtnEl = document.getElementById("hell-pause-btn");
     if (pauseBtnEl) {
       pauseBtnEl.textContent = t("pauseBtn");
@@ -11316,6 +11376,7 @@
     const dt = Math.min(0.05, (ts - last) / 1000 || 0.016);
     last = ts;
     speakTick(ts);
+    srFoesTick(ts);
     if (walkCool > 0) walkCool -= dt;
     if (missFlash > 0) missFlash -= dt;
     if (peekTimer > 0) {
