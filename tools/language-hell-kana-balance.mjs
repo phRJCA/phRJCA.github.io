@@ -5,6 +5,7 @@
 // It reads the game's numbers (LANGUAGE_HELL_KANA_GAMES.TUNE and its speed helpers), so after a
 // change to them, run it and compare: a 30 s round of each game should score about the same for
 // each bot, the beginner should usually reach bronze, the average bot silver about half the time.
+// Word Chain and Sort Rush join a bot's kana party when the game would offer them.
 // The kanji modes and the kanji party run with bots that know 5 / 14 / all kanji words.
 // Overrides for trying numbers: OV='{"RAIN_PTS":6}', FALL=8000, SPAWN=2600, KMS=5500,2200,120
 // (Twin Trouble kanji bar: start, floor, step), ONLY=kanji (one group) (env).
@@ -42,6 +43,11 @@ const kanjiAll = K.kanjiList().map((e) => e[0]);
 Object.assign(BOTS.beginner, { kanji: kanjiAll.slice(0, 5), ktwin: 2800, ktwinErr: 0.2, kread: 500, kthink: 3400 });
 Object.assign(BOTS.average, { kanji: kanjiAll.slice(0, 14), ktwin: 1600, ktwinErr: 0.1, kread: 250, kthink: 2000 });
 Object.assign(BOTS.fast, { kanji: kanjiAll, ktwin: 900, ktwinErr: 0.04, kread: 100, kthink: 1000 });
+// Word Chain: time to read the word and pick the next one (chain), mistake rate (chainErr), extra
+// chance of picking the ん trap once it shows (trapErr). Sort Rush: time to place a kana (sort), mistakes.
+Object.assign(BOTS.beginner, { chain: 3600, chainErr: 0.16, trapErr: 0.2, sort: 1500, sortErr: 0.14 });
+Object.assign(BOTS.average, { chain: 2200, chainErr: 0.08, trapErr: 0.08, sort: 900, sortErr: 0.07 });
+Object.assign(BOTS.fast, { chain: 1250, chainErr: 0.03, trapErr: 0.03, sort: 520, sortErr: 0.03 });
 const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
@@ -169,16 +175,56 @@ function tiles(b, ms, words, kanji) {
   return { score, right };
 }
 
+function chain(b, ms) {
+  let t = 0, end = ms, streak = 0, score = 0, right = 0;
+  while (t < end) {
+    const n = G.twinCount(streak);
+    const limit = G.chainMs(streak);
+    const take = jit(b.chain) * (n > 2 ? 1.15 : 1);
+    const err = b.chainErr * (n > 2 ? 1.4 : 1) + (streak >= T.CHAIN_TRAP ? b.trapErr : 0);
+    if (take <= limit && Math.random() > err) {
+      t += take; if (t >= end) break;
+      streak += 1; right += 1; score += T.CHAIN_PTS * mult(streak); t += 450;
+    } else {
+      t += Math.min(take, limit); if (t >= end) break;
+      streak = 0; end -= T.TWIN_PENALTY; t += 1500;
+    }
+  }
+  return { score, right };
+}
+
+function sort(b, ms) {
+  let t = 1100, end = ms, streak = 0, score = 0, right = 0, inRule = 0;
+  while (t < end) {
+    if (inRule >= T.SORT_EVERY) { inRule = 0; t += 1100 + jit(b.sort); continue; } // a new rule to read
+    const limit = G.sortMs(streak);
+    const take = jit(b.sort) * (inRule === 0 ? 1.4 : 1);
+    inRule += 1;
+    if (take <= limit && Math.random() > b.sortErr) {
+      t += take; if (t >= end) break;
+      streak += 1; right += 1; score += T.SORT_PTS * mult(streak); t += 200;
+    } else {
+      t += Math.min(take, limit); if (t >= end) break;
+      streak = 0; end -= T.TWIN_PENALTY; t += 1200;
+    }
+  }
+  return { score, right };
+}
+
 const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
 const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
 
-const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS };
+const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS };
 const sets = [];
 for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
   const games = { rain: (ms) => rain(b, ms), twins: (ms) => twins(b, ms), pairs: (ms) => pairs(b, ms) };
   if (words.length >= 3) games.tiles = (ms) => tiles(b, ms, words);
-  sets.push([`${name}: ${b.known.length} kana, ${words.length} tile words`, games]);
+  // As the party picks: Word Chain with enough linking words, Sort Rush with a rule to play.
+  const links = G.chainLinks(words).length;
+  if (links >= G.TUNE.CHAIN_MIN) games.chain = (ms) => chain(b, ms);
+  if (G.sortRules(b.known).length) games.sort = (ms) => sort(b, ms);
+  sets.push([`${name}: ${b.known.length} kana, ${words.length} tile words, ${links} chain words`, games]);
 }
 for (const [name, b] of Object.entries(BOTS)) {
   // The kanji modes and the kanji party, with the words this bot knows.

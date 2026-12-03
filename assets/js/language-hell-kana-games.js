@@ -9,6 +9,11 @@
 // the romaji. A streak adds look-alike decoy tiles. 60 seconds.
 // Kanji: Pair Up can pair kanji words with their readings, and Tile Scramble can build a kanji word's
 // reading, from the kanji words the player has learned at the school or met in the dungeon.
+// Word Chain: a word, and 2-3 words to follow it; pick the one that starts with its last kana
+// (しりとり: ねこ -> こえ -> えき ...). From a streak of 6 a word that ends in ん joins the choices: it
+// starts right but breaks the chain. 45 seconds.
+// Sort Rush: kana come one at a time; send each left or right by the rule on the two sides
+// (hiragana | katakana, with ゛゜ | without, one row | another). The rule changes every 8 kana. 45 s.
 // Party: every game that has enough kana, 30 seconds each in a random order, one running total, a
 // card between rounds and a bronze, silver or gold medal at the end.
 // Rooms (language-hell-kana-mp.js): a player hosts a room, friends join with its code, the host
@@ -30,7 +35,10 @@
   const LANES = 5;
   const TWIN_MS = 45000;
   const TWIN_PENALTY = 2000;
-  const GAMES = ["rain", "twins", "pairs", "tiles"];
+  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort"];
+  // The games a room can start: the room server (workers/language-hell-rooms) checks the name, and
+  // the one deployed knows these; add the new ones here once it is deployed with them.
+  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
@@ -57,6 +65,15 @@
   const PAIR_KANJI_PTS = 15;
   const TILE_KANJI_PTS = 28;
   const TILE_KANJI_PER = 5;
+  // Word Chain and Sort Rush.
+  const CHAIN_MS = 45000;
+  const CHAIN_MIN = 4;
+  const CHAIN_TRAP = 6;
+  const CHAIN_PTS = 20;
+  const SORT_MS = 45000;
+  const SORT_EVERY = 8;
+  const SORT_SIDE = 3;
+  const SORT_PTS = 7;
 
   let host = null;
   let root = null;
@@ -294,6 +311,8 @@
     if (pool(script, all).length >= MIN_POOL) out.push("rain", "twins");
     if (pairsPool("romaji", script, all).length >= PAIRS_MIN) out.push("pairs");
     if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("tiles");
+    if (chainLinks(chainPool(script, all)).length >= CHAIN_MIN) out.push("chain");
+    if (pool(script, all).length >= MIN_POOL && sortRules(pool(script, all)).length) out.push("sort");
     return out;
   }
   function partyMedal(total, rounds) {
@@ -416,6 +435,126 @@
     return n;
   }
 
+
+  // --- Word Chain (しりとり) helpers ----------------------------------------------
+  // Small kana end a word as their big ones (いしゃ -> や); a long-vowel mark is skipped (コーヒー -> ひ).
+  const SMALL_BIG = { "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お", "っ": "つ", "ゎ": "わ" };
+  function toHira(s) {
+    return String(s || "").replace(/[ァ-ヶ]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); });
+  }
+  // The kana a word starts with, as hiragana (カメラ starts with か, しゃしん with し).
+  function chainHead(w) { return toHira(w).charAt(0); }
+  // The kana the next word must start with.
+  function chainTail(w) {
+    const toks = K().tokens(w).filter(function (x) { return x !== "ー"; });
+    let l = toHira(toks[toks.length - 1] || "");
+    l = l.charAt(l.length - 1);
+    return SMALL_BIG[l] || l;
+  }
+  // The token of a word to light up as its end (the one before a final ー).
+  function chainTailIndex(w) {
+    const toks = K().tokens(w);
+    let i = toks.length - 1;
+    while (i > 0 && toks[i] === "ー") i -= 1;
+    return i;
+  }
+  // The words a chain can use: practice words of two kana or more, every kana known (or all).
+  function chainPool(script, all) { return tilesPool(script, all, "kana"); }
+  // The words with another word to follow them, one that does not end in ん (never one ending in ん).
+  function chainLinks(list) {
+    const heads = {};
+    list.forEach(function (w) { if (chainTail(w[0]) === "ん") return; const h = chainHead(w[0]); (heads[h] = heads[h] || []).push(w[0]); });
+    return list.filter(function (w) {
+      const tl = chainTail(w[0]);
+      return tl !== "ん" && (heads[tl] || []).some(function (x) { return x !== w[0]; });
+    });
+  }
+  // The choices after word w: one word that starts with its last kana (one that leads on, if it can),
+  // with trap on also one that starts right but ends in ん, then words that start with a look-alike of
+  // that kana or one of its row, then any. n words, shuffled; null when nothing follows w. recent: words
+  // used lately, the right word only when nothing else follows.
+  function chainChoices(w, list, n, trap, rnd, recent) {
+    rnd = rnd || Math.random;
+    recent = recent || [];
+    const kana = K();
+    const tail = chainTail(w);
+    const links = chainLinks(list).map(function (x) { return x[0]; });
+    const goods = list.filter(function (x) { return x[0] !== w && chainHead(x[0]) === tail && chainTail(x[0]) !== "ん"; }).map(function (x) { return x[0]; });
+    if (!goods.length) return null;
+    const leads = goods.filter(function (x) { return links.indexOf(x) >= 0; });
+    // A word used lately only when nothing else fits, so a chain does not go round in a loop.
+    const fresh = function (a) { return a.filter(function (x) { return recent.indexOf(x) < 0; }); };
+    const right = shuffle([fresh(leads), fresh(goods), leads, goods].filter(function (a) { return a.length; })[0], rnd)[0];
+    const out = [right];
+    const ok = function (x) { return out.indexOf(x) < 0 && x !== w && chainHead(x) !== tail; };
+    if (trap) {
+      const traps = list.filter(function (x) { return x[0] !== w && chainHead(x[0]) === tail && chainTail(x[0]) === "ん"; });
+      if (traps.length && out.length < n) out.push(shuffle(traps, rnd)[0][0]);
+    }
+    const words = list.map(function (x) { return x[0]; });
+    const row = kana.UNITS[tail] ? kana.UNITS[tail].row : -1;
+    const add = function (cands) {
+      shuffle(cands.filter(ok), rnd).forEach(function (x) { if (out.length < n && ok(x)) out.push(x); });
+    };
+    add(words.filter(function (x) { return looks(tail).indexOf(chainHead(x)) >= 0; }));
+    add(words.filter(function (x) { const u = kana.UNITS[chainHead(x)]; return !!u && u.row === row; }));
+    add(words);
+    return { right: right, choices: shuffle(out, rnd) };
+  }
+  function chainMs(streak) { return Math.max(2600, 6000 - 120 * streak); }
+
+  // --- Sort Rush helpers -----------------------------------------------------------
+  function marked(u) { return /[゙゚]/.test(String(u).normalize("NFD")); }
+  // The row of a plain single kana (か row for か and カ); -1 for a combined one or one with marks.
+  function plainRow(u) {
+    const kana = K();
+    const x = kana.UNITS[u];
+    if (!x || u.length > 1 || marked(u)) return -1;
+    return kana.UNITS[x.hira] ? kana.UNITS[x.hira].row : x.row;
+  }
+  // The rules a pool can play, each side with SORT_SIDE kana or more:
+  // { id, a: [kana], b: [kana], la: [key, vars], lb: [key, vars] }.
+  function sortRules(list, rnd) {
+    rnd = rnd || Math.random;
+    const kana = K();
+    const out = [];
+    const hira = list.filter(function (u) { return kana.UNITS[u].script === "hira"; });
+    const kata = list.filter(function (u) { return kana.UNITS[u].script === "kata"; });
+    if (hira.length >= SORT_SIDE && kata.length >= SORT_SIDE) out.push({ id: "script", key: "script", a: hira, b: kata, la: ["kanaHira"], lb: ["kanaKata"] });
+    const mk = list.filter(marked);
+    const plain = list.filter(function (u) { return !marked(u); });
+    if (mk.length >= SORT_SIDE && plain.length >= SORT_SIDE) out.push({ id: "marks", key: "marks", a: plain, b: mk, la: ["kgSortPlain"], lb: ["kgSortMarked"] });
+    const rows = {};
+    list.forEach(function (u) { const r = plainRow(u); if (r >= 0) (rows[r] = rows[r] || []).push(u); });
+    const full = shuffle(Object.keys(rows).filter(function (r) { return rows[r].length >= Math.min(SORT_SIDE, 2); }), rnd);
+    if (full.length >= 2 && rows[full[0]].length + rows[full[1]].length >= SORT_SIDE + 2) {
+      const ra = Math.min(+full[0], +full[1]);
+      const rb = Math.max(+full[0], +full[1]);
+      // Named by the row's first kana, in the script the row's kana are in (あ row, or ア row).
+      const first = function (r) {
+        const sc = kana.UNITS[rows[r][0]].script;
+        return kana.ALL.filter(function (u) { return plainRow(u) === r && kana.UNITS[u].script === sc; })[0] || rows[r][0];
+      };
+      out.push({ id: "rows", key: "rows:" + ra + "-" + rb, a: rows[ra], b: rows[rb], la: ["kgSortRow", { k: first(ra) }], lb: ["kgSortRow", { k: first(rb) }] });
+    }
+    return out;
+  }
+  // The next rule: another kind than last (a rule's key, or its id) when there is a choice; with rows
+  // the only kind, two other rows when the pool has them.
+  function sortRule(list, last, rnd) {
+    rnd = rnd || Math.random;
+    last = last || "";
+    const lastId = last.split(":")[0];
+    let rules = sortRules(list, rnd);
+    let other = rules.filter(function (r) { return r.id !== lastId; });
+    for (let i = 0; !other.length && i < 8; i += 1) {
+      rules = sortRules(list, rnd);
+      other = rules.filter(function (r) { return r.key !== last; });
+    }
+    return (other.length ? other : rules)[Math.floor(rnd() * (other.length || rules.length))] || null;
+  }
+  function sortMs(streak) { return Math.max(1100, 3000 - 80 * streak); }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -507,7 +646,7 @@
   function scoreText(n) {
     return party ? t("kgScore", { n: n }) + " · " + t("kgPartyTotal", { n: party.total + n }) : t("kgScore", { n: n });
   }
-  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", party: "kgPartyName" }[id] || "kgRainName"); }
+  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", party: "kgPartyName" }[id] || "kgRainName"); }
 
   function renderMenu() {
     if (!opts.script) opts.script = defaultScript();
@@ -521,13 +660,16 @@
       }
     }
     const box = el("div", "hell-kg-menu");
-    box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.concat(["party"]).map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) {
+    // In a room: only the games the room server can start.
+    const list = inRoom() ? ROOM_GAMES : GAMES;
+    if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
+    box.appendChild(radios(t("kgPick"), "data-kg-game", list.concat(["party"]).map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) {
       opts.game = v;
       if (inRoom()) MP().pick(v);
     }));
     const kanjiTwins = opts.all || twinKanjiPool(false).length >= TWIN_KANJI_MIN;
     if (opts.twins === "kanji" && !kanjiTwins) opts.twins = "kana";
-    const howKey = opts.game === "twins" && opts.twins === "kanji" ? "kgTwinsKanjiHow" : { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", party: "kgPartyHow" }[opts.game] || "kgRainHow";
+    const howKey = opts.game === "twins" && opts.twins === "kanji" ? "kgTwinsKanjiHow" : { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", party: "kgPartyHow" }[opts.game] || "kgRainHow";
     box.appendChild(el("p", "hell-kg-how", t(howKey)));
     if (opts.game === "party") {
       renderPartyMenu(box);
@@ -562,11 +704,16 @@
       const muted = !!(host && host.muted && host.muted());
       box.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
     }
+    const chain = opts.game === "chain";
+    const sort = opts.game === "sort";
     const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : tiles ? tilesPool(opts.script, opts.all, opts.words).length :
-      twinKanji ? twinKanjiPool(opts.all).length : pool(opts.script, opts.all).length;
-    const min = pairs ? PAIRS_MIN : tiles ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : MIN_POOL;
-    const few = n < min;
-    box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), twinKanji ?
+      twinKanji ? twinKanjiPool(opts.all).length : chain ? chainLinks(chainPool(opts.script, opts.all)).length : pool(opts.script, opts.all).length;
+    const min = pairs ? PAIRS_MIN : tiles ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : chain ? CHAIN_MIN : MIN_POOL;
+    // Sort Rush also needs a rule with enough kana on both sides.
+    const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length);
+    box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), chain ?
+      (few ? t("kgChainFew", { n: min }) : t("kgChainPool", { n: n })) : sort && few ?
+      t("kgSortFew") : twinKanji ?
       t("kgTwinsKanjiPool", { n: n }) : pairs ?
       (few ? t("kgPairsFew", { n: min }) : t("kgPairsPool", { n: n })) : tiles ?
       (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) :
@@ -589,7 +736,7 @@
     box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: r.boards | 0 })));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: r.boards | 0 })));
     if (r.landed.length) {
       const p = el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : "kgMixed") + " ");
       r.landed.forEach(function (u) {
@@ -632,6 +779,8 @@
   function start() {
     if (opts.game === "party") startParty();
     else if (opts.game === "tiles") startTiles();
+    else if (opts.game === "chain") startChain();
+    else if (opts.game === "sort") startSort();
     else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
     else startRain();
@@ -1675,6 +1824,368 @@
     finish("tiles", game, why);
   }
 
+  // --- Word Chain ---------------------------------------------------------------
+  function startChain() {
+    const words = chainPool(opts.script, opts.all);
+    const links = chainLinks(words);
+    if (links.length < CHAIN_MIN) return;
+    stop();
+    result = null;
+    game = {
+      kind: "chain", words: words, links: links, cur: null, score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), endAt: now() + roundMs(CHAIN_MS), q: null, lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: chainHud, end: endChain
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      word: el("p", "hell-kg-chain-word"),
+      mean: el("p", "hell-kg-chain-mean"),
+      next: el("p", "hell-kg-chain-next"),
+      bar: el("div", "hell-kg-qbar"),
+      fill: el("span"),
+      choices: el("div", "hell-kg-choices is-list"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    els.word.lang = "ja";
+    [els.word, els.mean, els.next].forEach(function (e) { e.setAttribute("aria-hidden", "true"); root.appendChild(e); });
+    els.bar.setAttribute("aria-hidden", "true");
+    els.bar.appendChild(els.fill);
+    root.appendChild(els.bar);
+    els.choices.setAttribute("role", "group");
+    els.choices.tabIndex = -1;
+    root.appendChild(els.choices);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endChain("stop"); }));
+    root.appendChild(row);
+    game.cur = game.links[Math.floor(Math.random() * game.links.length)];
+    nextChain("");
+    raf = requestAnimationFrame(chainTick);
+  }
+
+  function wordOf(g, w) { return g.words.filter(function (x) { return x[0] === w; })[0] || [w, "", ""]; }
+
+  function chainHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    els.choices.setAttribute("aria-label", hint("kgChainPick"));
+  }
+
+  // The current word, its last kana lit; pre: a line said before the question ("New chain: ...").
+  function nextChain(pre) {
+    const g = game;
+    if (!g || g.ended) return;
+    g.recent = (g.recent || []).concat([g.cur[0]]).slice(-12);
+    let q = chainChoices(g.cur[0], g.words, twinCount(g.streak), g.streak >= CHAIN_TRAP, null, g.recent);
+    if (!q) {
+      // Nothing follows this word: a new chain starts from another word.
+      const others = g.links.filter(function (w) { return w[0] !== g.cur[0]; });
+      g.cur = (others.length ? others : g.links)[Math.floor(Math.random() * (others.length || g.links.length))];
+      pre = t("kgChainNew", { w: g.cur[0] });
+      q = chainChoices(g.cur[0], g.words, twinCount(g.streak), g.streak >= CHAIN_TRAP, null, g.recent);
+      if (!q) return;
+    }
+    g.q = { right: q.right, choices: q.choices, tail: chainTail(g.cur[0]), t0: now(), limit: chainMs(g.streak) };
+    g.lock = false;
+    const toks = K().tokens(g.cur[0]);
+    const lit = chainTailIndex(g.cur[0]);
+    els.word.innerHTML = "";
+    toks.forEach(function (tk, i) { els.word.appendChild(i === lit ? el("mark", "hell-kg-tail", tk) : document.createTextNode(tk)); });
+    els.mean.textContent = meaning(wordOf(g, g.cur[0]));
+    els.next.textContent = t("kgChainAsk", { k: g.q.tail });
+    els.next.lang = "";
+    els.choices.innerHTML = "";
+    const jp = host && host.lang && host.lang() === "jp";
+    const tap = touch();
+    g.q.choices.forEach(function (c, i) {
+      const b = button("hell-kg-choice", "", function () { answerChain(i); });
+      const num = el("span", "hell-kg-num", String(i + 1));
+      num.setAttribute("aria-hidden", "true");
+      const k = el("span", "hell-kg-kana", c);
+      k.lang = "ja";
+      b.appendChild(num);
+      b.appendChild(k);
+      b.setAttribute("aria-label", tap ? c : (i + 1) + (jp ? "：" : ": ") + c);
+      els.choices.appendChild(b);
+    });
+    els.say.textContent = (pre ? pre + " " : "") + g.cur[0] + " (" + meaning(wordOf(g, g.cur[0])) + "). " + t("kgChainAsk", { k: g.q.tail }) + (jp ? "：" : ": ") +
+      g.q.choices.map(function (c, i) { return tap ? c : (i + 1) + " " + c; }).join(jp ? "、" : ", ");
+    chainHud();
+    els.choices.focus({ preventScroll: true });
+  }
+
+  function answerChain(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    g.lock = true;
+    const q = g.q;
+    const pickW = i >= 0 ? q.choices[i] : "";
+    const ok = pickW === q.right;
+    const btns = els.choices.querySelectorAll(".hell-kg-choice");
+    const kana = K();
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += CHAIN_PTS * mult(g.streak);
+      kana.tokens(q.right).forEach(function (u) { if (kana.UNITS[u]) g.caught[u] = 1; });
+      btns[i].classList.add("is-right");
+      if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(kana.wordSoundUrl(q.right));
+      else if (host && host.sfx) host.sfx("right");
+    } else {
+      // A miss, a word that ends in ん, or the bar ran out: show the link, take 2 seconds off.
+      g.streak = 0;
+      if (kana.UNITS[q.tail]) g.landed[q.tail] = 1;
+      g.endAt -= TWIN_PENALTY;
+      if (i >= 0) btns[i].classList.add("is-wrong");
+      q.choices.forEach(function (c, j) {
+        if (c === q.right) btns[j].classList.add("is-right");
+        btns[j].appendChild(el("span", "hell-kg-romaji", kana.wordRomaji(c)));
+      });
+      const broke = pickW && chainHead(pickW) === q.tail && chainTail(pickW) === "ん";
+      els.say.textContent = broke ? t("kgChainBreak", { w: pickW }) : t("kgChainWas", { w: q.right, r: kana.wordRomaji(q.right) });
+      els.next.textContent = els.say.textContent;
+      if (host && host.sfx) host.sfx("miss");
+      els.time.classList.remove("is-pen");
+      void els.time.offsetWidth;
+      els.time.classList.add("is-pen");
+    }
+    // The chain goes on from the right word either way.
+    g.cur = wordOf(g, q.right);
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextChain(""); }, ok ? 450 : 1500);
+    chainHud();
+  }
+
+  function chainTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "chain") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endChain("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (g.q && !g.lock) {
+      const f = Math.max(0, 1 - (tnow - g.q.t0) / g.q.limit);
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) answerChain(-1);
+    }
+    raf = requestAnimationFrame(chainTick);
+  }
+
+  function endChain(why) {
+    if (!game || game.ended) return;
+    finish("chain", game, why);
+  }
+
+  // --- Sort Rush --------------------------------------------------------------------
+  function startSort() {
+    const list = pool(opts.script, opts.all);
+    if (list.length < MIN_POOL || !sortRules(list).length) return;
+    stop();
+    result = null;
+    game = {
+      kind: "sort", pool: list, rule: null, inRule: 0, score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), endAt: now() + roundMs(SORT_MS), q: null, last: "", lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: sortHud, end: endSort
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      card: el("p", "hell-kg-sort-card"),
+      bar: el("div", "hell-kg-qbar"),
+      fill: el("span"),
+      bins: el("div", "hell-kg-bins"),
+      note: el("p", "hell-kg-sort-note"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    els.card.lang = "ja";
+    els.card.setAttribute("aria-hidden", "true");
+    root.appendChild(els.card);
+    els.bar.setAttribute("aria-hidden", "true");
+    els.bar.appendChild(els.fill);
+    root.appendChild(els.bar);
+    els.left = button("hell-kg-bin is-left", "", function () { answerSort(0); });
+    els.right = button("hell-kg-bin is-right", "", function () { answerSort(1); });
+    els.bins.setAttribute("role", "group");
+    els.bins.tabIndex = -1;
+    els.bins.appendChild(els.left);
+    els.bins.appendChild(els.right);
+    root.appendChild(els.bins);
+    root.appendChild(els.note);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endSort("stop"); }));
+    root.appendChild(row);
+    newRule();
+    raf = requestAnimationFrame(sortTick);
+  }
+
+  function sortLabel(l) { return t(l[0], l[1]); }
+
+  // A new rule on the two sides: a short pause to read it, then the next kana.
+  function newRule() {
+    const g = game;
+    g.rule = sortRule(g.pool, g.rule && g.rule.key);
+    g.inRule = 0;
+    g.lock = true;
+    g.q = null;
+    const a = sortLabel(g.rule.la);
+    const b = sortLabel(g.rule.lb);
+    els.left.innerHTML = "";
+    els.right.innerHTML = "";
+    els.left.appendChild(el("span", "hell-kg-arrow", "←"));
+    els.left.appendChild(el("span", "hell-kg-bin-name", a));
+    els.right.appendChild(el("span", "hell-kg-bin-name", b));
+    els.right.appendChild(el("span", "hell-kg-arrow", "→"));
+    els.left.querySelector(".hell-kg-arrow").setAttribute("aria-hidden", "true");
+    els.right.querySelector(".hell-kg-arrow").setAttribute("aria-hidden", "true");
+    els.left.setAttribute("aria-label", t("kgSortLeft", { a: a }));
+    els.right.setAttribute("aria-label", t("kgSortRight", { b: b }));
+    els.card.textContent = "";
+    els.note.textContent = t("kgSortNew", { a: a, b: b });
+    els.say.textContent = t("kgSortNew", { a: a, b: b });
+    els.bins.classList.remove("is-new");
+    void els.bins.offsetWidth;
+    els.bins.classList.add("is-new");
+    sortHud();
+    els.bins.focus({ preventScroll: true });
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextSort(); }, 1100);
+  }
+
+  function nextSort() {
+    const g = game;
+    if (!g || g.ended) return;
+    if (g.inRule >= SORT_EVERY) {
+      newRule();
+      return;
+    }
+    // Either side half the time (a side with fewer kana comes up as often), never the same kana twice.
+    const sideList = (Math.random() < 0.5 ? g.rule.a : g.rule.b).filter(function (u) { return u !== g.last; });
+    const u = sideList[Math.floor(Math.random() * sideList.length)];
+    g.last = u;
+    g.q = { u: u, side: g.rule.a.indexOf(u) >= 0 ? 0 : 1, t0: now(), limit: sortMs(g.streak) };
+    g.lock = false;
+    els.card.className = "hell-kg-sort-card";
+    els.left.classList.remove("is-show");
+    els.right.classList.remove("is-show");
+    els.card.textContent = u;
+    els.note.textContent = "";
+    els.say.textContent = t("kgSortAsk", { k: u });
+    sortHud();
+  }
+
+  function sortHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    els.bins.setAttribute("aria-label", hint("kgSortPick"));
+  }
+
+  function answerSort(side) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    g.lock = true;
+    const q = g.q;
+    const ok = side === q.side;
+    g.inRule += 1;
+    const bin = q.side ? els.right : els.left;
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += SORT_PTS * mult(g.streak);
+      els.card.classList.add(side ? "is-go-right" : "is-go-left");
+      if (host && host.sfx) host.sfx("right");
+    } else {
+      // The wrong side or the bar ran out: show where it goes, take 2 seconds off.
+      g.streak = 0;
+      g.landed[q.u] = 1;
+      g.endAt -= TWIN_PENALTY;
+      els.card.classList.add("is-wrong");
+      bin.classList.remove("is-show");
+      void bin.offsetWidth;
+      bin.classList.add("is-show");
+      const where = sortLabel(q.side ? g.rule.lb : g.rule.la);
+      els.note.textContent = t("kgSortWas", { k: q.u, r: K().romajiOf(q.u), s: where });
+      els.say.textContent = els.note.textContent;
+      if (host && host.sfx) host.sfx("miss");
+      els.time.classList.remove("is-pen");
+      void els.time.offsetWidth;
+      els.time.classList.add("is-pen");
+    }
+    sortHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextSort(); }, ok ? 200 : 1200);
+  }
+
+  function sortTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "sort") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endSort("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (g.q && !g.lock) {
+      const f = Math.max(0, 1 - (tnow - g.q.t0) / g.q.limit);
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) answerSort(-1);
+    } else {
+      els.fill.style.transform = "scaleX(1)";
+    }
+    raf = requestAnimationFrame(sortTick);
+  }
+
+  function endSort(why) {
+    if (!game || game.ended) return;
+    finish("sort", game, why);
+  }
+
+  // Keys in a round: 1 / 2 / 3 pick in Twin Trouble and Word Chain, ← / → (or 1 / 2) sort.
+  function gameKey(e) {
+    if (!game || game.ended || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (game.kind === "twins") {
+      twinKey(e);
+      return;
+    }
+    const n = parseInt(e.key, 10);
+    if (game.kind === "chain" && n >= 1 && n <= 3) {
+      e.preventDefault();
+      if (game.q && n <= game.q.choices.length) answerChain(n - 1);
+    } else if (game.kind === "sort") {
+      const side = e.key === "ArrowLeft" || e.key === "1" ? 0 : e.key === "ArrowRight" || e.key === "2" ? 1 : -1;
+      if (side < 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      answerSort(side);
+    }
+  }
+
   // --- Party ----------------------------------------------------------------------
   function renderPartyMenu(box) {
     // "Kanji words" shows once at least two kanji games can be played (or with everything ticked).
@@ -1703,7 +2214,8 @@
 
   function startParty(order) {
     const kanji = opts.party === "kanji";
-    const list = partyGames(opts.script, opts.all, kanji);
+    // In a room, only the games the room server knows.
+    const list = partyGames(opts.script, opts.all, kanji).filter(function (g) { return !inRoom() || ROOM_GAMES.indexOf(g) >= 0; });
     if (list.length < 2) return;
     stop();
     // A room party plays the host's order (the games this player can play of it).
@@ -1763,8 +2275,8 @@
   }
 
   function partyTip(id, kanji) {
-    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles" }[id] || "kgTipRain";
-    return t(kanji && id !== "rain" ? key + "Kanji" : key);
+    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort" }[id] || "kgTipRain";
+    return t(kanji && ["twins", "pairs", "tiles"].indexOf(id) >= 0 ? key + "Kanji" : key);
   }
 
   function startRound() {
@@ -1776,6 +2288,8 @@
     if (id === "twins") startTwins();
     else if (id === "pairs") startPairs();
     else if (id === "tiles") startTiles();
+    else if (id === "chain") startChain();
+    else if (id === "sort") startSort();
     else startRain();
     // A game with too few kana left would not start: skip it.
     if (!game) nextRound();
@@ -1831,7 +2345,7 @@
   function play() {
     if (inRoom()) {
       if (!MP().isHost()) return;
-      const order = opts.game === "party" ? shuffle(partyGames(opts.script, opts.all, opts.party === "kanji")) : [];
+      const order = opts.game === "party" ? shuffle(partyGames(opts.script, opts.all, opts.party === "kanji").filter(function (g) { return ROOM_GAMES.indexOf(g) >= 0; })) : [];
       MP().start(opts.game, { script: opts.script, all: opts.all, mode: opts.mode, words: opts.words, twins: opts.twins, party: opts.party }, order);
       return;
     }
@@ -1844,6 +2358,8 @@
     if (g === "party") return partyGames(opts.script, opts.all, opts.party === "kanji").length >= 2;
     if (g === "pairs") return pairsPool(opts.mode, opts.script, opts.all).length >= PAIRS_MIN;
     if (g === "tiles") return tilesPool(opts.script, opts.all, opts.words).length >= TILES_MIN;
+    if (g === "chain") return chainLinks(chainPool(opts.script, opts.all)).length >= CHAIN_MIN;
+    if (g === "sort") return pool(opts.script, opts.all).length >= MIN_POOL && sortRules(pool(opts.script, opts.all)).length > 0;
     if (g === "twins" && opts.twins === "kanji") return twinKanjiPool(opts.all).length >= TWIN_KANJI_MIN;
     return pool(opts.script, opts.all).length >= MIN_POOL;
   }
@@ -2112,7 +2628,7 @@
   function attach(h, panel) {
     host = h;
     root = panel;
-    if (root) root.addEventListener("keydown", twinKey);
+    if (root) root.addEventListener("keydown", gameKey);
     roomSetup();
   }
   // The Games tab was opened.
@@ -2210,6 +2726,20 @@
     kanjiPool: kanjiPool,
     partyGames: partyGames,
     partyTip: partyTip,
+    chainHead: chainHead,
+    chainTail: chainTail,
+    chainTailIndex: chainTailIndex,
+    chainPool: chainPool,
+    chainLinks: chainLinks,
+    chainChoices: chainChoices,
+    chainMs: chainMs,
+    sortRules: sortRules,
+    sortRule: sortRule,
+    sortMs: sortMs,
+    plainRow: plainRow,
+    marked: marked,
+    GAMES: GAMES,
+    ROOM_GAMES: ROOM_GAMES,
     partyMedal: partyMedal,
     PARTY_MS: PARTY_MS,
     // The numbers the balance bots read.
@@ -2217,7 +2747,8 @@
       LIVES: LIVES, MAX_ON: MAX_ON, MULT_EVERY: MULT_EVERY, MULT_MAX: MULT_MAX, RAIN_PTS: RAIN_PTS, TWIN_PTS: TWIN_PTS,
       PAIR_PTS: PAIR_PTS, PAIRS_CLEAR: PAIRS_CLEAR, PAIRS_N: PAIRS_N, TILE_PTS: TILE_PTS, TILE_PER: TILE_PER,
       TWIN_PENALTY: TWIN_PENALTY, ROUND_MS: ROUND_MS, TWIN_MS: TWIN_MS, PAIRS_MS: PAIRS_MS, TILES_MS: TILES_MS,
-      PARTY_MS: PARTY_MS, MEDAL: MEDAL, TWIN_KANJI_PTS: TWIN_KANJI_PTS, PAIR_KANJI_PTS: PAIR_KANJI_PTS,
+      PARTY_MS: PARTY_MS, MEDAL: MEDAL, CHAIN_MS: CHAIN_MS, CHAIN_PTS: CHAIN_PTS, CHAIN_TRAP: CHAIN_TRAP, CHAIN_MIN: CHAIN_MIN,
+      SORT_MS: SORT_MS, SORT_PTS: SORT_PTS, SORT_EVERY: SORT_EVERY, TWIN_KANJI_PTS: TWIN_KANJI_PTS, PAIR_KANJI_PTS: PAIR_KANJI_PTS,
       TILE_KANJI_PTS: TILE_KANJI_PTS, TILE_KANJI_PER: TILE_KANJI_PER
     }
   };
