@@ -2208,7 +2208,15 @@
     const view = document.querySelector(".hell-view");
     const stageEl = els.toast.offsetParent;
     let top = "";
-    if (wrap && stageEl && !els.hud.hidden) {
+    // A modal card (a shop, the pause card...) covers the stage: "Bought Dagger." sat behind
+    // it, unseen. Put the toast above the card, or over its top edge when there is no room.
+    const modal = stageEl && document.querySelector(".hell-overlay:not(.is-sheet):not([hidden]) > .hell-card");
+    if (modal) {
+      const sr = stageEl.getBoundingClientRect();
+      const cr = modal.getBoundingClientRect();
+      const th = els.toast.offsetHeight || 36;
+      top = Math.round(Math.max(6, cr.top - sr.top - th - 6)) + "px";
+    } else if (wrap && stageEl && !els.hud.hidden) {
       const sr = stageEl.getBoundingClientRect();
       const wr = wrap.getBoundingClientRect();
       if (wr.height && wr.width >= sr.width * 0.6) {
