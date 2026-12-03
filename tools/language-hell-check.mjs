@@ -532,6 +532,13 @@ if (DATA_JA && DATA_JA.talks) {
     check(GAMES.partyGames("both", false).length === 0, "party: games ready with nothing learned");
     check(GAMES.partyMedal(399, 4) === "" && GAMES.partyMedal(400, 4) === "bronze" && GAMES.partyMedal(1000, 4) === "silver" && GAMES.partyMedal(2000, 4) === "gold" && GAMES.partyMedal(500, 2) === "silver", "party: medal lines should be 100 / 250 / 500 points per round");
     check(GAMES.PARTY_MS === 30000, "party: rounds should be 30 s");
+    // Key hints have touch wording (shown on a coarse pointer) that names no key.
+    for (const l of ["en", "jp", "kr"]) {
+      for (const k of ["kgPairsGo", "kgTwinsPick", "kgHearAgain"]) {
+        const v = ui[l] && ui[l][k + "Touch"];
+        check(!!v && !/Enter|Space|スペース|스페이스|矢印|화살표|arrow|1[,、] ?2/.test(v), `kana games ${l}: ${k}Touch missing or names a key ("${v}")`);
+      }
+    }
     // Balance (tools/language-hell-kana-balance.mjs reads these): every number it needs, positive.
     const TUNE = GAMES.TUNE || {};
     for (const k of ["LIVES", "MAX_ON", "MULT_EVERY", "MULT_MAX", "RAIN_PTS", "TWIN_PTS", "PAIR_PTS", "PAIRS_CLEAR", "PAIRS_N", "TILE_PTS", "TILE_PER", "TWIN_PENALTY", "ROUND_MS", "TWIN_MS", "PAIRS_MS", "TILES_MS", "PARTY_MS"]) {
