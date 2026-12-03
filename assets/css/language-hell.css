@@ -1726,6 +1726,10 @@
   font-size: 0.72rem;
 }
 
+.hell-sum-stat {
+  white-space: nowrap;
+}
+
 .hell-sum-stats {
   margin: 0 0 0.5rem;
   color: var(--accent);
