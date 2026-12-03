@@ -74,6 +74,7 @@
     mapBtn: document.getElementById("hell-map-btn"),
     restart: document.getElementById("hell-restart"),
     toast: document.getElementById("hell-toast"),
+    srStatus: document.getElementById("hell-sr-status"),
     title: document.getElementById("overlay-title"),
     create: document.getElementById("overlay-create"),
     char: document.getElementById("overlay-char"),
@@ -1989,6 +1990,14 @@
           }
         }, id === "talk" || id === "pause" ? 0 : 500);
       }
+      // The tutorial takes typing, not buttons: focus goes on the card itself (Enter or Space
+      // on Skip would end it), so a screen reader enters the dialog and Tab still reaches Skip.
+      if (id === "tutor" && els.tutor) {
+        const tcard = els.tutor.querySelector(".hell-card");
+        if (tcard) {
+          try { tcard.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+        }
+      }
     } else {
       modals.forEach(function (k) {
         if (els[k]) els[k].hidden = true;
@@ -2005,6 +2014,17 @@
     els.toast.textContent = msg;
     toastTimer = 3.2;
     placeToast();
+    announce(msg);
+  }
+  // The toast comes and goes (hidden in between), which screen readers do not reliably read:
+  // the same words go to a live region that is always there, off screen. Emptied first, so
+  // the same message twice in a row is read twice.
+  let announceTimer = 0;
+  function announce(msg) {
+    if (!els.srStatus) return;
+    els.srStatus.textContent = "";
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(function () { els.srStatus.textContent = msg; }, 60);
   }
   // On a phone the action buttons wrap into a band across the stage bottom and the labels
   // need every free spot in between: the toast moves to the top, over the info panel and the
@@ -5145,6 +5165,7 @@
     showOverlay(null);
     refreshHud();
   }
+  let settingHelpSeq = 0;
   function settingButton(label, value, onClick, help) {
     const b = document.createElement("button");
     b.type = "button";
@@ -5171,6 +5192,9 @@
     const p = document.createElement("p");
     p.className = "hell-setting-help";
     p.textContent = help;
+    // A screen reader reads the help line with the switch, not only when browsing past it.
+    p.id = "hell-sethelp-" + (++settingHelpSeq);
+    b.setAttribute("aria-describedby", p.id);
     row.appendChild(p);
     return row;
   }
@@ -5375,6 +5399,79 @@
     refreshTutor();
   }
 
+  // Arrow keys walk one tile per press (held, they keep walking): without them a keyboard-only
+  // player could not move at all.
+  // Walking into a townsperson talks to them, onto stairs uses them, over loot picks it up.
+  const ARROW_DIR = { ArrowUp: [-1, -1], ArrowDown: [1, 1], ArrowLeft: [-1, 1], ArrowRight: [1, -1] };
+  const arrowsHeld = {};
+  let arrowFlip = 0;
+  function arrowWalk(e) {
+    const d0 = ARROW_DIR[e.key];
+    if (!d0) return false;
+    if (e.target && e.target.closest && e.target.closest("input, select, textarea")) return false;
+    e.preventDefault();
+    if (mode !== "play" || !level) return true;
+    arrowsHeld[e.key] = true;
+    let dx = 0;
+    let dy = 0;
+    Object.keys(arrowsHeld).forEach(function (k) {
+      if (!arrowsHeld[k]) return;
+      dx += ARROW_DIR[k][0];
+      dy += ARROW_DIR[k][1];
+    });
+    dx = Math.sign(dx);
+    dy = Math.sign(dy);
+    if (!dx && !dy) return true;
+    // Mid-step, the next tile counts from the last one queued, so quick taps each count and a
+    // held key walks smoothly; at most two queued tiles, so a turn answers at once.
+    if (path.length > 2) path = path.slice(0, 2);
+    const from = path.length ? path[path.length - 1] : { x: hero.x, y: hero.y };
+    // One arrow is a screen direction, a diagonal on the grid: steps alternate between its two
+    // grid sides (up = up-left, up-right, ...), so every tile can be reached, a townsperson
+    // included; if one side is blocked the other is tried.
+    let opts = [[dx, dy]];
+    if (dx && dy) {
+      arrowFlip = 1 - arrowFlip;
+      opts = arrowFlip ? [[dx, 0], [0, dy]] : [[0, dy], [dx, 0]];
+    }
+    let tx = from.x + opts[0][0];
+    let ty = from.y + opts[0][1];
+    hold = false;
+    pendingLoot = null;
+    for (let i = 0; i < opts.length; i += 1) {
+      const ox = from.x + opts[i][0];
+      const oy = from.y + opts[i][1];
+      if (npcAt(ox, oy) || (tileWalkable(ox, oy, false) && !unitBlocked(ox, oy))) {
+        tx = ox;
+        ty = oy;
+        break;
+      }
+    }
+    const npc = npcAt(tx, ty);
+    if (npc) {
+      goToNpc(npc);
+      return true;
+    }
+    if (!tileWalkable(tx, ty, false) || unitBlocked(tx, ty)) {
+      // A closed door ahead opens the way pathTo would (it walks up to it); walls stop.
+      if (level.kind[ty] && level.kind[ty][tx] === KIND.door && !path.length) {
+        path = pathTo(tx, ty);
+        hero.moving = path.length > 0;
+      }
+      return true;
+    }
+    pendingTalk = null;
+    path.push({ x: tx, y: ty });
+    hero.moving = true;
+    return true;
+  }
+  window.addEventListener("keyup", function (e) {
+    if (ARROW_DIR[e.key]) arrowsHeld[e.key] = false;
+  });
+  window.addEventListener("blur", function () {
+    Object.keys(arrowsHeld).forEach(function (k) { arrowsHeld[k] = false; });
+  });
+
   function onKey(e) {
     if (mode === "dead" || mode === "won" || els.create.hidden === false || els.title.hidden === false) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -5415,6 +5512,7 @@
       if (typing) toast(t("stunned"));
       return;
     }
+    if (arrowWalk(e)) return;
     if (e.key === "Tab" || e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter") e.preventDefault();
     // Japanese lines skip spaces (words run together in romaji); "-" types the long mark ー.
     if (isJa() && e.key === " ") return;
@@ -9933,6 +10031,37 @@
       box.appendChild(b);
     });
   }
+  // The menu language on the pause card: the page's own language links sit outside the game,
+  // where Tab never reaches during play (Tab opens the map), so keyboard players get them here.
+  function fillUiLang() {
+    const box = document.getElementById("pause-ui-lang");
+    if (!box) return;
+    const links = Array.prototype.slice.call(document.querySelectorAll(".lang-switch a[data-lang]"));
+    box.hidden = !links.length;
+    const ae = document.activeElement;
+    const at = ae && box.contains(ae) ? Array.prototype.indexOf.call(box.querySelectorAll("button"), ae) : -1;
+    box.innerHTML = "";
+    box.setAttribute("aria-label", t("uiLangLabel"));
+    const label = document.createElement("span");
+    label.className = "hell-study-label";
+    label.textContent = t("uiLangLabel");
+    box.appendChild(label);
+    links.forEach(function (a) {
+      const id = a.getAttribute("data-lang");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "quiz-btn";
+      b.textContent = a.textContent.trim();
+      b.lang = id === "jp" ? "ja" : id === "kr" ? "ko" : "en";
+      b.setAttribute("aria-pressed", lang() === id ? "true" : "false");
+      b.addEventListener("click", function () { a.click(); });
+      box.appendChild(b);
+    });
+    if (at >= 0) {
+      const again = box.querySelectorAll("button")[at];
+      if (again) again.focus({ preventScroll: true });
+    }
+  }
   function setStudy(id) {
     if (STUDIES.indexOf(id) < 0 || id === study) return;
     if (id === "ja" && (!ROMAJI || !DATA_JA)) return;
@@ -10002,6 +10131,7 @@
     if (pauseHow) pauseHow.textContent = t("howTo");
     if (pauseKeys) pauseKeys.textContent = t("keysHelp");
     fillStudy();
+    fillUiLang();
     if (titleHow) {
       // Three numbered steps read faster than one long sentence for a first-time learner.
       titleHow.textContent = "";
@@ -11172,11 +11302,11 @@
     unlockAudio();
     readySpell();
   });
-  // Tab stays inside the open card (pause, talk, kana school, death, win, summary): past its last button, focus
+  // Tab stays inside the open card (pause, talk, kana school, death, win, summary, tutorial): past its last button, focus
   // went on to the HUD buttons hidden behind the card, or off to the page.
   function trapFocus(e) {
     if (e.key !== "Tab" || e.ctrlKey || e.metaKey || e.altKey) return false;
-    const card = [els.summary, els.won, els.dead, els.pause, els.talk, els.kana].filter(function (o) { return o && !o.hidden; })[0];
+    const card = [els.summary, els.won, els.dead, els.pause, els.talk, els.kana, els.tutor].filter(function (o) { return o && !o.hidden; })[0];
     if (!card) return false;
     const list = Array.prototype.filter.call(
       card.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
