@@ -357,6 +357,30 @@ if (DATA_JA && DATA_JA.talks) {
     check(JSON.stringify(GAMES.creditUnits(g)) === '["あ"]', "kana rain: credit should skip landed and mis-keyed kana");
     check(GAMES.earnsCredit(g) && !GAMES.earnsCredit({ right: 11, landed: {} }), "kana rain: credit needs 12 caught and at most 2 landed");
     check(typeof KANA.credit === "function" && KANA.credit(["あ"], 5) === 0, "kana: credit() without a hero should give nothing");
+    // Twin Trouble: look-alike sets name real kana; every question has n different choices, the
+    // answer among them, one script and length, and no two a romaji cannot tell apart.
+    for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `twin trouble: look-alike ${c} is not a school kana`);
+    check(GAMES.sameSound("じ", "ぢ") && GAMES.sameSound("ズ", "ヅ") && !GAMES.sameSound("シ", "ツ"), "twin trouble: sameSound wrong for じ/ぢ, ズ/ヅ or シ/ツ");
+    const everything = GAMES.pool("both", true);
+    for (const u of KANA.ALL) {
+      for (const n of [2, 3]) {
+        const cs = GAMES.twinChoices(u, everything, n);
+        const info = KANA.UNITS[u];
+        check(cs.length === n && new Set(cs).size === n && cs.includes(u), `twin trouble ${u}: choices ${cs.join("")} (want ${n} different, with ${u})`);
+        check(cs.every((c) => KANA.UNITS[c].script === info.script && c.length === u.length), `twin trouble ${u}: choices ${cs.join("")} mix scripts or lengths`);
+        check(cs.every((c) => c === u || !GAMES.sameSound(c, u)), `twin trouble ${u}: choices ${cs.join("")} have two that sound the same`);
+      }
+    }
+    const sh = GAMES.twinChoices("シ", everything, 2);
+    check(GAMES.looks("シ").includes(sh.find((c) => c !== "シ")), `twin trouble: シ should be asked against a look-alike, got ${sh.join("")}`);
+    // A small pool (the a-row only) still gives choices; the last kana never comes twice in a row.
+    const small = KANA.ROWS[0].units;
+    check(GAMES.twinChoices("あ", small, 3).length === 3, "twin trouble: a five-kana pool should still give 3 choices");
+    let again = 0;
+    for (let i = 0; i < 300; i += 1) if (GAMES.twinPick(small, "あ") === "あ") again += 1;
+    check(again === 0, "twin trouble: the same kana came twice in a row");
+    check(GAMES.twinMs(0) === 4500 && GAMES.twinMs(10) < GAMES.twinMs(0) && GAMES.twinMs(100) === 1600, "twin trouble: the bar should start at 4.5 s and shrink to 1.6 s");
+    check(GAMES.twinCount(0) === 2 && GAMES.twinCount(8) === 3, "twin trouble: 2 choices, then 3 from a streak of 8");
   }
 }
 
