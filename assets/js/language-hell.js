@@ -4836,11 +4836,119 @@
         unlockAudio();
         speakLine(raw, e.talk || "zombie");
       });
+      // Practise: type the line here with the game's matcher (green as you go, slip tips on a miss).
+      const prac = document.createElement("button");
+      prac.type = "button";
+      prac.className = "quiz-btn hell-pb-prac";
+      prac.textContent = t("pbPractise");
+      prac.addEventListener("click", function () {
+        prac.blur();
+        startPbPractice(raw, info, prac);
+      });
+      const btns = document.createElement("div");
+      btns.className = "hell-pb-btns";
+      btns.appendChild(play);
+      btns.appendChild(prac);
       row.appendChild(info);
-      row.appendChild(play);
+      row.appendChild(btns);
       box.appendChild(row);
     });    if (isJa()) fillKanjiList(box);
   }
+  // Phrasebook practice: one line at a time, typed while the inn's phrasebook is open. Keys go to
+  // the practice line only (a capture listener ahead of the game's own key handler).
+  let pbPractice = null;
+  function escPb(x) {
+    return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function stopPbPractice() {
+    if (!pbPractice) return;
+    if (pbPractice.el.parentNode) pbPractice.el.parentNode.removeChild(pbPractice.el);
+    pbPractice.btn.textContent = t("pbPractise");
+    pbPractice.btn.classList.remove("is-on");
+    pbPractice = null;
+  }
+  function startPbPractice(raw, info, btn) {
+    const same = pbPractice && pbPractice.raw === raw;
+    stopPbPractice();
+    if (same) return;
+    const el = document.createElement("div");
+    el.className = "hell-pb-practice";
+    info.appendChild(el);
+    btn.textContent = t("pbStop");
+    btn.classList.add("is-on");
+    pbPractice = { raw: raw, typed: "", el: el, btn: btn, tip: "", miss: false, done: false };
+    drawPbPractice();
+  }
+  function drawPbPractice() {
+    const P = pbPractice;
+    if (!P) return;
+    const kana = isKanaLine(P.raw);
+    let line;
+    if (kana) {
+      const sp = kanaSplit(lineOf(P.raw, hero.name), P.typed);
+      line = "<span class=\"is-done\">" + escPb(sp.done) + "</span><span class=\"is-pending\">" + escPb(sp.pending) + "</span>" +
+        "<span class=\"is-next" + (P.miss ? " is-miss" : "") + "\">" + escPb(sp.next) + "</span>" + escPb(sp.rest);
+    } else {
+      const shown = displayOf(P.raw, hero.name);
+      const pre = displayPrefix(shown, P.typed);
+      line = "<span class=\"is-done\">" + escPb(pre) + "</span>" + escPb(shown.slice(pre.length));
+    }
+    let html = "<span class=\"hell-pb-pline\">" + line + "</span>";
+    const romaji = kana ? romajiOf(P.raw) : "";
+    if (romaji) {
+      const done = P.typed ? romajiDoneIn(romaji, P.raw, P.typed) : "";
+      const ok = done && romaji.indexOf(done) === 0;
+      html += "<span class=\"hell-pb-proma\"><span class=\"is-done\">" + escPb(ok ? done : "") + "</span>" + escPb(ok ? romaji.slice(done.length) : romaji) + "</span>";
+    }
+    html += "<span class=\"hell-pb-pnote\">" + escPb(P.done ? t("pbPracDone") : P.tip || t("pbPracHelp")) + "</span>";
+    P.el.innerHTML = html;
+  }
+  window.addEventListener("keydown", function (e) {
+    const P = pbPractice;
+    if (!P) return;
+    // The phrasebook closed (or was rebuilt): the keys belong to the game again.
+    if (!P.el.isConnected || !P.el.offsetParent) { stopPbPractice(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); stopPbPractice(); return; }
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    const kana = isKanaLine(P.raw);
+    const o = { raw: P.raw, goal: lineGoal(P.raw, hero.name) };
+    if (e.key === "Backspace") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      P.typed = P.typed.slice(0, -1);
+      P.done = false;
+      P.miss = false;
+      drawPbPractice();
+      return;
+    }
+    if (e.key.length !== 1 || !/[a-zA-Z' -]/.test(e.key)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (P.done) {
+      // Done: the next letter starts the line again.
+      P.typed = "";
+      P.done = false;
+      P.tip = "";
+    }
+    let ch = e.key.toLowerCase();
+    if (kana && ch === " ") return;
+    if (!kana && ch === "-") ch = " ";
+    const next = P.typed + ch;
+    if (!goalOk(o, next)) {
+      sfx.miss();
+      P.miss = true;
+      const key = kana ? ROMAJI.slipTip(lineOf(P.raw, hero.name), P.typed, ch) : "";
+      if (key) P.tip = t(key);
+      drawPbPractice();
+      return;
+    }
+    P.typed = next;
+    P.miss = false;
+    if (goalDone(o, next)) P.done = true;
+    drawPbPractice();
+  }, true);
+
   // The kanji words met so far (study=ja): reading, meaning and how far the furigana has faded.
   function fillKanjiList(box) {
     const met = (DATA_JA && DATA_JA.kanji || []).filter(function (k) {
