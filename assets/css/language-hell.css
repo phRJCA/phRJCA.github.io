@@ -4016,3 +4016,41 @@
     display: none;
   }
 }
+
+/* Twin Trouble, kanji words: the reading in kana, and smaller type for two- and three-kanji words. */
+.hell-kg-ask.is-reading {
+  font: 600 2rem/1.2 "Noto Sans JP", sans-serif;
+  letter-spacing: 0;
+}
+
+.hell-kg-choices.is-word .hell-kg-kana {
+  font-size: 2.6rem;
+}
+
+.hell-kg-choices.is-word3 .hell-kg-kana {
+  font-size: 2rem;
+}
+
+.hell-kg-choices.is-word .hell-kg-kana,
+.hell-kg-choices.is-word3 .hell-kg-kana {
+  white-space: nowrap;
+}
+
+@media (max-width: 380px) {
+  .hell-kg-choices.is-three.is-word .hell-kg-kana {
+    font-size: 1.9rem;
+  }
+
+  .hell-kg-choices.is-three.is-word3 .hell-kg-choice {
+    padding: 0.4rem 0.2rem;
+  }
+
+  .hell-kg-choices.is-three.is-word3 .hell-kg-kana {
+    font-size: 1.2rem;
+  }
+
+  .hell-kg-choices.is-three.is-word .hell-kg-romaji,
+  .hell-kg-choices.is-three.is-word3 .hell-kg-romaji {
+    font-size: 0.7rem;
+  }
+}
