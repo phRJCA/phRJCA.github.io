@@ -1160,6 +1160,14 @@
   // First meeting. Combined kana (きゃ) show how they are built; katakana point back to the
   // hiragana with the same sound, which the player already knows.
   function introText(u, info) {
+    return joinText(introBase(u, info), lookTip(u));
+  }
+  // A look-alike the player has already met (ツ after シ, ね after ぬ): one short warning.
+  function lookTip(u) {
+    const o = (LOOK[u] || []).filter(function (x) { const s = peek(x); return UNIT[x] && s && s.s; })[0];
+    return o ? t("kanaLookLike", { o: o, r: UNIT[o].romaji }) : "";
+  }
+  function introBase(u, info) {
     const vars = { r: info.romaji, k: info.romaji };
     if (u.length === 2) {
       vars.a = u.charAt(0);
