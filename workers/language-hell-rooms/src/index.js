@@ -1,0 +1,161 @@
+// Language Hell party rooms: a tiny relay for the kana school's party games.
+// One Durable Object per room code. Players connect with a WebSocket to /room/CODE?name=...&host=1
+// (host=1 opens a new room; without it the room must already exist). The server only keeps the
+// roster and relays a few small messages; every player runs the game in their own browser.
+//
+// Client -> server: { t: "pick", game }        host: the game picked in the menu (shown to the others)
+//                   { t: "start", game, opts, order } host: everyone starts this game now
+//                   { t: "lobby" }              host: everyone back to the room's menu
+//                   { t: "score", n }           my live score
+//                   { t: "done", n }            my final score
+// Server -> client: { t: "roster", you, host, game, players: [{ id, name, n, done }] }
+//                   { t: "start", game, opts, order, at } / { t: "lobby" }
+//                   { t: "score", id, n } / { t: "done", id, n }
+//                   { t: "error", code }        then the socket closes: "full", "taken", "missing", "bad"
+
+const MAX_PLAYERS = 8;
+const MAX_MSG = 2048;
+const CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
+const GAMES = ["rain", "twins", "pairs", "tiles", "party"];
+
+function cleanName(s) {
+  const n = String(s || "").replace(/[^A-Za-z0-9 ]/g, "").replace(/\s+/g, " ").trim().slice(0, 12);
+  return n || "Player";
+}
+
+// Only the options the games read, with known values (nothing free-form is relayed).
+function cleanOpts(o) {
+  o = o && typeof o === "object" ? o : {};
+  const pick = (v, list, d) => (list.indexOf(v) >= 0 ? v : d);
+  return {
+    script: pick(o.script, ["hira", "kata", "both"], "hira"),
+    all: !!o.all,
+    ear: false,
+    mode: pick(o.mode, ["romaji", "kata", "kanji"], "romaji"),
+    words: pick(o.words, ["kana", "kanji"], "kana"),
+    twins: pick(o.twins, ["kana", "kanji"], "kana"),
+    party: pick(o.party, ["kana", "kanji"], "kana")
+  };
+}
+
+function cleanOrder(a) {
+  return Array.isArray(a) ? a.filter((g) => GAMES.indexOf(g) >= 0 && g !== "party").slice(0, 8) : [];
+}
+
+export class Room {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+
+  players() {
+    return this.state.getWebSockets().map((ws) => ({ ws, p: ws.deserializeAttachment() || {} })).filter((x) => x.p.id);
+  }
+
+  hostId(list) {
+    list = list || this.players();
+    let best = null;
+    list.forEach((x) => { if (!best || x.p.joined < best.p.joined) best = x; });
+    return best ? best.p.id : "";
+  }
+
+  send(ws, msg) {
+    try { ws.send(JSON.stringify(msg)); } catch (err) { /* closed */ }
+  }
+
+  broadcast(msg) {
+    this.players().forEach((x) => this.send(x.ws, msg));
+  }
+
+  async roster() {
+    const list = this.players();
+    const host = this.hostId(list);
+    const game = (await this.state.storage.get("game")) || "rain";
+    const players = list.sort((a, b) => a.p.joined - b.p.joined).map((x) => ({ id: x.p.id, name: x.p.name, n: x.p.n | 0, done: !!x.p.done }));
+    list.forEach((x) => this.send(x.ws, { t: "roster", you: x.p.id, host, game, players }));
+  }
+
+  async fetch(req) {
+    if (req.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
+    const url = new URL(req.url);
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    const list = this.players();
+    const wantsHost = url.searchParams.get("host") === "1";
+    let err = "";
+    if (wantsHost && list.length) err = "taken";
+    else if (!wantsHost && !list.length) err = "missing";
+    else if (list.length >= MAX_PLAYERS) err = "full";
+    if (err) {
+      server.accept();
+      this.send(server, { t: "error", code: err });
+      server.close(4000, err);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    if (wantsHost) await this.state.storage.put("game", "rain");
+    this.state.acceptWebSocket(server);
+    server.serializeAttachment({ id: crypto.randomUUID().slice(0, 8), name: cleanName(url.searchParams.get("name")), joined: Date.now(), n: 0, done: false });
+    await this.roster();
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, raw) {
+    if (typeof raw !== "string" || raw.length > MAX_MSG) return;
+    let m;
+    try { m = JSON.parse(raw); } catch (err) { return; }
+    if (!m || typeof m.t !== "string") return;
+    const p = ws.deserializeAttachment() || {};
+    if (!p.id) return;
+    const isHost = this.hostId() === p.id;
+    if (m.t === "score" || m.t === "done") {
+      const n = Math.max(0, Math.min(1e6, Math.floor(+m.n || 0)));
+      p.n = n;
+      if (m.t === "done") p.done = true;
+      ws.serializeAttachment(p);
+      this.broadcast({ t: m.t, id: p.id, n });
+      return;
+    }
+    if (!isHost) return;
+    if (m.t === "pick" && GAMES.indexOf(m.game) >= 0) {
+      await this.state.storage.put("game", m.game);
+      await this.roster();
+    } else if (m.t === "start" && GAMES.indexOf(m.game) >= 0) {
+      await this.state.storage.put("game", m.game);
+      this.players().forEach((x) => { x.p.n = 0; x.p.done = false; x.ws.serializeAttachment(x.p); });
+      await this.roster();
+      this.broadcast({ t: "start", game: m.game, opts: cleanOpts(m.opts), order: cleanOrder(m.order), at: Date.now() });
+    } else if (m.t === "lobby") {
+      this.players().forEach((x) => { x.p.n = 0; x.p.done = false; x.ws.serializeAttachment(x.p); });
+      this.broadcast({ t: "lobby" });
+      await this.roster();
+    }
+  }
+
+  async webSocketClose(ws) {
+    try { ws.close(1000, "bye"); } catch (err) { /* already closed */ }
+    try { ws.serializeAttachment({}); } catch (err) { /* gone */ }
+    if (this.players().length) await this.roster();
+    else await this.state.storage.deleteAll();
+  }
+
+  async webSocketError(ws) {
+    await this.webSocketClose(ws);
+  }
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    const m = url.pathname.match(/^\/room\/([A-Za-z0-9]+)$/);
+    if (!m) return new Response("Language Hell rooms", { status: url.pathname === "/" ? 200 : 404 });
+    const code = m[1].toUpperCase();
+    if (!CODE_RE.test(code)) return new Response("Bad room code", { status: 400 });
+    // Browsers only: a page on an allowed origin (the site, or a local preview).
+    const origin = req.headers.get("Origin") || "";
+    const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (allowed.length && allowed.indexOf(origin) < 0) return new Response("Origin not allowed", { status: 403 });
+    const id = env.ROOMS.idFromName(code);
+    return env.ROOMS.get(id).fetch(req);
+  }
+};

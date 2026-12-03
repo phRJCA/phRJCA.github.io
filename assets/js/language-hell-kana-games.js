@@ -11,6 +11,8 @@
 // reading, from the kanji words the player has learned at the school or met in the dungeon.
 // Party: every game that has enough kana, 30 seconds each in a random order, one running total, a
 // card between rounds and a bronze, silver or gold medal at the end.
+// Rooms (language-hell-kana-mp.js): a player hosts a room, friends join with its code, the host
+// starts a game for everyone and each plays it on their own screen, with the room's scores beside.
 // The pool and scoring helpers run without a page (tools/language-hell-check.mjs loads this
 // file in node); the panel is built only when the school calls attach().
 (function () {
@@ -65,8 +67,22 @@
   let result = null;
   // A party in progress: { order, i, total, rounds: [{ id, score }], credited, between, timer }.
   let party = null;
+  // Rooms: a room game counting down ({ game, n, timer }), the live score strip, the result's room
+  // board, the score sender, the host's party order, and a note when this player's pool was too small.
+  let countdown = null;
+  let liveEl = null;
+  let boardEl = null;
+  let liveTimer = 0;
+  let roomOrder = [];
+  let roomNote = "";
 
   function K() { return window.LANGUAGE_HELL_KANA; }
+  // The room module, when rooms are on (a relay address is set).
+  function MP() {
+    const m = typeof window !== "undefined" ? window.LANGUAGE_HELL_KANA_MP : null;
+    return m && m.available() ? m : null;
+  }
+  function inRoom() { const m = MP(); return !!(m && m.inRoom()); }
   function R() { return window.LANGUAGE_HELL_ROMAJI; }
   function t(key, vars) { return host && host.t ? host.t(key, vars) : key; }
   function now() { return typeof performance !== "undefined" ? performance.now() : Date.now(); }
@@ -434,7 +450,8 @@
       return;
     }
     root.innerHTML = "";
-    if (party && party.between) renderBetween();
+    if (countdown) renderCountdown();
+    else if (party && party.between) renderBetween();
     else if (result && result.party) renderPartyResult();
     else if (result) renderResult();
     else renderMenu();
@@ -494,8 +511,20 @@
 
   function renderMenu() {
     if (!opts.script) opts.script = defaultScript();
+    const mp = MP();
+    if (mp && mp.state() !== "off") {
+      root.appendChild(roomBar());
+      // In a room only the host picks and starts; the others wait for the start.
+      if (!mp.isHost()) {
+        renderWaiting();
+        return;
+      }
+    }
     const box = el("div", "hell-kg-menu");
-    box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.concat(["party"]).map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) { opts.game = v; }));
+    box.appendChild(radios(t("kgPick"), "data-kg-game", GAMES.concat(["party"]).map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) {
+      opts.game = v;
+      if (inRoom()) MP().pick(v);
+    }));
     const kanjiTwins = opts.all || twinKanjiPool(false).length >= TWIN_KANJI_MIN;
     if (opts.twins === "kanji" && !kanjiTwins) opts.twins = "kana";
     const howKey = opts.game === "twins" && opts.twins === "kanji" ? "kgTwinsKanjiHow" : { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", party: "kgPartyHow" }[opts.game] || "kgRainHow";
@@ -544,17 +573,18 @@
       (few ? t("kgFew", { n: min }) : t("kgPool", { n: n }))));
     const b = best(opts.game);
     if (b) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
-    const go = button("quiz-btn primary hell-kg-go", t("kgStart"), start);
+    const go = button("quiz-btn primary hell-kg-go", t(inRoom() ? "kgMpStartAll" : "kgStart"), play);
     go.disabled = few;
     box.appendChild(go);
     root.appendChild(box);
+    if (MP() && MP().state() === "off") root.appendChild(friendsBox());
   }
 
   function renderResult() {
     const r = result;
     const box = el("div", "hell-kg-menu hell-kg-result");
     box.setAttribute("role", "status");
-    box.appendChild(el("h3", "hell-kg-name", t(r.why === "time" ? "kgEndTime" : "kgEndLives")));
+    box.appendChild(el("h3", "hell-kg-name", t(r.why === "time" ? "kgEndTime" : r.why === "stop" ? "kgMpStopped" : "kgEndLives")));
     box.appendChild(el("p", "hell-kg-how", gameName(r.game)));
     box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
@@ -573,15 +603,7 @@
       box.appendChild(p);
     }
     if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
-    const row = el("div", "hell-kg-actions");
-    const again = button("quiz-btn primary", t("kgAgain"), start);
-    row.appendChild(again);
-    row.appendChild(button("quiz-btn", t("back"), function () {
-      result = null;
-      render();
-      focusFirst();
-    }));
-    box.appendChild(row);
+    const again = resultActions(box);
     root.appendChild(box);
     setTimeout(function () { if (again.isConnected) again.focus({ preventScroll: true }); }, 0);
   }
@@ -596,7 +618,7 @@
   }
 
   function focusFirst() {
-    const b = root && (root.querySelector(".hell-kg-go:not([disabled])") || root.querySelector(".hell-kg-cb-all input"));
+    const b = root && (root.querySelector(".hell-kg-go:not([disabled])") || root.querySelector(".hell-kg-cb-all input") || root.querySelector(".hell-kg-leave"));
     if (!b) return;
     b.focus({ preventScroll: true });
     // A tall menu on a small phone (Pair Up's extra row): scroll the school body, not the page, to Start.
@@ -640,14 +662,17 @@
     }
     const old = best(id);
     const newBest = why !== "stop" && setBest(id, g.score);
-    result = why === "stop" ? null : {
+    // In a room a stopped round still ends with the room's scores (and counts what was scored).
+    const room = inRoom();
+    if (room) roomDone(g.score);
+    result = why === "stop" && !room ? null : {
       game: id, why: why, score: g.score, right: g.right, top: g.top, best: old, newBest: newBest && old > 0,
-      landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0
+      landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0, room: room
     };
     game = null;
     els = null;
     render();
-    if (why === "stop") focusFirst();
+    if (!result) focusFirst();
   }
 
   // --- Kana Rain --------------------------------------------------------------
@@ -1663,21 +1688,24 @@
     box.appendChild(el("p", "hell-kg-best", t("kgPartyMedals", { b: MEDAL.bronze * n, s: MEDAL.silver * n, g: MEDAL.gold * n })));
     const b = best(partyId(kanji));
     if (b) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
-    const go = button("quiz-btn primary hell-kg-go", t("kgStart"), start);
+    const go = button("quiz-btn primary hell-kg-go", t(inRoom() ? "kgMpStartAll" : "kgStart"), play);
     go.disabled = few;
     box.appendChild(go);
     root.appendChild(box);
+    if (MP() && MP().state() === "off") root.appendChild(friendsBox());
   }
 
   // The kanji-word party keeps its own best.
   function partyId(kanji) { return kanji ? "partyKanji" : "party"; }
 
-  function startParty() {
+  function startParty(order) {
     const kanji = opts.party === "kanji";
     const list = partyGames(opts.script, opts.all, kanji);
     if (list.length < 2) return;
     stop();
-    party = { order: shuffle(list), i: -1, total: 0, rounds: [], credited: 0, between: false, timer: 0, kanji: kanji };
+    // A room party plays the host's order (the games this player can play of it).
+    const mine = order && order.length ? order.filter(function (g) { return list.indexOf(g) >= 0; }) : [];
+    party = { order: mine.length >= 2 ? mine : shuffle(list), i: -1, total: 0, rounds: [], credited: 0, between: false, timer: 0, kanji: kanji };
     nextRound();
   }
 
@@ -1706,9 +1734,14 @@
     // One line on how to play it: a party may be the first time a player meets a game.
     box.appendChild(el("p", "hell-kg-how hell-kg-tip-next", partyTip(p.order[p.i], p.kanji)));
     box.appendChild(el("p", "hell-kg-big-score", t("kgPartyTotal", { n: p.total })));
+    if (inRoom()) {
+      liveEl = el("div", "hell-kg-live");
+      box.appendChild(liveEl);
+    }
     const go = button("quiz-btn primary hell-kg-go", t("kgPartyGo"), startRound);
     box.appendChild(go);
     root.appendChild(box);
+    drawBoard(liveEl, true);
     setTimeout(function () { if (go.isConnected) go.focus({ preventScroll: true }); }, 0);
   }
 
@@ -1729,6 +1762,7 @@
     else startRain();
     // A game with too few kana left would not start: skip it.
     if (!game) nextRound();
+    else addLive();
   }
 
   function endParty() {
@@ -1737,9 +1771,11 @@
     const old = best(partyId(p.kanji));
     const newBest = setBest(partyId(p.kanji), p.total);
     party = null;
+    const room = inRoom();
+    if (room) roomDone(p.total);
     result = {
       party: true, game: "party", total: p.total, rounds: p.rounds, medal: medal, rmax: p.order.length,
-      best: old, newBest: newBest && old > 0, credited: p.credited
+      best: old, newBest: newBest && old > 0, credited: p.credited, room: room
     };
     render();
   }
@@ -1747,6 +1783,7 @@
   // Escape or Stop in a party: back to the menu, nothing saved.
   function quitParty() {
     if (party) clearTimeout(party.timer);
+    if (party && inRoom()) roomDone(party.total);
     party = null;
     result = null;
     render();
@@ -1767,17 +1804,291 @@
     r.rounds.forEach(function (x) { ul.appendChild(el("li", "", t("kgPartyLast", { g: gameName(x.id), n: x.score }))); });
     box.appendChild(ul);
     if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
+    const again = resultActions(box);
+    root.appendChild(box);
+    setTimeout(function () { if (again.isConnected) again.focus({ preventScroll: true }); }, 0);
+  }
+
+  // --- Rooms (play with friends) -------------------------------------------------
+  // Start: in a room the host starts the game for everyone (the start comes back to the host too).
+  function play() {
+    if (inRoom()) {
+      if (!MP().isHost()) return;
+      const order = opts.game === "party" ? shuffle(partyGames(opts.script, opts.all, opts.party === "kanji")) : [];
+      MP().start(opts.game, { script: opts.script, all: opts.all, mode: opts.mode, words: opts.words, twins: opts.twins, party: opts.party }, order);
+      return;
+    }
+    start();
+  }
+
+  // Enough kana for the current options (as the menu's Start checks).
+  function poolOk() {
+    const g = opts.game;
+    if (g === "party") return partyGames(opts.script, opts.all, opts.party === "kanji").length >= 2;
+    if (g === "pairs") return pairsPool(opts.mode, opts.script, opts.all).length >= PAIRS_MIN;
+    if (g === "tiles") return tilesPool(opts.script, opts.all, opts.words).length >= TILES_MIN;
+    if (g === "twins" && opts.twins === "kanji") return twinKanjiPool(opts.all).length >= TWIN_KANJI_MIN;
+    return pool(opts.script, opts.all).length >= MIN_POOL;
+  }
+
+  // The host started a game: everyone takes the host's options and counts down 3, 2, 1.
+  function roomBegin(m) {
+    if (!root) return;
+    const kana = K();
+    // The school is closed: this player sits the game out.
+    if (kana && kana.isOpen && !kana.isOpen()) return;
+    if (root.hidden) {
+      const tab = document.querySelector('[data-kana-tab="games"]');
+      if (tab) tab.click();
+    }
+    cancelCountdown();
+    if (party) clearTimeout(party.timer);
+    party = null;
+    stop();
+    result = null;
+    const o = m.opts || {};
+    Object.keys(o).forEach(function (k) { if (k in opts) opts[k] = o[k]; });
+    opts.ear = false;
+    opts.game = m.game;
+    roomOrder = Array.isArray(m.order) ? m.order : [];
+    roomNote = "";
+    if (!poolOk()) {
+      // Too few kana learned for the host's game: this player gets every kana for it.
+      opts.all = true;
+      roomNote = "kgMpAllOn";
+    }
+    const c = { game: m.game, n: 3, timer: 0 };
+    countdown = c;
+    c.timer = setInterval(function () {
+      if (countdown !== c) return;
+      c.n -= 1;
+      if (c.n > 0) {
+        render();
+        return;
+      }
+      cancelCountdown();
+      if (opts.game === "party") startParty(roomOrder);
+      else start();
+      if (game) addLive();
+    }, 1000);
+    render();
+  }
+
+  function cancelCountdown() {
+    if (countdown) clearInterval(countdown.timer);
+    countdown = null;
+  }
+
+  function renderCountdown() {
+    const box = el("div", "hell-kg-menu hell-kg-between");
+    box.setAttribute("role", "status");
+    box.appendChild(el("h3", "hell-kg-name hell-kg-next", gameName(countdown.game)));
+    box.appendChild(el("p", "hell-kg-how", t("kgMpGetReady")));
+    box.appendChild(el("p", "hell-kg-big-score hell-kg-count", String(countdown.n)));
+    if (roomNote) box.appendChild(el("p", "hell-kg-pool", t(roomNote)));
+    root.appendChild(box);
+  }
+
+  // The room's scores at the top of a round in play; this player's score goes out as it changes.
+  function addLive() {
+    if (!inRoom() || !root) return;
+    liveEl = el("div", "hell-kg-live");
+    root.insertBefore(liveEl, root.firstChild);
+    drawBoard(liveEl, true);
+    startScores();
+  }
+  function startScores() {
+    clearInterval(liveTimer);
+    liveTimer = setInterval(function () {
+      if (!inRoom() || (!game && !party)) {
+        clearInterval(liveTimer);
+        return;
+      }
+      MP().score((party ? party.total : 0) + (game ? game.score : 0));
+    }, 250);
+  }
+
+  function roomDone(n) {
+    clearInterval(liveTimer);
+    if (inRoom()) MP().done(n);
+  }
+
+  // Players by score. live: one compact line for a round in play; else a list with who still plays.
+  function drawBoard(box, live) {
+    const mp = MP();
+    if (!box || !box.isConnected || !mp) return;
+    const r = mp.room();
+    box.innerHTML = "";
+    const list = r.players.slice().sort(function (a, b) { return (b.n | 0) - (a.n | 0); });
+    const ol = el("ol", "hell-kg-board" + (live ? " is-live" : ""));
+    ol.setAttribute("aria-label", t("kgMpBoard"));
+    list.forEach(function (p) {
+      const li = el("li", p.id === r.you ? "is-you" : "");
+      li.appendChild(el("span", "hell-kg-board-name", p.id === r.you ? t("kgMpYouName", { name: p.name }) : p.name));
+      li.appendChild(el("span", "hell-kg-board-n", String(p.n | 0)));
+      if (!live && !p.done) li.appendChild(el("span", "hell-kg-board-still", t("kgMpStill")));
+      ol.appendChild(li);
+    });
+    box.appendChild(ol);
+  }
+
+  // A result's buttons; in a room also the room's scores. Returns the button to focus.
+  function resultActions(box) {
+    const room = !!(result && result.room && inRoom());
+    if (room) {
+      box.appendChild(el("h4", "hell-kg-board-head", t("kgMpBoard")));
+      boardEl = el("div", "hell-kg-roomboard");
+      box.appendChild(boardEl);
+    }
     const row = el("div", "hell-kg-actions");
-    const again = button("quiz-btn primary", t("kgAgain"), start);
-    row.appendChild(again);
-    row.appendChild(button("quiz-btn", t("back"), function () {
+    const back = button("quiz-btn", t(room ? "kgMpToRoom" : "back"), function () {
+      if (room && MP().isHost()) MP().lobby();
       result = null;
       render();
       focusFirst();
-    }));
+    });
+    let first = back;
+    if (room && !MP().isHost()) {
+      // Only the host starts the next game.
+      box.appendChild(el("p", "hell-kg-how", t("kgMpWaitNext", { name: MP().hostName() })));
+    } else {
+      first = button("quiz-btn primary", t("kgAgain"), play);
+      row.appendChild(first);
+    }
+    row.appendChild(back);
     box.appendChild(row);
+    // The board fills in once the box is on the page.
+    if (room) setTimeout(function () { drawBoard(boardEl, false); }, 0);
+    return first;
+  }
+
+  function heroName() {
+    const h = host && host.hero ? host.hero() : null;
+    return h && h.name ? String(h.name) : "";
+  }
+
+  function roomBar() {
+    const mp = MP();
+    const r = mp.room();
+    const bar = el("div", "hell-kg-room");
+    const head = el("p", "hell-kg-room-code");
+    head.appendChild(document.createTextNode(t("kgMpRoom") + " "));
+    head.appendChild(el("b", "", r.code));
+    bar.appendChild(head);
+    if (mp.inRoom()) {
+      const ul = el("ul", "hell-kg-room-players");
+      ul.setAttribute("aria-label", t("kgMpPlayers"));
+      r.players.forEach(function (p) {
+        const tags = [];
+        if (p.id === r.host) tags.push(t("kgMpHostTag"));
+        if (p.id === r.you) tags.push(t("kgMpYou"));
+        ul.appendChild(el("li", p.id === r.you ? "is-you" : "", tags.length ? t("kgMpTagged", { name: p.name, tags: tags.join(t("kgMpSep")) }) : p.name));
+      });
+      bar.appendChild(ul);
+      if (mp.isHost() && r.players.length < 2) bar.appendChild(el("p", "hell-kg-how", t("kgMpShare", { code: r.code })));
+    }
+    bar.appendChild(button("quiz-btn hell-kg-leave", t("kgMpLeave"), function () {
+      MP().leave();
+      render();
+      focusFirst();
+    }));
+    return bar;
+  }
+
+  function renderWaiting() {
+    const mp = MP();
+    const box = el("div", "hell-kg-menu hell-kg-wait");
+    box.setAttribute("role", "status");
+    if (mp.state() === "connecting") {
+      box.appendChild(el("p", "hell-kg-how", t("kgMpConnecting")));
+    } else {
+      box.appendChild(el("h3", "hell-kg-name", gameName(mp.room().game)));
+      box.appendChild(el("p", "hell-kg-how", t("kgMpWait", { name: mp.hostName() })));
+    }
     root.appendChild(box);
-    setTimeout(function () { if (again.isConnected) again.focus({ preventScroll: true }); }, 0);
+  }
+
+  // Under the menu: host a room, or join one with its code.
+  function friendsBox() {
+    const mp = MP();
+    const box = el("div", "hell-kg-mp");
+    box.appendChild(el("h3", "hell-kg-mp-head", t("kgMpHead")));
+    box.appendChild(el("p", "hell-kg-how", t("kgMpHow")));
+    const row = el("div", "hell-kg-mp-row");
+    row.appendChild(button("quiz-btn hell-kg-host", t("kgMpHost"), function () { MP().host(heroName()); }));
+    const inp = el("input", "hell-kana-input hell-kg-code");
+    inp.type = "text";
+    inp.lang = "en";
+    inp.maxLength = 4;
+    inp.autocomplete = "off";
+    inp.setAttribute("autocapitalize", "characters");
+    inp.setAttribute("autocorrect", "off");
+    inp.spellcheck = false;
+    inp.placeholder = t("kgMpCode");
+    inp.setAttribute("aria-label", t("kgMpCode"));
+    const join = button("quiz-btn hell-kg-join", t("kgMpJoin"), function () { MP().join(inp.value, heroName()); });
+    inp.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      e.stopPropagation();
+      join.click();
+    });
+    row.appendChild(inp);
+    row.appendChild(join);
+    box.appendChild(row);
+    const err = mp.error();
+    if (err) {
+      const key = { missing: "kgMpErrMissing", taken: "kgMpErrTaken", full: "kgMpErrFull", bad: "kgMpErrBad", closed: "kgMpErrClosed" }[err] || "kgMpErrNet";
+      const p = el("p", "hell-kg-pool is-few", t(key));
+      p.setAttribute("role", "alert");
+      box.appendChild(p);
+    }
+    return box;
+  }
+
+  // The relay's address (the panel's data-mp-url; with ?debug=1, ?mp= can point at a local one).
+  function roomSetup() {
+    const mp = typeof window !== "undefined" ? window.LANGUAGE_HELL_KANA_MP : null;
+    if (!mp || !root) return;
+    let u = root.getAttribute("data-mp-url") || "";
+    try {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get("debug") === "1" && q.get("mp")) u = q.get("mp");
+    } catch (err) { /* no query */ }
+    mp.configure(u);
+    mp.on({
+      change: function () {
+        if (game || party) {
+          drawBoard(liveEl, true);
+          return;
+        }
+        if (countdown) return;
+        if (result) {
+          drawBoard(boardEl, false);
+          return;
+        }
+        // The menu: keep focus in the panel when it was there (Host and Join go away on joining).
+        const had = !!(root.contains(document.activeElement) || document.activeElement === document.body);
+        render();
+        if (had && !root.hidden) focusFirst();
+      },
+      scores: function () {
+        drawBoard(liveEl, true);
+        drawBoard(boardEl, false);
+      },
+      start: roomBegin,
+      // The host went back to the room: a round in play stops and everyone sees the room's menu.
+      lobby: function () {
+        cancelCountdown();
+        clearInterval(liveTimer);
+        if (party) clearTimeout(party.timer);
+        party = null;
+        stop();
+        result = null;
+        render();
+        if (!root.hidden) focusFirst();
+      }
+    });
   }
 
   // --- School hooks -------------------------------------------------------------
@@ -1785,6 +2096,7 @@
     host = h;
     root = panel;
     if (root) root.addEventListener("keydown", twinKey);
+    roomSetup();
   }
   // The Games tab was opened.
   function show() {
@@ -1806,6 +2118,13 @@
   }
   // Escape: stops a round in play (true: handled, the school stays open).
   function escape() {
+    if (countdown) {
+      // Sit this room game out.
+      cancelCountdown();
+      render();
+      focusFirst();
+      return true;
+    }
     if (game) {
       game.end("stop");
       return true;
@@ -1829,6 +2148,7 @@
     show: show,
     // Leaving the tab or closing the school also ends a party.
     stop: function () {
+      cancelCountdown();
       if (party) clearTimeout(party.timer);
       const had = !!party;
       party = null;

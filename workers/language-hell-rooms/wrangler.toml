@@ -1,0 +1,18 @@
+# Language Hell party rooms (Cloudflare Worker + Durable Object).
+# Deploy: npx wrangler login, then npx wrangler deploy (from this folder). Put the printed
+# https://...workers.dev address, as wss://..., in apps/language-hell/index.html (LANGUAGE_HELL_MP_URL).
+name = "language-hell-rooms"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Pages allowed to open a room (comma separated). Local previews are listed for testing.
+ALLOWED_ORIGINS = "https://phrjca.github.io,http://127.0.0.1:4002,http://localhost:4002,http://127.0.0.1:4011,http://localhost:4011"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
