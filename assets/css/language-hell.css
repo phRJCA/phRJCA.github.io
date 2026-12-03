@@ -3955,3 +3955,22 @@
     scroll-margin-bottom: 3.6rem;
   }
 }
+
+/* Touch screens: every control in the kana games is at least 44 px tall (finger size); a mouse
+   keeps the compact sizes above. The checkbox's whole line is the target. */
+@media (pointer: coarse) {
+  .hell-kana-games button,
+  .hell-kana-games .hell-kg-all {
+    min-height: 44px;
+  }
+
+  .hell-kana-games .hell-kg-all {
+    display: flex;
+    align-items: center;
+  }
+
+  .hell-kana-games .hell-kg-all input {
+    width: 22px;
+    height: 22px;
+  }
+}
