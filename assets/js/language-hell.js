@@ -7142,7 +7142,7 @@
     lantern(1);
   }
 
-  function drawTownBuildingLabel(b) {
+  function drawTownBuildingLabel(b, view) {
     if (!b || b.nosign || b.label === "well") return;
     const wallH = townWallH(b.label);
     const p = screenOf(b.x + b.w / 2, b.y + b.h / 2);
@@ -7150,9 +7150,15 @@
     ctx.textAlign = "center";
     ctx.fillStyle = "#f5e6c8";
     const ty = p.y - (b.label === "cathedral" ? 130 : wallH + 18);
-    ctx.fillText(t(b.label), p.x, ty);
     const tw = ctx.measureText(t(b.label)).width;
-    worldTags.push({ x: p.x - tw / 2 - 2, y: ty - 11, w: tw + 4, h: 14, sign: true });
+    // A sign half off the stage edge read as "Kana Scho": slide it back inside (as NPC names
+    // do) while any of it would show; a building well off screen keeps its sign off screen too.
+    let x = p.x;
+    if (view && x + tw / 2 > view.x && x - tw / 2 < view.x + view.w) {
+      x = Math.max(view.x + tw / 2 + 4, Math.min(view.x + view.w - tw / 2 - 4, x));
+    }
+    ctx.fillText(t(b.label), x, ty);
+    worldTags.push({ x: x - tw / 2 - 2, y: ty - 11, w: tw + 4, h: 14, sign: true });
   }
 
   // NPC name on a dark pill so it reads over grass, roofs and other labels; when the
@@ -7211,6 +7217,24 @@
         else y = r.y + r.h + (near ? 33 : 18) + 3;
       });
     }
+    // Two townspeople standing near each other ("Herbalist" over "Chronicler"): the later
+    // pill steps up above the earlier one.
+    if (hud && hud.pills) {
+      for (let tries = 0; tries < 4; tries += 1) {
+        const hit = hud.pills.filter(function (o) {
+          return x + w / 2 > o.x && x - w / 2 < o.x + o.w && y + 5 > o.y && top() < o.y + o.h;
+        })[0];
+        if (!hit) break;
+        // Above it, unless that runs into the HUD (top info, minimap) or off the top: below it.
+        const up = hit.y - 6;
+        const upTop = up - (y - top());
+        const blocked = upTop < hud.view.y || hud.some(function (r) {
+          return x + w / 2 > r.x && x - w / 2 < r.x + r.w && up + 5 > r.y && upTop < r.y + r.h;
+        });
+        y = blocked ? hit.y + hit.h + (y - top()) + 2 : up;
+      }
+      hud.pills.push({ x: x - w / 2, y: top(), w: w, h: y + 5 - top() });
+    }
     function pill(text, py, color, font) {
       ctx.font = font;
       const pw = ctx.measureText(text).width + 10;
@@ -7227,11 +7251,12 @@
 
   function drawWorldLabels() {
     if (!level) return;
+    const hud = npcHudBoxes();
+    hud.pills = [];
     if (level.dlvl === 0 && level.buildings) {
-      level.buildings.forEach(drawTownBuildingLabel);
+      level.buildings.forEach(function (b) { drawTownBuildingLabel(b, hud.view); });
     }
     if (level.npcs) {
-      const hud = npcHudBoxes();
       level.npcs.forEach(function (n) { drawNpcLabel(n, hud); });
     }
   }
