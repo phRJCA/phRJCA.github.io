@@ -123,7 +123,8 @@
     try { return window.localStorage.getItem(STUDY_KEY) === "ja"; } catch (err) { return false; }
   }
 
-  // hero.kana = { v: 1, u: highest unlocked row, p: { kana: { b: box, d: due ms, k: learned, s: seen, r: right, w: wrong } } }
+  // hero.kana = { v: 1, u: highest unlocked row, p: { kana: { b: box, d: due ms, k: learned, s: seen, r: right, w: wrong } },
+  //   w: { practice word: right answers }, wm: { practice word: misses } (wm since kana-school r20; older saves have none) }
   function data(h) {
     h = h || hero();
     if (!h) return null;
@@ -909,17 +910,28 @@
   // Practice only (no review box moves, so floor locks stay as they are). Practice words keep no
   // miss count (hero.kana.w counts right answers), so the list is kana and kanji words.
   const TROUBLE_MAX = 8;
+  // Items { u, word, w: misses, r: rights }: kana and kanji words from their review state, practice
+  // words from hero.kana.wm / .w (a practice word like て is a word item, apart from the kana て).
+  function troubleItems() {
+    const d = data();
+    const items = ALL.concat(kanjiChars()).map(function (u) {
+      const s = peek(u);
+      return { u: u, word: false, w: s ? s.w | 0 : 0, r: s ? s.r | 0 : 0 };
+    });
+    const wm = d && d.wm && typeof d.wm === "object" ? d.wm : {};
+    const wr = d && d.w && typeof d.w === "object" ? d.w : {};
+    WORDS.forEach(function (x) {
+      if (wm[x[0]] | 0) items.push({ u: x[0], word: true, w: wm[x[0]] | 0, r: wr[x[0]] | 0 });
+    });
+    return items.filter(function (x) { return x.w > 0; })
+      .sort(function (a, b) { return b.w - a.w || b.w / (b.w + b.r) - a.w / (a.w + a.r); })
+      .slice(0, TROUBLE_MAX);
+  }
   function troubleList() {
-    return ALL.concat(kanjiChars()).map(function (u) { return [u, peek(u)]; })
-      .filter(function (x) { return x[1] && (x[1].w | 0) > 0; })
-      .sort(function (a, b) {
-        return (b[1].w | 0) - (a[1].w | 0) ||
-          (b[1].w | 0) / ((b[1].w | 0) + (b[1].r | 0)) - (a[1].w | 0) / ((a[1].w | 0) + (a[1].r | 0));
-      })
-      .slice(0, TROUBLE_MAX).map(function (x) { return x[0]; });
+    return troubleItems().map(function (x) { return x.u; });
   }
   function startTrouble() {
-    const list = troubleList();
+    const list = troubleItems();
     if (!drill || !list.length) return;
     drill.test = null;
     drill.listen = null;
@@ -932,25 +944,31 @@
   }
   function troubleNext() {
     const tr = drill.trouble;
-    return tr.i < tr.list.length ? tr.list[tr.i++] : null;
+    const it = tr.i < tr.list.length ? tr.list[tr.i++] : null;
+    tr.word = !!(it && it.word);
+    return it ? it.u : null;
+  }
+  function troubleSay(u) {
+    return drill.trouble && drill.trouble.word ? playUrl(wordSoundUrl(u)) : play(u);
   }
   function troubleInput(v) {
     const u = drill.cur;
-    const kj = kanjiOf(u);
-    const j = kj ? judgeKanji(kj, v) : judge(u, v);
+    const word = drill.trouble.word;
+    const kj = word ? null : kanjiOf(u);
+    const j = word ? judgeWord(u, v) : kj ? judgeKanji(kj, v) : judge(u, v);
     if (j === "ok") {
       if (!drill.missed) drill.trouble.right += 1;
       drill.state = "right";
       if (host && host.sfx) host.sfx("right");
       render();
-      const said = play(u);
+      const said = troubleSay(u);
       waitNext(900);
       holdForClip(said);
       return;
     }
     if (j !== "no") return;
     drill.typed = v.trim();
-    const key = kj ? slipKey(kj[4], v) : "";
+    const key = word ? slipKey([u], v) : kj ? slipKey(kj[4], v) : "";
     drill.slip = key ? { word: u, key: key } : null;
     els.input.value = "";
     shake();
@@ -958,49 +976,49 @@
     if (!drill.missed) {
       drill.missed = true;
       drill.state = "miss";
-      play(u);
+      troubleSay(u);
     }
     render();
   }
   function renderTrouble() {
     const tr = drill.trouble;
     const u = drill.cur;
-    const kj = kanjiOf(u);
+    const kj = tr.word ? null : kanjiOf(u);
     els.lesson.textContent = t("kanaTroubleHead", { i: tr.i, m: tr.list.length });
     els.big.textContent = u;
-    els.big.classList.toggle("is-word", !!kj);
-    els.big.classList.toggle("is-combo", !kj && u.length > 1);
+    els.big.classList.toggle("is-word", !!kj || tr.word);
+    els.big.classList.toggle("is-combo", !kj && !tr.word && u.length > 1);
     els.big.classList.toggle("is-right", drill.state === "right");
     els.big.classList.toggle("is-wrong", drill.state === "miss");
     els.big.title = t("kanaHear");
     els.big.setAttribute("aria-label", u + " · " + t("kanaHear"));
-    els.meaning.textContent = kj ? meaningOfKanji(kj) : "";
-    const ans = kj ? kanjiAnswer(kj) : altText(u);
-    let hint = t(kj ? "kanjiAsk" : "kanaAsk");
+    els.meaning.textContent = kj ? meaningOfKanji(kj) : tr.word ? meaningOf(u) : "";
+    const ans = tr.word ? wordRomaji(u) : kj ? kanjiAnswer(kj) : altText(u);
+    let hint = t(tr.word ? "kanaWordAsk" : kj ? "kanjiAsk" : "kanaAsk");
     if (drill.state === "right") hint = t("kanaRight", { r: ans });
     else if (drill.missed) {
-      hint = missText(ans, kj ? wordRomaji(kj[4][0]) : UNIT[u].romaji);
+      hint = missText(ans, tr.word ? ans : kj ? wordRomaji(kj[4][0]) : UNIT[u].romaji);
       if (drill.slip && drill.slip.word === u) hint = joinText(hint, t(drill.slip.key));
     }
     els.hint.textContent = hint;
     els.hint.className = "hell-kana-hint" + (drill.state === "right" ? " is-right" : drill.missed ? " is-wrong" : "");
     showBanner();
-    renderDots(tr.list, u);
+    renderDots(tr.list.filter(function (x) { return !x.word; }).map(function (x) { return x.u; }), u);
   }
   // The Chart's trouble block: the list with how often each was missed, and one button to practise it.
   function renderTroubleBlock() {
-    const list = troubleList();
+    const list = troubleItems();
     if (!list.length) return;
     const sec = el("section", "hell-kana-chart-sec hell-kana-trouble");
     sec.appendChild(el("h3", "hell-kana-chart-h", t("kanaTrouble")));
     const row = el("p", "hell-kana-trouble-list");
-    list.forEach(function (u) {
+    list.forEach(function (it) {
       const chip = el("span", "hell-kana-trouble-chip");
-      const k = el("span", "hell-kana-trouble-k", u);
+      const k = el("span", "hell-kana-trouble-k", it.u);
       k.lang = "ja";
       chip.appendChild(k);
-      chip.appendChild(el("span", "hell-kana-trouble-n", " ×" + (peek(u).w | 0)));
-      chip.setAttribute("aria-label", t("kanaTroubleMissed", { k: u, n: peek(u).w | 0 }));
+      chip.appendChild(el("span", "hell-kana-trouble-n", " ×" + it.w));
+      chip.setAttribute("aria-label", t("kanaTroubleMissed", { k: it.u, n: it.w }));
       row.appendChild(chip);
     });
     sec.appendChild(row);
@@ -1226,7 +1244,11 @@
     } else {
       drill.missed = true;
       drill.state = "miss";
+      // One miss per card (later tries only shake), kept for Trouble spots.
+      if (!d.wm || typeof d.wm !== "object") d.wm = {};
+      d.wm[drill.cur] = (d.wm[drill.cur] | 0) + 1;
       if (host && host.sfx) host.sfx("miss");
+      if (host && host.save) host.save();
       render();
       els.input.value = "";
       shake();
