@@ -1308,7 +1308,9 @@
     if (drill.kanji) {
       els.lesson.textContent = t("kanaKanjiHead", { n: knownKanji().length, m: kanjiList().list.length });
     } else {
-      els.lesson.textContent = drill.review ? t("kanaReviewHead") : t("kanaLearning", { row: rowLabel(drill.row) });
+      // Review: how many are still due (the banner saying so fades on a phone); none due = practice.
+      const left = drill.review ? dueList().length : 0;
+      els.lesson.textContent = drill.review ? (left ? t("kanaReviewLeft", { n: left }) : t("kanaReviewHead")) : t("kanaLearning", { row: rowLabel(drill.row) });
     }
     if (!u) {
       // Kanji tab before any kanji's reading is known.
