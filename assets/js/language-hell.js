@@ -4251,7 +4251,8 @@
     });
     return true;
   }
-  // A yes/no card on the talk overlay: the main button (focused, so Enter) and Escape are no.
+  // A yes/no card on the talk overlay. The "no" button gets focus, so Enter and Escape both mean no;
+  // only a deliberate click or Tab to "yes" goes ahead.
   function confirmCard(title, body, yes, no, onYes) {
     showMap = false;
     path = [];
