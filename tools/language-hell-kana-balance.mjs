@@ -5,7 +5,9 @@
 // It reads the game's numbers (LANGUAGE_HELL_KANA_GAMES.TUNE and its speed helpers), so after a
 // change to them, run it and compare: a 30 s round of each game should score about the same for
 // each bot, the beginner should usually reach bronze, the average bot silver about half the time.
-// Overrides for trying numbers: OV='{"RAIN_PTS":6}', FALL=8000, SPAWN=2600 (env).
+// The kanji modes and the kanji party run with bots that know 5 / 14 / all kanji words.
+// Overrides for trying numbers: OV='{"RAIN_PTS":6}', FALL=8000, SPAWN=2600, KMS=5500,2200,120
+// (Twin Trouble kanji bar: start, floor, step), ONLY=kanji (one group) (env).
 // Not a pass/fail check: the bots' timings were checked against bots playing the real page.
 import fs from "node:fs";
 import path from "node:path";
@@ -22,6 +24,7 @@ for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell
 const K = window.LANGUAGE_HELL_KANA;
 const G = window.LANGUAGE_HELL_KANA_GAMES;
 const T = Object.assign({}, G.TUNE, JSON.parse(process.env.OV || "{}"));
+if (process.env.KMS) { const [base, floor, step] = process.env.KMS.split(",").map(Number); G.twinKanjiMs = (s) => Math.max(floor, base - step * s); }
 if (process.env.FALL) G.fallMs = (s) => Number(process.env.FALL) / (1 + 0.07 * Math.min(s, 30));
 if (process.env.SPAWN) G.spawnMs = (s) => Number(process.env.SPAWN) / (1 + 0.08 * Math.min(s, 30));
 const TRIALS = Number(process.argv[2]) || 300;
@@ -33,6 +36,12 @@ const BOTS = {
   average: { known: hira.slice(0, 46), read: 750, key: 170, err: 0.06, twin: 1300, twinErr: 0.08, peek: 0.35, mem: 0.7, flip: 650, think: 1500, tile: 650, tileErr: 0.05 },
   fast: { known: both, read: 380, key: 110, err: 0.025, twin: 750, twinErr: 0.03, peek: 0.6, mem: 0.92, flip: 380, think: 800, tile: 330, tileErr: 0.02 }
 };
+// Kanji modes: words known (first of the school's list), time to answer a kanji question (twin),
+// to read a kanji card when flipped (kread, on top of flip), to recall a kanji word's reading (kthink).
+const kanjiAll = K.kanjiList().map((e) => e[0]);
+Object.assign(BOTS.beginner, { kanji: kanjiAll.slice(0, 5), ktwin: 2800, ktwinErr: 0.2, kread: 500, kthink: 3400 });
+Object.assign(BOTS.average, { kanji: kanjiAll.slice(0, 14), ktwin: 1600, ktwinErr: 0.1, kread: 250, kthink: 2000 });
+Object.assign(BOTS.fast, { kanji: kanjiAll, ktwin: 900, ktwinErr: 0.04, kread: 100, kthink: 1000 });
 const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
@@ -67,16 +76,17 @@ function rain(b, ms) {
   return { score, right, ended: lives <= 0 ? "lives" : "time", t };
 }
 
-function twins(b, ms) {
+function twins(b, ms, kanji) {
   let t = 0, end = ms, streak = 0, score = 0, right = 0;
+  const pts = kanji ? T.TWIN_KANJI_PTS : T.TWIN_PTS;
   while (t < end) {
     const n = G.twinCount(streak);
-    const limit = G.twinMs(streak);
-    const take = jit(b.twin) * (n > 2 ? 1.15 : 1);
-    const ok = take <= limit && Math.random() > b.twinErr * (n > 2 ? 1.4 : 1);
+    const limit = kanji ? G.twinKanjiMs(streak) : G.twinMs(streak);
+    const take = jit(kanji ? b.ktwin : b.twin) * (n > 2 ? 1.15 : 1);
+    const ok = take <= limit && Math.random() > (kanji ? b.ktwinErr : b.twinErr) * (n > 2 ? 1.4 : 1);
     if (ok) {
       t += take; if (t >= end) break;
-      streak += 1; right += 1; score += T.TWIN_PTS * mult(streak); t += 260;
+      streak += 1; right += 1; score += pts * mult(streak); t += 260;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
       streak = 0; end -= T.TWIN_PENALTY; t += 1100;
@@ -85,12 +95,15 @@ function twins(b, ms) {
   return { score, right };
 }
 
-function pairs(b, ms) {
+function pairs(b, ms, kanji) {
   let t = 0, streak = 0, score = 0, right = 0, board = 0;
+  // A kanji board has as many pairs as words known (up to PAIRS_N), and each card takes reading.
+  const nPairs = kanji ? Math.min(T.PAIRS_N, b.kanji.length) : T.PAIRS_N;
+  const flip = kanji ? b.flip + b.kread : b.flip;
   while (t < ms) {
-    // 6 pairs, 12 cards: positions 0..11, pair id = floor(i / 2) after a shuffle (ids only matter).
+    // Pairs of cards at shuffled positions (ids only matter).
     const ids = [];
-    for (let i = 0; i < T.PAIRS_N; i += 1) ids.push(i, i);
+    for (let i = 0; i < nPairs; i += 1) ids.push(i, i);
     ids.sort(() => Math.random() - 0.5);
     const peek = G.pairsPeekMs(board);
     t += peek;
@@ -99,7 +112,7 @@ function pairs(b, ms) {
     ids.forEach((id, i) => { if (Math.random() < peekP) know.set(i, id); });
     const done = new Set();
     while (done.size < ids.length && t < ms) {
-      const open = (i) => { t += jit(b.flip); return ids[i]; };
+      const open = (i) => { t += jit(flip); return ids[i]; };
       // A known pair: flip both.
       let pair = null;
       for (const [i, id] of know) {
@@ -124,7 +137,7 @@ function pairs(b, ms) {
       if (t >= ms) break;
       if (ids[a] === ids[c]) {
         done.add(a); done.add(c); know.delete(a); know.delete(c);
-        streak += 1; right += 1; score += T.PAIR_PTS * mult(streak);
+        streak += 1; right += 1; score += (kanji ? T.PAIR_KANJI_PTS : T.PAIR_PTS) * mult(streak);
       } else {
         streak = 0;
         if (Math.random() < b.mem) know.set(a, ids[a]);
@@ -137,20 +150,20 @@ function pairs(b, ms) {
   return { score, right, boards: board };
 }
 
-function tiles(b, ms, words) {
+function tiles(b, ms, words, kanji) {
   let t = 0, streak = 0, score = 0, right = 0;
   while (t < ms) {
     const w = pick(words);
     const toks = K.tokens(w[0]);
     const decoys = G.tilesDecoys(streak);
-    t += jit(b.think) * (1 + 0.15 * decoys);
+    t += jit(kanji ? b.kthink : b.think) * (1 + 0.15 * decoys);
     let misses = 0;
     for (const tk of toks) {
       t += jit(b.tile) + K.romajiOf(tk).length * jit(b.key);
       if (Math.random() < b.tileErr * (1 + 0.5 * decoys)) { misses += 1; streak = 0; t += 700; }
     }
     if (t >= ms) break;
-    streak += 1; right += 1; score += (T.TILE_PTS + T.TILE_PER * toks.length) * mult(streak);
+    streak += 1; right += 1; score += (kanji ? T.TILE_KANJI_PTS + T.TILE_KANJI_PER * toks.length : T.TILE_PTS + T.TILE_PER * toks.length) * mult(streak);
     t += b === BOTS.fast ? 200 : 650;
   }
   return { score, right };
@@ -159,12 +172,25 @@ function tiles(b, ms, words) {
 const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
 const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
 
+const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS };
+const sets = [];
 for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
   const games = { rain: (ms) => rain(b, ms), twins: (ms) => twins(b, ms), pairs: (ms) => pairs(b, ms) };
   if (words.length >= 3) games.tiles = (ms) => tiles(b, ms, words);
-  const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS };
-  console.log(`\n${name}: ${b.known.length} kana, ${words.length} tile words   [p10 med p90]`);
+  sets.push([`${name}: ${b.known.length} kana, ${words.length} tile words`, games]);
+}
+for (const [name, b] of Object.entries(BOTS)) {
+  // The kanji modes and the kanji party, with the words this bot knows.
+  const words = G.tilesPool("", true, "kanji").filter((w) => b.kanji.includes(w[3]));
+  const games = { twins: (ms) => twins(b, ms, true), pairs: (ms) => pairs(b, ms, true) };
+  if (words.length >= 3) games.tiles = (ms) => tiles(b, ms, words, true);
+  sets.push([`kanji ${name}: ${b.kanji.length} words, ${words.length} tile words`, games]);
+}
+const only = process.env.ONLY || "";
+for (const [title, games] of sets) {
+  if (only && !title.startsWith(only)) continue;
+  console.log(`\n${title}   [p10 med p90]`);
   const party = [];
   const per = {};
   for (const g of Object.keys(games)) {

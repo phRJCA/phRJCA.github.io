@@ -50,6 +50,11 @@
   const PAIRS_CLEAR = 50;
   const TILE_PTS = 20;
   const TILE_PER = 4;
+  // The kanji modes (balanced the same way, with bots that know 5 / 14 / all kanji words).
+  const TWIN_KANJI_PTS = 14;
+  const PAIR_KANJI_PTS = 15;
+  const TILE_KANJI_PTS = 28;
+  const TILE_KANJI_PER = 5;
 
   let host = null;
   let root = null;
@@ -196,6 +201,8 @@
   }
   // Time for one question, and how many choices, by streak.
   function twinMs(streak) { return Math.max(1600, 4500 - 120 * streak); }
+  // Kanji words take longer to read: the bar starts longer and never gets as short.
+  function twinKanjiMs(streak) { return Math.max(2200, 5500 - 120 * streak); }
   function twinCount(streak) { return streak >= 8 ? 3 : 2; }
 
   // Twin Trouble, kanji words: a reading (しごと) and 2-3 known kanji words to pick from. The wrong
@@ -979,7 +986,7 @@
     const u = g.kanji ? twinKanjiPick(g.pool, g.last) : twinPick(g.pool, g.last);
     g.last = u;
     const n = twinCount(g.streak);
-    g.q = { u: u, choices: g.kanji ? twinKanjiChoices(u, g.pool, n) : twinChoices(u, g.pool, n), t0: now(), limit: twinMs(g.streak) };
+    g.q = { u: u, choices: g.kanji ? twinKanjiChoices(u, g.pool, n) : twinChoices(u, g.pool, n), t0: now(), limit: g.kanji ? twinKanjiMs(g.streak) : twinMs(g.streak) };
     g.lock = false;
     els.ask.textContent = g.ear ? "🔊" : g.kanji ? g.read[u] : K().romajiOf(u);
     els.ask.classList.toggle("is-ear", g.ear);
@@ -1039,7 +1046,7 @@
       g.right += 1;
       g.streak += 1;
       g.top = Math.max(g.top, g.streak);
-      g.score += TWIN_PTS * mult(g.streak);
+      g.score += (g.kanji ? TWIN_KANJI_PTS : TWIN_PTS) * mult(g.streak);
       g.caught[q.u] = 1;
       btns[i].classList.add("is-right");
       if (host && host.playUrl && !g.ear && !(host.muted && host.muted())) host.playUrl(g.kanji ? K().wordSoundUrl(q.u) : K().soundUrl(q.u));
@@ -1265,7 +1272,7 @@
       g.right += 1;
       g.streak += 1;
       g.top = Math.max(g.top, g.streak);
-      g.score += PAIR_PTS * mult(g.streak);
+      g.score += (g.mode === "kanji" ? PAIR_KANJI_PTS : PAIR_PTS) * mult(g.streak);
       a.units.forEach(function (u) { g.caught[u] = 1; });
       els.say.textContent = t("kgPairsMatch", { a: a.face, b: b.face });
       if (host && host.playUrl && K() && !(host.muted && host.muted())) host.playUrl(K().soundUrl(a.units[0]));
@@ -1547,7 +1554,7 @@
     g.right += 1;
     g.streak += 1;
     g.top = Math.max(g.top, g.streak);
-    g.score += (TILE_PTS + TILE_PER * g.toks.length) * mult(g.streak);
+    g.score += (g.w[3] ? TILE_KANJI_PTS + TILE_KANJI_PER * g.toks.length : TILE_PTS + TILE_PER * g.toks.length) * mult(g.streak);
     // A kanji word is credited as the word; a kana word as its kana.
     if (!g.misses) {
       if (g.w[3]) g.caught[g.w[3]] = 1;
@@ -1836,6 +1843,7 @@
     twinPick: twinPick,
     twinMs: twinMs,
     twinCount: twinCount,
+    twinKanjiMs: twinKanjiMs,
     twinKanjiPool: twinKanjiPool,
     twinKanjiChoices: twinKanjiChoices,
     twinKanjiPick: twinKanjiPick,
@@ -1859,7 +1867,8 @@
       LIVES: LIVES, MAX_ON: MAX_ON, MULT_EVERY: MULT_EVERY, MULT_MAX: MULT_MAX, RAIN_PTS: RAIN_PTS, TWIN_PTS: TWIN_PTS,
       PAIR_PTS: PAIR_PTS, PAIRS_CLEAR: PAIRS_CLEAR, PAIRS_N: PAIRS_N, TILE_PTS: TILE_PTS, TILE_PER: TILE_PER,
       TWIN_PENALTY: TWIN_PENALTY, ROUND_MS: ROUND_MS, TWIN_MS: TWIN_MS, PAIRS_MS: PAIRS_MS, TILES_MS: TILES_MS,
-      PARTY_MS: PARTY_MS, MEDAL: MEDAL
+      PARTY_MS: PARTY_MS, MEDAL: MEDAL, TWIN_KANJI_PTS: TWIN_KANJI_PTS, PAIR_KANJI_PTS: PAIR_KANJI_PTS,
+      TILE_KANJI_PTS: TILE_KANJI_PTS, TILE_KANJI_PER: TILE_KANJI_PER
     }
   };
 })();
