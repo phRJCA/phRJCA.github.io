@@ -10249,7 +10249,15 @@
       b.textContent = a.textContent.trim();
       b.lang = id === "jp" ? "ja" : id === "kr" ? "ko" : "en";
       b.setAttribute("aria-pressed", lang() === id ? "true" : "false");
-      b.addEventListener("click", function () { a.click(); });
+      // The page re-renders in the new language and the pause card puts focus on Resume: give it
+      // back to the language just chosen, so a keyboard or screen-reader player stays in place.
+      b.addEventListener("click", function () {
+        a.click();
+        setTimeout(function () {
+          const again = box.querySelector('button[lang="' + b.lang + '"]');
+          if (again && mode === "pause") again.focus({ preventScroll: true });
+        }, 0);
+      });
       box.appendChild(b);
     });
     if (at >= 0) {
@@ -10323,8 +10331,14 @@
     const titleHow = document.getElementById("title-how");
     if (pauseTitle) pauseTitle.textContent = t("paused");
     if (pauseLead) pauseLead.textContent = t("pauseLead");
-    if (pauseHow) pauseHow.textContent = t("howTo");
-    if (pauseKeys) pauseKeys.textContent = t("keysHelp");
+    // A phone has no arrow keys and no C / I / Tab: the pause card says tap there, and the key
+    // list (all physical keys) is left out.
+    const touchHelp = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    if (pauseHow) pauseHow.textContent = t(touchHelp ? "howToTouch" : "howTo");
+    if (pauseKeys) {
+      pauseKeys.textContent = t("keysHelp");
+      pauseKeys.hidden = touchHelp;
+    }
     fillStudy();
     fillUiLang();
     if (titleHow) {
