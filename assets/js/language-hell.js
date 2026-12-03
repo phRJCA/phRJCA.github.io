@@ -10127,11 +10127,41 @@
         else side = Math.max(side, (r.right - wr.left) * s + 8 * s);
       }
     }
-    const cell = Math.max(3, Math.min((canvas.width - side * 2) / level.w, (bottom - top) / level.h));
+    // In the cathedral only what was explored is drawn: fit that (at least 24 tiles across), not
+    // the whole 80 x 80 floor, which left a phone a 40 px patch in an empty screen. Town: all of it.
+    let x0 = 0, y0 = 0, x1 = level.w - 1, y1 = level.h - 1;
+    if (level.dlvl !== 0) {
+      let found = false;
+      for (let y = 0; y < level.h; y += 1) {
+        const row = explored[y];
+        if (!row) continue;
+        for (let x = 0; x < level.w; x += 1) {
+          if (!row[x]) continue;
+          if (!found) { x0 = x1 = x; y0 = y1 = y; found = true; }
+          else { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+      }
+      if (found) {
+        const MIN = 24;
+        const grow = function (a, b, n) {
+          a -= 2; b += 2;
+          if (b - a + 1 < MIN) { const more = MIN - (b - a + 1); a -= Math.floor(more / 2); b += Math.ceil(more / 2); }
+          if (a < 0) { b -= a; a = 0; }
+          if (b > n - 1) { a -= b - (n - 1); b = n - 1; }
+          return [Math.max(0, a), b];
+        };
+        const gx = grow(x0, x1, level.w);
+        const gy = grow(y0, y1, level.h);
+        x0 = gx[0]; x1 = gx[1]; y0 = gy[0]; y1 = gy[1];
+      } else { x0 = 0; y0 = 0; x1 = level.w - 1; y1 = level.h - 1; }
+    }
+    const spanW = x1 - x0 + 1;
+    const spanH = y1 - y0 + 1;
+    const cell = Math.max(3, Math.min((canvas.width - side * 2) / spanW, (bottom - top) / spanH));
     return {
       cell: cell,
-      ox: (canvas.width - level.w * cell) / 2,
-      oy: Math.max(top, (top + bottom - level.h * cell) / 2)
+      ox: (canvas.width - spanW * cell) / 2 - x0 * cell,
+      oy: Math.max(top, (top + bottom - spanH * cell) / 2) - y0 * cell
     };
   }
 
