@@ -304,7 +304,7 @@
     const t = clean(typed);
     const r = parse(units, t);
     if (!r) {
-      return { ok: false, complete: false, doneKana: "", nextKana: "", restKana: s, pendingRomaji: "", units: 0 };
+      return { ok: false, complete: false, doneKana: "", nextKana: "", restKana: s, pendingRomaji: "", units: 0, typedUnits: 0 };
     }
     let k = r.k;
     let pend = r.pend;
@@ -330,7 +330,10 @@
       nextKana: next ? s.slice(next.start, nextEnd) : "",
       restKana: next ? s.slice(nextEnd) : "",
       pendingRomaji: t.slice(pend),
-      units: k
+      units: k,
+      // Units typed in full, even inside a kanji word that still shows as next (romaji hints
+      // count these: "gin" of 銀行[ぎんこう] is typed though 銀行 is not done).
+      typedUnits: r.k
     };
   }
 
@@ -346,9 +349,9 @@
   // as a prefix of toRomaji(line): lets a hint show how far the player is.
   function romajiDone(line, typed, opts) {
     const m = matchPrefix(line, typed);
-    if (!m.ok || !m.units) return "";
+    if (!m.ok || !m.typedUnits) return "";
     const full = toRomaji(line, opts);
-    const part = romajiOfUnits(tokenize(line), m.units, opts && opts.particles);
+    const part = romajiOfUnits(tokenize(line), m.typedUnits, opts && opts.particles);
     // Keep a trailing word break only if the full romaji has it there.
     return full.slice(0, part.length + (full.charAt(part.length) === " " ? 1 : 0));
   }
