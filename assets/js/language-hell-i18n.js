@@ -814,7 +814,7 @@ window.LANGUAGE_HELL_I18N = {
       howToJa: "클릭해서 걷고, 적·문·상자·제단 위의 일본어를 로마자로 입력하세요.",
       dungeonHintJa: "적 위의 일본어를 로마자로 입력하면 공격합니다.",
       tutorNoteJa: "로마자로 입력하세요. 띄어쓰기와 문장 부호는 입력하지 않아도 돼요. 이름은 그대로 입력합니다.",
-      tipNn: "팁: 모음이나 y 앞의 ん은 nn 또는 n'로 입력해요 (きんようび = kin'youbi).",
+      tipNn: "팁: 모음이나 y 앞의 ん은 nn 또는 n'으로 입력해요 (きんようび = kin'youbi).",
       tipTsu: "팁: 작은 っ는 다음 자음을 두 번 입력해요 (がっこう = gakkou, まっちゃ = matcha).",
       tipLong: "팁: 장음 ー는 - 또는 앞 모음을 한 번 더 입력해요 (コーヒー = ko-hi- / koohii).",
       tipNnNa: "팁: な・に・ぬ・ね・の 앞의 ん은 nn으로 입력해요 (こんにちは = konnichiwa).",
