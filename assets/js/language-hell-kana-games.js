@@ -716,7 +716,9 @@
     inp.setAttribute("autocorrect", "off");
     inp.spellcheck = false;
     inp.maxLength = 6;
-    inp.placeholder = t("kgInput");
+    // The placeholder is the school's short "romaji" (the full "Type the romaji" is the label): at
+    // 320 px the long one was cut off beside the Stop button.
+    inp.placeholder = t("kanaInput");
     inp.setAttribute("aria-label", t("kgInput"));
     inp.addEventListener("input", onInput);
     row.appendChild(inp);
@@ -1501,8 +1503,9 @@
       if (next) next.focus({ preventScroll: true });
       else els.input.focus({ preventScroll: true });
     }
-    // The full hint is the label; the placeholder stays short so it fits a phone's input.
-    els.input.placeholder = t("kgInput");
+    // The full hint is the label; the placeholder is the school's short "romaji" so it fits a
+    // phone's input beside Skip and Stop ("Type the romaji" was cut off at 320 px).
+    els.input.placeholder = t("kanaInput");
     els.input.setAttribute("aria-label", t("kgTilesInput"));
   }
 
