@@ -48,6 +48,11 @@ Object.assign(BOTS.fast, { kanji: kanjiAll, ktwin: 900, ktwinErr: 0.04, kread: 1
 Object.assign(BOTS.beginner, { chain: 3600, chainErr: 0.16, trapErr: 0.2, sort: 1500, sortErr: 0.14 });
 Object.assign(BOTS.average, { chain: 2200, chainErr: 0.08, trapErr: 0.08, sort: 900, sortErr: 0.07 });
 Object.assign(BOTS.fast, { chain: 1250, chainErr: 0.03, trapErr: 0.03, sort: 520, sortErr: 0.03 });
+// True or False: time to judge a kana and a romaji (truth), mistakes. Kana Bingo: time to find a called
+// kana on the card (bingo), mistakes, and whether the bot picks the call that finishes a line (smart).
+Object.assign(BOTS.beginner, { truth: 1700, truthErr: 0.14, bingo: 2600, bingoErr: 0.1, smart: 0.1 });
+Object.assign(BOTS.average, { truth: 1000, truthErr: 0.07, bingo: 1600, bingoErr: 0.05, smart: 0.5 });
+Object.assign(BOTS.fast, { truth: 600, truthErr: 0.03, bingo: 950, bingoErr: 0.02, smart: 0.9 });
 const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
@@ -211,10 +216,52 @@ function sort(b, ms) {
   return { score, right };
 }
 
+function truth(b, ms) {
+  let t = 0, end = ms, streak = 0, score = 0, right = 0;
+  while (t < end) {
+    const limit = G.truthMs(streak);
+    const take = jit(b.truth);
+    if (take <= limit && Math.random() > b.truthErr) {
+      t += take; if (t >= end) break;
+      streak += 1; right += 1; score += T.TRUTH_PTS * mult(streak); t += 260;
+    } else {
+      t += Math.min(take, limit); if (t >= end) break;
+      streak = 0; end -= T.TWIN_PENALTY; t += 1300;
+    }
+  }
+  return { score, right };
+}
+
+function bingo(b, ms) {
+  let t = 0, end = ms, streak = 0, score = 0, right = 0, marked = [], lines = 0, calls = [];
+  while (t < end) {
+    calls = G.bingoCalls(marked, calls);
+    const limit = G.bingoMs(streak);
+    const take = jit(b.bingo) * (calls.length > 1 ? 1 : 1.3);
+    if (take <= limit && Math.random() > b.bingoErr) {
+      t += take; if (t >= end) break;
+      // A smart pick: the call that finishes the most lines.
+      const gain = (i) => { const m = marked.slice(); m[i] = true; return G.bingoDone(m).length; };
+      const i = Math.random() < b.smart ? calls.slice().sort((x, y) => gain(y) - gain(x))[0] : pick(calls);
+      marked[i] = true;
+      streak += 1; right += 1; score += T.BINGO_PTS * mult(streak);
+      const fresh = G.bingoDone(marked).length - lines;
+      lines += fresh;
+      if (fresh > 0) score += T.BINGO_LINE * fresh * mult(streak);
+      if (marked.filter(Boolean).length === 9) { score += T.BINGO_CLEAR; marked = []; lines = 0; calls = []; t += 700; }
+      else t += fresh > 0 ? 600 : 220;
+    } else {
+      t += Math.min(take, limit); if (t >= end) break;
+      streak = 0; if (take <= limit) end -= T.TWIN_PENALTY; t += 1200;
+    }
+  }
+  return { score, right };
+}
+
 const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
 const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
 
-const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS };
+const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS };
 const sets = [];
 for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
@@ -224,6 +271,8 @@ for (const [name, b] of Object.entries(BOTS)) {
   const links = G.chainLinks(words).length;
   if (links >= G.TUNE.CHAIN_MIN) games.chain = (ms) => chain(b, ms);
   if (G.sortRules(b.known).length) games.sort = (ms) => sort(b, ms);
+  games.truth = (ms) => truth(b, ms);
+  if (b.known.length >= G.bingoMin() && G.bingoCard(b.known)) games.bingo = (ms) => bingo(b, ms);
   sets.push([`${name}: ${b.known.length} kana, ${words.length} tile words, ${links} chain words`, games]);
 }
 for (const [name, b] of Object.entries(BOTS)) {
@@ -249,8 +298,12 @@ for (const [title, games] of sets) {
     per[g] = p;
     console.log(`  ${g.padEnd(6)} full ${fmt(stats(f))}   30 s ${fmt(stats(p))}${g === "rain" ? `   (lost all lives in ${Math.round(100 * lives / TRIALS)}% of full rounds)` : ""}`);
   }
-  const n = Object.keys(games).length;
-  for (let i = 0; i < TRIALS; i += 1) party.push(Object.keys(games).reduce((s, g) => s + per[g][i], 0));
+  // A party plays up to PARTY_MAX of these games, picked at random.
+  const n = Math.min(Object.keys(games).length, G.PARTY_MAX || 99);
+  for (let i = 0; i < TRIALS; i += 1) {
+    const some = Object.keys(games).sort(() => Math.random() - 0.5).slice(0, n);
+    party.push(some.reduce((s, g) => s + per[g][i], 0));
+  }
   const ps = stats(party);
   const medals = { gold: 0, silver: 0, bronze: 0, none: 0 };
   party.forEach((s) => { medals[G.partyMedal(s, n) || "none"] += 1; });

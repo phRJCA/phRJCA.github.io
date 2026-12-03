@@ -16,7 +16,7 @@
 const MAX_PLAYERS = 8;
 const MAX_MSG = 2048;
 const CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
-const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "party"];
+const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "party"];
 
 function cleanName(s) {
   const n = String(s || "").replace(/[^A-Za-z0-9 ]/g, "").replace(/\s+/g, " ").trim().slice(0, 12);
