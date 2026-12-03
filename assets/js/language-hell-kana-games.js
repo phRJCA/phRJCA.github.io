@@ -631,7 +631,6 @@
     root.appendChild(els.bar);
     els.choices.setAttribute("role", "group");
     els.choices.tabIndex = -1;
-    els.choices.addEventListener("keydown", twinKey);
     root.appendChild(els.choices);
     els.say.setAttribute("aria-live", "assertive");
     root.appendChild(els.say);
@@ -689,13 +688,14 @@
     els.choices.focus({ preventScroll: true });
   }
 
+  // Number keys anywhere in the panel (the Stop button too); Space replays in Listen mode.
   function twinKey(e) {
-    if (!game || game.ended) return;
+    if (!game || game.ended || game.kind !== "twins" || e.ctrlKey || e.metaKey || e.altKey) return;
     const n = parseInt(e.key, 10);
     if (n >= 1 && n <= 3) {
       e.preventDefault();
       if (game.q && n <= game.q.choices.length) answerTwin(n - 1);
-    } else if (e.key === " " && game.ear) {
+    } else if (e.key === " " && game.ear && !(e.target.closest && e.target.closest(".hell-kg-stop"))) {
       e.preventDefault();
       hearQ();
     }
@@ -768,6 +768,7 @@
   function attach(h, panel) {
     host = h;
     root = panel;
+    if (root) root.addEventListener("keydown", twinKey);
   }
   // The Games tab was opened.
   function show() {
@@ -782,6 +783,8 @@
       clearTimeout(game.timer);
       game = null;
       els = null;
+      // The stopped round's cards and kana leave the (hidden) panel too.
+      if (root) root.innerHTML = "";
     }
     result = null;
   }
