@@ -133,6 +133,45 @@ for (const npc of TOWN_NPCS) {
     check(fs.existsSync(path.join(CLIPS, "warrior", slug(line) + ".mp3")), `warrior: no voice clip for "${line}"`);
   }
 }
+// English typing: the game's norm() is the one above, and displayPrefix (the green typed part) keeps
+// pace with every letter of every English line, the tutorial line with odd hero names included
+// (Ann-Marie: "-" is a space, so the green part must not stall at "Ann-").
+{
+  const game = fs.readFileSync(path.join(ROOT, "assets/js/language-hell.js"), "utf8");
+  check(game.includes('.replace(/[^a-z\'\\s]/g, " ")\n      .replace(/\\s+/g, " ")'), "language-hell.js: norm() no longer matches the check's norm");
+  const src = (game.match(/\n  function displayPrefix\(shown, typed\) \{[\s\S]*?\n  \}\n/) || [])[0];
+  check(!!src, "language-hell.js: displayPrefix not found");
+  if (src) {
+    const displayPrefix = new Function("norm", src + "; return displayPrefix;")(norm);
+    const tutor = (game.match(/const TUTOR_LINE = "([^"]+)"/) || [])[1] || "";
+    const NAMES = ["Hero", "Ann-Marie", "O'Neil", "Mary Jane", "Jo-Ann Lee", "N'", "Bo-", "-o", "D'Arcy-Smith"];
+    const en = [...allLines].filter((l) => !/[\u3041-\u30ff]/.test(l));
+    const lines = [...en, ...NAMES.map((n) => tutor.replace(/\{name\}/g, n))];
+    for (const line of lines) {
+      const goal = norm(line);
+      for (let i = 1; i <= goal.length; i += 1) {
+        const typed = goal.slice(0, i);
+        const shown = displayPrefix(line, typed);
+        if (norm(shown) !== typed.trim()) {
+          check(false, `displayPrefix("${line}", "${typed}") is "${shown}": the green part does not keep pace`);
+          break;
+        }
+      }
+      check(displayPrefix(line, goal) === line, `displayPrefix("${line}"): the whole line typed is not all green`);
+    }
+    // heroName: a phone's curly apostrophe and dashes fold to ' and - (O’Neil stays O'Neil).
+    const hn = (game.match(/\n  function heroName\(name\) \{[\s\S]*?\n  \}\n/) || [])[0];
+    check(!!hn, "language-hell.js: heroName not found");
+    if (hn) {
+      const heroName = new Function(hn + "; return heroName;")();
+      for (const [inp, want] of [["O\u2019Neil", "O'Neil"], ["Ann\u2013Marie", "Ann-Marie"], ["José", "Jose"], ["  Mary   Jane ", "Mary Jane"], ["R2-D2", "R-D"], ["", "Hero"], ["ボブ", "Hero"]]) {
+        check(heroName(inp) === want, `heroName("${inp}") is "${heroName(inp)}", want "${want}"`);
+      }
+    }
+    // The tutorial takes "-" for that space too, as a fight does.
+    check(/function tutorKey[\s\S]*?e\.key === "-" \? " "/.test(game), 'tutorial: "-" should type the space of a hyphen in English, as in a fight');
+  }
+}
 // English clip manifest lists exactly the clips on disk.
 {
   const em = JSON.parse(fs.readFileSync(path.join(CLIPS, "manifest.json"), "utf8")).voices || {};
