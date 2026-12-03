@@ -179,6 +179,7 @@ VV_TEXT = {
     "かれは 会社員[かいしゃいん]です。": "彼は会社員です。",
     "これは 何[なん]ですか。": "これは なんですか。",
     "ははは みせで 働[はたら]いて います。": "母は店で働いています。",
+    "会社[かいしゃ]は とうきょうに あります。": "会社は東京にあります。",  # run together, とうきょう split: トオ/キョオ
 }
 
 
@@ -223,6 +224,9 @@ def voicevox_word(style, word, sentence=False):
     """One school word (or a kanji example sentence) from VOICEVOX -> (float32 at cv.SR, its reading in
     kana notation). Stops when what it would say is not the reading the school shows."""
     text = VV_TEXT.get(word) or re.sub(r"\[[^\]]+\]", "", word)  # 学生[がくせい] -> 学生
+    # The school writes sentences with spaces between words for learners; VOICEVOX pauses at each space
+    # (ちょっと / まって / ください: the user heard it as unnatural), so it reads them run together.
+    text = re.sub(r"\s+", "", text)
     q = _voicevox().create_audio_query(text, style)
     if sounds(q.kana) != sounds(word, sentence):
         raise SystemExit(f"voicevox misreads {word!r} (as text {text!r}): says {q.kana}, want {sounds(word, sentence)}; add it to VV_TEXT")
