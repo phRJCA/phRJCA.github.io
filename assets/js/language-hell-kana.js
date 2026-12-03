@@ -1174,11 +1174,14 @@
     }
     if (j === "no") {
       drill.typed = v.trim();
-      // Word drills: the shared matcher's tip for this slip (ん before a vowel, っ, ー, small ゃ...).
+      // Word and kanji drills: the shared matcher's tip for this slip (ん before a vowel, っ, ー, small ゃ...).
       const R = window.LANGUAGE_HELL_ROMAJI;
-      if (drill.words && R && R.slipTip) {
+      // Kanji drills: the first reading the letters before the slip still fit.
+      if ((drill.words || kj) && R && R.slipTip) {
         const typed = v.toLowerCase().replace(/[^a-z'-]/g, "");
-        const key = typed ? R.slipTip(drill.cur, typed.slice(0, -1), typed.slice(-1)) : "";
+        const reads = drill.words ? [drill.cur] : kj[4];
+        let key = "";
+        for (let i = 0; i < reads.length && !key && typed; i += 1) key = R.slipTip(reads[i], typed.slice(0, -1), typed.slice(-1));
         drill.slip = key ? { word: drill.cur, key: key } : null;
       }
       if (drill.missed || drill.intro) {
@@ -1638,7 +1641,10 @@
       hint = t("kanaRight", { r: ansText });
       if (drill.gain === "learned") hint += " " + t("kanaGainLearned", { k: u });
       else if (drill.gain === "review") hint += " " + t("kanaGainReview", { w: whenText(INTERVAL[peek(u).b]) });
-    } else if (drill.missed) hint = missText(ansText, info.romaji);
+    } else if (drill.missed) {
+      hint = missText(ansText, info.romaji);
+      if (kj && drill.slip && drill.slip.word === u) hint = joinText(hint, t(drill.slip.key));
+    }
     else if (drill.intro && kj) hint = t("kanjiNew", { r: kj[4].join(" / "), k: info.romaji });
     else if (drill.intro) hint = introText(u, info);
     else hint = t(kj ? "kanjiAsk" : "kanaAsk");
