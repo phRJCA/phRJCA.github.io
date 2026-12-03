@@ -139,8 +139,9 @@
   let spellGoal = "";
   // A kana line ending in ん completes on a single "n"; swallow the second n of "nn".
   let swallowN = false;
-  // That second n also started a line beginning with n (な, に...): if the next key then
-  // misses, it was the IME-style "nn" after all and is dropped.
+  // That second n also started a line beginning with n (な, に...): if a later key of that line
+  // misses (ありがとう typed as "nari..." after "na" matched a な line), it was the IME-style
+  // "nn" after all: it is dropped and the letters after it are read as a fresh start.
   let extraN = false;
   let toastTimer = 0;
   // A panel key (I, C, B, L, M, Z) this soon after another letter is typing, not a shortcut.
@@ -5100,7 +5101,7 @@
         if (!nearestPrefix("n") && !nearestObject("n")) return;
         extraN = true;
       }
-    } else if (extraN && typed !== "n") extraN = false;
+    } else if (extraN && !typed) extraN = false;
     if (!casting && typed === "" && !inBurst) {
       if (ch === "z" && !nearestPrefix("z") && !nearestObject("z")) {
         cycleZoom(e.shiftKey ? 1 : -1);
@@ -5150,14 +5151,18 @@
     }
     let mon = nearestPrefix(ch);
     let obj = mon ? null : nearestObject(ch);
-    if (!mon && !obj && extraN && typed === "n") {
-      // "nn" ended the last line: forget the second n and read this key as a fresh start.
+    if (!mon && !obj && extraN && typed.charAt(0) === "n") {
+      // "nn" ended the last line: forget the second n and read the rest as a fresh start.
       extraN = false;
-      if (target) target.typed = "";
-      if (objTarget) objTarget.typed = "";
-      typed = "";
+      const was = typed;
+      typed = typed.slice(1);
       mon = nearestPrefix(ch);
       obj = mon ? null : nearestObject(ch);
+      if (mon || obj) {
+        if (target) target.typed = "";
+        if (objTarget) objTarget.typed = "";
+        if (mon && mon !== target && typed) lockOn(mon);
+      } else typed = was;
     }
     if (!mon && !obj) {
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
@@ -5204,6 +5209,26 @@
       swallowN = endsOnSingleN(obj.raw, typed);
       openObject(obj);
     }
+  }
+  // Studying Japanese with a Japanese input method (IME) still on: full-width letters (ａ) are read
+  // as plain ones, and keys the IME takes (e.key "Process") or turns into kana are dropped with a
+  // one-time tip to type romaji, instead of doing nothing silently.
+  let imeTipShown = false;
+  function jaKey(e) {
+    const k = e.key;
+    if (!k || !isJa() || (mode !== "play" && mode !== "tutor")) return k;
+    if (k.length === 1) {
+      const c = k.charCodeAt(0);
+      if ((c >= 0xff21 && c <= 0xff3a) || (c >= 0xff41 && c <= 0xff5a)) return String.fromCharCode(c - 0xfee0);
+      if (k === "－" || k === "ー") return "-";
+      if (k === "　") return " ";
+      if (!/[ぁ-ヺ]/.test(k)) return k;
+    } else if (k !== "Process") return k;
+    if (!imeTipShown) {
+      imeTipShown = true;
+      toast(t("tipIme"));
+    }
+    return "";
   }
   // A line ending in ん finishes on a single "n"; the "n" or "'" a learner adds out of habit
   // (nn / n') right after is swallowed instead of missing or starting a new line.
@@ -10554,7 +10579,14 @@
   window.addEventListener("keydown", function (e) {
     unlockAudio();
     if (peekEl && !peekEl.hidden) hideKanjiPeek();
-    onKey(e);
+    const k = jaKey(e);
+    if (k === e.key) onKey(e);
+    else if (k) {
+      onKey({
+        key: k, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, repeat: e.repeat,
+        preventDefault: function () { e.preventDefault(); }
+      });
+    }
   });
   window.addEventListener("blur", function () {
     if (mode === "play") hold = false;
