@@ -10,14 +10,30 @@
         <button type="button" class="apps-parent-toggle" aria-expanded="false" aria-controls="apps-submenu" data-i18n="navSommelier">Sommelier Certification Level 1</button>
         <div class="apps-submenu-clip">
           <ul id="apps-submenu" class="apps-submenu">
-            <li><a href="/apps/sommelier-level-1/?part=all&amp;mode=explain&amp;section=selection" data-i18n="navQuizAll">All [95]</a></li>
-            <li><a href="/apps/sommelier-level-1/?part=selection&amp;mode=explain" data-i18n="navPartSelection">(1) Wine Selection &amp; Purchase [18]</a></li>
-            <li><a href="/apps/sommelier-level-1/?part=cellar&amp;mode=explain" data-i18n="navPartCellar">(2) Wine Cellar Management [5]</a></li>
-            <li><a href="/apps/sommelier-level-1/?part=recommend&amp;mode=explain" data-i18n="navPartRecommend">(3) Wine Recommendation &amp; Sales [21]</a></li>
-            <li><a href="/apps/sommelier-level-1/?part=service&amp;mode=explain" data-i18n="navPartService">(4) Wine Service [10]</a></li>
-            <li><a href="/apps/sommelier-level-1/?part=tasting&amp;mode=explain" data-i18n="navPartTasting">(5) Wine Tasting [10]</a></li>
-            <li><a href="/apps/sommelier-level-1/?part=classification&amp;mode=explain" data-i18n="navPartClassification">(6) Wine Classification [26]</a></li>
-            <li><a href="/apps/sommelier-level-1/?part=management&amp;mode=explain" data-i18n="navPartManagement">(7) Wine Business Management [5]</a></li>
+            <li class="apps-submenu-group" data-group="written">
+              <a class="apps-group-link" href="/apps/sommelier-level-1/" aria-expanded="false" data-i18n="navWritten">Written exam</a>
+              <div class="apps-subsub-clip">
+                <ul class="apps-subsub">
+                  <li><a href="/apps/sommelier-level-1/?part=all&amp;mode=explain&amp;section=selection" data-i18n="navQuizAll">All [95]</a></li>
+                  <li><a href="/apps/sommelier-level-1/?part=selection&amp;mode=explain" data-i18n="navPartSelection">(1) Wine Selection &amp; Purchase [18]</a></li>
+                  <li><a href="/apps/sommelier-level-1/?part=cellar&amp;mode=explain" data-i18n="navPartCellar">(2) Wine Cellar Management [5]</a></li>
+                  <li><a href="/apps/sommelier-level-1/?part=recommend&amp;mode=explain" data-i18n="navPartRecommend">(3) Wine Recommendation &amp; Sales [21]</a></li>
+                  <li><a href="/apps/sommelier-level-1/?part=service&amp;mode=explain" data-i18n="navPartService">(4) Wine Service [10]</a></li>
+                  <li><a href="/apps/sommelier-level-1/?part=tasting&amp;mode=explain" data-i18n="navPartTasting">(5) Wine Tasting [10]</a></li>
+                  <li><a href="/apps/sommelier-level-1/?part=classification&amp;mode=explain" data-i18n="navPartClassification">(6) Wine Classification [26]</a></li>
+                  <li><a href="/apps/sommelier-level-1/?part=management&amp;mode=explain" data-i18n="navPartManagement">(7) Wine Business Management [5]</a></li>
+                </ul>
+              </div>
+            </li>
+            <li class="apps-submenu-group" data-group="practical">
+              <a class="apps-group-link" href="/apps/sommelier-level-1/?exam=practical" aria-expanded="false" data-i18n="navPractical">Practical exam</a>
+              <div class="apps-subsub-clip">
+                <ul class="apps-subsub">
+                  <li><a href="/apps/sommelier-level-1/?exam=practical&amp;sec=oral&amp;mode=study" data-i18n="navPracticalOral">Oral exam [30]</a></li>
+                  <li><a href="/apps/sommelier-level-1/?exam=practical&amp;sec=service&amp;mode=study" data-i18n="navPracticalService">Customer service [20]</a></li>
+                </ul>
+              </div>
+            </li>
           </ul>
         </div>
       </li>
@@ -36,6 +52,10 @@
     </ul>
   </nav>
   <nav class="lang-switch" aria-label="Language">
+    <button type="button" class="theme-toggle" data-i18n-aria-label="themeToggle" aria-label="Switch light/dark mode">
+      <svg class="theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+      <svg class="theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8z"/></svg>
+    </button>
     <a href="/?lang=en" data-lang="en">English</a>
     <a href="/?lang=jp" data-lang="jp">日本語</a>
     <a href="/?lang=kr" data-lang="kr">한국어</a>

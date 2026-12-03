@@ -13,6 +13,38 @@
   --font: "DM Sans", system-ui, sans-serif;
   --font-jp: "Noto Sans JP", "DM Sans", sans-serif;
   --font-kr: "Noto Sans KR", "DM Sans", sans-serif;
+  /* Theme channels: hairlines/tints, accent tints, shadows, solid panels. */
+  --ink-rgb: 255, 255, 255;
+  --accent-rgb: 110, 231, 197;
+  --shade-rgb: 0, 0, 0;
+  --shade-k: 1;
+  --base-rgb: 12, 14, 22;
+  --accent-strong: #9ef5dc;
+  --danger-text: #fca5a5;
+  --warn-text: #fcd9a0;
+  color-scheme: dark;
+}
+
+/* Light theme. Pages that only work dark (the games) set data-theme-lock and never get this. */
+:root[data-theme="light"] {
+  --bg-deep: #f5f7fa;
+  --bg-card: rgba(255, 255, 255, 0.82);
+  --border: rgba(15, 118, 110, 0.18);
+  --accent: #0f766e;
+  --accent-dim: rgba(15, 118, 110, 0.1);
+  --text: #111827;
+  --muted: #5b6474;
+  --shadow: 0 18px 40px rgba(15, 23, 42, 0.1);
+  --panel-bg: rgba(255, 255, 255, 0.72);
+  --ink-rgb: 15, 23, 42;
+  --accent-rgb: 15, 118, 110;
+  --shade-rgb: 15, 23, 42;
+  --shade-k: 0.3;
+  --base-rgb: 255, 255, 255;
+  --accent-strong: #0b5f58;
+  --danger-text: #b91c1c;
+  --warn-text: #92400e;
+  color-scheme: light;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -41,7 +73,7 @@ body.lang-kr { font-family: var(--font-kr); }
   overflow: hidden;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 80% 50% at 20% -10%, rgba(110, 231, 197, 0.22), transparent 55%),
+    radial-gradient(ellipse 80% 50% at 20% -10%, rgba(var(--accent-rgb), 0.22), transparent 55%),
     radial-gradient(ellipse 60% 40% at 90% 10%, rgba(99, 102, 241, 0.15), transparent 50%),
     radial-gradient(ellipse 50% 35% at 50% 100%, rgba(56, 189, 248, 0.08), transparent 45%),
     var(--bg-deep);
@@ -130,14 +162,14 @@ body.is-scrolled .site-header::before {
   color: var(--muted);
   padding: 0.5rem 0.85rem;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(var(--ink-rgb), 0.08);
+  background: rgba(var(--ink-rgb), 0.03);
   transition: color 0.2s, border-color 0.2s, background 0.2s, transform 0.15s;
 }
 
 .lang-switch a:hover {
   color: var(--text);
-  border-color: rgba(110, 231, 197, 0.35);
+  border-color: rgba(var(--accent-rgb), 0.35);
   background: var(--accent-dim);
 }
 
@@ -151,6 +183,60 @@ body.is-scrolled .site-header::before {
   .lang-switch {
     justify-content: flex-end;
   }
+}
+
+.theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--ink-rgb), 0.08);
+  background: rgba(var(--ink-rgb), 0.03);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.theme-toggle[hidden] {
+  display: none;
+}
+
+.theme-toggle:hover {
+  color: var(--text);
+  border-color: rgba(var(--accent-rgb), 0.35);
+  background: var(--accent-dim);
+}
+
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.theme-toggle svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Show the icon of the theme you'd switch to. */
+:root[data-theme="light"] .theme-icon-sun,
+:root:not([data-theme="light"]) .theme-icon-moon {
+  display: none;
+}
+
+/* Smooth hand-off when the toggle is used. */
+body,
+.wrap,
+.quiz-card,
+.explain-card,
+.hub-card {
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
 }
 
 .apps-nav {
@@ -169,8 +255,8 @@ body.is-scrolled .site-header::before {
   padding: 0;
   color: var(--muted);
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(var(--ink-rgb), 0.08);
+  background: rgba(var(--ink-rgb), 0.03);
   cursor: pointer;
   transition: color 0.2s, border-color 0.2s, background 0.2s;
 }
@@ -217,9 +303,9 @@ body.apps-docked .apps-root {
   padding: 0.5rem;
   width: min(22rem, calc(100vw - 2rem));
   border-radius: 16px;
-  background: rgba(14, 16, 24, 0.96);
-  border: 1px solid rgba(110, 231, 197, 0.22);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  background: rgba(var(--base-rgb), 0.96);
+  border: 1px solid rgba(var(--accent-rgb), 0.22);
+  box-shadow: 0 18px 40px rgba(var(--shade-rgb), calc(0.45 * var(--shade-k)));
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   position: absolute;
@@ -345,6 +431,51 @@ body.apps-docked .apps-root {
   line-height: 1.35;
 }
 
+.apps-submenu .apps-group-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.apps-submenu .apps-group-link::after {
+  content: "";
+  flex-shrink: 0;
+  width: 0.36rem;
+  height: 0.36rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.apps-submenu-group.is-open > .apps-group-link::after {
+  transform: rotate(-135deg) translate(-1px, -1px);
+}
+
+.apps-subsub-clip {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.25s ease;
+}
+
+.apps-submenu-group.is-open > .apps-subsub-clip {
+  grid-template-rows: 1fr;
+}
+
+.apps-subsub {
+  list-style: none;
+  overflow: hidden;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.apps-subsub a {
+  padding-left: 1.75rem;
+  font-weight: 500;
+}
+
 .apps-submenu a:hover,
 .apps-submenu a[aria-current="page"] {
   background: var(--accent-dim);
@@ -361,9 +492,9 @@ body.apps-docked .apps-root {
     width: 280px;
     padding: 1rem 0.85rem 1.5rem 1rem;
     overflow: auto;
-    background: rgba(10, 12, 18, 0.98);
-    border-right: 1px solid rgba(110, 231, 197, 0.18);
-    box-shadow: 12px 0 40px rgba(0, 0, 0, 0.35);
+    background: rgba(var(--base-rgb), 0.98);
+    border-right: 1px solid rgba(var(--accent-rgb), 0.18);
+    box-shadow: 12px 0 40px rgba(var(--shade-rgb), calc(0.35 * var(--shade-k)));
   }
 
   body.apps-docked .apps-menu {
@@ -405,6 +536,8 @@ body.apps-docked .apps-root {
 @media (prefers-reduced-motion: reduce) {
   .apps-menu,
   .apps-submenu-clip,
+  .apps-subsub-clip,
+  .apps-group-link::after,
   .apps-parent-toggle::after {
     transition: none;
   }
@@ -446,14 +579,14 @@ body.apps-docked .apps-root {
   border-radius: 28px;
   background: var(--bg-deep);
   box-shadow:
-    0 28px 56px -16px rgba(0, 0, 0, 0.7),
-    0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+    0 28px 56px -16px rgba(var(--shade-rgb), calc(0.7 * var(--shade-k))),
+    0 0 0 1px rgba(var(--ink-rgb), 0.06) inset;
 }
 
 @media (max-width: 899.98px) {
   .hero-photo-frame img {
     touch-action: manipulation;
-    -webkit-tap-highlight-color: rgba(110, 231, 197, 0.25);
+    -webkit-tap-highlight-color: rgba(var(--accent-rgb), 0.25);
   }
 }
 
@@ -530,13 +663,13 @@ body.apps-docked .apps-root {
   line-height: 1.35;
   text-align: center;
   color: var(--text);
-  background: rgba(18, 20, 30, 0.94);
-  border: 1px solid rgba(110, 231, 197, 0.45);
+  background: rgba(var(--base-rgb), 0.94);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
   border-radius: 14px;
   box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    0 12px 28px rgba(var(--shade-rgb), calc(0.45 * var(--shade-k))),
+    inset 0 1px 0 rgba(var(--ink-rgb), 0.06);
+  text-shadow: 0 1px 2px rgba(var(--shade-rgb), calc(0.35 * var(--shade-k)));
   transform: translateX(-50%) translateY(6px) scale(0.96);
   opacity: 0;
   pointer-events: none;
@@ -584,7 +717,7 @@ body.apps-docked .apps-root {
   height: 0;
   border-left: 9px solid transparent;
   border-right: 9px solid transparent;
-  border-top: 9px solid rgba(110, 231, 197, 0.45);
+  border-top: 9px solid rgba(var(--accent-rgb), 0.45);
 }
 
 .photo-speech-bubble::before {
@@ -597,7 +730,7 @@ body.apps-docked .apps-root {
   height: 0;
   border-left: 8px solid transparent;
   border-right: 8px solid transparent;
-  border-top: 8px solid rgba(18, 20, 30, 0.94);
+  border-top: 8px solid rgba(var(--base-rgb), 0.94);
 }
 
 .hero-copy {
@@ -667,10 +800,10 @@ body.lang-kr .hero-name {
   background: var(--panel-bg);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(var(--ink-rgb), 0.06);
   box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    0 8px 32px rgba(var(--shade-rgb), calc(0.28 * var(--shade-k))),
+    inset 0 1px 0 rgba(var(--ink-rgb), 0.05);
 }
 
 .section-panel::before {
@@ -681,8 +814,8 @@ body.lang-kr .hero-name {
   padding: 1px;
   background: linear-gradient(
     145deg,
-    rgba(110, 231, 197, 0.22),
-    rgba(255, 255, 255, 0.04) 42%,
+    rgba(var(--accent-rgb), 0.22),
+    rgba(var(--ink-rgb), 0.04) 42%,
     rgba(99, 102, 241, 0.12) 100%
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -745,7 +878,7 @@ body.lang-kr .hero-name {
   inset: 0;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(135deg, rgba(110, 231, 197, 0.35), transparent 40%, rgba(99, 102, 241, 0.2));
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.35), transparent 40%, rgba(99, 102, 241, 0.2));
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
@@ -801,14 +934,14 @@ body.lang-kr .hero-name {
 .lang-card {
   padding: 1.25rem 1.3rem;
   border-radius: var(--radius);
-  background: rgba(15, 17, 24, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(var(--base-rgb), 0.85);
+  border: 1px solid rgba(var(--ink-rgb), 0.06);
   transition: transform 0.2s, border-color 0.2s;
 }
 
 .lang-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(110, 231, 197, 0.25);
+  border-color: rgba(var(--accent-rgb), 0.25);
 }
 
 .lang-card .label {
@@ -887,7 +1020,7 @@ a.acad-link {
   max-width: 100%;
   color: var(--accent);
   text-decoration: none;
-  border-bottom: 1px solid rgba(110, 231, 197, 0.35);
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.35);
   transition: border-color 0.2s, color 0.2s;
 }
 
@@ -901,7 +1034,7 @@ a.acad-link .acad-logo {
 
 a.acad-link:hover {
   border-bottom-color: var(--accent);
-  color: #9ef5dc;
+  color: var(--accent-strong);
 }
 
 a.acad-link:focus-visible {

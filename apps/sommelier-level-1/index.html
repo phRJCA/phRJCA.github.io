@@ -7,7 +7,7 @@ permalink: /apps/sommelier-level-1/
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  {% include theme-init.html %}
   <title>Sommelier Certification Level 1 · RJCA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,6 +22,7 @@ permalink: /apps/sommelier-level-1/
 
     <main id="sommelier-app">
       <p class="hero-badge" data-i18n="appBadge">Apps</p>
+      <div id="exam-tabs-slot"></div>
       <h1 id="app-title" data-i18n="navSommelier">Sommelier Certification Level 1</h1>
       <p class="lead app-lead" id="app-lead" data-i18n="appLead">Practice the written exam in shuffled quiz cards, or review explanations by section.</p>
 
@@ -41,7 +42,12 @@ permalink: /apps/sommelier-level-1/
   <script src="/assets/js/sommelier-data.js" defer></script>
   <script src="/assets/js/sommelier-i18n.js" defer></script>
   <script src="/assets/js/sommelier-choices.js" defer></script>
+  <script src="/assets/js/sommelier-practical-data.js" defer></script>
+  <script src="/assets/js/sommelier-oral-modules.js" defer></script>
+  <script src="/assets/js/sommelier-oral-gpt.js" defer></script>
   <script src="/assets/js/main.js" defer></script>
+  <script src="/assets/js/lightbox.js" defer></script>
+  <script src="/assets/js/sommelier-practical.js" defer></script>
   <script src="/assets/js/sommelier-quiz.js" defer></script>
 </body>
 </html>
