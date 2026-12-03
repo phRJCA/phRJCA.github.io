@@ -1508,6 +1508,18 @@
   function stunned() {
     return !!(hero && hero.hurt > 0);
   }
+  // Keys typed while stunned (onKey), played back when the stun ends (loop).
+  let stunQueue = [];
+  let stunToastAt = -1e9;
+  function flushStunQueue() {
+    if (!stunQueue.length || stunned()) return;
+    const keys = stunQueue;
+    stunQueue = [];
+    if (mode !== "play") return;
+    keys.forEach(function (key) {
+      onKey({ key: key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, preventDefault: function () {} });
+    });
+  }
 
   // DevilutionX StartPlrHit: Warrior stuns when floor(dam) >= character level.
   // Barbarian would use clvl + clvl/4; this trial is Warrior-only.
@@ -5669,7 +5681,18 @@
         e.key === "Backspace" ||
         e.key === "Enter" ||
         (e.key.length === 1 && /[a-zA-Z' -]/.test(e.key));
-      if (typing) toast(t("stunned"));
+      if (typing) {
+        // Letters typed while stunned are held and typed the moment the hero recovers. Dropped,
+        // they left the line short of what the player typed (every key after was a miss), and
+        // two or three monsters hitting a level-1 hero kept them stunned most of the time.
+        if (e.key !== "Enter" && stunQueue.length < 24) stunQueue.push(e.key);
+        const at = performance.now();
+        if (at - stunToastAt > 2000) {
+          stunToastAt = at;
+          toast(t("stunned"));
+          toastTimer = 1;
+        }
+      }
       return;
     }
     if (arrowWalk(e)) return;
@@ -11481,6 +11504,7 @@
       stepWalk(dt);
       stepMonsters(dt);
       if (hero.hurt > 0) hero.hurt -= dt;
+      flushStunQueue();
       if (hero.miss > 0) hero.miss -= dt;
       if (hero.shake > 0) hero.shake -= dt;
       fx = fx.filter(function (f) {
