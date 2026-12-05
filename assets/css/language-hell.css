@@ -5917,3 +5917,128 @@ html.hell-kana-page body {
 .hell-kg-ksets .hell-kg-cb-kall {
   font-weight: 600;
 }
+
+/* Play as (language-hell-chars.js): a row of character pictures above the games and in a game's window. */
+.hell-kg-playas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem 0.6rem;
+  margin: 0 0 0.6rem;
+}
+
+.hell-kg-playas-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.hell-kg-playas-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.hell-kg-playas-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1rem;
+  min-width: 3.4rem;
+  padding: 0.25rem 0.35rem 0.2rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 0.6rem;
+  background: none;
+  color: var(--muted);
+  font: 600 0.72rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  cursor: pointer;
+}
+
+.hell-kg-playas-opt.is-on {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--accent);
+}
+
+.hell-kg-playas-name {
+  max-width: 4.6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hell-kg-playas-about {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.hell-kg-playas.is-compact {
+  margin: 0.2rem 0 0.4rem;
+}
+
+.hell-kg-playas.is-compact .hell-kg-playas-opt {
+  min-width: 3rem;
+  font-size: 0.68rem;
+}
+
+.hell-char-icon,
+.hell-stage canvas.hell-char-icon {
+  display: block;
+  flex: none;
+  background: none;
+  cursor: inherit;
+  touch-action: auto;
+}
+
+.hell-kg-room-players li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.hell-kg-board li {
+  align-items: center;
+}
+
+.hell-kg-board li .hell-kg-board-name {
+  flex: 1;
+}
+
+.hell-kg-board.is-live li {
+  gap: 0.3rem;
+}
+
+.hell-kg-result-char {
+  display: flex;
+  justify-content: center;
+}
+
+/* Phones: the five characters keep one row (the label goes above them). */
+@media (max-width: 480px) {
+  .hell-kg-playas-label {
+    flex-basis: 100%;
+    text-align: center;
+  }
+
+  .hell-kg-playas-list {
+    flex-wrap: nowrap;
+    gap: 0.2rem;
+  }
+
+  .hell-kg-playas-opt,
+  .hell-kg-playas.is-compact .hell-kg-playas-opt {
+    min-width: 0;
+    width: 3.1rem;
+    padding: 0.2rem 0.1rem;
+    font-size: 0.66rem;
+  }
+
+  .hell-kg-playas-name {
+    max-width: 2.9rem;
+  }
+}

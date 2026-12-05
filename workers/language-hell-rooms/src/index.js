@@ -1,5 +1,5 @@
 // Language Hell party rooms: a tiny relay for the kana school's party games.
-// One Durable Object per room code. Players connect with a WebSocket to /room/CODE?name=...&host=1
+// One Durable Object per room code. Players connect with a WebSocket to /room/CODE?name=...&char=...&host=1
 // (host=1 opens a new room; without it the room must already exist). The server only keeps the
 // roster and relays a few small messages; every player runs the game in their own browser.
 //
@@ -8,7 +8,8 @@
 //                   { t: "lobby" }              host: everyone back to the room's menu
 //                   { t: "score", n }           my live score
 //                   { t: "done", n }            my final score
-// Server -> client: { t: "roster", you, host, game, set, players: [{ id, name, n, done }] }
+//                   { t: "char", c }            my play-as character changed (one of CHARS)
+// Server -> client: { t: "roster", you, host, game, set, players: [{ id, name, n, done, char }] }
 //                   { t: "start", game, opts, order, at } / { t: "lobby" }
 //                   { t: "score", id, n } / { t: "done", id, n }
 //                   { t: "error", code }        then the socket closes: "full", "taken", "missing", "bad"
@@ -25,6 +26,9 @@ const MAX_PER_SEC = 10;
 const CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
 const STALE_MS = 70000;
 const SWEEP_MS = 30000;
+// Play-as characters (assets/js/language-hell-chars.js IDS); anything else is the hero.
+const CHARS = ["hero", "wick", "brook", "bram", "vesper"];
+function cleanChar(c) { return CHARS.indexOf(c) >= 0 ? c : "hero"; }
 const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence", "party"];
 
 // Letters of any script (勇者, 민수, Zoë), digits, spaces, ' and -; 16 characters at most.
@@ -118,7 +122,7 @@ export class Room {
     const host = this.hostId(list);
     const game = (await this.state.storage.get("game")) || "rain";
     const set = (await this.state.storage.get("set")) || "kana";
-    const players = list.sort((a, b) => a.p.joined - b.p.joined).map((x) => ({ id: x.p.id, name: x.p.name, n: x.p.n | 0, done: !!x.p.done }));
+    const players = list.sort((a, b) => a.p.joined - b.p.joined).map((x) => ({ id: x.p.id, name: x.p.name, n: x.p.n | 0, done: !!x.p.done, char: cleanChar(x.p.char) }));
     list.forEach((x) => this.send(x.ws, { t: "roster", you: x.p.id, host, game, set, players }));
   }
 
@@ -146,7 +150,7 @@ export class Room {
     }
     if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + SWEEP_MS);
     this.state.acceptWebSocket(server);
-    server.serializeAttachment({ id: crypto.randomUUID().slice(0, 8), name: cleanName(url.searchParams.get("name")), joined: Date.now(), n: 0, done: false });
+    server.serializeAttachment({ id: crypto.randomUUID().slice(0, 8), name: cleanName(url.searchParams.get("name")), char: cleanChar(url.searchParams.get("char")), joined: Date.now(), n: 0, done: false });
     await this.roster();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -165,6 +169,12 @@ export class Room {
       if (m.t === "done") p.done = true;
       ws.serializeAttachment(p);
       this.broadcast({ t: m.t, id: p.id, n });
+      return;
+    }
+    if (m.t === "char") {
+      p.char = cleanChar(m.c);
+      ws.serializeAttachment(p);
+      await this.roster();
       return;
     }
     if (!isHost) return;
