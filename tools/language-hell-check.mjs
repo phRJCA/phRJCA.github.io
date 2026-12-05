@@ -713,14 +713,15 @@ if (DATA_JA && DATA_JA.talks) {
     // Kanji modes: nothing known without a hero; with all, every kanji word pairs with its reading, boards
     // never show two cards that read the same, and Tile Scramble builds each reading from its own tiles.
     const kl = KANA.kanjiList();
-    check(GAMES.kanjiPool(false).length === 0 && GAMES.kanjiPool(true).length === kl.length && kl.length >= 30, `kanji games: pool ${GAMES.kanjiPool(true).length} of ${kl.length} kanji words`);
-    const kp = GAMES.pairsPool("kanji", "", true);
+    // Kanji pools: "every" is the whole list; true (the kana box) no longer opens the kanji, the set picker does.
+    check(GAMES.kanjiPool(false).length === 0 && GAMES.kanjiPool("every").length === kl.length && kl.length >= 30, `kanji games: pool ${GAMES.kanjiPool("every").length} of ${kl.length} kanji words`);
+    const kp = GAMES.pairsPool("kanji", "", "every");
     check(kp.every((p) => KANA.kanjiList().some((e) => e[0] === p.a && e[1] === p.b)), "pair up kanji: a pair is not a kanji word and its reading");
     for (let i = 0; i < 200; i += 1) {
       const faces = GAMES.pairsDeal(kp, 6).map((c) => c.face);
       check(faces.length === 12 && new Set(faces).size === 12, `pair up kanji: a board is not 6 pairs of different cards (${faces.join(" ")})`);
     }
-    const kt = GAMES.tilesPool("", true, "kanji");
+    const kt = GAMES.tilesPool("", "every", "kanji");
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
     // Party: every game when all kana are in; none without a hero; medals by score per round.
@@ -874,14 +875,14 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
     // The kanji-word party: every kanji mode with everything ticked, none without a hero.
-    check(JSON.stringify(GAMES.partyGames("", true, true)) === JSON.stringify(GAMES.KANJI_GAMES), `party kanji: games ${GAMES.partyGames("", true, true).join(",")}`);
+    check(JSON.stringify(GAMES.partyGames("", "every", true)) === JSON.stringify(GAMES.KANJI_GAMES), `party kanji: games ${GAMES.partyGames("", "every", true).join(",")}`);
     check(GAMES.KANJI_GAMES.every((id) => GAMES.GAMES.indexOf(id) >= 0 && GAMES.ROOM_GAMES.indexOf(id) >= 0), "kanji games: each is a game the rooms know");
     check(GAMES.bestId("rain", true) === "rainKanji" && GAMES.bestId("rain", false) === "rain" && GAMES.bestId("chain", true) === "chain", "kanji games: own bests");
     {
       // Kanji modes: words one per reading; True or False readings (a false one is never the word's own);
       // Pop decoys never the target's reading; the gap's choices hold the answer once, no choice spells
       // another word of the list; Rain judges a reading typed in romaji.
-      const kw = GAMES.kanjiWords(true);
+      const kw = GAMES.kanjiWords("every");
       check(new Set(kw.map((e) => e[1])).size === kw.length, "kanji words: two read the same");
       const reads = {};
       kw.forEach((e) => { reads[e[0]] = e[4] && e[4].length ? e[4] : [e[1]]; });
@@ -898,9 +899,9 @@ if (DATA_JA && DATA_JA.talks) {
         const d = GAMES.popKanji(tg, words);
         check(d === tg || kw.find((e) => e[0] === d)[1] !== kw.find((e) => e[0] === tg)[1], `pop kanji: ${d} reads like ${tg}`);
       }
-      const gw = GAMES.kanjiGapWords(true);
+      const gw = GAMES.kanjiGapWords("every");
       check(gw.length >= 10, `gap kanji: only ${gw.length} words`);
-      const spelled = new Set(GAMES.kanjiPool(true).map((e) => e[0]));
+      const spelled = new Set(GAMES.kanjiPool("every").map((e) => e[0]));
       for (let i = 0; i < 300; i += 1) {
         const q = GAMES.gapQK(gw, "", 2 + (i % 2));
         check(!!q, "gap kanji: no question");
@@ -909,7 +910,7 @@ if (DATA_JA && DATA_JA.talks) {
         check(cs[q.i] === q.u && q.choices.filter((c) => c === q.u).length === 1 && new Set(q.choices).size === q.choices.length && q.choices.length === 2 + (i % 2), `gap kanji: bad choices ${q.w[0]} ${q.choices}`);
         q.choices.filter((c) => c !== q.u).forEach((c) => { const c2 = cs.slice(); c2[q.i] = c; check(!spelled.has(c2.join("")), `gap kanji: ${c2.join("")} is a word too`); });
       }
-      const fw = GAMES.kanjiFlashWords(true);
+      const fw = GAMES.kanjiFlashWords("every");
       for (let i = 0; i < 100; i += 1) {
         const q = GAMES.flashQ(fw, "", 3);
         check(!!q && q.choices.indexOf(q.w) >= 0 && new Set(q.choices.map((c) => c[1])).size === 3, "flash kanji: choices");
@@ -919,7 +920,7 @@ if (DATA_JA && DATA_JA.talks) {
       // Kanji Math: numbers in kanji; every sum right, its answer once among distinct choices.
       check(GAMES.kanjiNum(3) === "三" && GAMES.kanjiNum(10) === "十" && GAMES.kanjiNum(23) === "二十三" && GAMES.kanjiNum(105) === "百五" &&
         GAMES.kanjiNum(1000) === "千" && GAMES.kanjiNum(10000) === "一万" && GAMES.kanjiNum(12000) === "一万二千" && GAMES.kanjiNum(15) === "十五", "math: kanji numbers");
-      const nums = GAMES.mathNums(true);
+      const nums = GAMES.mathNums("every");
       check(nums.length === 102 && nums.includes(99) && nums.includes(10000), `math: ${nums.length} numbers with all`);
       const ops = { "+": 0, "-": 0, "×": 0 };
       for (let i = 0; i < 500; i += 1) {
@@ -932,7 +933,7 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(ops["+"] > 100 && ops["-"] > 80 && ops["×"] > 30, `math: ops ${JSON.stringify(ops)}`);
       // Odd One Out: three words of one kind and one of another; no other word is odd by kind.
-      const allW = GAMES.kanjiPool(true).map((e) => e[0]);
+      const allW = GAMES.kanjiPool("every").map((e) => e[0]);
       Object.values(GAMES.KANJI_KINDS).flat().forEach((w) => check(allW.includes(w), `odd: kind word ${w} not in the kanji list`));
       for (let i = 0; i < 300; i += 1) {
         const q = GAMES.oddQ(allW, "");
@@ -942,7 +943,7 @@ if (DATA_JA && DATA_JA.talks) {
         check(q.words.length === 4 && new Set(q.words).size === 4 && kinds.filter((k) => k === q.kind).length === 3 && GAMES.kindOf(q.odd) !== q.kind && q.words.includes(q.odd), `odd: ${q.words} (${kinds})`);
       }
       // Sentence Fill: the sentence holds the word; the answer once; no choice reads like it.
-      const rowsAll = GAMES.kanjiPool(true);
+      const rowsAll = GAMES.kanjiPool("every");
       for (let i = 0; i < 300; i += 1) {
         const q = GAMES.sentQ(rowsAll, "", 2 + (i % 2));
         check(!!q, "sentence: no question");
@@ -953,7 +954,7 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(GAMES.KANJI_ONLY.every((id) => GAMES.KANJI_GAMES.includes(id) && GAMES.bestId(id, true) === id), "kanji-only games: listed, own best ids");
       for (const id of GAMES.KANJI_GAMES) {
-        check(GAMES.kanjiReady(id, true), `kanji ${id}: not ready with everything ticked`);
+        check(GAMES.kanjiReady(id, "every"), `kanji ${id}: not ready with everything ticked`);
         check(!GAMES.kanjiReady(id, false), `kanji ${id}: ready without a hero`);
       }
     }
@@ -962,7 +963,7 @@ if (DATA_JA && DATA_JA.talks) {
     // least one the course teaches; readings differ within a set; each kanji has a look-alike; each
     // question holds its answer, n distinct look-alikes (fewer only when it has fewer), never the same
     // reading; hints in en / jp / kr; nothing without a hero.
-    const tk = GAMES.twinKanjiPool(true);
+    const tk = GAMES.twinKanjiPool("every");
     const rowOf = Object.fromEntries(GAMES.KANJI_TWIN_ROWS.map((r) => [r[0], r]));
     const courseK = new Set(KANA.kanjiList().flatMap((e) => Array.from(e[0])));
     check(tk.length >= GAMES.TWIN_KANJI_MIN && tk.length === GAMES.KANJI_TWIN_ROWS.length, `twin kanji: ${tk.length} kanji with all, ${GAMES.KANJI_TWIN_ROWS.length} rows`);
