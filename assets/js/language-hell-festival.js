@@ -349,7 +349,7 @@
       notify("change");
       let sock;
       try {
-        sock = new WebSocket(url + "/room/" + code + "?fest=1&name=" + encodeURIComponent(name || "") + (asHost ? "&host=1" : ""));
+        sock = new WebSocket(url + "/room/" + code + "?fest=1&name=" + encodeURIComponent(name || "") + "&char=" + encodeURIComponent(myChar()) + (asHost ? "&host=1" : ""));
       } catch (err) {
         state = "off";
         error = "net";
@@ -554,6 +554,20 @@
     if (!h.fest || typeof h.fest !== "object") h.fest = {};
     if (!h.fest.b || typeof h.fest.b !== "object") h.fest.b = {};
     return h.fest;
+  }
+  // Play-as character (language-hell-chars.js): my own pick, or "hero" without the module.
+  function chars() {
+    return window.LANGUAGE_HELL_CHARS || null;
+  }
+  function myChar() {
+    const C = chars();
+    return C ? C.clean(C.current()) : "hero";
+  }
+  function charOf(h) {
+    if (h.bot) return "";
+    const C = chars();
+    if (!C) return "hero";
+    return h.me ? myChar() : C.clean(h.char || "hero");
   }
   function myName() {
     const s = store();
@@ -827,6 +841,9 @@
       }
     }
     results = { id: id, list: list, best: best };
+    // My play-as character's line (silent for the hero and when muted).
+    const C = chars();
+    if (C && mine && list.length > 1) C.say(myChar(), list[0].n === mine.n ? "win" : "lose", "ja");
     // Back out of the arena, next to its mat.
     const m = me();
     if (m) {
@@ -873,6 +890,7 @@
         fresh = true;
       }
       heroes[ref].name = p.name;
+      heroes[ref].char = p.char || "hero";
       heroes[ref].color = PLAYER_COLORS[ref % PLAYER_COLORS.length];
       heroes[ref].me = ref === myRef;
     });
@@ -1191,7 +1209,14 @@
     ctx.save();
     if (h.stun > 0) ctx.globalAlpha = 0.45 + 0.3 * Math.sin(now / 60);
     if (h.bot) drawSpirit(ctx, s.x, s.y, BOT_LOOK[(h.ref - BOT_REF) % BOT_LOOK.length], h.f);
-    else drawPerson(ctx, s.x, s.y, { body: h.color || PLAYER_COLORS[0], pants: "#2a2f3a", belt: "#f1ece0", band: "#f1ece0", face: h.f, bob: bob });
+    else if (charOf(h) !== "hero") {
+      chars().draw(ctx, charOf(h), s.x, s.y, {
+        dir: h.f === -1 ? "left" : "right",
+        pose: h.stun > 0 ? "hit" : moving ? "walk" : "idle",
+        t: now / 1000,
+        ring: h.me ? null : h.color
+      });
+    } else drawPerson(ctx, s.x, s.y, { body: h.color || PLAYER_COLORS[0], pants: "#2a2f3a", belt: "#f1ece0", band: "#f1ece0", face: h.f, bob: bob });
     ctx.restore();
     if (game && game.eng.drawOn) game.eng.drawOn(ctx, game, h, s);
     // Name under the feet.
