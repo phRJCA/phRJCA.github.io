@@ -1455,9 +1455,14 @@
     // In a room: only the games the room server can start.
     const list = (kanji ? KANJI_GAMES : GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0; })).filter(function (id) { return !inRoom() || ROOM_GAMES.indexOf(id) >= 0; });
     if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
+    // The others see the host's pick and its kind (the Kana / Kanji filter can change both).
+    if (inRoom() && MP().isHost()) {
+      const r = MP().room();
+      if (r.game !== opts.game || (r.set && r.set !== opts.set)) MP().pick(opts.game, opts.set);
+    }
     box.appendChild(gameCards(list, function (v) {
       opts.game = v;
-      if (inRoom()) MP().pick(v);
+      if (inRoom()) MP().pick(v, opts.set);
     }));
     root.appendChild(box);
     if (!sheet) return;
@@ -4881,6 +4886,12 @@
     if (mp.state() === "connecting") {
       box.appendChild(el("p", "hell-kg-how", t(mp.rejoining && mp.rejoining() ? "kgMpRejoin" : "kgMpConnecting")));
     } else {
+      // The host's kind of game (Kanji Rain, not Kana Rain); the start sets it again.
+      const rs = mp.room().set;
+      if (!src && (rs === "kana" || rs === "kanji") && rs !== opts.set) {
+        opts.set = rs;
+        syncSet();
+      }
       box.appendChild(el("h3", "hell-kg-name", gameName(mp.room().game)));
       box.appendChild(el("p", "hell-kg-how", t("kgMpWait", { name: mp.hostName() })));
     }
