@@ -1334,6 +1334,47 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   }
 }
 
+// --- Lantern Festival grounds (language-hell-festival.js) ---
+// Loaded on top of the kana files, with the few page hooks it touches at load stubbed.
+{
+  window.addEventListener = window.addEventListener || (() => {});
+  vm.runInContext(fs.readFileSync(path.join(JS, "language-hell-festival.js"), "utf8"), sandbox, { filename: "language-hell-festival.js" });
+  const F = window.LANGUAGE_HELL_FESTIVAL;
+  check(!!F, "festival: LANGUAGE_HELL_FESTIVAL not defined");
+  if (F) {
+    const A = F.API;
+    // Every mat, every arena tile one can stand on and the keeper's side reach the gate (and so each other).
+    const from = { x: 26, y: 9 };
+    Object.keys(A.ZONES).forEach((id) => {
+      const z = A.ZONES[id];
+      check(F.canStand(z.mat.x, z.mat.y, null) && F.matAt(z.mat.x, z.mat.y) === id, `festival: ${id} mat not a mat`);
+      check(F.pathTo(from.x, from.y, z.mat.x, z.mat.y, null).length > 0, `festival: ${id} mat unreachable from the gate`);
+      check(!A.inZone(z, z.mat.x, z.mat.y), `festival: ${id} mat inside its arena`);
+      let open = 0;
+      for (let y = z.y; y < z.y + z.h; y += 1) {
+        for (let x = z.x; x < z.x + z.w; x += 1) {
+          if (!F.canStand(x, y, z)) continue;
+          open += 1;
+          check(F.pathTo(from.x, from.y, x, y, null).length > 0, `festival: ${id} tile ${x},${y} unreachable`);
+        }
+      }
+      check(open >= 16, `festival: ${id} arena has only ${open} free tiles`);
+      Object.keys(A.ZONES).forEach((o) => {
+        if (o === id) return;
+        const q = A.ZONES[o];
+        const apart = z.x + z.w <= q.x || q.x + q.w <= z.x || z.y + z.h <= q.y || q.y + q.h <= z.y;
+        check(apart, `festival: arenas ${id} and ${o} overlap`);
+      });
+    });
+    check(F.validCode(F.cleanCode(" ab-c2 ")) && !F.validCode("ABI1"), "festival: room code cleaning");
+    // Every festival text in every language.
+    ["jp", "kr"].forEach((l) => {
+      const miss = Object.keys(A.TX.en).filter((k) => !A.TX[l][k]);
+      check(miss.length === 0, `festival ${l}: no text for ${miss.join(", ")}`);
+    });
+  }
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));

@@ -15,6 +15,7 @@ permalink: /apps/language-hell/
   <link rel="stylesheet" href="/assets/css/main.css">
   <link rel="stylesheet" href="/assets/css/apps.css">
   <link rel="stylesheet" href="/assets/css/language-hell.css">
+  <link rel="stylesheet" href="/assets/css/language-hell-festival.css">
 </head>
 <body class="page-app page-hell" data-title-key="hellTitle">
   <div class="aurora" aria-hidden="true"></div>
@@ -315,6 +316,22 @@ permalink: /apps/language-hell/
             </div>
           </div>
         </div>
+        <div class="hell-overlay" id="overlay-fest" hidden>
+          <div class="hell-card hell-sheet hell-fest" role="dialog" aria-modal="true" aria-labelledby="fest-title" aria-describedby="fest-note">
+            <div class="hell-fest-head">
+              <h2 id="fest-title">Lantern Festival</h2>
+              <p class="hell-kana-count" id="fest-status" aria-live="polite"></p>
+            </div>
+            <p class="hell-fest-note" id="fest-note" aria-live="polite"></p>
+            <div class="hell-fest-play" id="fest-play" data-mp-url="wss://language-hell-rooms.phrjca.workers.dev"></div>
+            <div class="quiz-actions">
+              <button type="button" class="quiz-btn" id="btn-fest-room">Room</button>
+              <button type="button" class="quiz-btn" id="btn-fest-mode">Kana</button>
+              <button type="button" class="quiz-btn primary" id="btn-fest-start" hidden>Start</button>
+              <button type="button" class="quiz-btn" id="btn-fest-close">Leave</button>
+            </div>
+          </div>
+        </div>
         <div class="hell-tip" id="hell-tip" hidden></div>
         <div class="hell-drag" id="hell-drag" hidden></div>
       </section>
@@ -351,6 +368,7 @@ permalink: /apps/language-hell/
   <script src="/assets/js/language-hell-kana-games.js" defer></script>
   <script src="/assets/js/language-hell-kana-mp.js" defer></script>
   <script src="/assets/js/language-hell-party.js" defer></script>
+  <script src="/assets/js/language-hell-festival.js" defer></script>
   <script src="/assets/js/language-hell.js" defer></script>
 </body>
 </html>

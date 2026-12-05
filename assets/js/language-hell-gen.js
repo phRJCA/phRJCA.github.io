@@ -707,8 +707,10 @@
 
   // opts.school: add the kana school hut and its scribe (Learn Japanese only).
   // opts.hall: the games hall and its jester in the same place (Learn English).
+  // opts.fest: the lantern road west to the festival keeper (Learn Japanese; festTown below).
   function createTown(opts) {
     const school = !!(opts && opts.school);
+    const fest = !!(opts && opts.fest);
     const hall = !school && !!(opts && opts.hall);
     const w = 40;
     const h = 40;
@@ -803,6 +805,7 @@
       buildings.push({ x: 24, y: 25, w: 3, h: 2, label: "hallSign" });
       buildings.push({ x: 27, y: 24, w: 1, h: 1, label: "hallProp", nosign: true });
     }
+    const extra = fest ? festTown(kind, npcs, trees) : null;
     return {
       w: w,
       h: h,
@@ -813,11 +816,32 @@
       npcs: npcs,
       buildings: buildings,
       trees: trees,
+      lanterns: extra ? extra.lanterns : null,
+      torii: extra ? extra.torii : null,
       monsters: [],
       doors: collectDoors(kind, true),
       dlvl: 0,
       seed: 0
     };
+  }
+
+  // The Lantern Festival road: 2 wide, west from the herbalist's yard (which touches the plaza) to
+  // a torii at the grass edge, paper lanterns on posts along both sides, and the festival keeper
+  // (a masked fox spirit) beside the gate. Talking to the keeper opens the festival grounds.
+  function festTown(kind, npcs, trees) {
+    rect(kind, 4, 24, 10, 2, KIND.floor);
+    const lanterns = [];
+    for (let x = 5; x <= 13; x += 2) {
+      lanterns.push([x, 23]);
+      lanterns.push([x, 26]);
+    }
+    // The tree that stood by the gate moves aside.
+    for (let i = trees.length - 1; i >= 0; i -= 1) {
+      if (trees[i][0] === 4 && trees[i][1] === 26) trees.splice(i, 1);
+    }
+    trees.push([3, 28]);
+    npcs.push({ id: "keeper", x: 3, y: 23, color: "#f1ece0" });
+    return { lanterns: lanterns, torii: { x: 4, y: 24, h: 2 } };
   }
 
   window.LANGUAGE_HELL_GEN = {
