@@ -12,22 +12,25 @@
 
   // Hiragana rows in teaching order. Each kana: [kana, canonical Hepburn, other accepted spellings...].
   // The canonical romaji is also the sound clip name (kana/<romaji>.mp3).
+  // Course order (Basic Japanese 1, KANA01-03): あ か が さ ざ た だ な は ば ぱ (each voiced row right after
+  // its plain row), then ま や ら わ, then the combined rows; っ and long vowels open with the combined rows.
+  // Katakana the same (KANA04-06). Saves from before keep their open rows (hero.kana.v 2, see data()).
   const HIRA_ROWS = [
     ["a", "basic", [["あ", "a"], ["い", "i"], ["う", "u"], ["え", "e"], ["お", "o"]]],
     ["ka", "basic", [["か", "ka"], ["き", "ki"], ["く", "ku"], ["け", "ke"], ["こ", "ko"]]],
+    ["ga", "voiced", [["が", "ga"], ["ぎ", "gi"], ["ぐ", "gu"], ["げ", "ge"], ["ご", "go"]]],
     ["sa", "basic", [["さ", "sa"], ["し", "shi", "si"], ["す", "su"], ["せ", "se"], ["そ", "so"]]],
+    ["za", "voiced", [["ざ", "za"], ["じ", "ji", "zi"], ["ず", "zu"], ["ぜ", "ze"], ["ぞ", "zo"]]],
     ["ta", "basic", [["た", "ta"], ["ち", "chi", "ti"], ["つ", "tsu", "tu"], ["て", "te"], ["と", "to"]]],
+    ["da", "voiced", [["だ", "da"], ["ぢ", "ji", "zi", "di"], ["づ", "zu", "du"], ["で", "de"], ["ど", "do"]]],
     ["na", "basic", [["な", "na"], ["に", "ni"], ["ぬ", "nu"], ["ね", "ne"], ["の", "no"]]],
     ["ha", "basic", [["は", "ha"], ["ひ", "hi"], ["ふ", "fu", "hu"], ["へ", "he"], ["ほ", "ho"]]],
+    ["ba", "voiced", [["ば", "ba"], ["び", "bi"], ["ぶ", "bu"], ["べ", "be"], ["ぼ", "bo"]]],
+    ["pa", "voiced", [["ぱ", "pa"], ["ぴ", "pi"], ["ぷ", "pu"], ["ぺ", "pe"], ["ぽ", "po"]]],
     ["ma", "basic", [["ま", "ma"], ["み", "mi"], ["む", "mu"], ["め", "me"], ["も", "mo"]]],
     ["ya", "basic", [["や", "ya"], ["ゆ", "yu"], ["よ", "yo"]]],
     ["ra", "basic", [["ら", "ra"], ["り", "ri"], ["る", "ru"], ["れ", "re"], ["ろ", "ro"]]],
     ["wa", "basic", [["わ", "wa"], ["を", "wo", "o"], ["ん", "n", "nn", "n'"]]],
-    ["ga", "voiced", [["が", "ga"], ["ぎ", "gi"], ["ぐ", "gu"], ["げ", "ge"], ["ご", "go"]]],
-    ["za", "voiced", [["ざ", "za"], ["じ", "ji", "zi"], ["ず", "zu"], ["ぜ", "ze"], ["ぞ", "zo"]]],
-    ["da", "voiced", [["だ", "da"], ["ぢ", "ji", "zi", "di"], ["づ", "zu", "du"], ["で", "de"], ["ど", "do"]]],
-    ["ba", "voiced", [["ば", "ba"], ["び", "bi"], ["ぶ", "bu"], ["べ", "be"], ["ぼ", "bo"]]],
-    ["pa", "voiced", [["ぱ", "pa"], ["ぴ", "pi"], ["ぷ", "pu"], ["ぺ", "pe"], ["ぽ", "po"]]],
     ["kya", "combo", [
       ["きゃ", "kya"], ["きゅ", "kyu"], ["きょ", "kyo"],
       ["しゃ", "sha", "sya"], ["しゅ", "shu", "syu"], ["しょ", "sho", "syo"],
@@ -73,7 +76,8 @@
   ];
   EXT_ROWS.forEach(function (r) { addRow("kata", r[0], EXT, r[1], false, true); });
   function addRow(script, id, group, list, kata, own) {
-    const row = { index: ROWS.length, id: script + ":" + id, script: script, group: group, units: [] };
+    const part = own ? "ext" : group === "combo" ? 3 : ["ma", "ya", "ra", "wa"].indexOf(id) >= 0 ? 2 : 1;
+    const row = { index: ROWS.length, id: script + ":" + id, script: script, group: group, part: part, units: [] };
     list.forEach(function (k) {
       const unit = kata ? toKata(k[0]) : k[0];
       row.units.push(unit);
@@ -91,11 +95,12 @@
   }
   const BASIC_HIRA = unitsWhere("hira", "basic");
 
-  // Marks the school does not drill on their own: known once the kana they come with is.
+  // Marks the school does not drill on their own: known once the kana they come with is. Small っ/ッ
+  // and ー come with the first combined row (きゃ/キャ), as the course teaches them after ゃゅょ.
   const TAUGHT_BY = {
-    "っ": "つ", "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お", "ゎ": "わ",
-    "ッ": "ツ", "ャ": "ヤ", "ュ": "ユ", "ョ": "ヨ", "ァ": "ア", "ィ": "イ", "ゥ": "ウ", "ェ": "エ", "ォ": "オ", "ヮ": "ワ",
-    "ー": "ア"
+    "っ": "きゃ", "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お", "ゎ": "わ",
+    "ッ": "キャ", "ャ": "ヤ", "ュ": "ユ", "ョ": "ヨ", "ァ": "ア", "ィ": "イ", "ゥ": "ウ", "ェ": "エ", "ォ": "オ", "ヮ": "ワ",
+    "ー": "キャ"
   };
 
   // Spaced review: box 0-5. Two right answers in a row (without the new-kana hint) and a
@@ -129,9 +134,36 @@
   function data(h) {
     h = h || hero();
     if (!h) return null;
-    if (!h.kana || typeof h.kana !== "object" || !h.kana.p || typeof h.kana.p !== "object") h.kana = { v: 1, u: 0, p: {} };
+    if (!h.kana || typeof h.kana !== "object" || !h.kana.p || typeof h.kana.p !== "object") h.kana = { v: SAVE_V, u: 0, p: {} };
     if (typeof h.kana.u !== "number") h.kana.u = 0;
+    if ((h.kana.v | 0) < SAVE_V) {
+      const was = oldOpenIds(h.kana.u);
+      h.kana.u = migrateFrontier(h.kana.u);
+      const o = ROWS.filter(function (r) { return r.index > h.kana.u && was[r.id]; }).map(function (r) { return r.id; });
+      if (o.length) h.kana.o = o;
+      h.kana.v = SAVE_V;
+    }
     return h.kana;
+  }
+  // v 2 (BJ1 course order): u, the highest row opened, counted rows in the old order (あ…わ, then the
+  // voiced rows, then the combined ones). The rows it opened stay open: the new u is the last row
+  // before the first one it did not open, and the rows it opened past that are kept in o (open,
+  // whatever the row before them); the rest open once the row before is learned.
+  const SAVE_V = 2;
+  const OLD_ORDER = ["a", "ka", "sa", "ta", "na", "ha", "ma", "ya", "ra", "wa", "ga", "za", "da", "ba", "pa", "kya", "nya", "rya", "bya"];
+  function oldOpenIds(u) {
+    const old = [];
+    ["hira", "kata"].forEach(function (sc) { OLD_ORDER.forEach(function (id) { old.push(sc + ":" + id); }); });
+    ROWS.forEach(function (r) { if (r.group === EXT) old.push(r.id); });
+    const open = {};
+    for (let i = 0; i <= u && i < old.length; i += 1) open[old[i]] = true;
+    return open;
+  }
+  function migrateFrontier(u) {
+    const open = oldOpenIds(u);
+    let k = 0;
+    while (k + 1 < ROWS.length && open[ROWS[k + 1].id]) k += 1;
+    return k;
   }
   function st(unit) {
     const d = data();
@@ -156,7 +188,7 @@
   }
   function rowOpen(i) {
     const d = data();
-    return i === 0 || (d && i <= d.u) || (i > 0 && rowMastered(i - 1));
+    return i === 0 || (d && i <= d.u) || (i > 0 && rowMastered(i - 1)) || !!(d && d.o && d.o.indexOf(ROWS[i].id) >= 0);
   }
   function frontier() {
     for (let i = 0; i <= CORE_LAST; i += 1) {
@@ -295,14 +327,14 @@
   // differently from their kana, like は = wa). Three random ones; two tries each.
   const TEST_SENT = {
     hira: [
-      "ねこが いぬと あそんでいる", "きのう ともだちと しゃしんを とった", "あさごはんを たべて がっこうに いく",
-      "おちゃを のみながら ほんを よむ", "りょこうの じゅんびを する", "やまの うえに ゆきが ふった",
-      "びょういんで くすりを もらった", "みせで ざっしを かいました", "ひゃくえんの ぎゅうにゅうを かう"
+      "ちかてつで だいがくに いく", "かぞくと すしを たべました", "えきで せんせいに あいました",
+      "おちゃを のみながら しんぶんを よむ", "じしょと えんぴつを かばんに いれる", "あさって ともだちと やまに いく",
+      "ゆきの ひに ぼうしを かぶる", "びょういんの でんわばんごうを きく", "ひゃくえんで きっぷを かう"
     ],
     kata: [
-      "チョコレート ケーキ ト コーヒー", "ホテル ノ レストラン デ ワイン", "ニュース ヲ テレビ デ ミル",
-      "シャワー ノ アト ジュース ヲ ノム", "ピアノ ト ギター ノ コンサート", "タクシー デ スーパー ニ イク",
-      "メニュー ニ ピザ ト パスタ", "ジョギング ノ アト ミルク ヲ ノム", "コンピューター デ ゲーム ヲ スル"
+      "レストラン デ ワイン ト パン", "ホテル ノ ベッド ト テレビ", "コンビニ デ ジュース ヲ カウ",
+      "スーパー デ トマト ト メロン", "キャンプ デ コーヒー ヲ ノム", "ジョギング ノ アト ビール",
+      "メニュー ニ ラーメン ト ステーキ", "エレベーター ニ ペット ト ノル", "パソコン デ ニュース ヲ ミル"
     ]
   };
   // Longest answer box a test line may need (the check tool holds every TEST_SENT line to it).
@@ -546,80 +578,96 @@
   // [kana, English, Korean]. Meanings show under the word (not with the Japanese UI).
   // Grouped by the row whose kana completes the word, in teaching order, so each row opens new words.
   const WORDS = [
+    // Course order (BJ1 KANA01-07): ordinary everyday words that overlap the class's word cards. Small
+    // っ/ッ, ー and hiragana long vowels (せんせい, とけい) wait for the combined rows, as the class does.
     // hira:a
-    ["あい", "love", "사랑"], ["あお", "blue", "파랑"], ["いえ", "house", "집"], ["うえ", "up, above", "위"],
+    ["あい", "love", "사랑"], ["あおい", "blue", "파랗다"], ["いえ", "house", "집"], ["うえ", "up, above", "위"],
     // hira:ka
-    ["あか", "red", "빨강"], ["かお", "face", "얼굴"], ["いけ", "pond", "연못"], ["えき", "station", "역"],
-    ["こえ", "voice", "목소리"],
-    // hira:sa
-    ["あさ", "morning", "아침"], ["いす", "chair", "의자"], ["すし", "sushi", "초밥"], ["あし", "leg, foot", "다리, 발"],
-    // hira:ta
-    ["した", "below", "아래"], ["くち", "mouth", "입"], ["て", "hand", "손"], ["きって", "stamp", "우표"],
-    // hira:na
-    ["いぬ", "dog", "개"], ["ねこ", "cat", "고양이"], ["なつ", "summer", "여름"], ["さかな", "fish", "물고기"],
-    // hira:ha
-    ["はな", "flower", "꽃"], ["ひと", "person", "사람"], ["ほし", "star", "별"],
-    // hira:ma
-    ["みみ", "ear", "귀"], ["うみ", "sea", "바다"], ["なまえ", "name", "이름"],
-    // hira:ya
-    ["ふゆ", "winter", "겨울"], ["やま", "mountain", "산"], ["ゆき", "snow", "눈"],
-    // hira:ra
-    ["よる", "night", "밤"], ["そら", "sky", "하늘"], ["もり", "forest", "숲"], ["くるま", "car", "자동차"],
-    // hira:wa
-    ["わたし", "I, me", "나"], ["ほん", "book", "책"], ["みかん", "mandarin orange", "귤"],
+    ["あき", "autumn", "가을"], ["えき", "station", "역"], ["いけ", "pond", "연못"], ["ここ", "here", "여기"], ["かお", "face", "얼굴"],
     // hira:ga
-    ["ごはん", "rice, meal", "밥"], ["みぎ", "right (side)", "오른쪽"], ["がっこう", "school", "학교"], ["かぎ", "key", "열쇠"],
+    ["かぎ", "key", "열쇠"], ["がいこく", "foreign country", "외국"], ["ごご", "afternoon, p.m.", "오후"], ["ご", "five", "오, 다섯"],
+    // hira:sa
+    ["すし", "sushi", "초밥"], ["そこ", "there", "거기"], ["あそこ", "over there", "저기"], ["すこし", "a little", "조금"], ["かさ", "umbrella", "우산"],
     // hira:za
-    ["かぜ", "wind", "바람"], ["じかん", "time", "시간"], ["ざっし", "magazine", "잡지"],
+    ["かぞく", "family", "가족"], ["かじ", "fire (a blaze)", "화재"],
+    // hira:ta
+    ["ちかてつ", "subway", "지하철"], ["つくえ", "desk", "책상"], ["そと", "outside", "밖"], ["たかい", "expensive; tall", "비싸다; 높다"],
+    ["した", "below", "아래"], ["いち", "one", "일, 하나"],
     // hira:da
-    ["でんわ", "telephone", "전화"], ["ひだり", "left", "왼쪽"], ["まど", "window", "창문"],
+    ["だいがく", "university", "대학교"], ["どこ", "where", "어디"], ["でぐち", "exit", "출구"],
+    // hira:na
+    ["ねこ", "cat", "고양이"], ["いぬ", "dog", "개"], ["なに", "what", "무엇"], ["さかな", "fish", "물고기"], ["に", "two", "이, 둘"],
+    ["なな", "seven", "칠, 일곱"],
+    // hira:ha
+    ["ひと", "person", "사람"], ["はは", "(my) mother", "(우리) 어머니"], ["ふね", "ship", "배"], ["ほし", "star", "별"], ["はち", "eight", "팔, 여덟"],
     // hira:ba
-    ["かばん", "bag", "가방"], ["そば", "soba noodles", "메밀국수"], ["えび", "shrimp", "새우"],
+    ["そば", "soba noodles", "메밀국수"], ["かぶき", "kabuki", "가부키"], ["なべ", "pot", "냄비"], ["えび", "shrimp", "새우"], ["たばこ", "cigarette", "담배"],
     // hira:pa
-    ["えんぴつ", "pencil", "연필"], ["さんぽ", "walk, stroll", "산책"], ["てんぷら", "tempura", "튀김"], ["きっぷ", "ticket", "표"],
-    // hira:kya
-    ["おちゃ", "green tea", "녹차"], ["しゃしん", "photo", "사진"], ["きょう", "today", "오늘"],
+    ["ぴかぴか", "shiny, sparkling", "반짝반짝"], ["ぺこぺこ", "starving", "배고픈"],
+    // hira:ma
+    ["いま", "now", "지금"], ["うみ", "sea", "바다"], ["もしもし", "hello (on the phone)", "여보세요"], ["むすめ", "(my) daughter", "(우리) 딸"],
+    ["なまえ", "name", "이름"], ["あめ", "rain", "비"],
+    // hira:ya
+    ["やま", "mountain", "산"], ["ゆき", "snow", "눈"], ["へや", "room", "방"], ["やすみ", "day off, break", "휴일, 휴식"], ["ふゆ", "winter", "겨울"],
+    ["おみやげ", "souvenir", "기념품"],
+    // hira:ra
+    ["れきし", "history", "역사"], ["おもしろい", "interesting, fun", "재미있다"], ["くるま", "car", "자동차"], ["さくら", "cherry blossom", "벚꽃"],
+    ["いくら", "how much", "얼마"], ["よる", "night", "밤"], ["ろく", "six", "육, 여섯"],
+    // hira:wa
+    ["わたし", "I, me", "나, 저"], ["にほん", "Japan", "일본"], ["でんわ", "telephone", "전화"], ["えんぴつ", "pencil", "연필"],
+    ["しんぶん", "newspaper", "신문"], ["かばん", "bag", "가방"], ["まんが", "manga, comics", "만화"], ["さん", "three", "삼, 셋"], ["よん", "four", "사, 넷"],
+    // hira:kya (and the words with っ or a long vowel, which open here)
+    ["おちゃ", "green tea", "녹차"], ["じしょ", "dictionary", "사전"], ["しゅくだい", "homework", "숙제"], ["いしゃ", "doctor", "의사"],
+    ["かいしゃ", "company", "회사"], ["きょねん", "last year", "작년"], ["きゅう", "nine", "구, 아홉"], ["てちょう", "planner, notebook", "수첩"],
+    ["ざっし", "magazine", "잡지"], ["きって", "stamp", "우표"], ["きっぷ", "ticket", "표"], ["あさって", "the day after tomorrow", "모레"],
+    ["せんせい", "teacher", "선생님"], ["がくせい", "student", "학생"], ["えいご", "English (language)", "영어"], ["とけい", "watch, clock", "시계"],
+    ["めいし", "business card", "명함"], ["ぼうし", "hat", "모자"], ["おかあさん", "mother", "어머니"], ["いいえ", "no", "아니요"],
     // hira:nya
-    ["ひゃく", "hundred", "백"], ["こんにゃく", "konjac jelly", "곤약"], ["みょうじ", "family name", "성"],
+    ["ひゃく", "hundred", "백"], ["ひゃくえん", "100 yen", "100엔"],
     // hira:rya
-    ["りょこう", "trip, travel", "여행"], ["ぎゅうにゅう", "milk", "우유"], ["りょうり", "cooking, dish", "요리"],
+    ["じゅう", "ten", "십, 열"], ["りょこう", "trip, travel", "여행"], ["ぎゅうにゅう", "milk", "우유"], ["じゅぎょう", "class, lesson", "수업"],
     // hira:bya
     ["びょういん", "hospital", "병원"], ["さんびゃく", "three hundred", "삼백"], ["はっぴゃく", "eight hundred", "팔백"],
-    // kata:ka
-    ["ケーキ", "cake", "케이크"], ["ココア", "cocoa", "코코아"], ["カカオ", "cacao", "카카오"],
+    // kata:ka (katakana a: vowel-only words barely exist)
+    ["ココア", "cocoa", "코코아"], ["カカオ", "cacao", "카카오"],
+    // kata:ga
+    ["エイゴ", "English (language)", "영어"], ["ギガ", "gigabytes (phone data)", "기가 (데이터)"],
     // kata:sa
-    ["スキー", "skiing", "스키"], ["アイス", "ice cream", "아이스크림"], ["ソース", "sauce", "소스"],
+    ["アイス", "ice cream", "아이스크림"], ["スシ", "sushi", "초밥"], ["スイスイ", "smoothly", "술술"],
+    // kata:za
+    ["ジグザグ", "zigzag", "지그재그"], ["カゾク", "family", "가족"],
     // kata:ta
-    ["タクシー", "taxi", "택시"], ["サッカー", "soccer", "축구"], ["テスト", "test", "시험"], ["スーツ", "suit", "정장"],
+    ["テスト", "test", "시험"], ["タイ", "Thailand", "태국"],
+    // kata:da
+    ["ドア", "door", "문"], ["デスク", "desk", "책상"],
     // kata:na
-    ["ノート", "notebook", "노트"], ["テニス", "tennis", "테니스"], ["ネクタイ", "necktie", "넥타이"],
+    ["テニス", "tennis", "테니스"], ["ネクタイ", "necktie", "넥타이"],
     // kata:ha
-    ["コーヒー", "coffee", "커피"], ["ナイフ", "knife", "나이프"],
+    ["ナイフ", "knife", "나이프"], ["ソフト", "software; soft", "소프트웨어; 부드러운"],
+    // kata:ba
+    ["バス", "bus", "버스"], ["ビデオ", "video", "비디오"], ["バイク", "motorbike", "오토바이"],
+    // kata:pa
+    ["ピアノ", "piano", "피아노"], ["ポスト", "mailbox", "우체통"], ["パス", "pass", "패스"],
     // kata:ma
     ["トマト", "tomato", "토마토"], ["メモ", "memo, note", "메모"], ["マスク", "mask", "마스크"],
     // kata:ya
-    ["タイヤ", "tire", "타이어"], ["ヨット", "yacht", "요트"], ["ユーモア", "humor", "유머"],
+    ["ヨガ", "yoga", "요가"], ["タイヤ", "tire", "타이어"],
     // kata:ra
-    ["カメラ", "camera", "카메라"], ["ホテル", "hotel", "호텔"], ["ミルク", "milk", "우유, 밀크"], ["クラス", "class", "반, 수업"],
-    ["トイレ", "toilet", "화장실"],
+    ["テレビ", "TV", "텔레비전"], ["ラジオ", "radio", "라디오"], ["トイレ", "toilet", "화장실"], ["クラス", "class", "반, 수업"],
+    ["カメラ", "camera", "카메라"], ["ホテル", "hotel", "호텔"], ["ミルク", "milk", "우유, 밀크"], ["カラオケ", "karaoke", "노래방"],
+    ["ゼロ", "zero", "영, 제로"],
     // kata:wa
-    ["レストラン", "restaurant", "레스토랑"], ["ワイン", "wine", "와인"], ["ラーメン", "ramen", "라멘"], ["メロン", "melon", "멜론"],
-    // kata:ga
-    ["ゲーム", "game", "게임"], ["ガム", "chewing gum", "껌"], ["ギター", "guitar", "기타"],
-    // kata:za
-    ["サイズ", "size", "사이즈"], ["ゼロ", "zero", "영"], ["チーズ", "cheese", "치즈"],
-    // kata:da
-    ["ドア", "door", "문"], ["デザート", "dessert", "디저트"], ["ドラマ", "TV drama", "드라마"],
-    // kata:ba
-    ["バス", "bus", "버스"], ["テレビ", "TV", "텔레비전"], ["ボタン", "button", "버튼"],
-    // kata:pa
-    ["パン", "bread", "빵"], ["ピアノ", "piano", "피아노"], ["ペン", "pen", "펜"], ["スプーン", "spoon", "숟가락"],
-    // kata:kya
-    ["シャツ", "shirt", "셔츠"], ["チョコレート", "chocolate", "초콜릿"], ["シャワー", "shower", "샤워"],
+    ["ワイン", "wine", "와인"], ["レストラン", "restaurant", "레스토랑"], ["パン", "bread", "빵"], ["ペン", "pen", "펜"], ["メロン", "melon", "멜론"],
+    ["パソコン", "PC, computer", "컴퓨터"], ["コンビニ", "convenience store", "편의점"], ["パンダ", "panda", "판다"],
+    // kata:kya (and the words with ッ or ー, which open here)
+    ["シャツ", "shirt", "셔츠"], ["キャンプ", "camping", "캠프"], ["チャンネル", "(TV) channel", "채널"],
+    ["ペット", "pet", "애완동물"], ["ベッド", "bed", "침대"], ["ビール", "beer", "맥주"], ["ケーキ", "cake", "케이크"], ["ラーメン", "ramen", "라멘"],
+    ["スーパー", "supermarket", "슈퍼마켓"], ["コーヒー", "coffee", "커피"], ["バター", "butter", "버터"], ["ステーキ", "steak", "스테이크"],
+    ["エレベーター", "elevator", "엘리베이터"], ["インターネット", "internet", "인터넷"], ["チョコレート", "chocolate", "초콜릿"],
     // kata:nya
-    ["メニュー", "menu", "메뉴"], ["ニュース", "news", "뉴스"], ["ミュージカル", "musical", "뮤지컬"],
+    ["ニュース", "news", "뉴스"], ["メニュー", "menu", "메뉴"],
     // kata:rya
-    ["ジュース", "juice", "주스"], ["ジャム", "jam", "잼"], ["ジョギング", "jogging", "조깅"],
+    ["ジャム", "jam", "잼"], ["ジュース", "juice", "주스"], ["ジョギング", "jogging", "조깅"], ["ジャズ", "jazz", "재즈"],
     // kata:bya
     ["コンピューター", "computer", "컴퓨터"], ["インタビュー", "interview", "인터뷰"], ["ピューマ", "puma", "퓨마"],
     // kata:fa (extended, optional): clips in VOICEVOX 琴詠ニア, the kana voice
@@ -763,9 +811,23 @@
     return out;
   }
 
+  // A hiragana long vowel (おかあさん, せんせい, とけい, ぼうし): the vowel kana after a kana of the
+  // same sound (え and お also take い and う). The course teaches these with ゃゅょ and っ, so such
+  // words open with the first combined row, as っ does (TAUGHT_BY).
+  const LONG_V = { a: "あ", i: "い", u: "う", e: "えい", o: "おう" };
+  function hiraLong(word) {
+    const toks = tokens(word);
+    for (let i = 1; i < toks.length; i += 1) {
+      const p = UNIT[toks[i - 1]];
+      if (!p || p.script !== "hira" || "あいうえお".indexOf(toks[i]) < 0) continue;
+      const v = LONG_V[p.romaji.slice(-1)];
+      if (v && v.indexOf(toks[i]) >= 0) return true;
+    }
+    return false;
+  }
   function wordKnown(word) {
     const toks = tokens(word);
-    return toks.length > 0 && toks.every(isKnown);
+    return toks.length > 0 && toks.every(isKnown) && (!hiraLong(word) || isKnown("っ"));
   }
   function openWords() {
     return WORDS.filter(function (w) { return wordKnown(w[0]); });
@@ -777,6 +839,7 @@
       const base = UNIT[u] ? u : TAUGHT_BY[u];
       if (base && UNIT[base]) top = Math.max(top, UNIT[base].row);
     });
+    if (top >= 0 && hiraLong(word)) top = Math.max(top, UNIT[TAUGHT_BY["っ"]].row);
     return top;
   }
   // A locked Words or Kanji tab names what opens it: the row to reach and the kana still to learn
@@ -807,11 +870,7 @@
     if (!wordRowCache) {
       wordRowCache = {};
       WORDS.forEach(function (w) {
-        let top = -1;
-        tokens(w[0]).forEach(function (u) {
-          const base = UNIT[u] ? u : TAUGHT_BY[u];
-          if (base && UNIT[base]) top = Math.max(top, UNIT[base].row);
-        });
+        const top = topRow(w[0]);
         wordRowCache[top] = (wordRowCache[top] | 0) + 1;
       });
     }
@@ -826,11 +885,19 @@
 
   // Kana that are easy to mix up. After a miss, the ones the player has met come up soon.
   const LOOKALIKE = [
-    "ぬめ", "ねれわ", "るろ", "はほ", "いり", "さき", "さち", "あお", "こい", "つし", "まも", "ぬね",
-    "シツ", "ソン", "シン", "ソツ", "クケタ", "ウワ", "コユ", "チテ", "ヌス", "ヲラ", "ナメ", "ノメ",
+    "ぬめ", "ねれわ", "るろ", "はほ", "いり", "さき", "さち", "あお", "こい", "つし", "まも", "ぬね", "てと",
+    "シツ", "ソン", "シン", "ソツ", "クケタ", "ウワ", "コユヨ", "チテ", "ヌス", "フラヲ", "ナメ", "ノメ", "マム", "ソノ",
     // ゛ and ゜ look alike at a glance.
     "ばぱ", "びぴ", "ぶぷ", "べぺ", "ぼぽ", "バパ", "ビピ", "ブプ", "ベペ", "ボポ"
   ];
+  // The look-alike drill after わ / ワ (the course's KANA02 and KANA05): each set asked together.
+  const LOOK_DRILL = {
+    hira: ["あお", "いり", "きさ", "てと", "まも", "はほ", "ぬね", "るろ", "ねれわ"],
+    kata: ["コユヨ", "クタケ", "テチ", "マム", "ウワ", "フラヲ", "ソノ", "シツ", "ソン"]
+  };
+  function lookReady(script) {
+    return LOOK_DRILL[script].join("").split("").every(learned);
+  }
   const LOOK = {};
   LOOKALIKE.forEach(function (set) {
     set.split("").forEach(function (c) {
@@ -940,7 +1007,7 @@
       // Every trouble spot asked once: say how it went, back to the lessons.
       const tr = drill.trouble;
       drill.trouble = null;
-      drill.banner = t("kanaTroubleDone", { n: tr.right, m: tr.list.length });
+      drill.banner = t(tr.look ? "kanaLookDone" : "kanaTroubleDone", { n: tr.right, m: tr.list.length });
       drill.cur = nextUnit();
     }
     // Picked once per prompt: the answer moves r/w, which would swap a merged card's example.
@@ -1049,6 +1116,24 @@
     view = "hira";
     newPrompt();
   }
+  // The look-alike drill: each set's kana together (shuffled), sets in a random order. Practice only,
+  // like the trouble spots (the same run: right first time is counted, reviews are unchanged).
+  function startLook(script) {
+    if (!drill || !lookReady(script)) return;
+    const list = [];
+    shuffled(LOOK_DRILL[script]).forEach(function (set) {
+      shuffled(set.split("")).forEach(function (u) { list.push({ u: u }); });
+    });
+    drill.test = null;
+    drill.listen = null;
+    drill.words = false;
+    drill.kanji = false;
+    drill.review = false;
+    drill.banner = "";
+    drill.trouble = { list: list, i: 0, right: 0, look: true };
+    view = script;
+    newPrompt();
+  }
   function troubleNext() {
     const tr = drill.trouble;
     const it = tr.i < tr.list.length ? tr.list[tr.i++] : null;
@@ -1091,7 +1176,7 @@
     const tr = drill.trouble;
     const u = drill.cur;
     const kj = tr.word ? null : kanjiOf(u);
-    els.lesson.textContent = t("kanaTroubleHead", { i: tr.i, m: tr.list.length });
+    els.lesson.textContent = t(tr.look ? "kanaLookHead" : "kanaTroubleHead", { i: tr.i, m: tr.list.length });
     els.big.textContent = u;
     els.big.classList.toggle("is-word", !!kj || tr.word);
     els.big.classList.toggle("is-combo", !kj && !tr.word && u.length > 1);
@@ -1955,12 +2040,13 @@
 
   function renderRows() {
     els.rows.innerHTML = "";
-    let group = "";
+    let part = "";
     ROWS.forEach(function (r, i) {
       if (r.script !== view) return;
-      if (r.group !== group) {
-        group = r.group;
-        els.rows.appendChild(el("span", "hell-kana-group", t(group === "basic" ? "kanaBasic" : group === "voiced" ? "kanaDaku" : group === EXT ? "kanaExt" : "kanaYoon")));
+      // Headers by the course's lessons: あ-ぱ, ま-わ (then the look-alike drill), combined, extended.
+      if (r.part !== part) {
+        part = r.part;
+        els.rows.appendChild(el("span", "hell-kana-group", part === EXT ? t("kanaExt") : part === 3 ? t("kanaYoon") : t("kanaPart", { n: part })));
       }
       const b = el("button", "hell-kana-row");
       b.type = "button";
@@ -1984,6 +2070,19 @@
         newPrompt();
       });
       els.rows.appendChild(b);
+      // After わ / ワ: the look-alike drill (あ/お, ね/れ/わ…), open once those kana are learned.
+      if (r.id === r.script + ":wa") {
+        const lk = el("button", "hell-kana-row hell-kana-look");
+        lk.type = "button";
+        lk.lang = "ja";
+        lk.textContent = r.script === "kata" ? "コ/ユ" : "あ/お";
+        const ready = lookReady(r.script);
+        lk.disabled = !ready;
+        lk.title = ready ? t("kanaLookBtn") : t("kanaLocked");
+        lk.setAttribute("aria-label", t("kanaLookBtn") + (ready ? "" : " (" + t("kanaLocked") + ")"));
+        lk.addEventListener("click", function () { startLook(r.script); });
+        els.rows.appendChild(lk);
+      }
     });
   }
 
@@ -2781,6 +2880,10 @@
     ALL: ALL,
     TAUGHT_BY: TAUGHT_BY,
     LOOKALIKE: LOOKALIKE,
+    LOOK_DRILL: LOOK_DRILL,
+    wordRow: topRow,
+    migrateFrontier: migrateFrontier,
+    oldOpenIds: oldOpenIds,
     init: init,
     open: open,
     close: close,

@@ -388,7 +388,12 @@ if (DATA_JA && DATA_JA.talks) {
   {
     const rowOf = {};
     KANA.ROWS.forEach((r) => r.units.forEach((u) => { rowOf[u] = r.index; }));
-    const unlock = (w) => Math.max(...KANA.tokens(w).map((t) => rowOf[KANA.TAUGHT_BY[t] || t]));
+    // The row that opens a word: its last kana's row (っ ッ ー count as their TAUGHT_BY kana), and a
+    // hiragana long vowel waits for the first combined row too (KANA.wordRow).
+    const unlock = (w) => {
+      const r = Math.max(...KANA.tokens(w).map((t) => rowOf[KANA.TAUGHT_BY[t] || t]));
+      return Number.isInteger(r) ? Math.max(r, KANA.wordRow(w)) : r;
+    };
     let prev = -1;
     const opened = {};
     for (const [w] of KANA.WORDS) {
@@ -402,6 +407,23 @@ if (DATA_JA && DATA_JA.talks) {
       if (r.id === "kata:a") continue;
       check((opened[r.index] || 0) >= 2, `kana words: row ${r.id} opens ${opened[r.index] || 0} words (want 2+)`);
     }
+  }
+  // Course order (BJ1): voiced rows right after their plain row, ま-わ after them; saves from the old
+  // order (hero.kana.u counted あ…わ, voiced, combined) keep every row they had open.
+  {
+    const ids = KANA.ROWS.map((r) => r.id);
+    check(ids.slice(0, 15).join(" ") === "hira:a hira:ka hira:ga hira:sa hira:za hira:ta hira:da hira:na hira:ha hira:ba hira:pa hira:ma hira:ya hira:ra hira:wa", `kana rows: not in course order (${ids.slice(0, 15).join(" ")})`);
+    const OLD = ["a", "ka", "sa", "ta", "na", "ha", "ma", "ya", "ra", "wa", "ga", "za", "da", "ba", "pa", "kya", "nya", "rya", "bya"];
+    const oldIds = ["hira", "kata"].flatMap((sc) => OLD.map((id) => sc + ":" + id));
+    for (let u = 0; u < oldIds.length; u += 1) {
+      const nu = KANA.migrateFrontier(u);
+      const was = new Set(oldIds.slice(0, u + 1));
+      check(ids.slice(0, nu + 1).every((id) => was.has(id)), `kana save v1 u=${u}: opens ${ids[nu]} it never had`);
+      check(nu + 1 >= ids.length || !was.has(ids[nu + 1]), `kana save v1 u=${u}: stops before ${ids[nu + 1]} it had open`);
+      const kept = KANA.oldOpenIds(u);
+      check([...was].every((id) => kept[id]), `kana save v1 u=${u}: forgets a row it had open`);
+    }
+    for (const set of [...KANA.LOOK_DRILL.hira, ...KANA.LOOK_DRILL.kata]) for (const c of set) check(!!KANA.UNITS[c], `look-alike drill: ${c} is not taught`);
   }
   // Kanji tab: built from DATA_JA.kanji (one card per word, readings merged); every reading is
   // kana the school teaches and accepted as typed, meanings exist, sound URL is a kana-words clip.
