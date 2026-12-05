@@ -1,0 +1,138 @@
+{
+ "format": "mp3",
+ "path": "/assets/audio/language-hell/play-as/<id>/<en|ja>/<key>.mp3",
+ "source": "language-hell-chars.js LINES",
+ "level_db": -22.0,
+ "voices": {
+  "bram": {
+   "en": "kokoro am_fenrir x1.02",
+   "ja": "kokoro jm_kumo x1.06"
+  },
+  "brook": {
+   "en": "kokoro af_sarah x0.95",
+   "ja": "kokoro jf_alpha x0.95"
+  },
+  "vesper": {
+   "en": "kokoro bf_isabella x1.0",
+   "ja": "kokoro jf_nezumi x1.1"
+  },
+  "wick": {
+   "en": "kokoro af_sky x1.08, pitch x1.3",
+   "ja": "kokoro jf_tebukuro x1.08"
+  }
+ },
+ "clips": {
+  "bram": {
+   "en": [
+    "pick",
+    "start",
+    "correct",
+    "correct2",
+    "miss",
+    "miss2",
+    "win",
+    "lose",
+    "cheer",
+    "tag",
+    "turn"
+   ],
+   "ja": [
+    "pick",
+    "start",
+    "correct",
+    "correct2",
+    "miss",
+    "miss2",
+    "win",
+    "lose",
+    "cheer",
+    "tag",
+    "turn"
+   ]
+  },
+  "brook": {
+   "en": [
+    "pick",
+    "start",
+    "correct",
+    "correct2",
+    "miss",
+    "miss2",
+    "win",
+    "lose",
+    "cheer",
+    "tag",
+    "turn"
+   ],
+   "ja": [
+    "pick",
+    "start",
+    "correct",
+    "correct2",
+    "miss",
+    "miss2",
+    "win",
+    "lose",
+    "cheer",
+    "tag",
+    "turn"
+   ]
+  },
+  "vesper": {
+   "en": [
+    "pick",
+    "start",
+    "correct",
+    "correct2",
+    "miss",
+    "miss2",
+    "win",
+    "lose",
+    "cheer",
+    "tag",
+    "turn"
+   ],
+   "ja": [
+    "pick",
+    "start",
+    "correct",
+    "correct2",
+    "miss",
+    "miss2",
+    "win",
+    "lose",
+    "cheer",
+    "tag",
+    "turn"
+   ]
+  },
+  "wick": {
+   "en": [
+    "pick",
+    "start",
+    "correct",
+    "correct2",
+    "miss",
+    "miss2",
+    "win",
+    "lose",
+    "cheer",
+    "tag",
+    "turn"
+   ],
+   "ja": [
+    "pick",
+    "start",
+    "correct",
+    "correct2",
+    "miss",
+    "miss2",
+    "win",
+    "lose",
+    "cheer",
+    "tag",
+    "turn"
+   ]
+  }
+ }
+}

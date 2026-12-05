@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Bake the play-as mini-game character clips (Wick, Brook, Bram, Vesper), English and Japanese.
+
+Lines: assets/js/language-hell-chars.js, LINES[id][en|ja][key] (Japanese lines are kana).
+Out:   assets/audio/language-hell/play-as/<id>/<en|ja>/<key>.mp3 + play-as/manifest.json
+Level: like the town clips: speech at -22 dB active level, alimiter 0.84 with level=0, mono 22.05 kHz.
+Voices: installed Kokoro voices only (English through voice-lines/creature_voices.py like the town NPCs,
+Japanese through tools/ja_voice/ja_synth.py). 琴詠ニア (VOICEVOX) stays the kana school's voice only.
+
+usage (outside a sandbox: Kokoro needs Metal):
+  /Users/rjca/RJCA/RJCA-projects/voice-lines/.venv-ai/bin/python tools/language-hell-bake-play-as.py [id ...]
+      [--chars=path/to/language-hell-chars.js] [--try='{"wick": {"en": {...recipe...}}}'] [--out=DIR]
+  --try   render candidate recipes instead of the chosen ones (into --out, default $TMPDIR/play-as-try)
+Then run tools/language-hell-audio-qa.py play-as for breathy / cut-off clips.
+"""
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SITE = os.path.abspath(os.path.join(HERE, ".."))
+sys.path.insert(0, os.path.join(HERE, "ja_voice"))
+import ja_synth as js  # noqa: E402  (puts voice-lines on sys.path)
+import creature_voices as cv  # noqa: E402
+
+ARGS = {a.split("=", 1)[0][2:]: a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--") and "=" in a}
+CHARS_JS = ARGS.get("chars") or os.path.join(SITE, "assets", "js", "language-hell-chars.js")
+OUT = os.path.join(SITE, "assets", "audio", "language-hell", "play-as")
+LEVEL = -22.0  # the town clips' level
+
+# One voice per character and language, none shared with the hero or a town NPC, none breathy
+# (audio QA: WORLD aperiodicity in voiced parts stays near the clean takes).
+VOICES = {
+    # bright, bouncy kid candle spirit: a young woman's voice raised to a child's pitch (~230 Hz), lively melody.
+    # (am_puck raised read as a teen and blurred "Oops" / "Ooh"; the WORLD body is clean on this voice.)
+    "wick": {
+        "en": dict(voice=("kokoro", "af_sky", 1.08), world=True, pitch=1.3, formant=1.06, inton=1.3,
+                   fx="highpass=f=120"),
+        "ja": dict(voice=("kokoro-ja", "jf_tebukuro", 1.08), fx="highpass=f=120"),  # high and bright (~370 Hz)
+    },
+    # calm, kind young woman, quietly competitive: warm and clear (af_heart left breath after two lines)
+    "brook": {
+        "en": dict(voice=("kokoro", "af_sarah", 0.95), fx="highpass=f=90",
+                   # a 0.95 take ended in 0.2 s of breath (audio QA); 0.92 ends clean
+                   lines={"I won. Don't tell anyone I'm pleased.": dict(voice=("kokoro", "af_sarah", 0.92))}),
+        "ja": dict(voice=("kokoro-ja", "jf_alpha", 0.95), fx="highpass=f=90"),
+    },
+    # loud, proud festival drummer: deep, energetic man. Plain voices: pitched down (WORLD or asetrate) both
+    # left breath after the words. jm_kumo is Kokoro's only Japanese man (the hero's too): Bram is faster.
+    "bram": {
+        "en": dict(voice=("kokoro", "am_fenrir", 1.02), fx="highpass=f=70,equalizer=f=160:width_type=h:width=120:g=2",
+                   lines={"Whoa, off beat!": dict(voice=("kokoro", "am_fenrir", 0.94))}),  # 1.02 heard "Will offbeat"
+        "ja": dict(voice=("kokoro-ja", "jm_kumo", 1.06), fx="highpass=f=70,equalizer=f=160:width_type=h:width=120:g=2"),
+    },
+    # shy, sharp, quick courier: soft-spoken but clear, short lines
+    "vesper": {
+        "en": dict(voice=("kokoro", "bf_isabella", 1.0), fx="highpass=f=110",
+                   lines={"Vesper. I'll be quick.": dict(voice=("kokoro", "bf_isabella", 0.94))}),  # breath after at 1.0
+        "ja": dict(voice=("kokoro-ja", "jf_nezumi", 1.1), fx="highpass=f=110"),  # soft (~225 Hz)
+    },
+}
+
+
+def lines():
+    code = ("const vm=require('vm'),fs=require('fs');const c={window:{}};c.globalThis=c;vm.createContext(c);"
+            "vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),c);"
+            "const o=Object.values(c.window).find(v=>v&&v.LINES);console.log(JSON.stringify((o||c).LINES))")
+    return json.loads(subprocess.check_output(["node", "-e", code, CHARS_JS]))
+
+
+def install():
+    orig = cv.tts_cache.synth
+
+    def synth(engine, voice, speed, text, steps=16):
+        if engine == "kokoro-ja":
+            return js.synth(voice, speed, text)
+        return orig(engine, voice, speed, text, steps)
+
+    cv.tts_cache.synth = synth
+
+
+def bake_one(recipe, text, path):
+    name = "_play_as"
+    cv.RECIPES[name] = [recipe]
+    cv.HUMANS.add(name)  # no creature body; a WORLD voice body only when the recipe says world=True
+    z, words = cv.render(name, text, 0)
+    cv.write_mp3(z, words, path, LEVEL)
+    if os.path.getsize(path) < 1500:
+        raise SystemExit("silent clip: " + path)
+
+
+def main():
+    only = [a for a in sys.argv[1:] if not a.startswith("--")]
+    trying = json.loads(ARGS["try"]) if "try" in ARGS else None
+    out = ARGS.get("out") or (os.path.join(os.environ.get("TMPDIR", "/tmp"), "play-as-try") if trying else OUT)
+    install()
+    L = lines()
+    man = {"format": "mp3", "path": "/assets/audio/language-hell/play-as/<id>/<en|ja>/<key>.mp3",
+           "source": "language-hell-chars.js LINES", "level_db": LEVEL, "voices": {}, "clips": {}}
+    for cid in sorted(L):
+        if only and cid not in only:
+            continue
+        for lang in sorted(L[cid]):
+            recipe = (trying or {}).get(cid, {}).get(lang) or VOICES[cid][lang]
+            recipe = dict(recipe, voice=tuple(recipe["voice"]))
+            for key, text in L[cid][lang].items():
+                path = os.path.join(out, cid, lang, key + ".mp3")
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                bake_one(recipe, text, path)
+                man["clips"].setdefault(cid, {}).setdefault(lang, []).append(key)
+            v = recipe["voice"]
+            man["voices"].setdefault(cid, {})[lang] = f"kokoro {v[1]} x{v[2]}" + (
+                f", pitch x{recipe.get('pitch', 1.0)}" if recipe.get("world") else "")
+            print("ok", cid, lang, len(L[cid][lang]), man["voices"][cid][lang], flush=True)
+    if not trying and not only:
+        with open(os.path.join(out, "manifest.json"), "w") as f:
+            json.dump(man, f, ensure_ascii=False, indent=1)
+            f.write("\n")
+        print("manifest", os.path.join(out, "manifest.json"))
+
+
+if __name__ == "__main__":
+    main()
