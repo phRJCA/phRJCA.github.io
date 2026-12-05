@@ -770,8 +770,8 @@
         taken[s.y * FW + s.x] = 1;
         if (h && (h.me || (h.bot && authority()))) place(h, s.x, s.y);
       });
-      if (game.eng.begin) game.eng.begin(game);
       say("", 1);
+      if (game.eng.begin) game.eng.begin(game);
       renderButtons();
       renderInput();
       return;
@@ -1207,8 +1207,8 @@
     ctx.fillText(label, s.x, s.y + 21);
   }
   let scale = 1;
-  // Text stays readable when the camera is far out.
-  function labelSize() { return Math.max(9, Math.round(11 / Math.min(1, scale))); }
+  // About 12 px on screen whatever the zoom (a little smaller when far out, so names don't pile up).
+  function labelSize() { return Math.min(16, Math.max(3.5, 12 / scale)); }
   function drawMatSigns(ctx) {
     const fs = labelSize();
     ctx.font = "700 " + fs + "px \"DM Sans\", \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
@@ -1254,6 +1254,9 @@
       goal.y -= (nh - goal.h) / 2;
       goal.h = nh;
     }
+    // Stay over the field where it is big enough (an arena in a corner shows more field, not the dark).
+    if (goal.w <= FW) goal.x = Math.max(0, Math.min(FW - goal.w, goal.x));
+    if (goal.h <= FH) goal.y = Math.max(0, Math.min(FH - goal.h, goal.y));
     // Glide to a new view (a game starting or ending); jump on the first frame.
     const k = camSnap ? 1 : Math.min(1, 0.12);
     camSnap = false;
@@ -1304,12 +1307,26 @@
   function frame(ts) {
     raf = 0;
     if (!open) return;
-    const dt = lastTs ? Math.min(100, ts - lastTs) : 16;
+    step(ts);
+    draw();
+    raf = window.requestAnimationFrame(frame);
+  }
+  function step(ts) {
+    const dt = lastTs ? Math.min(ts - lastTs < 400 ? 100 : 1100, ts - lastTs) : 16;
     lastTs = ts;
     now = ts;
     tick(dt);
-    draw();
-    raf = window.requestAnimationFrame(frame);
+  }
+  // A tab in the background gets no animation frames: the game still ticks (about once a second,
+  // as the browser allows), so a host who switches tabs doesn't freeze the round for everyone.
+  let idleTimer = 0;
+  function startIdleTimer() {
+    clearInterval(idleTimer);
+    idleTimer = setInterval(function () {
+      if (!open) { clearInterval(idleTimer); return; }
+      const t = performance.now();
+      if (t - lastTs > 300) step(t);
+    }, 250);
   }
   function tick(dt) {
     moveHeroes(dt);
@@ -1668,6 +1685,7 @@
     renderResults();
     lastTs = 0;
     if (!raf) raf = window.requestAnimationFrame(frame);
+    startIdleTimer();
     setTimeout(focusField, 30);
   }
 
@@ -1692,7 +1710,8 @@
   const API = {
     T: T, FW: FW, ZONES: ZONES, RIVER: RIVER, PLANK_Y: PLANK_Y, BOT_REF: BOT_REF,
     tx: tx, lang: lang, langIdx: langIdx, KANA: KANA, KGAMES: KGAMES, rng: rng, shuffle: shuffle,
-    heroes: function () { return heroes; }, heroList: heroList, me: me, myRef: function () { return myRef; },
+    heroes: function () { return heroes; },
+    game: function () { return game; }, heroList: heroList, me: me, myRef: function () { return myRef; },
     authority: authority, emit: emit, act: act, say: say, endGame: endGame, place: place, walkTo: walkTo,
     spotNear: spotNear, canStand: canStand, inZone: inZone, now: function () { return now; },
     heroScreen: heroScreen, heroName: heroName, labelSize: labelSize, drawLantern: drawLantern,
