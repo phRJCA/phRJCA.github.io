@@ -151,6 +151,10 @@
   let liveTimer = 0;
   let roomOrder = [];
   let roomNote = "";
+  // Who took over as host after the host left ({ name, you }), shown until the next game starts.
+  let hostNote = null;
+  // The host when the room result was drawn: a new host redraws it (Again and Back to the room).
+  let resultHost = "";
 
   // Content source. Without one (src null) the games play the kana school's kana and words; with one
   // (use(panel, source, host): the English town's games hall) they play its items instead. A source has
@@ -1717,8 +1721,13 @@
     const newBest = why !== "stop" && setBest(bid, g.score);
     // In a room a stopped round still ends with the room's scores (and counts what was scored).
     const room = inRoom();
-    if (room) roomDone(g.score);
-    result = why === "stop" && !room ? null : {
+    // The host's Stop ends the round for everyone: all go back to the room (as Back to the room).
+    const hostStop = why === "stop" && room && MP().isHost();
+    if (hostStop) {
+      clearInterval(liveTimer);
+      MP().lobby();
+    } else if (room) roomDone(g.score);
+    result = why === "stop" && (!room || hostStop) ? null : {
       game: id, why: why, score: g.score, right: g.right, top: g.top, best: old, newBest: newBest && old > 0,
       landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0, bingos: g.bingos | 0, room: room
     };
@@ -4588,7 +4597,11 @@
   // Escape or Stop in a party: back to the menu, nothing saved.
   function quitParty() {
     if (party) clearTimeout(party.timer);
-    if (party && inRoom()) roomDone(party.total);
+    // The host's Stop ends the party for everyone (all go back to the room).
+    if (party && inRoom() && MP().isHost()) {
+      clearInterval(liveTimer);
+      MP().lobby();
+    } else if (party && inRoom()) roomDone(party.total);
     party = null;
     result = null;
     render();
@@ -4672,6 +4685,7 @@
     opts.game = m.game;
     roomOrder = Array.isArray(m.order) ? m.order.filter(function (g) { return GAMES.indexOf(g) >= 0; }) : [];
     roomNote = "";
+    hostNote = null;
     if (!poolOk()) {
       // Too few kana learned for the host's game: this player gets every kana for it.
       opts.all = true;
@@ -4750,15 +4764,18 @@
       ol.appendChild(li);
     });
     box.appendChild(ol);
+    if (live && hostNote) box.appendChild(hostLine());
   }
 
   // A result's buttons; in a room also the room's scores. Returns the button to focus.
   function resultActions(box) {
     const room = !!(result && result.room && inRoom());
+    resultHost = room ? hostKey() : "";
     if (room) {
       box.appendChild(el("h4", "hell-kg-board-head", t("kgMpBoard")));
       boardEl = el("div", "hell-kg-roomboard");
       box.appendChild(boardEl);
+      if (hostNote) box.appendChild(hostLine());
     }
     const row = el("div", "hell-kg-actions");
     const back = button("quiz-btn", t(room ? "kgMpToRoom" : "back"), function () {
@@ -4834,9 +4851,11 @@
         ul.appendChild(el("li", p.id === r.you ? "is-you" : "", tags.length ? t("kgMpTagged", { name: p.name, tags: tags.join(t("kgMpSep")) }) : p.name));
       });
       bar.appendChild(ul);
+      if (hostNote) bar.appendChild(hostLine());
       if (mp.isHost() && r.players.length < 2) bar.appendChild(el("p", "hell-kg-how", t("kgMpShare", { code: r.code })));
     }
     bar.appendChild(button("quiz-btn hell-kg-leave", t("kgMpLeave"), function () {
+      hostNote = null;
       MP().leave();
       render();
       focusFirst();
@@ -4844,12 +4863,23 @@
     return bar;
   }
 
+  // Who hosts, and whether it is me (a rejoin gives me a new id under the same host).
+  function hostKey() {
+    const r = MP().room();
+    return r.host + "|" + r.you;
+  }
+  function hostLine() {
+    const p = el("p", "hell-kg-room-note", hostNote.you ? t("kgMpYouHost") : t("kgMpNewHost", { name: hostNote.name }));
+    p.setAttribute("role", "status");
+    return p;
+  }
+
   function renderWaiting() {
     const mp = MP();
     const box = el("div", "hell-kg-menu hell-kg-wait");
     box.setAttribute("role", "status");
     if (mp.state() === "connecting") {
-      box.appendChild(el("p", "hell-kg-how", t("kgMpConnecting")));
+      box.appendChild(el("p", "hell-kg-how", t(mp.rejoining && mp.rejoining() ? "kgMpRejoin" : "kgMpConnecting")));
     } else {
       box.appendChild(el("h3", "hell-kg-name", gameName(mp.room().game)));
       box.appendChild(el("p", "hell-kg-how", t("kgMpWait", { name: mp.hostName() })));
@@ -4930,6 +4960,12 @@
     } catch (err) { /* no query */ }
     mp.configure(u);
     mp.on({
+      // The host left: the room passed host on (the longest in the room); say who has it now.
+      host: function (h) {
+        hostNote = { name: h.name, you: !!h.you };
+        sheet = false;
+        removeSheet();
+      },
       change: function () {
         if (game || party) {
           drawBoard(liveEl, true);
@@ -4937,6 +4973,11 @@
         }
         if (countdown) return;
         if (result) {
+          // A new host gets Again and Back to the room; the others see who starts next.
+          if (result.room && inRoom() && hostKey() !== resultHost) {
+            render();
+            return;
+          }
           drawBoard(boardEl, false);
           return;
         }
