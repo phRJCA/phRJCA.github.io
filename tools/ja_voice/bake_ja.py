@@ -61,6 +61,9 @@ YOON = ("きゃ きゅ きょ しゃ しゅ しょ ちゃ ちゅ ちょ にゃ �
 KATA_EXTRA = "ファ フィ フェ フォ ティ ディ デュ ウィ ウェ シェ ジェ チェ ツァ ヴ"
 # How each kana is said alone. ん alone is a hum; を is said "o"; ぢ/づ sound like じ/ず.
 KANA_SAY = {"を": "お", "ぢ": "じ", "づ": "ず"}
+# Kana whose default VOICEVOX vowel trails into a whisper (audio QA 2026-12-05: き voiced 0.1 s at aperiodicity
+# 0.86 then 90 ms of whisper; つ 0.55): each vowel at least this long (s), which voices it (0.33 / 0.22).
+KANA_MIN_VOWEL = {"き": 0.28, "つ": 0.28}
 # Kokoro reads a lone kana as English ("Bye." for あ, "Yeah." for い), so the kana clips use macOS's
 # Japanese system voice Kyoko through `say`, slowed to 140 words a minute (the user's pick by ear,
 # kana-school r8), each vowel held ~0.35 s and faded (kana_hold.py; the user heard them as cut).
@@ -135,6 +138,8 @@ def voicevox_synth(style, vowel, text):
             q = make()
             if [m for ap in q.accent_phrases for m in ap.moras][0].text != kata:
                 raise SystemExit(f"voicevox misreads kana {text!r}: {q.kana}")
+            for m in (m for ap in q.accent_phrases for m in ap.moras):
+                m.vowel_length = max(m.vowel_length, KANA_MIN_VOWEL.get(text, 0))
             q.pre_phoneme_length = pre
             q.post_phoneme_length = post
             x = _vv_wave(q, style)
@@ -143,6 +148,21 @@ def voicevox_synth(style, vowel, text):
                 return x
             if best is None or score > best[0]:
                 best = (score, x)
+    # Some kana get vowels too short to voice (デュー: 0.10 + 0.05 s, rendered as a whisper with no pitch at
+    # all; audio QA 2026-12-05). Last resort, only when no take has any voicing (score <= 0): the same takes
+    # with each vowel at least 0.2 s. (Takes that are partly voiced stay as the user heard and picked them.)
+    for make in (queries if best[0] <= 0 else ()):
+        q = make()
+        for m in (m for ap in q.accent_phrases for m in ap.moras):
+            m.vowel_length = max(m.vowel_length, 0.2)
+        q.pre_phoneme_length, q.post_phoneme_length = 0.1, 0.15
+        x = _vv_wave(q, style)
+        score, ok = _voiced_score(x, 0.3)
+        if ok:
+            print("  voiced only with longer vowels:", text, round(score, 2), flush=True)
+            return x
+        if score > best[0]:
+            best = (score, x)
     print("  check by ear (no take fully voiced):", text, round(best[0], 2), flush=True)
     return best[1]
 
@@ -206,6 +226,8 @@ VV_TEXT = {
 # stressed on な: the user heard it as unnatural): the standard accent in VOICEVOX kana notation
 # (' after the accented mora; at the end = flat). Found by looking for a "/" in each word's reading.
 VV_KANA = {
+    "に": "ニイ'",                # a lone ニ is whispered (voiced 70 ms, aperiodicity 0.72); にい, as said when counting
+    "ご": "ゴオ'",                # a lone ゴ: 70 ms of noise burst, 80 ms voiced; ごお, as said when counting
     "なまえ": "ナマエ'",          # flat (0)
     "まど": "マ'ド",              # 1
     "かいしゃいん": "カイシャ'イン",  # 3
@@ -433,7 +455,9 @@ def mp3(z, words, path, level, kbps="48k"):  # speech-only mono at 22 kHz: 48 kb
     z = z * 10 ** ((level - cv.active_db(z[a:b])) / 20)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ar", str(cv.SR), "-ac", "1", "-i", "-",
-                    "-af", "alimiter=limit=0.89:attack=2:release=40", "-ac", "1", "-ar", "22050", "-b:a", kbps,
+                    # level=0: no auto-level after limiting; 0.84 leaves room for mp3 overshoot (Skeleton and hero
+                    # clips peaked at -0.4..+0.2 dBFS with 0.89; audio QA 2026-12-05). Same as the English bake.
+                    "-af", "alimiter=limit=0.84:attack=2:release=40:level=0", "-ac", "1", "-ar", "22050", "-b:a", kbps,
                     "-map_metadata", "-1", path], input=z.astype(np.float32).tobytes(), check=True)
     if os.path.getsize(path) < 1500:
         raise SystemExit("silent clip: " + path)
