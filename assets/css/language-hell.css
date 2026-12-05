@@ -5707,3 +5707,88 @@ html.hell-kana-page body {
 #overlay-kana.is-full .hell-kg-search .hell-kg-bcell .hell-kg-kana {
   font-size: 1.8rem;
 }
+
+/* Kana school games: a tapped game opens its own window (rules, options, Start) over the picker. */
+.has-kg-sheet {
+  position: relative;
+}
+
+.hell-kg-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  border-radius: inherit;
+  display: grid;
+  place-items: center;
+  padding: 0.75rem;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.hell-kg-dialog {
+  display: grid;
+  justify-items: center;
+  gap: 0.55rem;
+  width: min(26rem, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  background: #15191d;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+
+.hell-kg-dialog-head {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  text-align: left;
+}
+
+.hell-kg-dialog-head .hell-kg-name {
+  margin: 0;
+}
+
+.hell-kg-close {
+  align-self: start;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text, #e8e6e3);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hell-kg-close:hover,
+.hell-kg-close:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hell-kg-dialog-how {
+  color: var(--text, #e8e6e3);
+  text-align: left;
+  line-height: 1.45;
+}
+
+@media (max-height: 600px) {
+  .hell-kg-sheet {
+    padding: 0.4rem;
+  }
+
+  .hell-kg-dialog {
+    gap: 0.4rem;
+    padding: 0.6rem 0.75rem 0.75rem;
+  }
+
+  .hell-kg-dialog-head {
+    grid-template-columns: 3.3rem minmax(0, 1fr) auto;
+  }
+}
