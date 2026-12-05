@@ -284,12 +284,17 @@
   // Kanji come in small sets, as a class learns them: one set at a time, and a set the player
   // already reads can be skipped by passing its test (only that set). Words not listed here
   // (new data) join the last set.
+  // In the order a Basic Japanese 1 class meets them: 1-10 (after lesson 2), money (lesson 3),
+  // weekdays (lesson 4), names and dates (lesson 5), then people, time and travel (lessons 6+).
   const KANJI_SETS = [
-    ["私", "人", "仕事", "働", "会社", "会社員", "先生"],
-    ["学生", "学校", "大学", "英語", "勉強", "好"],
-    ["朝", "一日", "九時", "五時", "本日", "来週", "百円"],
-    ["駅", "電話", "銀行", "銀行員", "病院", "医者"],
-    ["何", "行", "来", "出", "待", "長", "大"]
+    ["一", "二", "三", "四", "五"],
+    ["六", "七", "八", "九", "十"],
+    ["百", "千", "万", "円", "百円", "千円"],
+    ["月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日", "日曜日"],
+    ["山", "川", "田中", "山田", "一月", "四月", "九月", "一日", "二十日"],
+    ["学生", "先生", "会社", "会社員", "医者", "日本", "中国", "人", "本"],
+    ["今", "朝", "昼", "晩", "何", "何時", "午前", "午後", "毎日"],
+    ["行", "来", "学校", "来週", "去年", "駅", "電車", "自転車"]
   ];
   let setCache = null;
   function kanjiSets() {
@@ -390,9 +395,10 @@
     drill.nLearned = (drill.nLearned | 0) + fresh;
   }
 
-  // Floors open as the player can read them (Learn Japanese only). Hard locks: floor 1 wants the
-  // 46 basic hiragana; floor 2 also the kanji set its lines lean on most. Returns why it is shut, or "".
-  const FLOOR_SETS = { 2: [0] };
+  // Floors open as the player can read them (Learn Japanese only). Hard lock: floor 1 wants the
+  // 46 basic hiragana. No floor waits on a kanji set: a line shows a kanji word only once it is
+  // learned, else its reading. Returns why it is shut, or "".
+  const FLOOR_SETS = {};
   function floorLock(dlvl) {
     if (!studyJa() || !hero() || !(dlvl >= 1)) return "";
     const basic = BASIC_HIRA.filter(learned).length;

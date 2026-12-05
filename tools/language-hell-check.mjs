@@ -318,12 +318,18 @@ if (DATA_JA && DATA_JA.talks) {
       // Floor 1 is kana only (kanji with readings, 日本[にほん], may start on floor 2).
       if (dlvl === 1) lines.forEach((e) => check(!/\[/.test((e && e.ja) || ""), `DATA_JA ${f} floor 1: "${e && e.ja}" uses kanji (floor 1 is kana only)`));
     }
-    // Openings must not be prefixes of each other in romaji (first letters pick the target).
-    const openings = families.map((f) => [f, ROMAJI.hintRomaji((jaScript(f, dlvl)[0] || {}).ja || "")]);
-    for (const [a, oa] of openings) {
-      for (const [b, ob] of openings) {
-        if (a >= b || !oa || !ob) continue;
-        check(!oa.startsWith(ob) && !ob.startsWith(oa), `DATA_JA floor ${dlvl}: openings of ${a} ("${oa}") and ${b} ("${ob}") collide`);
+    // Openings must not be prefixes of each other in romaji (first letters pick the target),
+    // per scene: talkScript() serves one scene's lines, in order, so its first line opens.
+    // Every monster has scene 1 lines, so it always has something to say.
+    for (const f of families) check(jaScript(f, dlvl).some((e) => (e.scene || 1) === 1), `DATA_JA: ${f} has no scene 1 lines on floor ${dlvl}`);
+    const scenes = [...new Set(families.flatMap((f) => jaScript(f, dlvl).map((e) => e.scene || 1)))];
+    for (const sc of scenes) {
+      const openings = families.map((f) => [f, ROMAJI.hintRomaji((jaScript(f, dlvl).find((e) => (e.scene || 1) === sc) || {}).ja || "")]);
+      for (const [a, oa] of openings) {
+        for (const [b, ob] of openings) {
+          if (a >= b || !oa || !ob) continue;
+          check(!oa.startsWith(ob) && !ob.startsWith(oa), `DATA_JA floor ${dlvl} scene ${sc}: openings of ${a} ("${oa}") and ${b} ("${ob}") collide`);
+        }
       }
     }
   }
@@ -444,6 +450,14 @@ if (DATA_JA && DATA_JA.talks) {
     if (!e || !e.ex) continue;
     const want = "/assets/audio/language-hell/kanji-ex/" + ROMAJI.clipSlug(e.ex.ja) + ".mp3";
     check(KANA.exampleUrl(e.ex) === want && /\/[a-z][a-z-]*\.mp3$/.test(want), `kanji ${e.word}: example clip url ${KANA.exampleUrl(e.ex)} (want ${want})`);
+    // ...and the clip is there (bake_ja.py examples --only-new bakes the missing ones).
+    check(fs.existsSync(path.join(ROOT, want)), `kanji ${e.word}: no example clip ${want}`);
+  }
+  // No kanji-ex clip is left over from an example that is gone.
+  {
+    const used = new Set((DATA_JA.kanji || []).filter((e) => e && e.ex).map((e) => ROMAJI.clipSlug(e.ex.ja) + ".mp3"));
+    const dir = path.join(ROOT, "assets", "audio", "language-hell", "kanji-ex");
+    if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (f.endsWith(".mp3")) check(used.has(f), `kanji-ex/${f}: no kanji example uses it`);
   }
   for (const [w] of KANA.WORDS) check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.wordSoundUrl(w)), `kana word ${w}: bad sound url ${KANA.wordSoundUrl(w)}`);
   // Every practice word has its clip (bake_ja.py words --only-new bakes the missing ones).
@@ -849,17 +863,19 @@ if (DATA_JA && DATA_JA.talks) {
   };
   const jaWarnings = [];
   // Polite form: every sentence ends in a polite ending or is a set phrase beginners learn whole.
-  const POLITE_END = /(です|ます|ました|ません|でした|ましょう|ください|ですか|ますか|ですね|ますね|ですよ|どうぞ)$/;
+  const POLITE_END = /(です|ます|ました|ません|でした|ましょう|ください|ですか|ますか|ましたか|ませんか|でしたか|ですね|ますね|ですよ|どうぞ)$/;
   const SET_PHRASES = new Set(["こんにちは", "こんばんは", "どうも", "さようなら", "すみません", "はじめまして",
     "ごめんなさい", "おやすみなさい", "どういたしまして", "いらっしゃいませ", "ようこそ", "ごきげんよう", "のちほど",
     "おげんきで", "また あした", "また らいしゅう", "また かいしゃで", "バイバイ", "おや", "ありがとう", "はい", "ええ",
     "よい いちにちを", "よい たびを", "つぎの かた", "どうぞ", "おだいじに", "ようこそ", "たびびとさん", "せんせい",
-    "みなさん", "さあ", "しょうしょう おまちください"]);
+    "みなさん", "さあ", "しょうしょう おまちください", "いいえ", "ごめんください", "こちらこそ", "どうぞ よろしく", "しつれいですが", "じゃ"]);
   const polite = (e, where) => {
     if (!e || typeof e.ja !== "string") return;
     const parts = ROMAJI.readingText(e.ja).split(/[、。！？]/).map((x) => x.trim()).filter(Boolean);
+    // "あなたは？" (and you?) is a whole polite question in a conversation.
+    const topicAsk = /は？$/.test(e.ja) ? parts[parts.length - 1] : null;
     for (const part of parts) {
-      check(POLITE_END.test(part) || SET_PHRASES.has(part), `${where}: "${part}" in "${e.ja}" is not polite form or a known set phrase`);
+      check(POLITE_END.test(part) || SET_PHRASES.has(part) || part === topicAsk, `${where}: "${part}" in "${e.ja}" is not polite form or a known set phrase`);
     }
   };
   // Glosses: a meaning, not a copy of the Japanese; English starts with a capital, Korean is in Hangul.
@@ -874,7 +890,12 @@ if (DATA_JA && DATA_JA.talks) {
       const en = DATA.talks[talk][fl];
       const ja = (jt[talk] || {})[fl];
       check(Array.isArray(ja) && ja.length > 0, `DATA_JA: talks.${talk}[${fl}] missing (DATA.talks has it)`);
-      if (Array.isArray(ja)) check(Math.abs(ja.length - en.length) <= 2, `DATA_JA: talks.${talk}[${fl}] has ${ja.length} lines, English has ${en.length}`);
+      // Scene packs hold several short exchanges; each scene is about one English pack long.
+      if (Array.isArray(ja)) {
+        const per = {};
+        ja.forEach((e) => { const sc = (e && e.scene) || 1; per[sc] = (per[sc] || 0) + 1; });
+        for (const [sc, n] of Object.entries(per)) check(n <= en.length + 2, `DATA_JA: talks.${talk}[${fl}] scene ${sc} has ${n} lines, English has ${en.length}`);
+      }
     }
   }
   for (const talk of Object.keys(jt)) {
@@ -886,9 +907,12 @@ if (DATA_JA && DATA_JA.talks) {
       lines.forEach((e, i) => gloss(e, `DATA_JA ${talk} floor ${fl} #${i + 1}`));
       // One monster's lines start with different letters, so a stray first key never
       // reads as another of its lines, and each line has its own opening sound.
-      const firsts = lines.map((e) => (e && e.romaji ? e.romaji[0] : ""));
-      const dup = firsts.filter((c, i) => c && firsts.indexOf(c) !== i);
-      check(!dup.length, `DATA_JA ${talk} floor ${fl}: lines share first letters ${[...new Set(dup)].join(", ")}`);
+      // Per scene: a monster says one scene's lines (talkScript), so letters repeat across scenes.
+      for (const sc of new Set(lines.map((e) => (e && e.scene) || 1))) {
+        const firsts = lines.filter((e) => ((e && e.scene) || 1) === sc).map((e) => (e && e.romaji ? e.romaji[0] : ""));
+        const dup = firsts.filter((c, i) => c && firsts.indexOf(c) !== i);
+        check(!dup.length, `DATA_JA ${talk} floor ${fl} scene ${sc}: lines share first letters ${[...new Set(dup)].join(", ")}`);
+      }
       const seenJa = lines.map((e) => e && e.ja);
       check(new Set(seenJa).size === seenJa.length, `DATA_JA ${talk} floor ${fl}: a line is listed twice`);
       lines.forEach((e, i) => polite(e, `DATA_JA ${talk} floor ${fl} #${i + 1}`));
