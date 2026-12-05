@@ -724,7 +724,7 @@ if (DATA_JA && DATA_JA.talks) {
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
     // Party: every game when all kana are in; none without a hero; medals by score per round.
-    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo","pop","gap"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
+    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo","pop","gap","search","flash"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
     // Word Chain (しりとり): heads and tails as hiragana, small kana big, ー skipped.
     check(GAMES.chainHead("カメラ") === "か" && GAMES.chainTail("カメラ") === "ら", "word chain: カメラ starts with か and ends with ら");
     check(GAMES.chainTail("いしゃ") === "や" && GAMES.chainTail("コーヒー") === "ひ" && GAMES.chainTail("ほん") === "ん", "word chain: いしゃ -> や, コーヒー -> ひ, ほん -> ん");
@@ -832,6 +832,31 @@ if (DATA_JA && DATA_JA.talks) {
         check(q.choices.every((c) => c === q.u || (!spelled.has(toks.map((x, j) => (j === q.i ? c : x)).join("")) && !KK.accepts(c).some((r) => KK.accepts(q.u).indexOf(r) >= 0))), `fill the gap ${q.w[0]}: a second right answer in ${q.choices}`);
       }
       check(GAMES.gapMs(0) > GAMES.gapMs(20), "fill the gap: the bar gets shorter with the streak");
+    }
+    // Word Search: the grid hides each word along touching cells; the path check is strict.
+    {
+      const KK = window.LANGUAGE_HELL_KANA;
+      const sw = GAMES.searchWords("both", true);
+      const pk = GAMES.pool("both", true);
+      check(sw.length >= 20 && sw.every((w) => KK.tokens(w[0]).length <= 4 && !w[0].includes("ー")), `word search: ${sw.length} words`);
+      for (const w of sw) {
+        const toks = KK.tokens(w[0]);
+        const g = GAMES.searchGrid(toks, pk);
+        check(g && g.cells.length === 16 && g.cells.every(Boolean) && GAMES.searchPathOk(g.cells, g.path, toks), `word search ${w[0]}: grid ${g && g.cells.join("")}`);
+      }
+      check(GAMES.searchAdj(0, 5) && GAMES.searchAdj(5, 0) && GAMES.searchAdj(1, 2) && !GAMES.searchAdj(3, 4) && !GAMES.searchAdj(0, 2) && !GAMES.searchAdj(0, 0), "word search: touching cells");
+      check(!GAMES.searchPathOk(["ね", "こ"], [0, 0], ["ね", "ね"]) && !GAMES.searchPathOk(["ね", "x", "こ"], [0, 2], ["ね", "こ"]), "word search: a cell twice or a gap is no path");
+      check(GAMES.searchMs(4, 0) > GAMES.searchMs(2, 0) && GAMES.searchMs(3, 0) > GAMES.searchMs(3, 20), "word search: longer words get longer, a streak shorter");
+    }
+    // Flash Read: n choices with different meanings, the word's among them.
+    {
+      const fw = GAMES.flashWords("both", true);
+      for (let i = 0; i < 1500; i += 1) {
+        const n = i % 2 ? 3 : 2;
+        const q = GAMES.flashQ(fw, "", n);
+        check(q && q.choices.length === n && q.choices.includes(q.w) && new Set(q.choices.map((c) => c[1])).size === n && new Set(q.choices.map((c) => c[2])).size === n, `flash read ${q && q.w[0]}: choices`);
+      }
+      check(GAMES.flashShowMs(0) > GAMES.flashShowMs(20) && GAMES.flashMs(0) > GAMES.flashMs(20), "flash read: shorter with the streak");
     }
     // A party plays at most PARTY_MAX games.
     check(GAMES.PARTY_MAX === 6 && GAMES.partyGames("both", true).length > GAMES.PARTY_MAX, "party: more games than a party plays");

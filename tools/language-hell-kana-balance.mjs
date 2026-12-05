@@ -58,6 +58,12 @@ Object.assign(BOTS.fast, { truth: 600, truthErr: 0.03, bingo: 950, bingoErr: 0.0
 Object.assign(BOTS.beginner, { pop: 1300, popErr: 0.12, gap: 2700, gapErr: 0.14 });
 Object.assign(BOTS.average, { pop: 800, popErr: 0.06, gap: 1650, gapErr: 0.07 });
 Object.assign(BOTS.fast, { pop: 500, popErr: 0.025, gap: 950, gapErr: 0.03 });
+// Word Search: time to find the first kana (seek), then each next one (step), chance a tap is wrong
+// (searchErr). Flash Read: time to read a word (flash), mistakes; reading slower than the flash
+// makes mistakes likelier.
+Object.assign(BOTS.beginner, { seek: 2600, step: 950, searchErr: 0.06, flash: 2300, flashErr: 0.15 });
+Object.assign(BOTS.average, { seek: 1500, step: 560, searchErr: 0.03, flash: 1350, flashErr: 0.07 });
+Object.assign(BOTS.fast, { seek: 850, step: 320, searchErr: 0.012, flash: 750, flashErr: 0.03 });
 const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
@@ -311,10 +317,50 @@ function gap(b, ms) {
   return { score, right };
 }
 
+function search(b, ms, words) {
+  let t = 0, end = ms, streak = 0, score = 0, right = 0;
+  while (t < end) {
+    const len = K.tokens(pick(words)[0]).length;
+    const limit = G.searchMs(len, streak);
+    let took = 0;
+    let done = false;
+    while (took < limit) {
+      took += jit(b.seek);
+      let ok = true;
+      for (let i = 1; i < len && ok; i += 1) { took += jit(b.step); if (Math.random() < b.searchErr) ok = false; }
+      if (Math.random() < b.searchErr) ok = false;
+      if (ok && took <= limit) { done = true; break; }
+      if (!ok) { streak = 0; end -= T.TWIN_PENALTY; took += 300; }
+    }
+    t += Math.min(took, limit); if (t >= end) break;
+    if (done) { streak += 1; right += 1; score += (T.SEARCH_PTS + T.SEARCH_PER * len) * mult(streak); t += 550; }
+    else { streak = 0; t += 1500; }
+  }
+  return { score, right };
+}
+
+function flash(b, ms) {
+  let t = 0, end = ms, streak = 0, score = 0, right = 0;
+  while (t < end) {
+    const n = G.twinCount(streak);
+    const limit = G.flashMs(streak);
+    const take = jit(b.flash) * (n > 2 ? 1.15 : 1);
+    const err = b.flashErr * (n > 2 ? 1.3 : 1) * (take > G.flashShowMs(streak) ? 1.8 : 1);
+    if (take <= limit && Math.random() > err) {
+      t += take; if (t >= end) break;
+      streak += 1; right += 1; score += T.FLASH_PTS * mult(streak); t += 500;
+    } else {
+      t += Math.min(take, limit); if (t >= end) break;
+      streak = 0; end -= T.TWIN_PENALTY; t += 1700;
+    }
+  }
+  return { score, right };
+}
+
 const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
 const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
 
-const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS };
+const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS, search: T.SEARCH_MS, flash: T.FLASH_MS };
 const sets = [];
 for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
@@ -328,6 +374,9 @@ for (const [name, b] of Object.entries(BOTS)) {
   if (b.known.length >= G.bingoMin() && G.bingoCard(b.known)) games.bingo = (ms) => bingo(b, ms);
   games.pop = (ms) => pop(b, ms);
   if (words.length >= G.TUNE.TILES_MIN) games.gap = (ms) => gap(b, ms);
+  const sw = words.filter((w) => K.tokens(w[0]).length <= 4 && !w[0].includes("ー"));
+  if (sw.length >= G.TUNE.TILES_MIN) games.search = (ms) => search(b, ms, sw);
+  if (words.length >= G.TUNE.TILES_MIN) games.flash = (ms) => flash(b, ms);
   sets.push([`${name}: ${b.known.length} kana, ${words.length} tile words, ${links} chain words`, games]);
 }
 for (const [name, b] of Object.entries(BOTS)) {
