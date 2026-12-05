@@ -7239,7 +7239,7 @@
   }
 
   function drawTownRoof(b) {
-    if (!b || b.label === "well") return;
+    if (!b || b.label === "well" || b.label === "hallProp") return;
     const cathedral = b.label === "cathedral";
     const wallH = townWallH(b.label);
     let rise = 14;
@@ -7319,7 +7319,117 @@
         drawHerbalistCauldron(b);
       }
       if (b.label === "schoolSign" && !b.nosign) drawSchoolBoard(roof);
+      if (b.label === "hallSign" && !b.nosign) drawHallDressing(b, roof, wallH);
     }
+  }
+
+  // Games hall: a striped tent roof, pennants on the ridge ends, bunting under the front eaves and
+  // a star board on the ridge.
+  function drawHallDressing(b, roof, wallH) {
+    const lerp = function (a, c, t) { return { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t }; };
+    // Cream stripes from eave to ridge on both slopes (the red is the roof's own colour).
+    const stripes = 6;
+    for (let i = 1; i < stripes; i += 2) {
+      const t0 = i / stripes;
+      const t1 = (i + 1) / stripes;
+      fillPoly([lerp(roof.e, roof.s, t0), lerp(roof.e, roof.s, t1), lerp(roof.r1, roof.r2, t1), lerp(roof.r1, roof.r2, t0)], "#e8d4a8");
+      fillPoly([lerp(roof.n, roof.w, t0), lerp(roof.n, roof.w, t1), lerp(roof.r1, roof.r2, t1), lerp(roof.r1, roof.r2, t0)], "#b8a47e");
+    }
+    ctx.beginPath();
+    ctx.moveTo(roof.r1.x, roof.r1.y);
+    ctx.lineTo(roof.r2.x, roof.r2.y);
+    ctx.strokeStyle = "#5c1a20";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Pennants on poles at both ends of the ridge.
+    [[roof.r1, "#c9a227"], [roof.r2, "#2e6a8a"]].forEach(function (f) {
+      const p = f[0];
+      ctx.strokeStyle = "#2a1c10";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x, p.y - 16);
+      ctx.stroke();
+      fillPoly([{ x: p.x, y: p.y - 16 }, { x: p.x + 10, y: p.y - 13 }, { x: p.x, y: p.y - 10 }], f[1]);
+    });
+    // Bunting: small flags hanging from a cord along the two front eaves.
+    const cols = ["#c9a227", "#a8323a", "#2e6a8a", "#e8d4a8"];
+    let k = 0;
+    [[roof.w, roof.s], [roof.s, roof.e]].forEach(function (edge) {
+      const a = edge[0];
+      const c = edge[1];
+      ctx.strokeStyle = "rgba(30, 20, 10, 0.7)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y + 2);
+      ctx.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 + 7, c.x, c.y + 2);
+      ctx.stroke();
+      const n = 5;
+      for (let i = 1; i < n; i += 1) {
+        const t = i / n;
+        const sag = 7 * 4 * t * (1 - t) / 2;
+        const p = { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t + 2 + sag };
+        fillPoly([{ x: p.x - 3, y: p.y }, { x: p.x + 3, y: p.y }, { x: p.x, y: p.y + 6 }], cols[k % cols.length]);
+        k += 1;
+      }
+    });
+    // A star board in the middle of the ridge.
+    const x = (roof.r1.x + roof.r2.x) / 2;
+    const y = (roof.r1.y + roof.r2.y) / 2 - 6;
+    ctx.fillStyle = "#2a1c10";
+    ctx.fillRect(x - 1.5, y - 4, 3, 6);
+    fillPoly([{ x: x, y: y - 27 }, { x: x + 12, y: y - 15 }, { x: x, y: y - 3 }, { x: x - 12, y: y - 15 }], "#2a1c10");
+    fillPoly([{ x: x, y: y - 24 }, { x: x + 9, y: y - 15 }, { x: x, y: y - 6 }, { x: x - 9, y: y - 15 }], "#a8323a");
+    const star = [];
+    for (let i = 0; i < 10; i += 1) {
+      const r = i % 2 ? 2.4 : 5.6;
+      const ang = -Math.PI / 2 + i * Math.PI / 5;
+      star.push({ x: x + Math.cos(ang) * r, y: y - 15 + Math.sin(ang) * r });
+    }
+    fillPoly(star, "#f1d27a");
+  }
+
+  // Games hall: a striped prize barrel full of coloured balls in the yard's corner (its tile is blocked).
+  function drawHallBarrel(b) {
+    const c = screenOf(b.x + 0.5, b.y + 0.5);
+    const cx = c.x;
+    const cy = c.y + 4;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 3, 13, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Body with red and cream staves.
+    const w = 10;
+    const h = 20;
+    ctx.fillStyle = "#a8323a";
+    ctx.fillRect(cx - w, cy - h, w * 2, h);
+    ctx.fillStyle = "#e8d4a8";
+    for (let i = -w + 3; i < w - 2; i += 6) ctx.fillRect(cx + i, cy - h, 3, h);
+    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+    ctx.fillRect(cx + w * 0.4, cy - h, w * 0.6, h);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, w, 4, 0, 0, Math.PI);
+    ctx.fill();
+    // Iron hoops.
+    ctx.strokeStyle = "#3a2c1c";
+    ctx.lineWidth = 1.6;
+    [cy - h + 4, cy - 4].forEach(function (y) {
+      ctx.beginPath();
+      ctx.moveTo(cx - w, y);
+      ctx.lineTo(cx + w, y);
+      ctx.stroke();
+    });
+    // Rim and the balls inside.
+    ctx.fillStyle = "#5c1a20";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - h, w, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    [[-5, -1, "#c9a227"], [1, -2, "#2e6a8a"], [5, 0, "#e8d4a8"], [-1, 1.5, "#7dcea0"], [0, -5, "#a8323a"]].forEach(function (ball) {
+      ctx.fillStyle = ball[2];
+      ctx.beginPath();
+      ctx.arc(cx + ball[0], cy - h + ball[1], 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    });
   }
 
   // Kana school: a small ink board with one kana on the ridge.
@@ -9780,7 +9890,8 @@
     }
     if (level.dlvl === 0 && level.buildings) {
       level.buildings.forEach(function (b) {
-        addActor(b.x + b.w - 1 + b.y + b.h - 1, 5, b.label === "well" ? drawWell : function () { drawTownRoof(b); }, b.x + b.w - 1, b.y + b.h - 1);
+        const paint = b.label === "well" ? drawWell : b.label === "hallProp" ? function () { drawHallBarrel(b); } : function () { drawTownRoof(b); };
+        addActor(b.x + b.w - 1 + b.y + b.h - 1, 5, paint, b.x + b.w - 1, b.y + b.h - 1);
       });
     }
     actors.sort(function (a, b) { return a.s - b.s || a.z - b.z; });
@@ -9809,7 +9920,8 @@
       }
       if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
         const b = buildingAt(t.x, t.y);
-        if (b && b.label === "well") drawGround(t.x, t.y, KIND.floor);
+        // The well and the games hall's prize barrel stand on the yard floor (no wall block).
+        if (b && (b.label === "well" || b.label === "hallProp")) drawGround(t.x, t.y, KIND.floor);
         return;
       }
       if (k === KIND.grate) return;
@@ -9835,7 +9947,7 @@
         }
       } else if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
         const b = buildingAt(t.x, t.y);
-        if (!(b && b.label === "well")) {
+        if (!(b && (b.label === "well" || b.label === "hallProp"))) {
           const h = b && level.dlvl === 0 ? townWallH(b.label)
             : k === KIND.building ? 30
               : k === KIND.pillar ? 26
