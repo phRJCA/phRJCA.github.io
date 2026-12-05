@@ -5821,3 +5821,16 @@ html.hell-kana-page body {
     font-size: 1.5rem;
   }
 }
+
+/* Rooms: who took over as host after the host left. */
+.hell-kg-room-note {
+  margin: 0;
+  color: var(--accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hell-kg-live .hell-kg-room-note {
+  font-size: 0.78rem;
+}
