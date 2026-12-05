@@ -11983,55 +11983,79 @@
   window.addEventListener("resize", resize);
   window.addEventListener("rjca:langchange", applyStaticUi);
 
-  // Full screen for the whole game (⛶ in the HUD and on the title card): the stage fills the
-  // window, and the screen too through the Fullscreen API where the browser has one (iPhone
-  // Safari has none for a page element: filling the window is the best fit there). Esc stays the
-  // game's where the browser lets a page keep it (Keyboard Lock; holding Esc then leaves full
-  // screen); elsewhere the browser's first Esc leaves full screen, the next is the game's.
-  let fullApi = false;
-  function gameFull() {
-    return stage.classList.contains("is-full");
+  // Two ways to make the game bigger, as a video site has: Fill tab (the stage fills the
+  // browser tab; tabs and address bar stay; the choice is remembered) and Full screen (the
+  // browser's real full screen, on the whole page so the kana school and every panel come
+  // along; only where the browser has it: iPhone Safari has none, so the button hides there).
+  // Esc leaves real full screen (the browser's); in Fill tab Esc stays the game's menus, and
+  // \ (¥ on a Japanese keyboard) or the button leaves it.
+  const FILL_KEY = "rjca-language-hell-fill";
+  const fsOk = !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+  let fillOn = false;
+  try { fillOn = window.localStorage.getItem(FILL_KEY) === "1"; } catch (err) { /* ignore */ }
+  const ICON_FILL = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect class="hell-ico-in" x="4" y="6" width="8" height="4" rx="0.5" fill="currentColor"/></svg>';
+  const ICON_FS = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  const ICON_FS_EXIT = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M5.5 1.5v4h-4M14.5 5.5h-4v-4M10.5 14.5v-4h4M1.5 10.5h4v4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  function screenFull() {
+    return !!document.fullscreenElement;
   }
-  function setGameFull(on) {
-    if (on === gameFull()) return;
+  // The stage fills the tab in either mode (in real full screen the tab is the screen).
+  function applyFill() {
+    const on = fillOn || screenFull();
     stage.classList.toggle("is-full", on);
     document.documentElement.classList.toggle("hell-full-page", on);
-    if (on) {
-      if (stage.requestFullscreen && !document.fullscreenElement) {
-        stage.requestFullscreen({ navigationUI: "hide" }).then(function () {
-          fullApi = true;
-          if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(["Escape"]).catch(function () { /* not offered */ });
-        }).catch(function () { /* the window is enough */ });
-      }
-    } else {
-      if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
-      const was = fullApi;
-      fullApi = false;
-      if (was && document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(function () { /* ignore */ });
-    }
     renderFullBtns();
     window.requestAnimationFrame(resize);
   }
+  function setFill(on) {
+    fillOn = !!on;
+    try { window.localStorage.setItem(FILL_KEY, fillOn ? "1" : "0"); } catch (err) { /* ignore */ }
+    applyFill();
+  }
+  function toggleScreenFull() {
+    if (screenFull()) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(function () { /* ignore */ });
+    } else if (fsOk) {
+      document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () { /* refused */ });
+    }
+  }
   function renderFullBtns() {
-    const on = gameFull();
-    Array.prototype.forEach.call(document.querySelectorAll("[data-hell-full]"), function (b) {
-      const label = t(on ? "fullScreenExit" : "fullScreen");
-      b.setAttribute("aria-pressed", on ? "true" : "false");
+    const fs = screenFull();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hell-fill]"), function (b) {
+      const label = t(fillOn ? "fillTabExit" : "fillTab") + " (\\)";
+      b.setAttribute("aria-pressed", fillOn ? "true" : "false");
       b.title = label;
       b.setAttribute("aria-label", label);
-      if (b.id === "btn-title-full") b.textContent = "⛶ " + label;
+      b.innerHTML = ICON_FILL + (b.hasAttribute("data-hell-label") ? "<span>" + t("fillTab") + "</span>" : "");
     });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hell-fs]"), function (b) {
+      const label = t(fs ? "fullScreenExit" : "fullScreen");
+      b.hidden = !fsOk;
+      b.setAttribute("aria-pressed", fs ? "true" : "false");
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.innerHTML = (fs ? ICON_FS_EXIT : ICON_FS) + (b.hasAttribute("data-hell-label") ? "<span>" + t("fullScreen") + "</span>" : "");
+    });
+    if (KANA && KANA.renderFull) KANA.renderFull();
   }
-  Array.prototype.forEach.call(document.querySelectorAll("[data-hell-full]"), function (b) {
-    b.addEventListener("click", function () { setGameFull(!gameFull()); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-hell-fill]"), function (b) {
+    b.addEventListener("click", function () { setFill(!fillOn); });
   });
-  // The browser's own way out (Esc, its button): leave the full window with it.
-  document.addEventListener("fullscreenchange", function () {
-    if (!document.fullscreenElement && fullApi) {
-      fullApi = false;
-      setGameFull(false);
-    } else window.requestAnimationFrame(resize);
+  Array.prototype.forEach.call(document.querySelectorAll("[data-hell-fs]"), function (b) {
+    b.addEventListener("click", toggleScreenFull);
   });
+  // \ toggles Fill tab (no letter is free: every letter types romaji). ¥ is the same key on a
+  // Japanese keyboard. Not while a box takes typing (the kana school's answer, a name).
+  window.addEventListener("keydown", function (e) {
+    if (e.key !== "\\" && e.key !== "¥") return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    e.preventDefault();
+    setFill(!fillOn);
+  });
+  document.addEventListener("fullscreenchange", applyFill);
+  if (fillOn) applyFill();
+  else renderFullBtns();
 
   // Bring the whole stage on screen when play starts: on short laptop screens the
   // orbs and belt used to sit below the fold.
