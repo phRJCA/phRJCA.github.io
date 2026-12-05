@@ -2721,12 +2721,15 @@
   function rememberFull(on) {
     try { window.localStorage.setItem(FULL_KEY, on ? "1" : "0"); } catch (err) { /* ignore */ }
   }
+  // The school asked the browser for full screen itself (not the game's full screen around it).
+  let fullApi = false;
   function isFull() {
     return !!(els && els.root.classList.contains("is-full"));
   }
   function exitFull() {
     if (!els) return;
     els.root.classList.remove("is-full");
+    fullApi = false;
     if (document.fullscreenElement === els.root && document.exitFullscreen) document.exitFullscreen().catch(function () { /* ignore */ });
     renderFull();
   }
@@ -2804,13 +2807,18 @@
       if (isFull()) exitFull();
       else {
         els.root.classList.add("is-full");
-        if (els.root.requestFullscreen) els.root.requestFullscreen().catch(function () { /* the window is enough */ });
+        // Inside a full-screen game the screen is already the game's: the school fills it only.
+        if (els.root.requestFullscreen && !document.fullscreenElement) {
+          els.root.requestFullscreen().then(function () { fullApi = true; }).catch(function () { /* the window is enough */ });
+        }
       }
       renderFull();
     });
     // Esc (or the browser's own control) left the screen: leave the full window too.
     document.addEventListener("fullscreenchange", function () {
-      if (!document.fullscreenElement && els.root.classList.contains("is-full")) {
+      // Only the school's own full screen ending (not the game's) leaves the school's full window.
+      if (fullApi && document.fullscreenElement !== els.root && els.root.classList.contains("is-full")) {
+        fullApi = false;
         rememberFull(false);
         els.root.classList.remove("is-full");
         renderFull();

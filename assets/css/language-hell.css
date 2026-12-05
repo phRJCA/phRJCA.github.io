@@ -31,6 +31,38 @@
   touch-action: none;
 }
 
+/* Full screen (⛶): the stage fills the window (and the screen, where the browser allows it);
+   the page under it stops scrolling. The canvas takes the whole height. */
+html.hell-full-page,
+html.hell-full-page body {
+  overflow: hidden;
+}
+
+.hell-stage.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.hell-stage.is-full canvas {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.hell-full-btn {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.hell-full-btn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 /* A portrait tablet has room under the 36rem stage: grow it to what fits under the page
    title (about 18rem), never shorter than before. */
 @media (min-width: 561px) and (orientation: portrait) {
