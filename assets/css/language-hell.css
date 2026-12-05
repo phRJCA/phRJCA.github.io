@@ -2173,6 +2173,44 @@
   flex: none;
 }
 
+/* "More below": the body's foot fades and a small button sits there while there is more to scroll. */
+.hell-kana-body.has-more {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2.6rem), rgba(0, 0, 0, 0.35));
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2.6rem), rgba(0, 0, 0, 0.35));
+}
+
+.hell-kana-more-rail {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  height: 0;
+  margin-top: -0.7rem;
+}
+
+.hell-kana-more {
+  position: absolute;
+  bottom: 0.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: rgba(16, 20, 24, 0.92);
+  color: var(--accent);
+  font: 600 0.78rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  animation: hell-kana-more-bob 1.6s ease-in-out infinite;
+}
+
+.hell-kana-more[hidden] {
+  display: none;
+}
+
+@keyframes hell-kana-more-bob {
+  50% { transform: translate(-50%, 3px); }
+}
+
 @media (min-width: 640px) {
   .hell-kana-body {
     grid-template-columns: minmax(0, 1fr) 14.5rem;
@@ -3170,6 +3208,7 @@
 
 .hell-kana-games {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   min-width: 0;
 }
@@ -4217,12 +4256,14 @@
 
 /* Party rooms (play the school's games with friends). */
 .hell-kg-mp {
-  display: grid;
-  justify-items: center;
-  gap: 0.45rem;
-  margin-top: 1rem;
-  padding-top: 0.8rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem 0.8rem;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
   text-align: center;
 }
 
@@ -4933,4 +4974,211 @@
   line-height: 1.1;
   letter-spacing: normal;
   white-space: normal;
+}
+
+/* Games: a box per game with a moving picture, its name and a ? for the rules. */
+.hell-kg-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.4rem, 1fr));
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 40rem;
+}
+
+.hell-kg-card {
+  position: relative;
+}
+
+.hell-kg-card-pick {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.35rem 0.35rem 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font: 600 0.82rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  cursor: pointer;
+}
+
+.hell-kg-card-pick:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.hell-kg-card.is-on .hell-kg-card-pick {
+  border-color: var(--accent);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--accent);
+}
+
+.hell-kg-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+.hell-kg-card-name {
+  line-height: 1.15;
+}
+
+.hell-kg-q {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.15rem;
+  width: 1.45rem;
+  height: 1.45rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(16, 20, 24, 0.85);
+  color: var(--text, #e8e6e3);
+  font: 700 0.78rem/1 "DM Sans", sans-serif;
+  cursor: help;
+}
+
+.hell-kg-q:hover,
+.hell-kg-q:focus-visible,
+.hell-kg-q[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#kana-games {
+  position: relative;
+}
+
+.hell-kg-tip {
+  position: absolute;
+  z-index: 5;
+  width: min(19rem, calc(100% - 8px));
+  padding: 0.55rem 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 8px;
+  background: #15191d;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: var(--text, #e8e6e3);
+  font-size: 0.84rem;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.hell-kg-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hell-kg-svg text {
+  text-anchor: middle;
+  fill: var(--text, #e8e6e3);
+  font-family: "Noto Sans JP", "DM Sans", sans-serif;
+  font-weight: 700;
+}
+
+.hell-kg-svg .t-roma { fill: var(--muted); font-family: "DM Sans", sans-serif; }
+.hell-kg-svg .t-typed { fill: var(--accent); font-family: "DM Sans", sans-serif; }
+.hell-kg-svg .t-hot { fill: var(--accent); }
+.hell-kg-svg .t-ok { fill: #6fd39a; }
+.hell-kg-svg .t-bad { fill: #ef7b7b; }
+.hell-kg-svg .t-line { stroke: rgba(255, 255, 255, 0.35); stroke-width: 1.5; }
+.hell-kg-svg .t-card { fill: rgba(255, 255, 255, 0.07); stroke: rgba(255, 255, 255, 0.28); stroke-width: 1; }
+.hell-kg-svg .t-slot { fill: none; stroke: rgba(255, 255, 255, 0.25); stroke-width: 1; stroke-dasharray: 3 2; }
+.hell-kg-svg .t-medal { fill: #d9b45a; stroke: #f3dc9a; stroke-width: 1; }
+.hell-kg-svg .t-bingo { stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 80; stroke-dashoffset: 80; animation: t-draw 3.2s ease-in-out infinite; }
+.hell-kg-svg g { transform-box: view-box; }
+
+.t-fall { animation: t-fall 2.4s linear infinite; }
+.t-d1.t-fall { animation-delay: 0.8s; }
+.t-d2.t-fall { animation-delay: 1.6s; }
+.t-blink { animation: t-blink 1.2s steps(2) infinite; }
+.t-win { animation: t-win 2.4s ease-in-out infinite; }
+.t-flip { animation: t-flip 3.2s ease-in-out infinite; }
+.t-flip.t-d1 { animation-delay: 0.2s; }
+.t-flip.t-d2 { animation-delay: 0.4s; }
+.t-flip.t-d3 { animation-delay: 0.6s; }
+.t-tile-a { animation: t-tile-a 3s ease-in-out infinite; }
+.t-tile-b { animation: t-tile-b 3s ease-in-out infinite; }
+.t-pop { animation: t-pop 3.6s ease-out infinite; opacity: 0; }
+.t-pop.t-d1 { animation-delay: 0.9s; }
+.t-pop.t-d2 { animation-delay: 1.8s; }
+.t-sort-l { animation: t-sort-l 3.2s ease-in-out infinite; }
+.t-sort-r { animation: t-sort-r 3.2s ease-in-out infinite; opacity: 0; }
+.t-swap-a { animation: t-swap 3.2s steps(1) infinite; }
+.t-swap-b { animation: t-swap 3.2s steps(1) infinite reverse; }
+.t-mark { animation: t-mark 3.2s ease-out infinite; }
+.t-mark.t-d1 { animation-delay: 0.5s; }
+.t-mark.t-d2 { animation-delay: 1s; }
+.t-spin { animation: t-spin 2.4s ease-in-out infinite; }
+
+@keyframes t-fall { from { transform: translateY(-8px); opacity: 0; } 10% { opacity: 1; } 85% { opacity: 1; } to { transform: translateY(68px); opacity: 0; } }
+@keyframes t-blink { 50% { opacity: 0; } }
+@keyframes t-win { 0%, 45% { fill: rgba(255, 255, 255, 0.07); } 55%, 90% { fill: rgba(111, 211, 154, 0.35); stroke: #6fd39a; } }
+@keyframes t-flip { 0%, 20% { transform: scaleX(1); } 30% { transform: scaleX(0); } 40%, 75% { transform: scaleX(1); } 85% { transform: scaleX(0); } 95% { transform: scaleX(1); } }
+@keyframes t-tile-a { 0%, 15% { transform: translate(28px, 0); } 40%, 100% { transform: translate(0, -28px); } }
+@keyframes t-tile-b { 0%, 40% { transform: translate(-28px, 0); } 65%, 100% { transform: translate(0, -28px); } }
+@keyframes t-pop { 0% { opacity: 0; transform: translateY(6px); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes t-sort-l { 0%, 10% { transform: none; opacity: 1; } 40% { transform: translateX(-40px); opacity: 0; } 41%, 100% { opacity: 0; } }
+@keyframes t-sort-r { 0%, 49% { opacity: 0; transform: none; } 55%, 60% { opacity: 1; transform: none; } 90% { transform: translateX(40px); opacity: 0; } 100% { opacity: 0; } }
+@keyframes t-swap { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes t-mark { 0%, 20% { fill: rgba(255, 255, 255, 0.07); } 30%, 90% { fill: rgba(111, 211, 154, 0.4); stroke: #6fd39a; } }
+@keyframes t-draw { 0%, 55% { stroke-dashoffset: 80; } 75%, 92% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes t-spin { 0%, 100% { transform: none; } 50% { transform: translateY(-4px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kana-more,
+  .hell-kg-svg *,
+  .hell-kg-svg g { animation: none !important; }
+  .hell-kg-svg .t-pop,
+  .hell-kg-svg .t-swap-b,
+  .hell-kg-svg .t-sort-r { opacity: 0; }
+  .hell-kg-svg .t-pop.t-d0,
+  .hell-kg-svg .t-pop.t-d1,
+  .hell-kg-svg .t-pop.t-d2 { opacity: 1; }
+  .hell-kg-svg .t-bingo { stroke-dashoffset: 0; }
+}
+
+/* Play with friends, on top of Games: title and ? on one line, name / Host / Join under it. */
+.hell-kg-mp-top {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hell-kg-mp-top .hell-kg-q {
+  position: static;
+}
+
+.hell-kg-mp .hell-kana-input.hell-kg-name-input {
+  width: 9rem;
+}
+
+.hell-kg-menu {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hell-kg-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(7.4rem, 100%), 1fr));
+}
+
+@media (max-width: 480px) {
+  .hell-kg-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hell-kana-games .hell-kg-q {
+    width: 2rem;
+    height: 2rem;
+    min-height: 0;
+  }
+
+  .hell-kana-games .hell-kg-card-pick {
+    min-height: 0;
+  }
 }

@@ -685,6 +685,7 @@
       return;
     }
     root.innerHTML = "";
+    tip = null;
     if (countdown) renderCountdown();
     else if (party && party.between) renderBetween();
     else if (result && result.party) renderPartyResult();
@@ -721,6 +722,167 @@
     });
     return seg;
   }
+  // The game picker: a box per game (a radio, as the pills were) with a moving picture of the game
+  // and its name; the rules sit behind the box's ? (hover, focus or a tap), not under the menu.
+  function howKey(id) {
+    if (id === "twins" && opts.twins === "kanji") return "kgTwinsKanjiHow";
+    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", party: "kgPartyHow" }[id] || "kgRainHow";
+  }
+  let tip = null;
+  function closeTip() {
+    if (!tip) return;
+    tip.el.remove();
+    tip.btn.setAttribute("aria-expanded", "false");
+    tip = null;
+  }
+  function openTip(btn, text, pinned) {
+    if (tip && tip.btn === btn) {
+      if (pinned && !tip.pinned) {
+        closeTip();
+        openTip(btn, text, true);
+      }
+      return;
+    }
+    closeTip();
+    const box = el("div", "hell-kg-tip", text);
+    box.id = "hell-kg-tip";
+    box.setAttribute("role", "tooltip");
+    root.appendChild(box);
+    // Under the ?, kept inside the games panel.
+    const r = btn.getBoundingClientRect();
+    const host = root.getBoundingClientRect();
+    const w = box.offsetWidth;
+    let left = r.left + r.width / 2 - host.left - w / 2;
+    left = Math.max(4, Math.min(left, host.width - w - 4));
+    box.style.left = left + "px";
+    box.style.top = (r.bottom - host.top + 6) + "px";
+    btn.setAttribute("aria-expanded", "true");
+    tip = { el: box, btn: btn, pinned: !!pinned };
+    // A tap anywhere else puts a pinned tip away.
+    if (pinned) {
+      const away = function (e) {
+        if (!tip || tip.btn !== btn) return document.removeEventListener("pointerdown", away, true);
+        if (e.target === btn || box.contains(e.target)) return;
+        document.removeEventListener("pointerdown", away, true);
+        closeTip();
+      };
+      document.addEventListener("pointerdown", away, true);
+    }
+  }
+  // A ? that shows its text on hover, focus or a tap (a tap pins it until the next tap).
+  function tipButton(text, label) {
+    const q = button("hell-kg-q", "?", function (e) {
+      e.stopPropagation();
+      if (tip && tip.btn === q && tip.pinned) closeTip();
+      else openTip(q, text(), true);
+    });
+    q.setAttribute("aria-label", label);
+    q.setAttribute("aria-expanded", "false");
+    q.setAttribute("aria-describedby", "hell-kg-tip");
+    q.addEventListener("mouseenter", function () { openTip(q, text(), false); });
+    q.addEventListener("mouseleave", function () { if (tip && tip.btn === q && !tip.pinned) closeTip(); });
+    q.addEventListener("focus", function () { openTip(q, text(), false); });
+    q.addEventListener("blur", function () { if (tip && tip.btn === q) closeTip(); });
+    q.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && tip) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTip();
+      }
+    });
+    return q;
+  }
+  function gameCards(list, onPick) {
+    const grid = el("div", "hell-kg-cards");
+    grid.setAttribute("role", "radiogroup");
+    grid.setAttribute("aria-label", t("kgPick"));
+    list.forEach(function (id, i) {
+      const card = el("div", "hell-kg-card" + (opts.game === id ? " is-on" : ""));
+      const pick = button("hell-kg-card-pick", "", function () {
+        closeTip();
+        onPick(id);
+        render();
+        const again = root.querySelector('[data-kg-game="' + id + '"]');
+        if (again) again.focus();
+      });
+      pick.setAttribute("data-kg-game", id);
+      pick.setAttribute("role", "radio");
+      pick.setAttribute("aria-checked", opts.game === id ? "true" : "false");
+      pick.tabIndex = opts.game === id ? 0 : -1;
+      const pic = el("span", "hell-kg-thumb");
+      pic.setAttribute("aria-hidden", "true");
+      pic.innerHTML = thumbSvg(id);
+      pick.appendChild(pic);
+      pick.appendChild(el("span", "hell-kg-card-name", gameName(id)));
+      pick.addEventListener("keydown", function (e) {
+        const n = list.length;
+        const j = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % n : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i + n - 1) % n : -1;
+        if (j < 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        root.querySelector('[data-kg-game="' + list[j] + '"]').click();
+      });
+      card.appendChild(pick);
+      card.appendChild(tipButton(function () { return t(howKey(id)); }, t("kgHowTo", { name: gameName(id) })));
+      grid.appendChild(card);
+    });
+    return grid;
+  }
+  // Small moving pictures of each game (SVG + CSS, so they stay sharp and follow the theme; still
+  // under prefers-reduced-motion). 120 x 80.
+  function thumbSvg(id) {
+    const T = function (x, y, s, cls, size) { return '<text x="' + x + '" y="' + y + '" class="' + (cls || "") + '"' + (size ? ' font-size="' + size + '"' : "") + ">" + s + "</text>"; };
+    const R = function (x, y, w, h, cls) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="5" class="' + cls + '"/>'; };
+    let g = "";
+    if (id === "rain") {
+      g = '<line x1="8" y1="70" x2="112" y2="70" class="t-line"/>' +
+        '<g class="t-fall t-d0">' + T(28, 0, "あ", "t-kana", 18) + "</g>" +
+        '<g class="t-fall t-d1">' + T(60, 0, "か", "t-kana", 18) + "</g>" +
+        '<g class="t-fall t-d2">' + T(92, 0, "さ", "t-kana", 18) + "</g>" +
+        T(60, 78, "ka", "t-typed t-blink", 9);
+    } else if (id === "twins") {
+      g = T(60, 20, "nu", "t-roma", 13) +
+        R(22, 32, 32, 36, "t-card") + T(38, 57, "め", "t-kana", 20) +
+        R(66, 32, 32, 36, "t-card t-win") + T(82, 57, "ぬ", "t-kana", 20);
+    } else if (id === "pairs") {
+      const c = [[14, "か"], [42, "ka"], [70, "ね"], [98, "ne"]];
+      c.forEach(function (o, i) {
+        g += '<g class="t-flip t-d' + i + '" style="transform-origin:' + (o[0] + 12) + 'px 40px">' + R(o[0] - 2, 20, 26, 40, "t-card") + T(o[0] + 11, 46, o[1], o[1].length > 1 ? "t-roma" : "t-kana", o[1].length > 1 ? 11 : 16) + "</g>";
+      });
+    } else if (id === "tiles") {
+      g = T(60, 16, "cat", "t-roma", 10) +
+        R(34, 24, 24, 24, "t-slot") + R(62, 24, 24, 24, "t-slot") +
+        '<g class="t-tile-a">' + R(34, 52, 24, 24, "t-card") + T(46, 69, "ね", "t-kana", 15) + "</g>" +
+        '<g class="t-tile-b">' + R(62, 52, 24, 24, "t-card") + T(74, 69, "こ", "t-kana", 15) + "</g>";
+    } else if (id === "chain") {
+      g = '<g class="t-pop t-d0">' + T(22, 46, "ねこ", "t-kana", 14) + "</g>" +
+        '<g class="t-pop t-d1">' + T(41, 45, "→", "t-roma", 10) + T(60, 46, "こえ", "t-kana", 14) + "</g>" +
+        '<g class="t-pop t-d2">' + T(79, 45, "→", "t-roma", 10) + T(98, 46, "えき", "t-kana", 14) + "</g>";
+    } else if (id === "sort") {
+      g = R(6, 14, 28, 52, "t-slot") + T(20, 46, "あ", "t-kana", 14) +
+        R(86, 14, 28, 52, "t-slot") + T(100, 46, "ア", "t-kana", 14) +
+        '<g class="t-sort-l">' + T(60, 47, "か", "t-kana t-hot", 20) + "</g>" +
+        '<g class="t-sort-r">' + T(60, 47, "カ", "t-kana t-hot", 20) + "</g>";
+    } else if (id === "truth") {
+      g = '<g class="t-swap-a">' + T(46, 44, "し", "t-kana", 22) + T(80, 42, "shi", "t-roma", 12) + T(60, 72, "○", "t-ok", 16) + "</g>" +
+        '<g class="t-swap-b">' + T(46, 44, "ツ", "t-kana", 22) + T(80, 42, "shi", "t-roma", 12) + T(60, 72, "✕", "t-bad", 16) + "</g>";
+    } else if (id === "bingo") {
+      const k = ["あ", "き", "す", "て", "の", "ひ", "む", "よ", "る"];
+      k.forEach(function (c, i) {
+        const x = 33 + (i % 3) * 19;
+        const y = 10 + Math.floor(i / 3) * 21;
+        const hit = i === 0 || i === 4 || i === 8;
+        g += R(x, y, 17, 19, "t-card" + (hit ? " t-mark t-d" + (i / 4) : "")) + T(x + 8.5, y + 14, c, "t-kana", 11);
+      });
+      g += '<line x1="36" y1="13" x2="84" y2="70" class="t-bingo"/>';
+    } else {
+      g = '<g class="t-spin">' + R(16, 22, 26, 34, "t-card") + T(29, 45, "あ", "t-kana", 15) +
+        R(47, 22, 26, 34, "t-card") + T(60, 45, "ka", "t-roma", 11) +
+        R(78, 22, 26, 34, "t-card") + T(91, 45, "ネ", "t-kana", 15) + "</g>" +
+        '<circle cx="60" cy="68" r="7" class="t-medal"/>';
+    }
+    return '<svg viewBox="0 0 120 80" class="hell-kg-svg hell-kg-svg-' + id + '" focusable="false">' + g + "</svg>";
+  }
   function checkbox(cls, text, on, disabled, onChange) {
     const lab = el("label", "hell-kg-all " + cls);
     const cb = el("input");
@@ -755,18 +917,18 @@
         return;
       }
     }
+    // Play with friends (Host / Join) comes first, so it is seen without scrolling.
+    if (MP() && MP().state() === "off") root.appendChild(friendsBox());
     const box = el("div", "hell-kg-menu");
     // In a room: only the games the room server can start.
     const list = inRoom() ? ROOM_GAMES : GAMES;
     if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
-    box.appendChild(radios(t("kgPick"), "data-kg-game", list.concat(["party"]).map(function (id) { return [id, gameName(id)]; }), opts.game, function (v) {
+    box.appendChild(gameCards(list.concat(["party"]), function (v) {
       opts.game = v;
       if (inRoom()) MP().pick(v);
     }));
     const kanjiTwins = opts.all || twinKanjiPool(false).length >= TWIN_KANJI_MIN;
     if (opts.twins === "kanji" && !kanjiTwins) opts.twins = "kana";
-    const howKey = opts.game === "twins" && opts.twins === "kanji" ? "kgTwinsKanjiHow" : { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", party: "kgPartyHow" }[opts.game] || "kgRainHow";
-    box.appendChild(el("p", "hell-kg-how", t(howKey)));
     if (opts.game === "party") {
       renderPartyMenu(box);
       return;
@@ -821,7 +983,6 @@
     go.disabled = few;
     box.appendChild(go);
     root.appendChild(box);
-    if (MP() && MP().state() === "off") root.appendChild(friendsBox());
   }
 
   function renderResult() {
@@ -867,6 +1028,12 @@
     b.focus({ preventScroll: true });
     // A tall menu on a small phone (Pair Up's extra row): scroll the school body, not the page, to Start.
     const body = root.parentNode;
+    // With Play with friends on top, the school stays at the top: Start keeps the focus (Enter
+    // starts), and the body's "More below" shows there is more under the games.
+    if (root.querySelector(".hell-kg-mp")) {
+      if (body) body.scrollTop = 0;
+      return;
+    }
     if (body && body.getBoundingClientRect) {
       const over = b.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
       if (over > 0) body.scrollTop += over + 8;
@@ -2680,7 +2847,6 @@
     go.disabled = few;
     box.appendChild(go);
     root.appendChild(box);
-    if (MP() && MP().state() === "off") root.appendChild(friendsBox());
   }
 
   // The kanji-word party keeps its own best.
@@ -3056,8 +3222,11 @@
   function friendsBox() {
     const mp = MP();
     const box = el("div", "hell-kg-mp");
-    box.appendChild(el("h3", "hell-kg-mp-head", t("kgMpHead")));
-    box.appendChild(el("p", "hell-kg-how", t("kgMpHow")));
+    // One compact block on top: the title with its ? (how rooms work), then name, Host and Join.
+    const head = el("div", "hell-kg-mp-top");
+    head.appendChild(el("h3", "hell-kg-mp-head", t("kgMpHead")));
+    head.appendChild(tipButton(function () { return t("kgMpHow"); }, t("kgMpHelp")));
+    box.appendChild(head);
     // Your name in the room: the hero's by default; change it here before hosting or joining.
     const nameRow = el("label", "hell-kg-mp-name");
     nameRow.appendChild(el("span", "hell-kg-mp-name-label", t("kgMpName")));

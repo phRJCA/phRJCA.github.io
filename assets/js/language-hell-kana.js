@@ -513,6 +513,46 @@
     return c;
   }
   function games() { return window.LANGUAGE_HELL_KANA_GAMES || null; }
+
+  // When the school's body holds more than it shows (the Games tab's Play with friends, a long
+  // word list), its foot fades and a "More below" button sits there until the end is in view.
+  function moreHint(body, wanted) {
+    if (!body) return;
+    const rail = document.createElement("div");
+    rail.className = "hell-kana-more-rail";
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "hell-kana-more";
+    more.tabIndex = -1;  // keys scroll the body as ever; this is for the eye and a tap
+    more.setAttribute("aria-hidden", "true");
+    more.hidden = true;
+    rail.appendChild(more);
+    body.appendChild(rail);
+    let queued = false;
+    function update() {
+      queued = false;
+      const has = body.clientHeight > 0 && (!wanted || wanted()) && body.scrollHeight - body.clientHeight - body.scrollTop > 12;
+      // Only real changes: the observer below would see each write and run this again.
+      if (body.classList.contains("has-more") !== has) body.classList.toggle("has-more", has);
+      if (more.hidden === has) more.hidden = !has;
+      const label = "▾ " + t("kanaMore");
+      if (has && more.textContent !== label) more.textContent = label;
+      if (rail !== body.lastElementChild) body.appendChild(rail);
+    }
+    function soon() {
+      if (queued) return;
+      queued = true;
+      window.requestAnimationFrame(update);
+    }
+    more.addEventListener("click", function () {
+      body.scrollBy({ top: Math.max(80, body.clientHeight * 0.75), behavior: "smooth" });
+    });
+    body.addEventListener("scroll", soon, { passive: true });
+    window.addEventListener("resize", soon);
+    if (window.MutationObserver) new MutationObserver(soon).observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
+    if (window.ResizeObserver) new ResizeObserver(soon).observe(body);
+    soon();
+  }
   function progress() {
     const n = CORE.filter(learned).length;
     return { learned: n, total: CORE.length, due: dueList().length, frontier: frontier() };
@@ -2545,6 +2585,8 @@
       review: root.querySelector("#btn-kana-review"),
       close: root.querySelector("#btn-kana-close")
     };
+    // Not over a drill: it keeps its answer box in view itself, and the pill would sit on its dots.
+    moreHint(root.querySelector(".hell-kana-body"), function () { return view === "games" || view === "chart"; });
     els.input.addEventListener("input", onInput);
     // An IME commits its text at compositionend (the input events before it are skipped).
     els.input.addEventListener("compositionend", function () { onInput(null); });
