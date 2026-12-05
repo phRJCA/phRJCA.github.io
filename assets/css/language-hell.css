@@ -5312,7 +5312,8 @@ html.hell-kana-page body {
   position: relative;
 }
 
-.hell-kg-tip {
+/* The ? tooltip (role tooltip): not Kana Rain's and Tile Scramble's tip line, which share the class. */
+.hell-kg-tip[role="tooltip"] {
   position: absolute;
   z-index: 5;
   width: min(19rem, calc(100% - 8px));
@@ -5790,5 +5791,33 @@ html.hell-kana-page body {
 
   .hell-kg-dialog-head {
     grid-template-columns: 3.3rem minmax(0, 1fr) auto;
+  }
+}
+
+/* Kana school games: the Kana / Kanji filter over the game boxes, and kanji words in the games. */
+.hell-kg-set {
+  justify-self: center;
+}
+
+.hell-kg-drop.is-word {
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+.hell-kg-bcell.is-word .hell-kg-kana,
+#overlay-kana.is-full .hell-kg-bcell.is-word .hell-kg-kana {
+  font-size: 0.86rem;
+  letter-spacing: -0.08em;
+  white-space: nowrap;
+}
+
+.hell-kg-truth.is-kanji .hell-kg-truth-romaji {
+  font-family: "Noto Sans JP", "DM Sans", sans-serif;
+  font-size: 1.9rem;
+}
+
+@media (max-height: 700px) {
+  .hell-kg-truth.is-kanji .hell-kg-truth-romaji {
+    font-size: 1.5rem;
   }
 }
