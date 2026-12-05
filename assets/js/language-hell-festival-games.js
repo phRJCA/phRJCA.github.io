@@ -23,7 +23,13 @@
       oniTagged: "{a} took the mask from {b}!",
       oniSafe: "The new oni is safe for a moment.",
       timeLeft: "{n} s left",
-      points: "Points {n}"
+      points: "Points {n}",
+      bridgeHow: "Each hero holds a word. Stand on the planks in the sentence's order (1 is the first word) to cross. Don't stand on someone else's plank!",
+      yourWord: "Your word: {w}",
+      noWord: "No card this round: watch from the bank.",
+      fellIn: "{name} stood on the wrong plank and fell in!",
+      crossed: "Crossed!",
+      tooSlow: "The lanterns dim… the order was:"
     },
     jp: {
       floorHow: "太鼓が鳴る前に、その音のタイルへ走ろう！まちがったタイルはくずれます。",
@@ -38,7 +44,13 @@
       oniTagged: "{a}が{b}からお面をうばった！",
       oniSafe: "新しい鬼は少しのあいだ安全です。",
       timeLeft: "のこり {n} 秒",
-      points: "ポイント {n}"
+      points: "ポイント {n}",
+      bridgeHow: "みんな単語を1枚ずつ持っています。文の順番に板の上に立つと（1が最初の単語）、橋をわたれます。ほかの人の板に立たないで！",
+      yourWord: "あなたの単語：{w}",
+      noWord: "このラウンドはカードなし。岸から見ていよう。",
+      fellIn: "{name}がちがう板に立って、川に落ちた！",
+      crossed: "わたれた！",
+      tooSlow: "ちょうちんが暗くなった…正しい順番は："
     },
     kr: {
       floorHow: "북이 울리기 전에 그 소리의 타일로 달려가세요! 틀린 타일은 무너져요.",
@@ -53,7 +65,13 @@
       oniTagged: "{a} 님이 {b} 님의 가면을 빼앗았어요!",
       oniSafe: "새 오니는 잠깐 안전해요.",
       timeLeft: "{n}초 남음",
-      points: "포인트 {n}"
+      points: "포인트 {n}",
+      bridgeHow: "모두 단어 카드를 하나씩 들고 있어요. 문장 순서대로 판자 위에 서면(1이 첫 단어) 다리를 건너요. 다른 사람의 판자에 서지 마세요!",
+      yourWord: "내 단어: {w}",
+      noWord: "이번 라운드는 카드가 없어요. 강가에서 지켜보세요.",
+      fellIn: "{name} 님이 틀린 판자에 서서 강에 빠졌어요!",
+      crossed: "건넜어요!",
+      tooSlow: "등불이 어두워졌어요… 정답 순서는:"
     }
   };
   function gx(key, vars) {
@@ -614,11 +632,293 @@
   };
   F.ENGINES.oni = oni;
 
+  // --- Sentences (Sentence Bridge, and Siege's boss) ----------------------------------------
+  // Beginner sentences split into word cards: [kana cards, kanji cards, English, Korean].
+  // The kana cards are what a player types (Siege); kanji cards show with their reading.
+  const SENTENCES = [
+    [["わたし", "は", "がくせい", "です"], ["私", "は", "学生", "です"], "I am a student.", "저는 학생입니다."],
+    [["たなかさん", "は", "せんせい", "です"], ["田中さん", "は", "先生", "です"], "Ms. Tanaka is a teacher.", "다나카 씨는 선생님입니다."],
+    [["これ", "は", "ほん", "です"], ["これ", "は", "本", "です"], "This is a book.", "이것은 책입니다."],
+    [["やまださん", "は", "かいしゃいん", "です"], ["山田さん", "は", "会社員", "です"], "Mr. Yamada is an office worker.", "야마다 씨는 회사원입니다."],
+    [["いま", "なんじ", "です", "か"], ["今", "何時", "です", "か"], "What time is it now?", "지금 몇 시입니까?"],
+    [["まいにち", "がっこう", "へ", "いきます"], ["毎日", "学校", "へ", "行きます"], "I go to school every day.", "매일 학교에 갑니다."],
+    [["あさ", "コーヒー", "を", "のみます"], ["朝", "コーヒー", "を", "飲みます"], "I drink coffee in the morning.", "아침에 커피를 마십니다."],
+    [["ここ", "は", "にほん", "です"], ["ここ", "は", "日本", "です"], "This is Japan.", "여기는 일본입니다."],
+    [["わたし", "は", "いしゃ", "では", "ありません"], ["私", "は", "医者", "では", "ありません"], "I am not a doctor.", "저는 의사가 아닙니다."],
+    [["ねこ", "が", "すき", "です"], ["ねこ", "が", "好き", "です"], "I like cats.", "고양이를 좋아합니다."],
+    [["ほん", "を", "よみます"], ["本", "を", "読みます"], "I read a book.", "책을 읽습니다."],
+    [["みず", "を", "ください"], ["水", "を", "ください"], "Water, please.", "물 주세요."],
+    [["えき", "は", "どこ", "です", "か"], ["駅", "は", "どこ", "です", "か"], "Where is the station?", "역은 어디입니까?"],
+    [["あした", "は", "やすみ", "です"], ["明日", "は", "休み", "です"], "Tomorrow is a day off.", "내일은 쉬는 날입니다."],
+    [["ともだち", "と", "はなします"], ["友だち", "と", "話します"], "I talk with a friend.", "친구와 이야기합니다."],
+    [["やま", "は", "たかい", "です"], ["山", "は", "高い", "です"], "The mountain is tall.", "산은 높습니다."],
+    [["かわ", "で", "およぎます"], ["川", "で", "泳ぎます"], "I swim in the river.", "강에서 수영합니다."],
+    [["せんせい", "は", "ちゅうごくじん", "です"], ["先生", "は", "中国人", "です"], "The teacher is Chinese.", "선생님은 중국인입니다."],
+    [["きんようび", "に", "えいが", "を", "みます"], ["金曜日", "に", "映画", "を", "見ます"], "I watch a movie on Friday.", "금요일에 영화를 봅니다."],
+    [["これ", "は", "いくら", "です", "か"], ["これ", "は", "いくら", "です", "か"], "How much is this?", "이것은 얼마입니까?"],
+    [["おちゃ", "を", "のみません"], ["お茶", "を", "飲みません"], "I don't drink tea.", "차를 마시지 않습니다."],
+    [["ごご", "に", "べんきょう", "します"], ["午後", "に", "勉強", "します"], "I study in the afternoon.", "오후에 공부합니다."]
+  ];
+  function sentenceMeaning(i) {
+    const s = SENTENCES[i];
+    if (!s) return "";
+    return A.lang() === "kr" ? s[3] : A.lang() === "jp" ? "" : s[2];
+  }
+  // Card c of sentence i: { w: shown, r: reading (kanji cards only) }.
+  function card(i, c, kanji) {
+    const s = SENTENCES[i];
+    if (!s) return { w: "", r: "" };
+    const k = s[0][c] || "";
+    const j = s[1][c] || k;
+    return kanji && j !== k ? { w: j, r: k } : { w: k, r: "" };
+  }
+
+  // --- Sentence Bridge (SE corner) ------------------------------------------------------------
+  // Each hero holds a word card of a sentence; the word planks over the river are numbered from
+  // the west bank. When every card holder stands on their word's plank at once, everyone crosses.
+  // Standing on another word's plank (more than a moment) drops that hero in the river: back to
+  // the bank, and 3 s off the clock. 5 sentences, 30 s each.
+  const BRIDGE = A.ZONES.bridge;
+  const PLANK0 = A.RIVER.x;
+  const PY = A.PLANK_Y;
+  const BRIDGE_ROUNDS = 5;
+  const BRIDGE_MS = 30000;
+  const BRIDGE_WRONG_MS = 700;
+  const BRIDGE_PENALTY_MS = 3000;
+  const BRIDGE_GAP_MS = 2600;
+  const BANK = [[17, 12], [18, 14], [16, 16], [18, 17], [16, 13], [17, 18], [15, 15], [19, 12], [15, 18], [19, 18], [16, 11], [18, 11]];
+  function bankSpot(i) {
+    const p = BANK[i % BANK.length];
+    return A.spotNear(p[0], p[1], BRIDGE);
+  }
+  function plankAt(x, y, n) {
+    if (y !== PY || x < PLANK0 || x >= PLANK0 + n) return -1;
+    return x - PLANK0;
+  }
+  const bridge = {
+    spawn: function (i) { return bankSpot(i); },
+    begin: function (game) {
+      game.st = { kanji: A.mode() === "kanji", r: 0, sent: -1, holders: [], phase: "wait", timer: 1500, endAt: 0, wrong: {}, flash: {}, used: [] };
+      A.say(gx("bridgeHow"), 8000);
+    },
+    deal: function (game) {
+      const st = game.st;
+      const hs = A.heroes();
+      const n = game.refs.length;
+      const fits = SENTENCES.map(function (_, i) { return i; }).filter(function (i) {
+        const len = SENTENCES[i][0].length;
+        return len <= Math.max(3, n) && st.used.indexOf(i) < 0;
+      });
+      const pickFrom = fits.length ? fits : SENTENCES.map(function (_, i) { return i; }).filter(function (i) { return SENTENCES[i][0].length <= Math.max(3, n); });
+      const sent = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+      st.used.push(sent);
+      const len = SENTENCES[sent][0].length;
+      // Players hold cards first (spirits fill the rest); who holds which word is shuffled.
+      const people = A.shuffle(game.refs.filter(function (r) { return hs[r] && !hs[r].bot; }));
+      const spirits = A.shuffle(game.refs.filter(function (r) { return !hs[r] || hs[r].bot; }));
+      const holders = A.shuffle(people.concat(spirits).slice(0, len));
+      A.emit("cards", [st.r + 1, BRIDGE_ROUNDS, sent].concat(holders));
+    },
+    ev: function (game, e, a) {
+      const st = game.st;
+      const hs = A.heroes();
+      if (e === "cards") {
+        st.r = a[0] | 0;
+        st.sent = a[2] | 0;
+        st.holders = a.slice(3);
+        st.endAt = A.now() + BRIDGE_MS;
+        st.phase = "go";
+        st.wrong = {};
+        st.flash = {};
+        st.crossed = false;
+        game.refs.forEach(function (r, i) {
+          const h = hs[r];
+          if (!h) return;
+          h.plan = null;
+          if (h.me || (h.bot && A.authority())) {
+            const sp = bankSpot(i);
+            A.place(h, sp.x, sp.y);
+          }
+        });
+        const mine = st.holders.indexOf(A.myRef());
+        if (game.refs.indexOf(A.myRef()) >= 0) {
+          A.say(mine >= 0 ? gx("yourWord", { w: card(st.sent, mine, st.kanji).w }) : gx("noWord"), 5000);
+        }
+      } else if (e === "miss") {
+        const ref = a[0] | 0;
+        const h = hs[ref];
+        st.flash[a[1] | 0] = A.now();
+        st.endAt -= BRIDGE_PENALTY_MS;
+        if (h) {
+          A.say(gx("fellIn", { name: A.heroName(h) }), 3000);
+          if (h.me || (h.bot && A.authority())) {
+            const sp = bankSpot(game.refs.indexOf(ref));
+            A.place(h, sp.x, sp.y);
+          }
+          h.stun = 1000;
+          h.plan = null;
+        }
+        if (ref === A.myRef()) A.sfx("miss");
+      } else if (e === "cross") {
+        st.phase = "after";
+        st.crossed = (a[1] | 0) >= 0;
+        st.timer = BRIDGE_GAP_MS;
+        if (st.crossed) {
+          const pts = 3 + ((a[1] | 0) > BRIDGE_MS / 2 ? 2 : 0);
+          game.refs.forEach(function (r) { game.scores[r] = (game.scores[r] || 0) + pts; });
+          A.say(gx("crossed") + " " + sentenceLine(st), 4000);
+          A.sfx("type");
+        } else {
+          A.say(gx("tooSlow") + " " + sentenceLine(st), 5000);
+        }
+      }
+    },
+    tick: function (game, dt) {
+      const st = game.st;
+      const hs = A.heroes();
+      if (st.phase === "go") {
+        const n = st.holders.length;
+        let all = n > 0;
+        st.holders.forEach(function (ref, i) {
+          const h = hs[ref];
+          if (!h || h.x !== PLANK0 + i || h.y !== PY) all = false;
+        });
+        if (all) {
+          A.emit("cross", [st.r, Math.max(0, Math.round(st.endAt - A.now()))]);
+          return;
+        }
+        if (A.now() >= st.endAt) {
+          A.emit("cross", [st.r, -1]);
+          return;
+        }
+        // Someone on another word's plank (not just passing over it).
+        game.refs.forEach(function (ref) {
+          const h = hs[ref];
+          if (!h) return;
+          const p = plankAt(h.x, h.y, n);
+          if (p < 0 || st.holders[p] === ref) {
+            st.wrong[ref] = 0;
+            return;
+          }
+          st.wrong[ref] = (st.wrong[ref] || 0) + dt;
+          if (st.wrong[ref] >= BRIDGE_WRONG_MS) {
+            st.wrong[ref] = 0;
+            A.emit("miss", [ref, p]);
+          }
+        });
+        return;
+      }
+      st.timer -= dt;
+      if (st.timer > 0) return;
+      if (st.phase === "after" && st.r >= BRIDGE_ROUNDS) {
+        st.phase = "done";
+        A.endGame();
+        return;
+      }
+      if (st.phase === "wait" || st.phase === "after") {
+        st.phase = "dealing";
+        bridge.deal(game);
+      }
+    },
+    // A spirit with a card thinks a few seconds, then walks to its word's plank.
+    bot: function (game, h, dt) {
+      const st = game.st;
+      if (st.phase !== "go" || h.stun > 0) return;
+      const i = st.holders.indexOf(h.ref);
+      if (i < 0) return;
+      if (!h.plan) h.plan = { wait: 2500 + Math.random() * 4500 };
+      if (h.plan.wait > 0) {
+        h.plan.wait -= dt;
+        if (h.plan.wait <= 0) A.walkTo(h, PLANK0 + i, PY);
+      }
+    },
+    drawGround: function (ctx, game) {
+      const st = game.st;
+      const n = st.holders.length;
+      const now = A.now();
+      const hs = A.heroes();
+      for (let i = 0; i < n; i += 1) {
+        const X = (PLANK0 + i) * T;
+        const Y = PY * T;
+        const h = hs[st.holders[i]];
+        const ok = h && h.x === PLANK0 + i && h.y === PY;
+        if (ok || (st.phase === "after" && st.crossed)) {
+          ctx.fillStyle = "rgba(110,231,160,0.35)";
+          ctx.fillRect(X + 2, Y + 2, T - 4, T - 4);
+        }
+        const f = st.flash[i];
+        if (f && now - f < 700) {
+          ctx.fillStyle = "rgba(225,29,72," + (0.6 * (1 - (now - f) / 700)) + ")";
+          ctx.fillRect(X, Y, T, T);
+        }
+        ctx.fillStyle = "#f1d48a";
+        ctx.font = "700 9px " + FONT_UI;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(String(i + 1), X + 3, Y + 4);
+      }
+    },
+    drawOn: function (ctx, game, h, s) {
+      const st = game.st;
+      const i = st.holders.indexOf(h.ref);
+      if (i < 0 || st.sent < 0) return;
+      const c = card(st.sent, i, st.kanji);
+      ctx.font = "700 13px " + FONT_JA;
+      const w = Math.max(20, ctx.measureText(c.w).width + 10);
+      const top = s.y - (c.r ? 40 : 32);
+      const hgt = c.r ? 28 : 20;
+      ctx.fillStyle = h.me ? "rgba(253,230,138,0.97)" : "rgba(250,244,230,0.95)";
+      ctx.fillRect(s.x - w / 2, top, w, hgt);
+      ctx.strokeStyle = "#7a1f26";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(s.x - w / 2, top, w, hgt);
+      ctx.fillStyle = "#1a1210";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      if (c.r) {
+        ctx.font = "600 7px " + FONT_JA;
+        ctx.fillText(c.r, s.x, top + 6, w - 4);
+        ctx.font = "700 13px " + FONT_JA;
+        ctx.fillText(c.w, s.x, top + 18);
+      } else {
+        ctx.fillText(c.w, s.x, top + hgt / 2 + 0.5);
+      }
+    },
+    drawHud: function (ctx, game, cw) {
+      const st = game.st;
+      ctx.font = "600 13px " + FONT_UI;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "#f1ece0";
+      ctx.fillText(gx("round", { n: Math.max(1, st.r), total: BRIDGE_ROUNDS }), 12, 12);
+      if (st.phase === "go") ctx.fillText(gx("timeLeft", { n: Math.max(0, Math.ceil((st.endAt - A.now()) / 1000)) }), 12, 30);
+      ctx.fillText(gx("score", { n: game.scores[A.myRef()] || 0 }), 12, 48);
+      if (st.sent < 0) return;
+      const top = st.phase === "after" ? sentenceLine(st) : sentenceMeaning(st.sent);
+      if (!top) return;
+      ctx.font = "700 16px " + (st.phase === "after" ? FONT_JA : FONT_UI);
+      ctx.textAlign = "center";
+      const w = Math.min(cw - 20, ctx.measureText(top).width + 30);
+      ctx.fillStyle = "rgba(14,10,18,0.82)";
+      ctx.fillRect(cw / 2 - w / 2, 8, w, 30);
+      ctx.fillStyle = "#fde68a";
+      ctx.fillText(top, cw / 2, 15, cw - 30);
+    }
+  };
+  // The sentence in order, as its cards read ("私 は 学生 です").
+  function sentenceLine(st) {
+    const s = SENTENCES[st.sent];
+    if (!s) return "";
+    return s[0].map(function (_, i) { return card(st.sent, i, st.kanji).w; }).join(" ");
+  }
+  F.ENGINES.bridge = bridge;
+
   // For the node check.
   F.GAMES_TEST = {
     floorDeal: floorDeal,
     kanaPool: kanaPool,
     twinLooks: twinLooks,
+    SENTENCES: SENTENCES,
     GX: GX
   };
 })();
