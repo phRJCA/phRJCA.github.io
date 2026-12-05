@@ -3,3 +3,10 @@ _site
 .jekyll-metadata
 node_modules/
 **/.DS_Store
+
+# Secrets: never commit (wrangler keeps local Worker secrets in .dev.vars)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
