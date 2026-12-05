@@ -5353,3 +5353,73 @@
     min-height: 0;
   }
 }
+
+/* Party (every game at random) in a box of its own: alone on top with a short line under it in the
+   window; a floating box to the left of the games when the school fills the screen. */
+.hell-kg-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: 100%;
+  max-width: 40rem;
+  min-width: 0;
+}
+
+.hell-kg-party-slot {
+  position: relative;
+  width: 100%;
+  padding-bottom: 0.7rem;
+}
+
+.hell-kg-party-slot > .hell-kg-card {
+  width: min(11rem, calc(50% - 0.25rem));
+}
+
+.hell-kg-party-slot::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.08) 70%, transparent);
+}
+
+.hell-kg-party-slot .hell-kg-card-pick {
+  border-style: dashed;
+}
+
+.hell-kg-party-slot .hell-kg-card.is-on .hell-kg-card-pick {
+  border-style: solid;
+}
+
+@media (min-width: 640px) {
+  #overlay-kana.is-full .hell-kg-pick {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 1.1rem;
+    max-width: 54rem;
+  }
+
+  #overlay-kana.is-full .hell-kg-party-slot {
+    position: sticky;
+    top: 0;
+    flex: 0 0 11rem;
+    width: 11rem;
+    padding: 0 1.1rem 0 0;
+    border-right: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  #overlay-kana.is-full .hell-kg-party-slot > .hell-kg-card {
+    width: 100%;
+  }
+
+  #overlay-kana.is-full .hell-kg-party-slot::after {
+    content: none;
+  }
+
+  #overlay-kana.is-full .hell-kg-cards {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+}
