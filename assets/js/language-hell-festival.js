@@ -532,6 +532,8 @@
   let botSendAt = 0;
   let botDirty = false;
   let held = null;
+  // When I last moved my hero by hand (arrow key or tap): games that walk for me hold off.
+  let manualAt = -1e9;
   let heldAt = 0;
   let cam = { x: 0, y: 0, w: FW, h: FH };
   let camSnap = true;
@@ -773,6 +775,7 @@
       if (!id || !ENGINES[id]) return;
       mode = a[1] === 1 ? "kanji" : "kana";
       results = null;
+      renderResults();
       game = { id: id, seed: a[2], refs: a.slice(3), scores: {}, t: 0, eng: ENGINES[id], st: {} };
       game.refs.forEach(function (r) { game.scores[r] = 0; });
       // Everyone into the arena: each page moves its own hero, the authority the spirits.
@@ -1219,7 +1222,8 @@
     } else drawPerson(ctx, s.x, s.y, { body: h.color || PLAYER_COLORS[0], pants: "#2a2f3a", belt: "#f1ece0", band: "#f1ece0", face: h.f, bob: bob });
     ctx.restore();
     if (game && game.eng.drawOn) game.eng.drawOn(ctx, game, h, s);
-    // Name under the feet.
+    // Name under the feet (a game may hide it where names would pile up).
+    if (game && game.eng.hideName && game.eng.hideName(game, h)) return;
     const fs = labelSize();
     ctx.font = "600 " + fs + "px \"DM Sans\", \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     ctx.textAlign = "center";
@@ -1264,9 +1268,13 @@
     const ctx = cv.getContext("2d");
     // Camera: the whole field, or the arena of the game I play in (and a margin).
     let goal = { x: 0, y: 0, w: FW, h: FH };
+    let free = false;
     if (game) {
       const z = ZONES[game.id];
       goal = { x: z.x - 1, y: z.y - 1, w: z.w + 2, h: z.h + 2.6 };
+      // A game with a panel at the bottom asks for room under its arena.
+      // (It may then run past the field's bottom edge: that strip is under the panel.)
+      if (game.eng.view) free = !!game.eng.view(goal, cw, ch);
     }
     // Keep the view's shape close to the canvas (no stretched arenas on tall phones).
     const want = cw / ch;
@@ -1281,7 +1289,7 @@
     }
     // Stay over the field where it is big enough (an arena in a corner shows more field, not the dark).
     if (goal.w <= FW) goal.x = Math.max(0, Math.min(FW - goal.w, goal.x));
-    if (goal.h <= FH) goal.y = Math.max(0, Math.min(FH - goal.h, goal.y));
+    if (goal.h <= FH && !free) goal.y = Math.max(0, Math.min(FH - goal.h, goal.y));
     // Glide to a new view (a game starting or ending); jump on the first frame.
     const k = camSnap ? 1 : Math.min(1, 0.12);
     camSnap = false;
@@ -1528,6 +1536,7 @@
       if (results) return;
       const m = me();
       if (!m) return;
+      manualAt = now;
       if (!held || held[0] !== d[0] || held[1] !== d[1]) {
         held = d;
         heldAt = now;
@@ -1556,6 +1565,7 @@
     const m = me();
     if (!m) return;
     if (game && game.eng.tap && game.eng.tap(game, t)) return;
+    manualAt = now;
     walkTo(m, t.x, t.y);
     focusField();
   }
@@ -1741,6 +1751,7 @@
     authority: authority, emit: emit, act: act, say: say, endGame: endGame, place: place, walkTo: walkTo,
     spotNear: spotNear, canStand: canStand, inZone: inZone, now: function () { return now; },
     heroScreen: heroScreen, heroName: heroName, labelSize: labelSize, drawLantern: drawLantern,
+    manualAt: function () { return held ? now : manualAt; },
     input: function () { return els && els.input; }, renderInput: renderInput, mode: function () { return mode; },
     sfx: function (k) { if (host && host.sfx && !(host.muted && host.muted())) host.sfx(k); },
     TX: TX

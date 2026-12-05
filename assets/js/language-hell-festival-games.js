@@ -18,7 +18,8 @@
       score: "Score {n}",
       oniHow: "Whoever wears the oni mask earns a point each second. Get next to the oni and type its reading to take the mask!",
       oniYou: "You wear the mask! Run (arrow keys or tap).",
-      oniChase: "Catch {name}: stand next to the oni and type the reading.",
+      oniChase: "Type the oni's reading, then catch {name}!",
+      oniArmed: "Got it! Now run to the oni: your hero chases it, arrow keys steer.",
       oniCloser: "Get next to the oni first.",
       oniTagged: "{a} took the mask from {b}!",
       oniSafe: "The new oni is safe for a moment.",
@@ -48,7 +49,8 @@
       score: "スコア {n}",
       oniHow: "鬼のお面をつけている人は1秒ごとに1点。鬼のとなりで読みを入力すると、お面をうばえます！",
       oniYou: "あなたが鬼！にげよう（矢印キーかタップ）。",
-      oniChase: "{name}をつかまえよう：鬼のとなりに立って読みを入力。",
+      oniChase: "鬼の読みを入力して、{name}をつかまえよう！",
+      oniArmed: "正解！鬼のところへ走ろう。勇者が自分で追いかけます（矢印キーでも動けます）。",
       oniCloser: "まず鬼のとなりに行こう。",
       oniTagged: "{a}が{b}からお面をうばった！",
       oniSafe: "新しい鬼は少しのあいだ安全です。",
@@ -78,7 +80,8 @@
       score: "점수 {n}",
       oniHow: "오니 가면을 쓴 사람은 1초마다 1점. 오니 옆에서 읽기를 입력하면 가면을 빼앗아요!",
       oniYou: "당신이 오니예요! 도망가세요 (방향키나 탭).",
-      oniChase: "{name} 잡기: 오니 옆에 서서 읽기를 입력하세요.",
+      oniChase: "오니의 읽기를 입력하고 {name}을(를) 잡으세요!",
+      oniArmed: "정답! 이제 오니에게 달려가요. 용사가 알아서 쫓아가요(방향키로도 움직여요).",
       oniCloser: "먼저 오니 옆으로 가세요.",
       oniTagged: "{a} 님이 {b} 님의 가면을 빼앗았어요!",
       oniSafe: "새 오니는 잠깐 안전해요.",
@@ -492,7 +495,11 @@
           A.say(gx("oniYou"), 4000);
         }
         const inp = A.input();
-        if (inp) inp.value = "";
+        if (inp) {
+          inp.value = "";
+          inp.classList.remove("is-ready", "is-miss");
+        }
+        st.armed = -1;
         A.renderInput();
         game.refs.forEach(function (r) { if (hs[r]) hs[r].read = 0; });
       }
@@ -500,6 +507,7 @@
     tickAll: function (game, dt) {
       const st = game.st;
       if (st.oni >= 0 && game.scores[st.oni] != null) game.scores[st.oni] += dt / 1000;
+      oni.chase(game);
     },
     tick: function (game) {
       if (A.now() >= game.st.endAt && !game.st.over) {
@@ -526,26 +534,47 @@
       const inp = A.input();
       const j = oniJudge(st, text);
       if (inp) inp.classList.toggle("is-miss", j === "no");
-      if (j !== "ok") return;
+      if (inp) inp.classList.toggle("is-ready", j === "ok");
+      if (j !== "ok") {
+        st.armed = -1;
+        return;
+      }
+      // A right reading stays ready: the tag goes off as soon as I'm next to the oni.
+      if (st.armed !== st.id) {
+        st.armed = st.id;
+        st.sentAt = -1e9;
+        A.say(gx("oniArmed"), 3000);
+      }
+      oni.chase(game);
+    },
+    // My ready reading: walk to the oni (unless I'm steering by hand) and tag it once in reach.
+    chase: function (game) {
+      const st = game.st;
+      if (st.armed !== st.id || st.oni === A.myRef() || st.over) return;
       const m = A.me();
       const o = A.heroes()[st.oni];
-      if (!m || !o || cheb(m, o) > ONI_REACH) {
-        A.say(gx("oniCloser"), 2000);
+      if (!m || !o || m.stun > 0) return;
+      const now = A.now();
+      if (cheb(m, o) <= ONI_REACH) {
+        if (now >= st.safeUntil && now - st.sentAt > 400) {
+          st.sentAt = now;
+          A.act("tag", [st.id]);
+        }
         return;
       }
-      if (A.now() < st.safeUntil) {
-        A.say(gx("oniSafe"), 2000);
-        return;
-      }
-      if (inp) inp.value = "";
-      A.act("tag", [st.id]);
+      if (now - A.manualAt() < 800 || m.moveT > 0) return;
+      if (now - (st.chaseAt || 0) < 250 && m.path.length) return;
+      st.chaseAt = now;
+      A.walkTo(m, o.x, o.y);
+      if (m.path.length) m.path.pop();
     },
     enter: function (game) {
       const inp = A.input();
       if (inp) {
         inp.value = "";
-        inp.classList.remove("is-miss");
+        inp.classList.remove("is-miss", "is-ready");
       }
+      game.st.armed = -1;
     },
     // Spirits: the oni runs (not always at full speed); the others chase it and, next to it, read
     // its kana in a second or three.
@@ -863,18 +892,34 @@
         if (h.plan.wait <= 0) A.walkTo(h, PLANK0 + i, PY);
       }
     },
+    // Heroes side by side on the planks: their names would run together (the tray's chips
+    // say who holds what).
+    hideName: function (game, h) {
+      return game.st.holders.length > 0 && plankAt(h.x, h.y, A.RIVER.w) >= 0;
+    },
+    // Room under the arena for the sentence tray.
+    view: function (goal, cw, ch) {
+      goal.h += ch < 520 ? 3.6 : 2.6;
+      return true;
+    },
     drawGround: function (ctx, game) {
       const st = game.st;
       const n = st.holders.length;
       const now = A.now();
       const hs = A.heroes();
-      for (let i = 0; i < n; i += 1) {
+      for (let i = 0; i < A.RIVER.w; i += 1) {
         const X = (PLANK0 + i) * T;
         const Y = PY * T;
+        // Planks past the sentence's last word are not part of this round.
+        if (i >= n) {
+          ctx.fillStyle = "rgba(8,6,12,0.55)";
+          ctx.fillRect(X, Y, T, T);
+          continue;
+        }
         const h = hs[st.holders[i]];
         const ok = h && h.x === PLANK0 + i && h.y === PY;
         if (ok || (st.phase === "after" && st.crossed)) {
-          ctx.fillStyle = "rgba(110,231,160,0.35)";
+          ctx.fillStyle = "rgba(110,231,160,0.4)";
           ctx.fillRect(X + 2, Y + 2, T - 4, T - 4);
         }
         const f = st.flash[i];
@@ -882,42 +927,75 @@
           ctx.fillStyle = "rgba(225,29,72," + (0.6 * (1 - (now - f) / 700)) + ")";
           ctx.fillRect(X, Y, T, T);
         }
-        ctx.fillStyle = "#f1d48a";
-        ctx.font = "700 9px " + FONT_UI;
-        ctx.textAlign = "left";
-        ctx.textBaseline = "top";
-        ctx.fillText(String(i + 1), X + 3, Y + 4);
+        // The plank's number, big and centred, in a dark disc so it reads on the red wood.
+        const k = Math.max(1, A.labelSize() / 12);
+        const r = Math.min(T * 0.36, 7 * k);
+        ctx.fillStyle = "rgba(20,12,10,0.75)";
+        ctx.beginPath();
+        ctx.arc(X + T / 2, Y + T - r - 1, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fde68a";
+        ctx.font = "800 " + (r * 1.35) + "px " + FONT_UI;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(i + 1), X + T / 2, Y + T - r - 0.5);
       }
     },
-    drawOn: function (ctx, game, h, s) {
+    // Word cards over the holders' heads, on top of everything, at a steady size on screen.
+    drawTop: function (ctx, game) {
       const st = game.st;
-      const i = st.holders.indexOf(h.ref);
-      if (i < 0 || st.sent < 0) return;
-      const c = card(st.sent, i, st.kanji);
-      ctx.font = "700 13px " + FONT_JA;
-      const w = Math.max(20, ctx.measureText(c.w).width + 10);
-      const top = s.y - (c.r ? 40 : 32);
-      const hgt = c.r ? 28 : 20;
-      ctx.fillStyle = h.me ? "rgba(253,230,138,0.97)" : "rgba(250,244,230,0.95)";
-      ctx.fillRect(s.x - w / 2, top, w, hgt);
-      ctx.strokeStyle = "#7a1f26";
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(s.x - w / 2, top, w, hgt);
-      ctx.fillStyle = "#1a1210";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      if (c.r) {
-        ctx.font = "600 7px " + FONT_JA;
-        ctx.fillText(c.r, s.x, top + 6, w - 4);
-        ctx.font = "700 13px " + FONT_JA;
-        ctx.fillText(c.w, s.x, top + 18);
-      } else {
-        ctx.fillText(c.w, s.x, top + hgt / 2 + 0.5);
-      }
+      if (st.sent < 0) return;
+      const hs = A.heroes();
+      const k = A.labelSize() / 12;
+      // Mine last, so it is never covered.
+      const order = st.holders.map(function (ref, i) { return i; }).sort(function (a, b) {
+        return (st.holders[a] === A.myRef()) - (st.holders[b] === A.myRef());
+      });
+      order.forEach(function (i) {
+        const h = hs[st.holders[i]];
+        if (!h) return;
+        const s = A.heroScreen(h);
+        const c = card(st.sent, i, st.kanji);
+        const fw = 15 * k;
+        const fr = 9 * k;
+        ctx.font = "700 " + fw + "px " + FONT_JA;
+        let w = ctx.measureText(c.w).width;
+        if (c.r) {
+          ctx.font = "600 " + fr + "px " + FONT_JA;
+          w = Math.max(w, ctx.measureText(c.r).width);
+        }
+        w += 12 * k;
+        const hgt = (c.r ? 32 : 22) * k;
+        const top = s.y - 16 - hgt - 4 * k;
+        const ok = h.x === PLANK0 + i && h.y === PY;
+        cardBox(ctx, s.x - w / 2, top, w, hgt, 4 * k, h.me ? "#fde68a" : "#faf4e6", ok ? "#16a34a" : h.me ? "#b45309" : "#7a1f26", (ok ? 2.2 : 1.4) * k);
+        // A little tail down to the holder.
+        ctx.fillStyle = h.me ? "#fde68a" : "#faf4e6";
+        ctx.beginPath();
+        ctx.moveTo(s.x - 3 * k, top + hgt - 0.5);
+        ctx.lineTo(s.x + 3 * k, top + hgt - 0.5);
+        ctx.lineTo(s.x, top + hgt + 4 * k);
+        ctx.fill();
+        ctx.fillStyle = "#1a1210";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        if (c.r) {
+          ctx.fillStyle = "#6b4f3a";
+          ctx.font = "600 " + fr + "px " + FONT_JA;
+          ctx.fillText(c.r, s.x, top + 8 * k);
+          ctx.fillStyle = "#1a1210";
+          ctx.font = "700 " + fw + "px " + FONT_JA;
+          ctx.fillText(c.w, s.x, top + 21.5 * k);
+        } else {
+          ctx.font = "700 " + fw + "px " + FONT_JA;
+          ctx.fillText(c.w, s.x, top + hgt / 2 + 0.5 * k);
+        }
+      });
     },
-    drawHud: function (ctx, game, cw) {
+    drawHud: function (ctx, game, cw, ch) {
       const by = bannerY(cw);
       const st = game.st;
+      const hs = A.heroes();
       ctx.font = "600 13px " + FONT_UI;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
@@ -926,17 +1004,139 @@
       if (st.phase === "go") ctx.fillText(gx("timeLeft", { n: Math.max(0, Math.ceil((st.endAt - A.now()) / 1000)) }), 12, 30);
       ctx.fillText(gx("score", { n: game.scores[A.myRef()] || 0 }), 12, 48);
       if (st.sent < 0) return;
-      const top = st.phase === "after" ? sentenceLine(st) : sentenceMeaning(st.sent);
-      if (!top) return;
-      ctx.font = "700 16px " + (st.phase === "after" ? FONT_JA : FONT_UI);
-      ctx.textAlign = "center";
-      const w = Math.min(cw - 20, ctx.measureText(top).width + 30);
-      ctx.fillStyle = "rgba(14,10,18,0.82)";
-      ctx.fillRect(cw / 2 - w / 2, by, w, 30);
-      ctx.fillStyle = "#fde68a";
-      ctx.fillText(top, cw / 2, by + 7, cw - 30);
+      // Top: what the sentence means (and, after the round, the sentence itself).
+      const meaning = sentenceMeaning(st.sent);
+      const top = st.phase === "after" ? sentenceLine(st) : meaning;
+      if (top) {
+        const jaTop = st.phase === "after";
+        ctx.font = "700 " + (cw < 560 ? 16 : 19) + "px " + (jaTop ? FONT_JA : FONT_UI);
+        ctx.textAlign = "center";
+        const w = Math.min(cw - 20, ctx.measureText(top).width + 34);
+        cardBox(ctx, cw / 2 - w / 2, by, w, 34, 8, "rgba(14,10,18,0.86)", jaTop ? (st.crossed ? "#16a34a" : "#b45309") : "rgba(253,230,138,0.45)", 1.5);
+        ctx.fillStyle = "#fde68a";
+        ctx.textBaseline = "middle";
+        ctx.fillText(top, cw / 2, by + 17.5, cw - 34);
+      }
+      // Bottom: the sentence tray. One slot per plank: the card of whoever stands on it now
+      // (green if it is that word's plank), or the right card after the round.
+      const n = st.holders.length;
+      if (!n) return;
+      const gap = 6;
+      const sw = Math.min(132, (cw - 24 - gap * (n - 1)) / n);
+      const sh = st.kanji ? 58 : 48;
+      const tw = sw * n + gap * (n - 1);
+      const x0 = cw / 2 - tw / 2;
+      const y0 = ch - sh - 12;
+      // The cards in play, by holder (not in sentence order), so everyone can read them.
+      const chips = [];
+      game.refs.forEach(function (ref) {
+        const i = st.holders.indexOf(ref);
+        if (i >= 0 && hs[ref]) chips.push({ i: i, ref: ref });
+      });
+      ctx.font = "700 14px " + FONT_JA;
+      let cwSum = 0;
+      chips.forEach(function (c) {
+        const cd = card(st.sent, c.i, st.kanji);
+        ctx.font = "700 17px " + FONT_JA;
+        let ww = ctx.measureText(cd.w).width;
+        if (cd.r) {
+          ctx.font = "600 10px " + FONT_JA;
+          ww = Math.max(ww, ctx.measureText(cd.r).width);
+        }
+        ctx.font = "600 11px " + FONT_UI;
+        c.w = Math.max(ww, ctx.measureText(A.heroName(hs[c.ref])).width) + 18;
+        cwSum += c.w + 6;
+      });
+      const fit = Math.min(1, (cw - 24) / Math.max(1, cwSum));
+      let cx = cw / 2 - (cwSum * fit) / 2;
+      const chH = st.kanji ? 50 : 40;
+      const cy = y0 - chH - 10;
+      ctx.fillStyle = "rgba(14,10,18,0.7)";
+      ctx.fillRect(0, cy - 8, cw, ch - cy + 8);
+      chips.forEach(function (c) {
+        const cd = card(st.sent, c.i, st.kanji);
+        const h = hs[c.ref];
+        const w = c.w * fit;
+        const placed = h.x === PLANK0 + c.i && h.y === PY;
+        cardBox(ctx, cx, cy, w, chH, 6, h.me ? "rgba(253,230,138,0.95)" : "rgba(250,244,230,0.92)", placed ? "#16a34a" : "rgba(0,0,0,0)", 2);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#1a1210";
+        const dy = st.kanji ? 10 : 0;
+        if (cd.r) {
+          ctx.fillStyle = "#6b4f3a";
+          ctx.font = "600 " + Math.round(10 * fit) + "px " + FONT_JA;
+          ctx.fillText(cd.r, cx + w / 2, cy + 8, w - 6);
+          ctx.fillStyle = "#1a1210";
+        }
+        ctx.font = "700 " + Math.round(17 * fit) + "px " + FONT_JA;
+        ctx.fillText(cd.w, cx + w / 2, cy + 14 + dy, w - 6);
+        ctx.fillStyle = "#6b4f3a";
+        ctx.font = "600 " + Math.round(11 * fit) + "px " + FONT_UI;
+        ctx.fillText(A.heroName(h), cx + w / 2, cy + 31 + dy, w - 6);
+        cx += (c.w + 6) * fit;
+      });
+      for (let i = 0; i < n; i += 1) {
+        const x = x0 + i * (sw + gap);
+        let who = -1;
+        game.refs.forEach(function (ref) {
+          const h = hs[ref];
+          if (h && h.x === PLANK0 + i && h.y === PY) who = ref;
+        });
+        let ci = -1;
+        let edge = "rgba(241,212,138,0.35)";
+        let fill = "rgba(40,24,22,0.85)";
+        if (st.phase === "after") {
+          ci = i;
+          edge = st.crossed ? "#16a34a" : "#f59e0b";
+          fill = "rgba(250,244,230,0.95)";
+        } else if (who >= 0 && st.holders.indexOf(who) >= 0) {
+          ci = st.holders.indexOf(who);
+          const right = ci === i;
+          edge = right ? "#16a34a" : "#e11d48";
+          fill = right ? "rgba(220,252,231,0.96)" : "rgba(254,226,226,0.96)";
+        }
+        cardBox(ctx, x, y0, sw, sh, 8, fill, edge, ci >= 0 ? 2.2 : 1.2);
+        // Plank number, top left.
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "800 11px " + FONT_UI;
+        ctx.fillStyle = ci >= 0 ? "#7a1f26" : "#f1d48a";
+        ctx.fillText(String(i + 1), x + 6, y0 + 4);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        if (ci < 0) {
+          ctx.fillStyle = "rgba(241,212,138,0.35)";
+          ctx.font = "700 18px " + FONT_UI;
+          ctx.fillText("?", x + sw / 2, y0 + sh / 2 + 2);
+          continue;
+        }
+        const cd = card(st.sent, ci, st.kanji);
+        const big = Math.min(20, sw / Math.max(1, cd.w.length) * 0.9);
+        if (cd.r) {
+          ctx.fillStyle = "#6b4f3a";
+          ctx.font = "600 " + Math.min(11, big * 0.6) + "px " + FONT_JA;
+          ctx.fillText(cd.r, x + sw / 2, y0 + 16, sw - 8);
+        }
+        ctx.fillStyle = "#1a1210";
+        ctx.font = "700 " + big + "px " + FONT_JA;
+        ctx.fillText(cd.w, x + sw / 2, y0 + (cd.r ? 37 : sh / 2 + 3), sw - 8);
+      }
     }
   };
+  // A rounded card.
+  function cardBox(ctx, x, y, w, h, r, fill, stroke, lw) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+    else ctx.rect(x, y, w, h);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke && lw) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    }
+  }
   // The sentence in order, as its cards read ("私 は 学生 です").
   function sentenceLine(st) {
     const s = SENTENCES[st.sent];
