@@ -5373,6 +5373,7 @@
 
 .hell-kg-party-slot > .hell-kg-card {
   width: min(11rem, calc(50% - 0.25rem));
+  margin: 0 auto;
 }
 
 .hell-kg-party-slot::after {
@@ -5382,7 +5383,7 @@
   right: 0;
   bottom: 0;
   height: 1px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.08) 70%, transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35) 50%, transparent);
 }
 
 .hell-kg-party-slot .hell-kg-card-pick {
@@ -5404,6 +5405,7 @@
   #overlay-kana.is-full .hell-kg-party-slot {
     position: sticky;
     top: 0;
+    align-self: center;
     flex: 0 0 11rem;
     width: 11rem;
     padding: 0 1.1rem 0 0;
