@@ -212,9 +212,24 @@
   function kanjiChars() {
     return kanjiList().list.map(function (e) { return e[0]; });
   }
-  // Any listed reading of the word is right.
+  // Kana typed for a kanji reading: katakana read as hiragana, spaces dropped.
+  function hiraOf(s) {
+    return String(s || "").replace(/[\s\u3000]/g, "").replace(/[\u30a1-\u30f6]/g, function (c) {
+      return String.fromCharCode(c.charCodeAt(0) - 0x60);
+    });
+  }
+  // Any listed reading of the word is right, typed in romaji or (kanji only) in hiragana.
   function judgeKanji(kj, typed) {
     let part = false;
+    const kana = hiraOf(typed);
+    if (/[\u3041-\u3096\u30fc]/.test(kana)) {
+      for (let i = 0; i < kj[4].length; i += 1) {
+        const r = hiraOf(kj[4][i]);
+        if (kana === r) return "ok";
+        if (r.indexOf(kana) === 0) part = true;
+      }
+      return part ? "part" : "no";
+    }
     for (let i = 0; i < kj[4].length; i += 1) {
       const j = judgeWord(kj[4][i], typed);
       if (j === "ok") return "ok";
@@ -1573,6 +1588,17 @@
     const v = els.input.value;
     const f = v.replace(/[\uff21-\uff3a\uff41-\uff5a]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
       .replace(/[\uff0d\u2010-\u2015]/g, "-").replace(/\u3000/g, " ").replace(/[\u2018\u2019\u02bc\uff07]/g, "'");
+    // A kanji word's reading may be typed in hiragana (kanji only: kana and words stay romaji).
+    // The IME turning it into kanji is not an answer: clear it and say to type the reading.
+    if (kanaReadingOk() && /[\u3041-\u30fc\u3400-\u9fff]/.test(f)) {
+      if (/[\u3400-\u9fff]/.test(f)) {
+        els.input.value = "";
+        flash(t("tipKanjiKana"), 6000);
+        return false;
+      }
+      if (f !== v) els.input.value = f;
+      return true;
+    }
     if (/[\u3041-\u30fa\u3400-\u9fff]/.test(f)) {
       els.input.value = "";
       flash(t("tipIme"), 6000);
@@ -1580,6 +1606,14 @@
     }
     if (f !== v) els.input.value = f;
     return true;
+  }
+
+  // The item asked is a kanji word (Kanji tab, review, trouble spots or the kanji test), not by ear.
+  function kanaReadingOk() {
+    if (!drill || drill.listen) return false;
+    if (drill.test) return !!kanjiOf(drill.test.items[drill.test.i]);
+    if (drill.words || (drill.trouble && drill.trouble.word)) return false;
+    return !!(drill.cur && kanjiOf(drill.cur));
   }
 
   function onInput(e) {
