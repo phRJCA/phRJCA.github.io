@@ -19,7 +19,7 @@ const MAX_MSG = 2048;
 // the rest are dropped, so one client can't flood the room or the account's request quota.
 const MAX_PER_SEC = 10;
 const CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
-const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "party"];
+const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence", "party"];
 
 // Letters of any script (勇者, 민수, Zoë), digits, spaces, ' and -; 16 characters at most.
 function cleanName(s) {
