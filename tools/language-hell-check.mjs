@@ -724,7 +724,7 @@ if (DATA_JA && DATA_JA.talks) {
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
     // Party: every game when all kana are in; none without a hero; medals by score per round.
-    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
+    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo","pop","gap"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
     // Word Chain (しりとり): heads and tails as hiragana, small kana big, ー skipped.
     check(GAMES.chainHead("カメラ") === "か" && GAMES.chainTail("カメラ") === "ら", "word chain: カメラ starts with か and ends with ら");
     check(GAMES.chainTail("いしゃ") === "や" && GAMES.chainTail("コーヒー") === "ひ" && GAMES.chainTail("ほん") === "ん", "word chain: いしゃ -> や, コーヒー -> ひ, ほん -> ん");
@@ -803,6 +803,35 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(GAMES.bingoDone([true, true, true]).length === 1 && GAMES.bingoDone([true, , , , true, , , , true]).length === 1, "bingo: a row and a diagonal");
       check(GAMES.bingoCard(GAMES.pool("hira", false).slice(0, 5)) === null, "bingo: a card from 5 kana");
+    }
+    // Kana Pop: about 4 in 10 pops are the target; a decoy never reads like it.
+    {
+      const KK = window.LANGUAGE_HELL_KANA;
+      const pk = GAMES.pool("both", true);
+      let hits = 0;
+      for (let i = 0; i < 2000; i += 1) {
+        const tg = pk[i % pk.length];
+        const u = GAMES.popKana(tg, pk);
+        if (u === tg) hits += 1;
+        else check(!KK.accepts(u).some((r) => KK.accepts(tg).indexOf(r) >= 0), `kana pop: decoy ${u} reads like ${tg}`);
+      }
+      check(hits > 700 && hits < 1000, `kana pop: ${hits} of 2000 pops were the target`);
+      check(GAMES.popUpMs(0) > GAMES.popUpMs(20) && GAMES.popEveryMs(0) > GAMES.popEveryMs(20), "kana pop: quicker with the streak");
+    }
+    // Fill the Gap: one right choice; no wrong choice spells another practice word.
+    {
+      const KK = window.LANGUAGE_HELL_KANA;
+      const words = GAMES.tilesPool("both", true, "kana");
+      const spelled = new Set(words.map((w) => w[0]));
+      const pk = GAMES.pool("both", true);
+      for (let i = 0; i < 1500; i += 1) {
+        const q = GAMES.gapQ(words, pk, "", i % 2 ? 3 : 2);
+        if (!q) { check(false, "fill the gap: no question"); continue; }
+        const toks = KK.tokens(q.w[0]);
+        check(toks[q.i] === q.u && q.u !== "ー" && q.choices.includes(q.u) && new Set(q.choices).size === q.choices.length && q.choices.length === (i % 2 ? 3 : 2), `fill the gap ${q.w[0]}: ${q.u} / ${q.choices}`);
+        check(q.choices.every((c) => c === q.u || (!spelled.has(toks.map((x, j) => (j === q.i ? c : x)).join("")) && !KK.accepts(c).some((r) => KK.accepts(q.u).indexOf(r) >= 0))), `fill the gap ${q.w[0]}: a second right answer in ${q.choices}`);
+      }
+      check(GAMES.gapMs(0) > GAMES.gapMs(20), "fill the gap: the bar gets shorter with the streak");
     }
     // A party plays at most PARTY_MAX games.
     check(GAMES.PARTY_MAX === 6 && GAMES.partyGames("both", true).length > GAMES.PARTY_MAX, "party: more games than a party plays");

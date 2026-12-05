@@ -18,6 +18,10 @@
 // look-alike's romaji). The bar gets shorter with the streak; a miss costs 2 seconds. 45 seconds.
 // Kana Bingo: a 3x3 card of kana; two romaji are called at a time, mark either kana. A row, column or
 // diagonal scores a bingo bonus; a full card brings a new one. 45 seconds.
+// Kana Pop: kana pop up in a 3x3 field and duck down again; hit only the kana of the romaji shown
+// (a look-alike costs 2 seconds). The kana to hit changes every 5 hits. 45 seconds.
+// Fill the Gap: a word with one kana missing and its meaning; pick the missing kana from 2-3
+// look-alikes before the bar runs out. 45 seconds.
 // Party: every game that has enough kana, 30 seconds each in a random order, one running total, a
 // card between rounds and a bronze, silver or gold medal at the end.
 // Rooms (language-hell-kana-mp.js): a player hosts a room, friends join with its code, the host
@@ -39,10 +43,10 @@
   const LANES = 5;
   const TWIN_MS = 45000;
   const TWIN_PENALTY = 2000;
-  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo"];
+  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap"];
   // The games a room can start: the room server (workers/language-hell-rooms) checks the name, so
   // its GAMES must list each of these. Redeploy the worker before a site with new names goes live.
-  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo"];
+  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
@@ -88,6 +92,13 @@
   const BINGO_PTS = 3;
   const BINGO_LINE = 9;
   const BINGO_CLEAR = 15;
+  // Kana Pop and Fill the Gap.
+  const POP_MS = 45000;
+  const POP_PTS = 6;
+  const POP_SWITCH = 5;
+  const POP_MAX_UP = 3;
+  const GAP_MS = 45000;
+  const GAP_PTS = 13;
 
   let host = null;
   let root = null;
@@ -345,6 +356,8 @@
     if (pool(script, all).length >= MIN_POOL && sortRules(pool(script, all)).length) out.push("sort");
     if (pool(script, all).length >= MIN_POOL) out.push("truth");
     if (pool(script, all).length >= bingoMin() && bingoCard(pool(script, all))) out.push("bingo");
+    if (pool(script, all).length >= MIN_POOL) out.push("pop");
+    if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("gap");
     return out;
   }
   function partyMedal(total, rounds) {
@@ -651,6 +664,52 @@
   function bingoMs(streak) { return Math.max(2200, 5000 - 100 * streak); }
   function bingoMin() { return BINGO_SIZE * BINGO_SIZE + 1; }
 
+  // --- Kana Pop helpers -------------------------------------------------------------
+  // What pops up next, while target is the kana to hit: the target about 4 times in 10, else a decoy
+  // (a look-alike from the pool when there is one), never a kana that reads like the target (じ/ぢ).
+  function popKana(target, list, rnd) {
+    rnd = rnd || Math.random;
+    if (rnd() < 0.42) return target;
+    const fits = function (c) { return c !== target && K().UNITS[c] && !sameSound(c, target); };
+    const lk = looks(target).filter(function (c) { return fits(c) && list.indexOf(c) >= 0; });
+    const others = list.filter(fits);
+    const from = lk.length && rnd() < 0.6 ? lk : others.length ? others : looks(target).filter(fits);
+    return from.length ? from[Math.floor(rnd() * from.length)] : target;
+  }
+  // How long a kana stays up, and how often one pops, by the streak.
+  function popUpMs(streak) { return Math.max(750, 2000 - 60 * streak); }
+  function popEveryMs(streak) { return Math.max(300, 700 - 18 * streak); }
+
+  // --- Fill the Gap helpers ----------------------------------------------------------
+  // A question from the practice words: word w with token i missing (a kana, not ー), the missing kana
+  // u and n choices (u and look-alikes of its script). A choice that would spell another practice word
+  // is left out, so only one choice is right. null when no word gives n choices.
+  function gapQ(words, list, last, n, rnd) {
+    rnd = rnd || Math.random;
+    const kana = K();
+    const spelled = {};
+    words.forEach(function (w) { spelled[w[0]] = 1; });
+    const order = shuffle(words.filter(function (w) { return w[0] !== last || words.length < 2; }), rnd);
+    for (let k = 0; k < order.length; k += 1) {
+      const w = order[k];
+      const toks = kana.tokens(w[0]);
+      const at = shuffle(toks.map(function (x, i) { return i; }).filter(function (i) { return kana.UNITS[toks[i]] && toks[i] !== "ー"; }), rnd);
+      for (let j = 0; j < at.length; j += 1) {
+        const i = at[j];
+        const u = toks[i];
+        const wrong = twinChoices(u, list, n + 3, rnd).filter(function (c) {
+          if (c === u) return false;
+          const t2 = toks.slice();
+          t2[i] = c;
+          return !spelled[t2.join("")];
+        }).slice(0, n - 1);
+        if (wrong.length === n - 1) return { w: w, i: i, u: u, choices: shuffle([u].concat(wrong), rnd) };
+      }
+    }
+    return null;
+  }
+  function gapMs(streak) { return Math.max(2200, 5200 - 110 * streak); }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -726,7 +785,7 @@
   // and its name; the rules sit behind the box's ? (hover, focus or a tap), not under the menu.
   function howKey(id) {
     if (id === "twins" && opts.twins === "kanji") return "kgTwinsKanjiHow";
-    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", party: "kgPartyHow" }[id] || "kgRainHow";
+    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", party: "kgPartyHow" }[id] || "kgRainHow";
   }
   let tip = null;
   function closeTip() {
@@ -875,6 +934,19 @@
         g += R(x, y, 17, 19, "t-card" + (hit ? " t-mark t-d" + (i / 4) : "")) + T(x + 8.5, y + 14, c, "t-kana", 11);
       });
       g += '<line x1="36" y1="13" x2="84" y2="70" class="t-bingo"/>';
+    } else if (id === "pop") {
+      // Holes; the called kana and a look-alike pop up in turn.
+      for (let i = 0; i < 9; i += 1) g += R(34 + (i % 3) * 18, 20 + Math.floor(i / 3) * 19, 16, 17, "t-slot");
+      g += T(60, 13, "ka", "t-roma", 10) +
+        '<g class="t-pop t-d0">' + R(52, 39, 16, 17, "t-card") + T(60, 52, "か", "t-kana t-hot", 12) + "</g>" +
+        '<g class="t-pop t-d1">' + R(70, 58, 16, 17, "t-card") + T(78, 71, "が", "t-kana", 12) + "</g>" +
+        '<g class="t-pop t-d2">' + R(34, 20, 16, 17, "t-card") + T(42, 33, "か", "t-kana t-hot", 12) + "</g>";
+    } else if (id === "gap") {
+      // ね_ (cat): the missing こ slides into its place.
+      g = T(60, 14, "cat", "t-roma", 10) +
+        T(46, 43, "ね", "t-kana", 20) + R(62, 24, 24, 24, "t-slot") +
+        R(20, 52, 24, 24, "t-card") + T(32, 69, "ろ", "t-kana", 15) +
+        '<g class="t-tile-a">' + R(62, 52, 24, 24, "t-card") + T(74, 69, "こ", "t-kana", 15) + "</g>";
     } else {
       g = '<g class="t-spin">' + R(16, 22, 26, 34, "t-card") + T(29, 45, "あ", "t-kana", 15) +
         R(47, 22, 26, 34, "t-card") + T(60, 45, "ka", "t-roma", 11) +
@@ -904,7 +976,7 @@
   function scoreText(n) {
     return party ? t("kgScore", { n: n }) + " · " + t("kgPartyTotal", { n: party.total + n }) : t("kgScore", { n: n });
   }
-  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", party: "kgPartyName" }[id] || "kgRainName"); }
+  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", party: "kgPartyName" }[id] || "kgRainName"); }
 
   function renderMenu() {
     if (!opts.script) opts.script = defaultScript();
@@ -965,9 +1037,11 @@
     }
     const chain = opts.game === "chain";
     const sort = opts.game === "sort";
+    const gap = opts.game === "gap";
     const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : tiles ? tilesPool(opts.script, opts.all, opts.words).length :
+      gap ? tilesPool(opts.script, opts.all, "kana").length :
       twinKanji ? twinKanjiPool(opts.all).length : chain ? chainLinks(chainPool(opts.script, opts.all)).length : pool(opts.script, opts.all).length;
-    const min = pairs ? PAIRS_MIN : tiles ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : chain ? CHAIN_MIN : opts.game === "bingo" ? bingoMin() : MIN_POOL;
+    const min = pairs ? PAIRS_MIN : tiles || gap ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : chain ? CHAIN_MIN : opts.game === "bingo" ? bingoMin() : MIN_POOL;
     // Sort Rush also needs a rule with enough kana on both sides; Bingo a card of kana that read apart.
     const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length) || (opts.game === "bingo" && !bingoCard(pool(opts.script, opts.all)));
     box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), chain ?
@@ -975,6 +1049,7 @@
       t("kgSortFew") : twinKanji ?
       t("kgTwinsKanjiPool", { n: n }) : pairs ?
       (few ? t("kgPairsFew", { n: min }) : t("kgPairsPool", { n: n })) : tiles ?
+      (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) : gap ?
       (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) :
       (few ? t("kgFew", { n: min }) : t("kgPool", { n: n }))));
     const b = best(opts.game);
@@ -994,7 +1069,7 @@
     box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
     if (r.landed.length) {
       const p = el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : "kgMixed") + " ");
       r.landed.forEach(function (u) {
@@ -1047,6 +1122,8 @@
     else if (opts.game === "sort") startSort();
     else if (opts.game === "truth") startTruth();
     else if (opts.game === "bingo") startBingo();
+    else if (opts.game === "pop") startPop();
+    else if (opts.game === "gap") startGap();
     else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
     else startRain();
@@ -2452,6 +2529,12 @@
     if (game.kind === "chain" && n >= 1 && n <= 3) {
       e.preventDefault();
       if (game.q && n <= game.q.choices.length) answerChain(n - 1);
+    } else if (game.kind === "gap" && n >= 1 && n <= 3) {
+      e.preventDefault();
+      if (game.q && n <= game.q.choices.length) answerGap(n - 1);
+    } else if (game.kind === "pop" && n >= 1 && n <= 9) {
+      e.preventDefault();
+      hitPop(n - 1);
     } else if (game.kind === "sort") {
       const side = e.key === "ArrowLeft" || e.key === "1" ? 0 : e.key === "ArrowRight" || e.key === "2" ? 1 : -1;
       if (side < 0) return;
@@ -2827,6 +2910,372 @@
     finish("bingo", game, why);
   }
 
+  // --- Kana Pop ---------------------------------------------------------------------
+  function startPop() {
+    const list = pool(opts.script, opts.all);
+    if (list.length < MIN_POOL) return;
+    stop();
+    result = null;
+    game = {
+      kind: "pop", pool: list, target: "", hits: 0, holes: [], nextAt: 0, lastTarget: 0, score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), endAt: now() + roundMs(POP_MS), lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: popHud, end: endPop
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      find: el("p", "hell-kg-call hell-kg-pop-find"),
+      field: el("div", "hell-kg-bingo hell-kg-pop"),
+      note: el("p", "hell-kg-sort-note"),
+      say: el("p", "hell-kana-sr"),
+      pops: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    els.find.setAttribute("aria-hidden", "true");
+    root.appendChild(els.find);
+    els.field.setAttribute("role", "group");
+    els.field.tabIndex = -1;
+    const tap = touch();
+    els.holes = [];
+    for (let i = 0; i < BINGO_SIZE * BINGO_SIZE; i += 1) {
+      const b = button("hell-kg-bcell hell-kg-hole", "", (function (j) { return function () { hitPop(j); }; })(i));
+      if (!tap) {
+        const num = el("span", "hell-kg-num", String(i + 1));
+        num.setAttribute("aria-hidden", "true");
+        b.appendChild(num);
+      }
+      const k = el("span", "hell-kg-kana", "");
+      k.lang = "ja";
+      b.appendChild(k);
+      els.field.appendChild(b);
+      els.holes.push(b);
+      game.holes.push(null);
+    }
+    root.appendChild(els.field);
+    root.appendChild(els.note);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    // What pops up, said politely (a screen reader keeps up as it can).
+    els.pops.setAttribute("aria-live", "polite");
+    root.appendChild(els.pops);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endPop("stop"); }));
+    root.appendChild(row);
+    newTarget();
+    game.nextAt = now() + 500;
+    holeLabels();
+    els.field.focus({ preventScroll: true });
+    raf = requestAnimationFrame(popTick);
+  }
+
+  function newTarget() {
+    const g = game;
+    g.target = twinPick(g.pool, g.target);
+    g.lastTarget = now();
+    // Kana up for the old target duck down.
+    g.holes = g.holes.map(function () { return null; });
+    holeLabels();
+    els.find.innerHTML = "";
+    els.find.appendChild(el("span", "hell-kg-call-or", t("kgPopHit")));
+    const r = el("span", "hell-kg-call-r", K().romajiOf(g.target));
+    r.lang = "en";
+    els.find.appendChild(r);
+    els.say.textContent = t("kgPopNew", { r: K().romajiOf(g.target) });
+    popHud();
+  }
+
+  function holeLabels() {
+    const g = game;
+    const tap = touch();
+    els.holes.forEach(function (b, i) {
+      const h = g.holes[i];
+      b.querySelector(".hell-kg-kana").textContent = h ? h.u : "";
+      b.classList.toggle("is-up", !!h);
+      b.classList.toggle("is-two", !!h && h.u.length > 1);
+      const what = h ? h.u : t("kgPopEmpty");
+      b.setAttribute("aria-label", tap ? what : (i + 1) + ": " + what);
+    });
+  }
+
+  function popHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    els.field.setAttribute("aria-label", hint("kgPopPick") + " · " + t("kgPopNew", { r: K().romajiOf(game.target) }));
+  }
+
+  function hitPop(i) {
+    const g = game;
+    if (!g || g.ended || g.lock) return;
+    const h = g.holes[i];
+    if (!h) return;
+    const b = els.holes[i];
+    g.holes[i] = null;
+    if (h.u === g.target) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.hits += 1;
+      g.score += POP_PTS * mult(g.streak);
+      g.caught[g.target] = 1;
+      els.note.textContent = "";
+      b.classList.remove("is-hit", "is-wrong");
+      void b.offsetWidth;
+      b.classList.add("is-hit");
+      if (host && host.sfx) host.sfx("right");
+      holeLabels();
+      popHud();
+      if (g.hits % POP_SWITCH === 0) {
+        g.lock = true;
+        g.timer = setTimeout(function () {
+          if (game !== g || g.ended) return;
+          g.lock = false;
+          newTarget();
+          g.nextAt = now() + 400;
+        }, 350);
+      }
+      return;
+    }
+    // A look-alike (or another kana): 2 seconds off.
+    g.streak = 0;
+    g.landed[g.target] = 1;
+    g.endAt -= TWIN_PENALTY;
+    b.classList.remove("is-hit", "is-wrong");
+    void b.offsetWidth;
+    b.classList.add("is-wrong");
+    els.note.textContent = t("kgPopWas", { k: h.u, r: K().romajiOf(h.u), t: g.target });
+    els.say.textContent = els.note.textContent;
+    if (host && host.sfx) host.sfx("miss");
+    els.time.classList.remove("is-pen");
+    void els.time.offsetWidth;
+    els.time.classList.add("is-pen");
+    holeLabels();
+    popHud();
+  }
+
+  function popTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "pop") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endPop("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (!g.lock) {
+      let changed = false;
+      // Kana whose time is up duck down; a target that got away breaks the streak.
+      g.holes.forEach(function (h, i) {
+        if (h && tnow >= h.until) {
+          g.holes[i] = null;
+          changed = true;
+          if (h.u === g.target) {
+            g.streak = 0;
+            els.note.textContent = t("kgPopGone", { k: h.u });
+            popHud();
+          }
+        }
+      });
+      const up = g.holes.filter(Boolean).length;
+      if (tnow >= g.nextAt && up < POP_MAX_UP) {
+        const open = [];
+        g.holes.forEach(function (h, i) { if (!h) open.push(i); });
+        const i = open[Math.floor(Math.random() * open.length)];
+        // The target shows at least every 1.6 seconds.
+        const targetUp = g.holes.some(function (h) { return h && h.u === g.target; });
+        const u = !targetUp && tnow - g.lastTarget > 1600 ? g.target : popKana(g.target, g.pool);
+        if (u === g.target) g.lastTarget = tnow;
+        g.holes[i] = { u: u, until: tnow + popUpMs(g.streak) };
+        g.nextAt = tnow + popEveryMs(g.streak) * (0.7 + 0.6 * Math.random());
+        els.holes[i].classList.remove("is-hit", "is-wrong");
+        els.pops.textContent = (touch() ? "" : (i + 1) + ": ") + u;
+        changed = true;
+      }
+      if (changed) holeLabels();
+    }
+    raf = requestAnimationFrame(popTick);
+  }
+
+  function endPop(why) {
+    if (!game || game.ended) return;
+    finish("pop", game, why);
+  }
+
+  // --- Fill the Gap ------------------------------------------------------------------
+  function startGap() {
+    const words = tilesPool(opts.script, opts.all, "kana");
+    // Look-alikes come from the kana in play first (twinChoices fills up from the whole script).
+    const list = pool(opts.script, opts.all);
+    if (words.length < TILES_MIN || !gapQ(words, list, "", 2)) return;
+    stop();
+    result = null;
+    game = {
+      kind: "gap", words: words, list: list, score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), endAt: now() + roundMs(GAP_MS), q: null, last: "", lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: gapHud, end: endGap
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      word: el("p", "hell-kg-chain-word"),
+      mean: el("p", "hell-kg-chain-mean"),
+      bar: el("div", "hell-kg-qbar"),
+      fill: el("span"),
+      choices: el("div", "hell-kg-choices"),
+      note: el("p", "hell-kg-sort-note"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    els.word.lang = "ja";
+    [els.word, els.mean].forEach(function (e) { e.setAttribute("aria-hidden", "true"); root.appendChild(e); });
+    els.bar.setAttribute("aria-hidden", "true");
+    els.bar.appendChild(els.fill);
+    root.appendChild(els.bar);
+    els.choices.setAttribute("role", "group");
+    els.choices.tabIndex = -1;
+    root.appendChild(els.choices);
+    root.appendChild(els.note);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endGap("stop"); }));
+    root.appendChild(row);
+    nextGap();
+    raf = requestAnimationFrame(gapTick);
+  }
+
+  function gapHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    els.choices.setAttribute("aria-label", hint("kgGapPick"));
+  }
+
+  // The word with its gap (or, filled: the missing kana lit).
+  function drawGap(filled) {
+    const g = game;
+    const toks = K().tokens(g.q.w[0]);
+    els.word.innerHTML = "";
+    toks.forEach(function (tk, i) {
+      if (i !== g.q.i) els.word.appendChild(document.createTextNode(tk));
+      else els.word.appendChild(el("mark", filled ? "hell-kg-tail" : "hell-kg-gap", filled ? tk : "?"));
+    });
+  }
+
+  function nextGap() {
+    const g = game;
+    if (!g || g.ended) return;
+    const q = gapQ(g.words, g.list, g.last, twinCount(g.streak)) || gapQ(g.words, g.list, g.last, 2);
+    if (!q) {
+      endGap("time");
+      return;
+    }
+    g.last = q.w[0];
+    g.q = { w: q.w, i: q.i, u: q.u, choices: q.choices, t0: now(), limit: gapMs(g.streak) };
+    g.lock = false;
+    drawGap(false);
+    els.mean.textContent = meaning(q.w);
+    els.note.textContent = "";
+    els.choices.innerHTML = "";
+    els.choices.classList.toggle("is-three", q.choices.length > 2);
+    const jp = host && host.lang && host.lang() === "jp";
+    const tap = touch();
+    q.choices.forEach(function (c, i) {
+      const b = button("hell-kg-choice", "", function () { answerGap(i); });
+      const num = el("span", "hell-kg-num", String(i + 1));
+      num.setAttribute("aria-hidden", "true");
+      const k = el("span", "hell-kg-kana", c);
+      k.lang = "ja";
+      b.appendChild(num);
+      b.appendChild(k);
+      b.setAttribute("aria-label", tap ? c : (i + 1) + (jp ? "：" : ": ") + c);
+      els.choices.appendChild(b);
+    });
+    const toks = K().tokens(q.w[0]);
+    const shown = toks.map(function (tk, i) { return i === q.i ? "＿" : tk; }).join("");
+    els.say.textContent = t("kgGapSay", { w: shown, m: meaning(q.w) }) + " " +
+      q.choices.map(function (c, i) { return tap ? c : (i + 1) + " " + c; }).join(jp ? "、" : ", ");
+    gapHud();
+    els.choices.focus({ preventScroll: true });
+  }
+
+  function answerGap(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    g.lock = true;
+    const q = g.q;
+    const ok = i >= 0 && q.choices[i] === q.u;
+    const btns = els.choices.querySelectorAll(".hell-kg-choice");
+    const kana = K();
+    drawGap(true);
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += GAP_PTS * mult(g.streak);
+      g.caught[q.u] = 1;
+      btns[i].classList.add("is-right");
+      if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(kana.wordSoundUrl(q.w[0]));
+      else if (host && host.sfx) host.sfx("right");
+    } else {
+      g.streak = 0;
+      g.landed[q.u] = 1;
+      g.endAt -= TWIN_PENALTY;
+      if (i >= 0) btns[i].classList.add("is-wrong");
+      q.choices.forEach(function (c, j) {
+        if (c === q.u) btns[j].classList.add("is-right");
+        btns[j].appendChild(el("span", "hell-kg-romaji", kana.romajiOf(c)));
+      });
+      els.note.textContent = t("kgGapWas", { k: q.u, w: q.w[0], r: kana.wordRomaji(q.w[0]) });
+      els.say.textContent = els.note.textContent;
+      if (host && host.sfx) host.sfx("miss");
+      els.time.classList.remove("is-pen");
+      void els.time.offsetWidth;
+      els.time.classList.add("is-pen");
+    }
+    gapHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextGap(); }, ok ? 550 : 1600);
+  }
+
+  function gapTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "gap") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endGap("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (g.q && !g.lock) {
+      const f = Math.max(0, 1 - (tnow - g.q.t0) / g.q.limit);
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) answerGap(-1);
+    }
+    raf = requestAnimationFrame(gapTick);
+  }
+
+  function endGap(why) {
+    if (!game || game.ended) return;
+    finish("gap", game, why);
+  }
+
   // --- Party ----------------------------------------------------------------------
   function renderPartyMenu(box) {
     // "Kanji words" shows once at least two kanji games can be played (or with everything ticked).
@@ -2919,7 +3368,7 @@
   }
 
   function partyTip(id, kanji) {
-    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo" }[id] || "kgTipRain";
+    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap" }[id] || "kgTipRain";
     return t(kanji && ["twins", "pairs", "tiles"].indexOf(id) >= 0 ? key + "Kanji" : key);
   }
 
@@ -2936,6 +3385,8 @@
     else if (id === "sort") startSort();
     else if (id === "truth") startTruth();
     else if (id === "bingo") startBingo();
+    else if (id === "pop") startPop();
+    else if (id === "gap") startGap();
     else startRain();
     // A game with too few kana left would not start: skip it.
     if (!game) nextRound();
@@ -3010,6 +3461,7 @@
     if (g === "chain") return chainLinks(chainPool(opts.script, opts.all)).length >= CHAIN_MIN;
     if (g === "sort") return pool(opts.script, opts.all).length >= MIN_POOL && sortRules(pool(opts.script, opts.all)).length > 0;
     if (g === "bingo") return pool(opts.script, opts.all).length >= bingoMin() && !!bingoCard(pool(opts.script, opts.all));
+    if (g === "gap") return tilesPool(opts.script, opts.all, "kana").length >= TILES_MIN;
     if (g === "twins" && opts.twins === "kanji") return twinKanjiPool(opts.all).length >= TWIN_KANJI_MIN;
     return pool(opts.script, opts.all).length >= MIN_POOL;
   }
@@ -3477,6 +3929,11 @@
     bingoDone: bingoDone,
     bingoMs: bingoMs,
     bingoMin: bingoMin,
+    popKana: popKana,
+    popUpMs: popUpMs,
+    popEveryMs: popEveryMs,
+    gapQ: gapQ,
+    gapMs: gapMs,
     BINGO_LINES: BINGO_LINES,
     plainRow: plainRow,
     marked: marked,
@@ -3493,7 +3950,8 @@
       PARTY_MS: PARTY_MS, MEDAL: MEDAL, CHAIN_MS: CHAIN_MS, CHAIN_PTS: CHAIN_PTS, CHAIN_TRAP: CHAIN_TRAP, CHAIN_MIN: CHAIN_MIN,
       SORT_MS: SORT_MS, SORT_PTS: SORT_PTS, SORT_EVERY: SORT_EVERY, TWIN_KANJI_PTS: TWIN_KANJI_PTS, PAIR_KANJI_PTS: PAIR_KANJI_PTS,
       TILE_KANJI_PTS: TILE_KANJI_PTS, TILE_KANJI_PER: TILE_KANJI_PER, TRUTH_MS: TRUTH_MS, TRUTH_PTS: TRUTH_PTS,
-      BINGO_MS: BINGO_MS, BINGO_SIZE: BINGO_SIZE, BINGO_PTS: BINGO_PTS, BINGO_LINE: BINGO_LINE, BINGO_CLEAR: BINGO_CLEAR
+      BINGO_MS: BINGO_MS, BINGO_SIZE: BINGO_SIZE, BINGO_PTS: BINGO_PTS, BINGO_LINE: BINGO_LINE, BINGO_CLEAR: BINGO_CLEAR,
+      TILES_MIN: TILES_MIN, POP_MS: POP_MS, POP_PTS: POP_PTS, POP_SWITCH: POP_SWITCH, POP_MAX_UP: POP_MAX_UP, GAP_MS: GAP_MS, GAP_PTS: GAP_PTS
     }
   };
 })();
