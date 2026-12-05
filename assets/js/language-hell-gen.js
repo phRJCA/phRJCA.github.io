@@ -755,6 +755,13 @@
       rect(kind, 24, 25, 3, 2, KIND.building);
       mark(26, 26, KIND.door);
     }
+    // Games hall (Learn English) — the same hut and yard, with a prize barrel that blocks its tile.
+    if (hall) {
+      rect(kind, 23, 24, 5, 4, KIND.floor);
+      rect(kind, 24, 25, 3, 2, KIND.building);
+      mark(26, 26, KIND.door);
+      mark(27, 24, KIND.pillar);
+    }
 
     // Healer — east of plaza, 3 tiles higher, on a 2-wide spur.
     rect(kind, 23, 16, 5, 5, KIND.building);
@@ -794,6 +801,7 @@
     } else if (hall) {
       npcs.push({ id: "jester", x: 27, y: 26, color: "#a8323a" });
       buildings.push({ x: 24, y: 25, w: 3, h: 2, label: "hallSign" });
+      buildings.push({ x: 27, y: 24, w: 1, h: 1, label: "hallProp", nosign: true });
     }
     return {
       w: w,
