@@ -818,6 +818,7 @@
       trees: trees,
       lanterns: extra ? extra.lanterns : null,
       torii: extra ? extra.torii : null,
+      sign: extra ? extra.sign || null : null,
       monsters: [],
       doors: collectDoors(kind, true),
       dlvl: 0,
@@ -827,7 +828,7 @@
 
   // The Lantern Festival road: 2 wide, west from the herbalist's yard (which touches the plaza) to
   // a torii at the grass edge, paper lanterns on posts along both sides, and the festival keeper
-  // (a masked fox spirit) beside the gate. Talking to the keeper opens the festival grounds.
+  // (a masked fox spirit) just past the gate. Talking to the keeper opens the festival grounds.
   function festTown(kind, npcs, trees) {
     rect(kind, 4, 24, 10, 2, KIND.floor);
     const lanterns = [];
@@ -840,8 +841,13 @@
       if (trees[i][0] === 4 && trees[i][1] === 26) trees.splice(i, 1);
     }
     trees.push([3, 28]);
-    npcs.push({ id: "keeper", x: 3, y: 23, color: "#f1ece0" });
-    return { lanterns: lanterns, torii: { x: 4, y: 24, h: 2 } };
+    // The keeper stands just past the gate, seen through it (beside a post, not behind one).
+    for (let i = trees.length - 1; i >= 0; i -= 1) {
+      if (Math.abs(trees[i][0] - 2) <= 1 && Math.abs(trees[i][1] - 24) <= 1) trees.splice(i, 1);
+    }
+    npcs.push({ id: "keeper", x: 2, y: 24, color: "#f1ece0" });
+    // A signpost where the road leaves the plaza's street, pointing the way.
+    return { lanterns: lanterns, torii: { x: 4, y: 24, h: 2 }, sign: { x: 15, y: 26 } };
   }
 
   window.LANGUAGE_HELL_GEN = {

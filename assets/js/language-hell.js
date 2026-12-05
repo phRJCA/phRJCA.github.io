@@ -1984,7 +1984,7 @@
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
         tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
-        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji,
+        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji, fest: hero.fest,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       }));
     } catch (err) { /* ignore */ }
@@ -2040,6 +2040,18 @@
       if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
       if (raw.kana && typeof raw.kana === "object") h.kana = raw.kana;
       if (raw.kanji && typeof raw.kanji === "object") h.kanji = raw.kanji;
+      // Lantern Festival: best score per corner game (b) and the last room name (n).
+      if (raw.fest && typeof raw.fest === "object") {
+        const b = {};
+        if (raw.fest.b && typeof raw.fest.b === "object") {
+          ["floor", "oni", "bridge", "siege"].forEach(function (k) {
+            const v = raw.fest.b[k];
+            if (typeof v === "number" && v > 0 && v < 1e6) b[k] = Math.floor(v);
+          });
+        }
+        h.fest = { b: b };
+        if (typeof raw.fest.n === "string") h.fest.n = raw.fest.n.slice(0, 24);
+      }
       if (raw.stats && typeof raw.stats === "object") {
         h.stats = { lines: raw.stats.lines | 0, kills: raw.stats.kills | 0, spoken: raw.stats.spoken | 0 };
       }
@@ -3239,7 +3251,8 @@
     for (let i = 0; i < level.trees.length; i += 1) {
       if (level.trees[i][0] === x && level.trees[i][1] === y) return true;
     }
-    // The festival road's lantern posts stand in the way too.
+    // The festival road's signpost and lantern posts stand in the way too.
+    if (level.sign && level.sign.x === x && level.sign.y === y) return true;
     if (level.lanterns) {
       for (let i = 0; i < level.lanterns.length; i += 1) {
         if (level.lanterns[i][0] === x && level.lanterns[i][1] === y) return true;
@@ -4668,6 +4681,22 @@
     return null;
   }
 
+  // The person whose figure covers canvas point (px, py), the nearest if several.
+  function npcAtFigure(px, py) {
+    if (!level || !level.npcs || level.dlvl !== 0) return null;
+    let best = null;
+    let bd = 1e9;
+    level.npcs.forEach(function (n) {
+      const ip = iso(n.x, n.y);
+      const fx = (ip.x - cam.x) * zoom + canvas.width / 2;
+      const fy = (ip.y - cam.y) * zoom + canvas.height / 2;
+      if (Math.abs(px - fx) > 13 * zoom || py < fy - 34 * zoom || py > fy + 20 * zoom) return;
+      const d = Math.abs(px - fx) + Math.abs(py - (fy - 6 * zoom));
+      if (d < bd) { bd = d; best = n; }
+    });
+    return best;
+  }
+
   function goToNpc(npc) {
     if (!npc) return false;
     if (chebyshev(hero.x, hero.y, npc.x, npc.y) <= 2) {
@@ -4940,6 +4969,10 @@
         return;
       }
     }
+    // A click on a person's drawn figure talks to them (the figure stands up over the tile
+    // behind it, so the tile under the pointer is often not theirs).
+    const fig = npcAtFigure(p.x, p.y);
+    if (fig && goToNpc(fig)) return;
     const iso = screenToIso(sx, sy);
     const tx = Math.round(iso.x);
     const ty = Math.round(iso.y);
@@ -8560,26 +8593,83 @@
     ctx.fillRect(s.x - 3, ly - 8, 6, 2);
     ctx.fillRect(s.x - 3, ly + 6, 6, 2);
   }
-  function drawTownTorii(tr) {
-    const a = screenOf(tr.x, tr.y);
-    const b = screenOf(tr.x, tr.y + tr.h - 1);
-    ctx.fillStyle = "#b8322a";
-    [a, b].forEach(function (p) { ctx.fillRect(p.x - 2.5, p.y - 30, 5, 48); });
+  // The festival signpost: a wooden board with a red lantern mark and an arrow up the road
+  // (west, which is up and to the left on screen).
+  function drawFestSign(sg) {
+    const s = screenOf(sg.x, sg.y);
+    ctx.fillStyle = "#3a2618";
+    ctx.fillRect(s.x - 1.5, s.y - 22, 3, 40);
+    const label = t("festSign");
+    ctx.font = "700 10px \"DM Sans\", \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
+    const w = Math.max(54, ctx.measureText(label).width + 30);
+    const bx = s.x - w / 2;
+    const by = s.y - 40;
+    ctx.fillStyle = "#6b4a2c";
+    ctx.fillRect(bx, by, w, 18);
+    ctx.strokeStyle = "#2a1a10";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx, by, w, 18);
+    // The lantern mark.
+    ctx.fillStyle = "#d9442e";
     ctx.beginPath();
-    ctx.moveTo(a.x - 12, a.y - 32);
-    ctx.lineTo(b.x + 12, b.y - 32);
-    ctx.lineTo(b.x + 12, b.y - 27);
-    ctx.lineTo(a.x - 12, a.y - 27);
+    ctx.ellipse(bx + 9, by + 9, 3.5, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f6ead2";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, bx + 16, by + 9.5);
+    // The arrow, out past the board's left end, up the road.
+    ctx.fillStyle = "#fde68a";
+    ctx.beginPath();
+    ctx.moveTo(bx - 12, by - 2);
+    ctx.lineTo(bx - 2, by + 1);
+    ctx.lineTo(bx - 5, by + 4);
+    ctx.lineTo(bx + 3, by + 12);
+    ctx.lineTo(bx, by + 15);
+    ctx.lineTo(bx - 8, by + 7);
+    ctx.lineTo(bx - 11, by + 10);
+    ctx.closePath();
+    ctx.fill();
+  }
+  function drawTownTorii(tr) {
+    const p1 = screenOf(tr.x, tr.y);
+    const p2 = screenOf(tr.x, tr.y + tr.h - 1);
+    // Left and right post on screen (the gate runs down-left in the iso view).
+    const L = p1.x < p2.x ? p1 : p2;
+    const R = p1.x < p2.x ? p2 : p1;
+    const top = function (p, dy) { return p.y - dy; };
+    // Posts.
+    ctx.fillStyle = "#b8322a";
+    [L, R].forEach(function (p) { ctx.fillRect(p.x - 3, p.y - 40, 6, 58); });
+    // Nuki: the lower crossbeam, between the posts.
+    ctx.beginPath();
+    ctx.moveTo(L.x - 6, top(L, 30));
+    ctx.lineTo(R.x + 6, top(R, 30));
+    ctx.lineTo(R.x + 6, top(R, 25));
+    ctx.lineTo(L.x - 6, top(L, 25));
+    ctx.closePath();
+    ctx.fill();
+    // Kasagi: the top beam, red, wider, with upturned ends, and a black cap.
+    ctx.beginPath();
+    ctx.moveTo(L.x - 15, top(L, 46));
+    ctx.lineTo(R.x + 15, top(R, 46));
+    ctx.lineTo(R.x + 12, top(R, 39));
+    ctx.lineTo(L.x - 12, top(L, 39));
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = "#2a1a14";
     ctx.beginPath();
-    ctx.moveTo(a.x - 14, a.y - 36);
-    ctx.lineTo(b.x + 14, b.y - 36);
-    ctx.lineTo(b.x + 14, b.y - 32);
-    ctx.lineTo(a.x - 14, a.y - 32);
+    ctx.moveTo(L.x - 17, top(L, 50));
+    ctx.lineTo(R.x + 17, top(R, 50));
+    ctx.lineTo(R.x + 15, top(R, 46));
+    ctx.lineTo(L.x - 15, top(L, 46));
     ctx.closePath();
     ctx.fill();
+    // Gakuzuka: the short strut between the beams, in the middle.
+    const mx = (L.x + R.x) / 2;
+    const my = (L.y + R.y) / 2;
+    ctx.fillStyle = "#b8322a";
+    ctx.fillRect(mx - 2, my - 39, 4, 10);
   }
 
   // Monster figures. Each family has its own painter, drawn in local space with
@@ -10048,6 +10138,10 @@
       level.lanterns.forEach(function (pos) {
         addActor(pos[0] + pos[1], 4, function () { drawTownLantern(pos[0], pos[1]); }, pos[0], pos[1]);
       });
+    }
+    if (level.sign) {
+      const sg = level.sign;
+      addActor(sg.x + sg.y, 4, function () { drawFestSign(sg); }, sg.x, sg.y);
     }
     if (level.torii) {
       const tr = level.torii;

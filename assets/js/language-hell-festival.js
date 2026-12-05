@@ -47,10 +47,14 @@
     en: {
       title: "Lantern Festival",
       lead: "Every night the spirits hold the same festival. Walk with the arrow keys or tap the ground; stand on a corner's mat to play.",
-      close: "Leave",
+      close: "Back to town",
+      stop: "Stop",
+      stoppedBy: "Stopped by {name}.",
+      team: "Team score: {n}",
       room: "Room",
       solo: "Alone with the festival spirits",
       inRoom: "Room {code}: {n} heroes",
+      inRoom1: "Room {code}: 1 hero",
       host: "Host a room",
       join: "Join",
       leave: "Leave room",
@@ -84,21 +88,26 @@
       best: "Best: {n}",
       again: "Back to the grounds",
       noKanji: "Learn some kanji at the kana school first: kanji mode uses them.",
-      spirits: "{n} spirits"
+      spirits: "{n} spirits",
+      spirits1: "1 spirit"
     },
     jp: {
       title: "ちょうちん祭り",
       lead: "のろいのせいで、精霊たちは毎晩同じ祭りをひらきます。矢印キーか地面をタップして歩き、すみのマットに立つと遊べます。",
-      close: "出る",
+      close: "町にもどる",
+      stop: "やめる",
+      stoppedBy: "{name}がゲームを止めました。",
+      team: "チームの点：{n}",
       room: "部屋",
       solo: "祭りの精霊たちと",
       inRoom: "部屋 {code}：{n}人",
+      inRoom1: "部屋 {code}：1人",
       host: "部屋を作る",
       join: "入る",
       leave: "部屋を出る",
       code: "部屋のコード",
       name: "名前",
-      roomLead: "部屋を作ってコードを教えるか、友だちのコードを入力します。みんなのヒーローが同じ会場を歩きます。",
+      roomLead: "部屋を作ってコードを教えるか、友だちのコードを入力します。みんなの勇者が同じ会場を歩きます。",
       connecting: "接続中…",
       rejoining: "接続が切れました。もう一度入ります…",
       errfull: "その部屋は満員です。",
@@ -126,15 +135,20 @@
       best: "ベスト：{n}",
       again: "会場にもどる",
       noKanji: "まずかな教室で漢字を覚えてください。漢字モードはそれを使います。",
-      spirits: "精霊{n}人"
+      spirits: "精霊{n}人",
+      spirits1: "精霊1人"
     },
     kr: {
       title: "등불 축제",
       lead: "저주 때문에 정령들은 매일 밤 같은 축제를 엽니다. 방향키나 땅을 눌러 걷고, 구석의 매트에 서면 게임을 할 수 있어요.",
-      close: "나가기",
+      close: "마을로 돌아가기",
+      stop: "중지",
+      stoppedBy: "{name} 님이 게임을 중지했어요.",
+      team: "팀 점수: {n}",
       room: "방",
       solo: "축제 정령들과 함께",
       inRoom: "방 {code}: {n}명",
+      inRoom1: "방 {code}: 1명",
       host: "방 만들기",
       join: "참가",
       leave: "방 나가기",
@@ -168,7 +182,8 @@
       best: "최고: {n}",
       again: "축제장으로",
       noKanji: "먼저 가나 교실에서 한자를 배우세요. 한자 모드는 그 한자를 써요.",
-      spirits: "정령 {n}명"
+      spirits: "정령 {n}명",
+      spirits1: "정령 1명"
     }
   };
 
@@ -178,6 +193,8 @@
     return TX[l] ? l : "en";
   }
   function tx(key, vars) {
+    // "1 hero", not "1 heroes": a key1 form, where the language has one, for n = 1.
+    if (vars && Number(vars.n) === 1 && TX[lang()] && TX[lang()][key + "1"]) key += "1";
     let s = (TX[lang()] && TX[lang()][key]) || TX.en[key] || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
     return s;
@@ -582,6 +599,14 @@
     renderStatus();
   }
 
+  // Where a hero comes in through the gate: each slot its own tile, so names don't pile up.
+  const ENTRY_OFF = [[-1, 0], [-2, -1], [-2, 1], [-3, 0], [-4, -1], [-4, 1], [-5, 0], [-6, 0]];
+  function entrySpot(ref) {
+    const o = ENTRY_OFF[(ref | 0) % ENTRY_OFF.length];
+    const taken = {};
+    heroList().forEach(function (h) { if (h.ref !== ref) taken[h.y * FW + h.x] = 1; });
+    return spotNear(ENTRY.x + o[0], ENTRY.y + o[1], null, taken);
+  }
   function makeHero(ref, name, x, y) {
     return {
       ref: ref, name: name || "", x: x, y: y, px: x, py: y, f: 1, bot: ref >= BOT_REF, me: false,
@@ -776,8 +801,17 @@
       mode = a[1] === 1 ? "kanji" : "kana";
       results = null;
       renderResults();
-      game = { id: id, seed: a[2], refs: a.slice(3), scores: {}, t: 0, eng: ENGINES[id], st: {} };
-      game.refs.forEach(function (r) { game.scores[r] = 0; });
+      game = { id: id, seed: a[2], refs: a.slice(3), scores: {}, t: 0, eng: ENGINES[id], st: {}, names: {} };
+      game.refs.forEach(function (r) {
+        game.scores[r] = 0;
+        // Names as they were at the start (a hero who leaves mid-game still has one in the results).
+        if (heroes[r]) game.names[r] = heroName(heroes[r]);
+      });
+      // The room panel would squeeze the arena: it closes for the game.
+      if (roomOpen) {
+        roomOpen = false;
+        renderRoom();
+      }
       // Everyone into the arena: each page moves its own hero, the authority the spirits.
       const zone = ZONES[id];
       const taken = {};
@@ -796,8 +830,13 @@
     if (e === "end") {
       if (!game) return;
       const list = [];
-      for (let i = 0; i + 1 < a.length; i += 2) list.push({ ref: a[i], n: a[i + 1] });
-      finish(list);
+      let by = -1;
+      for (let i = 0; i + 1 < a.length; i += 2) {
+        // A (-1, ref) pair says who stopped the game early.
+        if (a[i] < 0) by = a[i + 1];
+        else list.push({ ref: a[i], n: a[i + 1] });
+      }
+      finish(list, by);
       return;
     }
     if (game && game.eng.ev) game.eng.ev(game, e, a, local);
@@ -822,14 +861,16 @@
     if (game && game.eng.start) game.eng.start(game);
   }
   // The authority ends a game: everyone gets the scores.
-  function endGame() {
+  function endGame(stopper) {
     if (!game || !authority()) return;
-    const a = [];
+    const a = stopper != null && stopper >= 0 ? [-1, stopper] : [];
     game.refs.forEach(function (r) { a.push(r, Math.max(0, Math.round(game.scores[r] || 0))); });
     emit("end", a);
   }
-  function finish(list) {
+  function finish(list, by) {
     const id = game.id;
+    const names = game.names || {};
+    const coop = !!game.eng.coop;
     if (game.eng.stop) game.eng.stop(game);
     game = null;
     list.sort(function (a, b) { return b.n - a.n; });
@@ -843,10 +884,11 @@
         if (host && host.save) host.save();
       }
     }
-    results = { id: id, list: list, best: best };
+    const stopName = by >= 0 ? (heroes[by] ? heroName(heroes[by]) : names[by] || "") : "";
+    results = { id: id, list: list, best: best, names: names, coop: coop, stoppedBy: by >= 0 ? stopName || "?" : "" };
     // My play-as character's line (silent for the hero and when muted).
     const C = chars();
-    if (C && mine && list.length > 1) C.say(myChar(), list[0].n === mine.n ? "win" : "lose", "ja");
+    if (C && mine && list.length > 1 && by < 0) C.say(myChar(), list[0].n === mine.n ? "win" : "lose", "ja");
     // Back out of the arena, next to its mat.
     const m = me();
     if (m) {
@@ -867,6 +909,7 @@
   }
 
   // --- Room events -----------------------------------------------------------------------
+  let placedRoom = "";
   function onRoster(hostChanged) {
     const r = NET.room();
     const ids = {};
@@ -885,10 +928,18 @@
     }
     myRef = mine;
     let fresh = false;
+    // Just into this room: my hero steps to my slot's own spot by the gate.
+    if (r.code !== placedRoom && heroes[mine]) {
+      placedRoom = r.code;
+      heroes[mine].me = true;
+      const sp = entrySpot(mine);
+      if (!game) place(heroes[mine], sp.x, sp.y);
+      fresh = true;
+    }
     r.players.forEach(function (p) {
       const ref = p.slot | 0;
       if (!heroes[ref]) {
-        const s = spotNear(ENTRY.x - 1, ENTRY.y, null);
+        const s = entrySpot(ref);
         heroes[ref] = makeHero(ref, p.name, s.x, s.y);
         fresh = true;
       }
@@ -932,6 +983,7 @@
   function onNetChange() {
     if (NET.state() === "off") {
       // Out of the room: back to the spirits, my hero as slot 0.
+      placedRoom = "";
       const m = me();
       heroes = {};
       if (m) {
@@ -1414,6 +1466,9 @@
     const g = m && !game ? matAt(m.x, m.y) : "";
     els.start.hidden = !g || !authority();
     els.start.textContent = g ? tx("start") + ": " + tx(g) : tx("start");
+    // Stop: alone, or the room's host (it ends the game for everyone, like the kana school rooms).
+    els.stop.textContent = tx("stop");
+    els.stop.hidden = !game || !authority();
   }
   function renderInput() {
     if (!els) return;
@@ -1430,15 +1485,27 @@
     els.results.innerHTML = "";
     if (!results) return;
     els.results.appendChild(el("h3", "", tx(results.id) + " · " + tx("results")));
-    const ol = el("ol", "hell-fest-results-list");
-    results.list.forEach(function (r) {
-      const h = heroes[r.ref];
-      const li = el("li", r.ref === myRef ? "is-me" : "");
-      li.appendChild(el("span", "", h ? heroName(h) + (r.ref === myRef ? " (" + tx("you") + ")" : "") : "?"));
-      li.appendChild(el("b", "", String(r.n)));
-      ol.appendChild(li);
-    });
-    els.results.appendChild(ol);
+    if (results.stoppedBy) els.results.appendChild(el("p", "hell-fest-stopped", tx("stoppedBy", { name: results.stoppedBy })));
+    const nameOf = function (ref) {
+      const h = heroes[ref];
+      const n = h ? heroName(h) : (results.names && results.names[ref]) || "?";
+      return n + (ref === myRef ? " (" + tx("you") + ")" : "");
+    };
+    if (results.coop) {
+      // Everyone shares one score: say it once, and who played.
+      const top = results.list.length ? results.list[0].n : 0;
+      els.results.appendChild(el("p", "hell-fest-team", tx("team", { n: top })));
+      els.results.appendChild(el("p", "hell-fest-team-names", results.list.map(function (r) { return nameOf(r.ref); }).join(" · ")));
+    } else {
+      const ol = el("ol", "hell-fest-results-list");
+      results.list.forEach(function (r) {
+        const li = el("li", r.ref === myRef ? "is-me" : "");
+        li.appendChild(el("span", "", nameOf(r.ref)));
+        li.appendChild(el("b", "", String(r.n)));
+        ol.appendChild(li);
+      });
+      els.results.appendChild(ol);
+    }
     if (results.best) els.results.appendChild(el("p", "hell-fest-best", tx("best", { n: results.best })));
     const b = el("button", "quiz-btn primary", tx("again"));
     b.type = "button";
@@ -1560,8 +1627,11 @@
   }
   function onTap(e) {
     if (results) return;
+    // Draw first, so the camera and scale match the canvas as it is shown now (it changes size
+    // when the typing box or room panel opens, and a frame may not have run since).
+    draw();
     const r = els.canvas.getBoundingClientRect();
-    const t = tileAt(e.clientX - r.left, e.clientY - r.top);
+    const t = tileAt((e.clientX - r.left) * (els.canvas.clientWidth / (r.width || 1)), (e.clientY - r.top) * (els.canvas.clientHeight / (r.height || 1)));
     const m = me();
     if (!m) return;
     if (game && game.eng.tap && game.eng.tap(game, t)) return;
@@ -1609,15 +1679,37 @@
       roomBtn: root.querySelector("#btn-fest-room"),
       modeBtn: root.querySelector("#btn-fest-mode"),
       start: root.querySelector("#btn-fest-start"),
-      close: root.querySelector("#btn-fest-close")
+      close: root.querySelector("#btn-fest-close"),
+      stop: stopBtn(root)
     };
   }
 
+  // The Stop button (made here if the page has none), just before Back to town.
+  function stopBtn(root) {
+    let b = root.querySelector("#btn-fest-stop");
+    if (b) return b;
+    b = document.createElement("button");
+    b.type = "button";
+    b.className = "quiz-btn";
+    b.id = "btn-fest-stop";
+    b.hidden = true;
+    const close = root.querySelector("#btn-fest-close");
+    if (close && close.parentNode) close.parentNode.insertBefore(b, close);
+    return b;
+  }
+  function stopGame() {
+    if (!game || !authority()) return;
+    endGame(myRef);
+  }
   function init(h) {
     host = h;
     els = build();
     if (!els) return;
     els.close.addEventListener("click", close);
+    els.stop.addEventListener("click", function () {
+      stopGame();
+      focusField();
+    });
     els.roomBtn.addEventListener("click", function () {
       roomOpen = !roomOpen;
       NET.clearError();
@@ -1666,7 +1758,7 @@
         }
         // Alone, Escape stops the game; in a room the host's Escape ends it for everyone.
         if (game && authority()) {
-          endGame();
+          stopGame();
           return;
         }
         if (game) return;

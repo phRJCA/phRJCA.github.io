@@ -128,6 +128,25 @@
   color: #fde68a;
 }
 
+.hell-fest-stopped {
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  color: #fca5a5;
+}
+
+.hell-fest-team {
+  margin: 0.2rem 0 0.3rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.hell-fest-team-names {
+  margin: 0 0 0.7rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .hell-fest-best {
   margin: 0 0 0.7rem;
   font-size: 0.85rem;

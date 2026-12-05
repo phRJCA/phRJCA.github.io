@@ -30,6 +30,8 @@
       noWord: "No card this round: watch from the bank.",
       fellIn: "{name} stood on the wrong plank and fell in!",
       crossed: "Crossed!",
+      bridgeHint: "Read the Japanese! The meaning shows in {n} s.",
+      bridgeBonus: "Crossed before the hint: +2!",
       tooSlow: "The lanterns dim… the order was:",
       siegeHow: "Spirits are coming for the shrine! Type the word a spirit carries (in romaji) and your hero strikes it.",
       siegeHowKanji: "Spirits are coming for the shrine! Type the reading of the word a spirit carries; kanji spirits are tougher.",
@@ -61,8 +63,10 @@
       noWord: "このラウンドはカードなし。岸から見ていよう。",
       fellIn: "{name}がちがう板に立って、川に落ちた！",
       crossed: "わたれた！",
+      bridgeHint: "日本語を読んでならべよう！",
+      bridgeBonus: "ヒントの前にわたれた：+2！",
       tooSlow: "ちょうちんが暗くなった…正しい順番は：",
-      siegeHow: "精霊がおやしろに向かってくる！精霊が持つ単語をローマ字で入力すると、ヒーローがこうげきします。",
+      siegeHow: "精霊がおやしろに向かってくる！精霊が持つ単語をローマ字で入力すると、勇者がこうげきします。",
       siegeHowKanji: "精霊がおやしろに向かってくる！精霊が持つ単語の読みを入力しよう。漢字の精霊は手ごわいよ。",
       wave: "ウェーブ {n} / {total}",
       shrine: "おやしろ",
@@ -92,6 +96,8 @@
       noWord: "이번 라운드는 카드가 없어요. 강가에서 지켜보세요.",
       fellIn: "{name} 님이 틀린 판자에 서서 강에 빠졌어요!",
       crossed: "건넜어요!",
+      bridgeHint: "일본어를 읽어 보세요! {n}초 뒤에 뜻이 나와요.",
+      bridgeBonus: "힌트 전에 건넜어요: +2!",
       tooSlow: "등불이 어두워졌어요… 정답 순서는:",
       siegeHow: "정령들이 신사로 몰려와요! 정령이 든 단어를 로마자로 입력하면 영웅이 공격해요.",
       siegeHowKanji: "정령들이 신사로 몰려와요! 정령이 든 단어의 읽기를 입력하세요. 한자 정령은 더 강해요.",
@@ -169,7 +175,10 @@
   const FLOOR_ROUNDS = 12;
   const FLOOR_GAP_MS = 1300;
   const FLOOR_STUN_MS = 1200;
-  function floorBeatMs(r) { return Math.max(2200, 4300 - r * 180); }
+  // The drum quickens: 3.4 s in round 1, 1.5 s by the last rounds (a walk across the stage is
+  // about 1.2 s). From round 5 the sound is on one tile only, ringed by look-alikes.
+  function floorBeatMs(r) { return Math.max(1500, 3600 - r * 175); }
+  const FLOOR_SINGLE_FROM = 5;
   function floorCells() { return FLOOR.w * FLOOR.h; }
   function cellOf(x, y) {
     if (!A.inZone(FLOOR, x, y)) return -1;
@@ -177,12 +186,13 @@
   }
   // A deal: cells (ids) with the target on two cells far apart and look-alikes beside them.
   // pool: ids to fill with; same(a, b): the two ids read the same; looks(id): look-alike ids.
-  function floorDeal(target, pool, same, looks, rnd, cols, rows) {
+  // single: the target on one tile only, with up to three look-alikes around it.
+  function floorDeal(target, pool, same, looks, rnd, cols, rows, single) {
     const n = cols * rows;
     const cells = new Array(n).fill(-1);
     const a = Math.floor(rnd() * n);
     let b = -1;
-    for (let tries = 0; tries < 40; tries += 1) {
+    for (let tries = 0; tries < 40 && !single; tries += 1) {
       const c = Math.floor(rnd() * n);
       const d = Math.abs((c % cols) - (a % cols)) + Math.abs(Math.floor(c / cols) - Math.floor(a / cols));
       if (d >= 4) { b = c; break; }
@@ -196,7 +206,7 @@
         if ((x === c - 1 || x === c + 1) && Math.floor(x / cols) !== Math.floor(c / cols)) return false;
         return true;
       });
-      A.shuffle(looks(target).slice(), rnd).slice(0, 2).forEach(function (l, i) {
+      A.shuffle(looks(target).slice(), rnd).slice(0, single ? 3 : 2).forEach(function (l, i) {
         const x = near[i];
         if (x != null && cells[x] === -1 && !same(l, target)) cells[x] = l;
       });
@@ -246,18 +256,19 @@
       let pool;
       let target;
       let cells;
+      const r = st.r + 1;
+      const single = r >= FLOOR_SINGLE_FROM;
       if (st.kanji) {
         pool = twinRows().map(function (_, i) { return i; });
         target = pool[Math.floor(rnd() * pool.length)];
-        cells = floorDeal(target, pool, function (a, b) { return a === b; }, twinLooks, rnd, FLOOR.w, FLOOR.h);
+        cells = floorDeal(target, pool, function (a, b) { return a === b; }, twinLooks, rnd, FLOOR.w, FLOOR.h, single);
       } else {
         pool = kanaPool().map(kanaIdx).filter(function (i) { return i >= 0; });
         target = pool[Math.floor(rnd() * pool.length)];
         cells = floorDeal(target, pool, function (a, b) { return floorSame(st, a, b); }, function (id) {
           return kanaLooks(kanaAt(id)).map(kanaIdx).filter(function (i) { return i >= 0; });
-        }, rnd, FLOOR.w, FLOOR.h);
+        }, rnd, FLOOR.w, FLOOR.h, single);
       }
-      const r = st.r + 1;
       A.emit("round", [r, FLOOR_ROUNDS, target, floorBeatMs(r)].concat(cells));
     },
     tick: function (game, dt) {
@@ -389,6 +400,31 @@
           ctx.fillText(floorGlyph(st, st.cells[c]), X + T / 2, Y + T / 2 + 1);
         }
       }
+    },
+    // A hero standing on a tile hides its glyph: show it again small in the tile's corner.
+    drawTop: function (ctx, game) {
+      const st = game.st;
+      if (!st.cells.length) return;
+      const k = Math.max(0.6, Math.min(1.4, A.labelSize() / 12));
+      const seen = {};
+      A.heroList().forEach(function (h) {
+        const c = cellOf(h.x, h.y);
+        if (c < 0 || seen[c] || st.crumble[c]) return;
+        seen[c] = 1;
+        const X = (FLOOR.x + (c % FLOOR.w)) * T;
+        const Y = (FLOOR.y + Math.floor(c / FLOOR.w)) * T;
+        const g = floorGlyph(st, st.cells[c]);
+        const sz = 11 * k;
+        ctx.font = "700 " + sz + "px " + FONT_JA;
+        const w = Math.max(sz + 4, ctx.measureText(g).width + 5);
+        const right = st.phase === "after" && floorSame(st, st.cells[c], st.target);
+        ctx.fillStyle = right ? "rgba(22,101,52,0.92)" : "rgba(40,24,14,0.9)";
+        ctx.fillRect(X + T - w - 1, Y + 1, w, sz + 4);
+        ctx.fillStyle = "#fde68a";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(g, X + T - w / 2 - 1, Y + 3 + sz / 2);
+      });
     },
     drawHud: function (ctx, game, cw) {
       const by = bannerY(cw);
@@ -587,7 +623,8 @@
         if (h.moveT > 0 || h.path.length) return;
         h.botWait = (h.botWait || 0) - dt;
         if (h.botWait > 0) return;
-        h.botWait = 120 + Math.random() * 260;
+        // A spirit oni tires: it steps a little slower than the chasers, so they can catch it.
+        h.botWait = 260 + Math.random() * 420;
         let best = null;
         let bd = -1;
         [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].forEach(function (d) {
@@ -605,9 +642,10 @@
         if (best && (best[0] !== h.x || best[1] !== h.y)) A.walkTo(h, best[0], best[1]);
         return;
       }
-      if (cheb(h, o) <= ONI_REACH) {
+      // Spirits read from two tiles away (the host allows that much slack anyway).
+      if (cheb(h, o) <= ONI_REACH_HOST) {
         if (A.now() < st.safeUntil) return;
-        if (!h.readMs) h.readMs = 1400 + Math.random() * 1800;
+        if (!h.readMs) h.readMs = 1100 + Math.random() * 1500;
         h.read = (h.read || 0) + dt;
         if (h.read >= h.readMs) {
           h.read = 0;
@@ -742,11 +780,14 @@
   const PLANK0 = A.RIVER.x;
   const PY = A.PLANK_Y;
   const BRIDGE_ROUNDS = 5;
-  const BRIDGE_MS = 30000;
+  const BRIDGE_MS = 25000;
+  // The meaning (en / kr) shows only after this long: first try the Japanese itself.
+  const BRIDGE_HINT_MS = 10000;
   const BRIDGE_WRONG_MS = 700;
   const BRIDGE_PENALTY_MS = 3000;
   const BRIDGE_GAP_MS = 2600;
-  const BANK = [[17, 12], [18, 14], [16, 16], [18, 17], [16, 13], [17, 18], [15, 15], [19, 12], [15, 18], [19, 18], [16, 11], [18, 11]];
+  // Bank spots below the arena's top rows, so a hero's card isn't hidden under the banner.
+  const BANK = [[17, 13], [18, 14], [16, 16], [18, 17], [16, 13], [17, 18], [15, 15], [19, 13], [15, 18], [19, 16], [16, 14], [18, 16]];
   function bankSpot(i) {
     const p = BANK[i % BANK.length];
     return A.spotNear(p[0], p[1], BRIDGE);
@@ -756,6 +797,8 @@
     return x - PLANK0;
   }
   const bridge = {
+    // Everyone crosses together: one team score in the results.
+    coop: true,
     spawn: function (i) { return bankSpot(i); },
     begin: function (game) {
       game.st = { kanji: A.mode() === "kanji", r: 0, sent: -1, holders: [], phase: "wait", timer: 1500, endAt: 0, wrong: {}, flash: {}, used: [] };
@@ -787,6 +830,7 @@
         st.sent = a[2] | 0;
         st.holders = a.slice(3);
         st.endAt = A.now() + BRIDGE_MS;
+        st.hintAt = A.now() + BRIDGE_HINT_MS;
         st.phase = "go";
         st.wrong = {};
         st.flash = {};
@@ -824,9 +868,10 @@
         st.crossed = (a[1] | 0) >= 0;
         st.timer = BRIDGE_GAP_MS;
         if (st.crossed) {
-          const pts = 3 + ((a[1] | 0) > BRIDGE_MS / 2 ? 2 : 0);
+          const early = (a[1] | 0) > BRIDGE_MS - BRIDGE_HINT_MS;
+          const pts = 3 + (early ? 2 : 0);
           game.refs.forEach(function (r) { game.scores[r] = (game.scores[r] || 0) + pts; });
-          A.say(gx("crossed") + " " + sentenceLine(st), 4000);
+          A.say((early ? gx("bridgeBonus") : gx("crossed")) + " " + sentenceLine(st), 4000);
           A.sfx("type");
         } else {
           A.say(gx("tooSlow") + " " + sentenceLine(st), 5000);
@@ -886,7 +931,7 @@
       if (st.phase !== "go" || h.stun > 0) return;
       const i = st.holders.indexOf(h.ref);
       if (i < 0) return;
-      if (!h.plan) h.plan = { wait: 2500 + Math.random() * 4500 };
+      if (!h.plan) h.plan = { wait: 1800 + Math.random() * 3200 };
       if (h.plan.wait > 0) {
         h.plan.wait -= dt;
         if (h.plan.wait <= 0) A.walkTo(h, PLANK0 + i, PY);
@@ -1005,7 +1050,9 @@
       ctx.fillText(gx("score", { n: game.scores[A.myRef()] || 0 }), 12, 48);
       if (st.sent < 0) return;
       // Top: what the sentence means (and, after the round, the sentence itself).
-      const meaning = sentenceMeaning(st.sent);
+      let meaning = sentenceMeaning(st.sent);
+      const hintIn = Math.ceil(((st.hintAt || 0) - A.now()) / 1000);
+      if (st.phase === "go" && hintIn > 0) meaning = gx("bridgeHint", { n: hintIn });
       const top = st.phase === "after" ? sentenceLine(st) : meaning;
       if (top) {
         const jaTop = st.phase === "after";
@@ -1153,7 +1200,13 @@
   const SIEGE = A.ZONES.siege;
   const SHRINE = { x: 24, y: 5 };
   const SIEGE_HP = 10;
-  const WAVES = [{ n: 6, every: 1700, speed: 0.42 }, { n: 8, every: 1400, speed: 0.5 }, { n: 10, every: 1150, speed: 0.58 }];
+  // Four waves, each bigger, quicker to come and faster on its feet.
+  const WAVES = [
+    { n: 8, every: 1500, speed: 0.48 },
+    { n: 10, every: 1200, speed: 0.56 },
+    { n: 12, every: 1000, speed: 0.64 },
+    { n: 14, every: 850, speed: 0.72 }
+  ];
   const BOSS_SPEED = 0.16;
   const REACH = 1.25;
   // Kana words the player can read (2-5 kana); too few: the first words of the list.
@@ -1193,6 +1246,18 @@
       return j === "other" ? "part" : j;
     }
     return kana.judgeWord((kana.WORDS[m.word] || [""])[0], typed);
+  }
+  // Does text start (or finish) any word on the field, or one of my sentence cards?
+  function siegeFits(st, text) {
+    const me = A.myRef();
+    const anyMob = Object.keys(st.mobs).some(function (k) {
+      const m = st.mobs[k];
+      return m.kind !== 2 && mobJudge(m, text) !== "no";
+    });
+    if (anyMob) return true;
+    return bossCardsOf(st, me).some(function (c) {
+      return K().judgeWord(SENTENCES[st.boss.sent][0][c], text) !== "no";
+    });
   }
   function mobPos(m, now) {
     const dx = SHRINE.x - m.sx;
@@ -1376,6 +1441,23 @@
       const st = game.st;
       const inp = A.input();
       const now = A.now();
+      // A word ending in ん is done at its first n; someone who types ん as nn leaves an n behind.
+      // Right after such a word, a leading n that fits nothing is dropped (and not shown red).
+      if (st.nGrace && now < st.nGrace && text.charAt(0) === "n") {
+        if (text.length === 1) {
+          // Wait for the next key: it says whether this n starts a word or was left over.
+          if (inp) inp.classList.remove("is-miss");
+          st.typed = text;
+          return;
+        }
+        if (!siegeFits(st, text)) {
+          text = text.slice(1);
+          if (inp) inp.value = text;
+        }
+        st.nGrace = 0;
+      } else if (text) {
+        st.nGrace = 0;
+      }
       let best = null;
       let part = false;
       Object.keys(st.mobs).forEach(function (k) {
@@ -1396,6 +1478,7 @@
         if (j === "ok" && card < 0) card = c;
         if (j === "part") part = true;
       });
+      if ((best || card >= 0) && /[^n]n$|^n$/.test(text)) st.nGrace = now + 2500;
       if (best) {
         if (inp) inp.value = "";
         A.act("hit", [best.m.id]);
@@ -1419,7 +1502,7 @@
       if (st.over) return;
       h.fire = (h.fire == null ? 1500 + Math.random() * 2000 : h.fire) - dt;
       if (h.fire > 0) return;
-      h.fire = 2400 + Math.random() * 2200;
+      h.fire = 2900 + Math.random() * 2300;
       const mine = bossCardsOf(st, h.ref);
       if (mine.length) {
         A.emit("word", [st.boss.id, mine[0], h.ref]);
@@ -1472,15 +1555,33 @@
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillStyle = "#f1ece0";
-      ctx.fillText(gx("wave", { n: Math.max(1, st.wave), total: WAVES.length }), 12, 12);
-      ctx.fillText(gx("score", { n: game.scores[A.myRef()] || 0 }), 12, 30);
-      // The shrine's lanterns.
-      ctx.fillText(gx("shrine"), 12, 50);
-      for (let i = 0; i < SIEGE_HP; i += 1) {
-        ctx.fillStyle = i < st.hp ? "#f59e0b" : "rgba(255,255,255,0.15)";
-        ctx.beginPath();
-        ctx.arc(18 + i * 13, 74, 4.5, 0, Math.PI * 2);
-        ctx.fill();
+      const wave = gx("wave", { n: Math.max(1, st.wave), total: WAVES.length });
+      const score = gx("score", { n: game.scores[A.myRef()] || 0 });
+      if (cw < 420) {
+        // Narrow (phones): one compact line, small lanterns under it, on a dark strip, so the
+        // courtyard's top rows (where spirits come in) stay in view.
+        ctx.fillStyle = "rgba(14,10,18,0.7)";
+        ctx.fillRect(0, 0, cw, 40);
+        ctx.fillStyle = "#f1ece0";
+        ctx.font = "600 12px " + FONT_UI;
+        ctx.fillText(wave + " · " + score, 10, 6);
+        for (let i = 0; i < SIEGE_HP; i += 1) {
+          ctx.fillStyle = i < st.hp ? "#f59e0b" : "rgba(255,255,255,0.15)";
+          ctx.beginPath();
+          ctx.arc(14 + i * 10, 30, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.fillText(wave, 12, 12);
+        ctx.fillText(score, 12, 30);
+        // The shrine's lanterns.
+        ctx.fillText(gx("shrine"), 12, 50);
+        for (let i = 0; i < SIEGE_HP; i += 1) {
+          ctx.fillStyle = i < st.hp ? "#f59e0b" : "rgba(255,255,255,0.15)";
+          ctx.beginPath();
+          ctx.arc(18 + i * 13, 74, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       if (st.boss) {
         const mine = bossCardsOf(st, A.myRef());
@@ -1489,9 +1590,9 @@
         ctx.textAlign = "center";
         const w = Math.min(cw - 20, ctx.measureText(msg).width + 30);
         ctx.fillStyle = "rgba(14,10,18,0.82)";
-        ctx.fillRect(cw / 2 - w / 2, by, w, 28);
+        ctx.fillRect(cw / 2 - w / 2, cw < 420 ? 44 : by, w, 28);
         ctx.fillStyle = "#fde68a";
-        ctx.fillText(msg, cw / 2, by + 6, cw - 30);
+        ctx.fillText(msg, cw / 2, (cw < 420 ? 44 : by) + 6, cw - 30);
       }
     }
   };
