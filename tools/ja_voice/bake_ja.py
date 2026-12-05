@@ -189,6 +189,16 @@ VV_TEXT = {
 }
 
 
+# School words VOICEVOX's text reader splits into two phrases with the wrong accent (なまえ read なま/え,
+# stressed on な: the user heard it as unnatural): the standard accent in VOICEVOX kana notation
+# (' after the accented mora; at the end = flat). Found by looking for a "/" in each word's reading.
+VV_KANA = {
+    "なまえ": "ナマエ'",          # flat (0)
+    "まど": "マ'ド",              # 1
+    "かいしゃいん": "カイシャ'イン",  # 3
+}
+
+
 # Reading check: VOICEVOX's kana notation (ソ'ファア, セ'ンセエ) against the reading we expect, as sounds:
 # accent marks and pauses dropped, ー and the long vowels of おう / えい written as the vowel they hold.
 VOWEL_OF = {}
@@ -229,6 +239,12 @@ def sounds(text, particles=False):
 def voicevox_word(style, word, sentence=False):
     """One school word (or a kanji example sentence) from VOICEVOX -> (float32 at cv.SR, its reading in
     kana notation). Stops when what it would say is not the reading the school shows."""
+    if word in VV_KANA:  # a lone word VOICEVOX splits in two (なま/え): its standard accent, in kana notation
+        q = _voicevox().create_audio_query_from_kana(VV_KANA[word], style)
+        q.speed_scale = WORD_VV_SPEED
+        q.pre_phoneme_length = 0.05
+        q.post_phoneme_length = 0.12
+        return _vv_wave(q, style), q.kana
     text = VV_TEXT.get(word) or re.sub(r"\[[^\]]+\]", "", word)  # 学生[がくせい] -> 学生
     # The school writes sentences with spaces between words for learners; VOICEVOX pauses at each space
     # (ちょっと / まって / ください: the user heard it as unnatural), so it reads them run together.
