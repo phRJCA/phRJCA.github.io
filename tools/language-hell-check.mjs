@@ -920,7 +920,7 @@ if (DATA_JA && DATA_JA.talks) {
       // Kanji Math: numbers in kanji; every sum right, its answer once among distinct choices.
       check(GAMES.kanjiNum(3) === "三" && GAMES.kanjiNum(10) === "十" && GAMES.kanjiNum(23) === "二十三" && GAMES.kanjiNum(105) === "百五" &&
         GAMES.kanjiNum(1000) === "千" && GAMES.kanjiNum(10000) === "一万" && GAMES.kanjiNum(12000) === "一万二千" && GAMES.kanjiNum(15) === "十五", "math: kanji numbers");
-      const nums = GAMES.mathNums(true);
+      const nums = GAMES.mathNums("every");
       check(nums.length === 102 && nums.includes(99) && nums.includes(10000), `math: ${nums.length} numbers with all`);
       const ops = { "+": 0, "-": 0, "×": 0 };
       for (let i = 0; i < 500; i += 1) {
@@ -933,7 +933,7 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(ops["+"] > 100 && ops["-"] > 80 && ops["×"] > 30, `math: ops ${JSON.stringify(ops)}`);
       // Odd One Out: three words of one kind and one of another; no other word is odd by kind.
-      const allW = GAMES.kanjiPool(true).map((e) => e[0]);
+      const allW = GAMES.kanjiPool("every").map((e) => e[0]);
       Object.values(GAMES.KANJI_KINDS).flat().forEach((w) => check(allW.includes(w), `odd: kind word ${w} not in the kanji list`));
       for (let i = 0; i < 300; i += 1) {
         const q = GAMES.oddQ(allW, "");
@@ -943,7 +943,7 @@ if (DATA_JA && DATA_JA.talks) {
         check(q.words.length === 4 && new Set(q.words).size === 4 && kinds.filter((k) => k === q.kind).length === 3 && GAMES.kindOf(q.odd) !== q.kind && q.words.includes(q.odd), `odd: ${q.words} (${kinds})`);
       }
       // Sentence Fill: the sentence holds the word; the answer once; no choice reads like it.
-      const rowsAll = GAMES.kanjiPool(true);
+      const rowsAll = GAMES.kanjiPool("every");
       for (let i = 0; i < 300; i += 1) {
         const q = GAMES.sentQ(rowsAll, "", 2 + (i % 2));
         check(!!q, "sentence: no question");
