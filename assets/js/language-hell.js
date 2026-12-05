@@ -5955,6 +5955,20 @@
     if (dx && dy) {
       arrowFlip = 1 - arrowFlip;
       opts = arrowFlip ? [[dx, 0], [0, dy]] : [[0, dy], [dx, 0]];
+      // In town, an arrow held down on a road or path: if only one of the two sides stays on
+      // that ground, take it, so a road running along the grid is followed instead of
+      // zig-zagging off it (the festival road west, say). Single taps still alternate, so a tap
+      // steps off the road; on open ground both sides match and steps alternate as before.
+      if (e.repeat && level.dlvl === 0 && level.kind[from.y]) {
+        const here = level.kind[from.y][from.x];
+        const same = function (o) {
+          const row = level.kind[from.y + o[1]];
+          return !!row && row[from.x + o[0]] === here && tileWalkable(from.x + o[0], from.y + o[1], false);
+        };
+        const a = same(opts[0]);
+        const b = same(opts[1]);
+        if (a !== b) opts = a ? [opts[0], opts[1]] : [opts[1], opts[0]];
+      }
     }
     let tx = from.x + opts[0][0];
     let ty = from.y + opts[0][1];
@@ -5984,11 +5998,18 @@
     }
     pendingTalk = null;
     path.push({ x: tx, y: ty });
+    arrowPath = path;
     hero.moving = true;
     return true;
   }
+  // The path the arrows queued (to stop it when they are let go; a click's path is another).
+  let arrowPath = null;
   window.addEventListener("keyup", function (e) {
-    if (ARROW_DIR[e.key]) arrowsHeld[e.key] = false;
+    if (!ARROW_DIR[e.key]) return;
+    arrowsHeld[e.key] = false;
+    // All arrows up: finish the step under way, drop the tiles queued ahead (no sliding on).
+    const any = Object.keys(arrowsHeld).some(function (k) { return arrowsHeld[k]; });
+    if (!any && path === arrowPath && path.length > 1) path = path.slice(0, 1);
   });
   window.addEventListener("blur", function () {
     Object.keys(arrowsHeld).forEach(function (k) { arrowsHeld[k] = false; });

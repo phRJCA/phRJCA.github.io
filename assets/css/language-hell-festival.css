@@ -1,10 +1,17 @@
 /* Language Hell: the Lantern Festival grounds (language-hell-festival.js). */
+/* The sheet fills the game's stage (and so the tab in Fill tab / full screen): the field
+   grows with the window instead of sitting in a small box. */
+#overlay-fest {
+  padding: 0.6rem;
+}
+
 .hell-fest.hell-sheet {
-  width: min(64rem, 100%);
+  width: 100%;
+  max-width: none;
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  height: min(100%, 48rem);
+  height: 100%;
   border-color: rgba(217, 68, 46, 0.45);
   box-shadow: 0 0 0 1px rgba(217, 68, 46, 0.15), 0 0 40px rgba(255, 170, 80, 0.12), var(--shadow);
 }
@@ -23,6 +30,8 @@
 
 .hell-fest-note {
   margin: 0;
+  /* Never squeezed under the canvas: the play area gives way instead. */
+  flex: 0 0 auto;
   min-height: 1.3em;
   font-size: 0.85rem;
   line-height: 1.4;
@@ -208,5 +217,26 @@
 @media (max-width: 560px) {
   .hell-fest.hell-sheet {
     padding: 0.8rem 0.7rem;
+  }
+}
+
+/* Narrow phones: a smaller note and a play area that may shrink further, so the how-to line,
+   the field and the buttons all fit the stage. */
+@media (max-width: 420px) {
+  #overlay-fest {
+    padding: 0.35rem;
+  }
+
+  .hell-fest-note {
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .hell-fest-play {
+    min-height: 10rem;
+  }
+
+  .hell-fest-stage {
+    min-height: 9rem;
   }
 }
