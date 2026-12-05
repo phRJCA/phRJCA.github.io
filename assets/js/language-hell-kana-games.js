@@ -168,6 +168,8 @@
   const srcOpts = { game: "rain", set: "kana", script: "hira", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana", party: "kana" };
   function K() { return src || window.LANGUAGE_HELL_KANA; }
   // The language of the items on cards, tiles and drops.
+  // The page's language (en / jp / kr), for hints written per language.
+  function hostLang() { return host && host.lang ? host.lang() : "en"; }
   function ulang() { return src ? src.lang || "en" : "ja"; }
   // The room module, when rooms are on (a relay address is set).
   function MP() {
@@ -351,29 +353,93 @@
       });
     });
   }
-  // The pool: [kanji, reading] for each kanji word known (or all), one word per reading.
-  function twinKanjiPool(all) {
-    const seen = {};
-    return kanjiPool(all).filter(function (e) {
-      if (seen[e[1]]) return false;
-      seen[e[1]] = 1;
-      return true;
-    }).map(function (e) { return [e[0], e[1]]; });
+  // Twin Trouble, kanji: single kanji that really look alike (土 / 士, 末 / 未, 日 / 目 / 田), as kana
+  // Twin Trouble does with シ / ツ. Each set holds a kanji the course teaches or shares one with a set
+  // that does; the others are common ones. A row: kanji, reading (okurigana in brackets), a word that uses it (in kana, so
+  // it gives nothing away), English, Korean. Readings differ within a set.
+  const KANJI_TWIN_ROWS = [
+    ["土", "つち", "どようび", "earth", "흙"], ["士", "し", "ぶし", "samurai", "선비"],
+    ["末", "すえ", "しゅうまつ", "end", "끝"], ["未", "み", "みらい", "not yet", "아직"],
+    ["日", "ひ", "まいにち", "sun, day", "해, 날"], ["目", "め", "めがね", "eye", "눈"],
+    ["田", "た", "たなか", "rice field", "논"], ["白", "しろ", "しろい", "white", "흰색"],
+    ["百", "ひゃく", "ひゃくえん", "hundred", "백"], ["自", "じ", "じぶん", "self", "스스로"],
+    ["人", "ひと", "にほんじん", "person", "사람"], ["入", "はい(る)", "いりぐち", "enter", "들어가다"],
+    ["八", "はち", "はちがつ", "eight", "여덟"],
+    ["大", "おお(きい)", "だいがく", "big", "크다"], ["犬", "いぬ", "こいぬ", "dog", "개"],
+    ["太", "ふと(い)", "たいよう", "thick", "굵다"], ["天", "てん", "てんき", "sky", "하늘"],
+    ["夫", "おっと", "ふうふ", "husband", "남편"],
+    ["午", "ご", "ごぜん", "noon", "낮"], ["牛", "うし", "ぎゅうにゅう", "cow", "소"],
+    ["千", "せん", "せんえん", "thousand", "천"], ["干", "ほ(す)", "ほしがき", "dry", "말리다"],
+    ["五", "ご", "ごがつ", "five", "다섯"], ["王", "おう", "おうさま", "king", "왕"], ["玉", "たま", "めだま", "ball", "구슬"],
+    ["主", "しゅ", "しゅじん", "master", "주인"],
+    ["木", "き", "もくようび", "tree", "나무"], ["本", "ほん", "にほん", "book", "책"],
+    ["休", "やす(む)", "やすみ", "rest", "쉬다"], ["体", "からだ", "たいいく", "body", "몸"],
+    ["力", "ちから", "ちからもち", "power", "힘"], ["刀", "かたな", "にほんとう", "sword", "칼"],
+    ["九", "きゅう", "きゅうじゅう", "nine", "아홉"], ["丸", "まる", "まるい", "round", "둥글다"],
+    ["時", "とき", "なんじ", "time", "때"], ["待", "ま(つ)", "まちあわせ", "wait", "기다리다"],
+    ["持", "も(つ)", "もちもの", "hold", "들다"],
+    ["学", "がく", "がっこう", "study", "배우다"], ["字", "じ", "かんじ", "letter", "글자"],
+    ["円", "えん", "ひゃくえん", "yen, circle", "엔, 원"], ["同", "おな(じ)", "どうじ", "same", "같다"],
+    ["万", "まん", "いちまん", "ten thousand", "만"], ["方", "ほう", "ほうこう", "direction", "방향"],
+    ["東", "ひがし", "ひがしぐち", "east", "동쪽"], ["車", "くるま", "でんしゃ", "car", "차"],
+    ["今", "いま", "いまから", "now", "지금"], ["令", "れい", "めいれい", "order", "명령"],
+    ["金", "きん", "きんようび", "gold, money", "금, 돈"], ["全", "ぜん", "ぜんぶ", "all", "전부"],
+    ["月", "つき", "げつようび", "moon, month", "달"], ["用", "よう", "ようじ", "use", "쓰다"],
+    ["毎", "まい", "まいにち", "every", "매"], ["海", "うみ", "うみべ", "sea", "바다"],
+    ["電", "でん", "でんしゃ", "electricity", "전기"], ["雷", "かみなり", "らいう", "thunder", "천둥"]
+  ];
+  // The sets: a choice's wrong ones come from the sets its kanji is in.
+  const KANJI_TWIN_SETS = ["土士", "木本末未", "日目田白", "白百", "目自", "人入八", "人大", "大犬太天夫", "午牛",
+    "千干", "五王", "王玉主", "本体休", "力刀九", "九丸", "時待持", "学字", "円同", "万方", "東車", "今令",
+    "金全", "月用", "毎海", "電雷"];
+  const KANJI_TWIN = {};
+  KANJI_TWIN_ROWS.forEach(function (r) { KANJI_TWIN[r[0]] = r; });
+  // A kanji's look-alikes: the others in its sets.
+  function kanjiTwinsOf(u) {
+    const out = [];
+    KANJI_TWIN_SETS.forEach(function (set) {
+      if (set.indexOf(u) < 0) return;
+      Array.from(set).forEach(function (c) { if (c !== u && out.indexOf(c) < 0) out.push(c); });
+    });
+    return out;
   }
+  // The pool: rows of every set (all), or of the sets with a kanji from a word learned or met.
+  function twinKanjiPool(all) {
+    let sets = KANJI_TWIN_SETS;
+    if (!all) {
+      const met = {};
+      kanjiPool(false).forEach(function (e) { Array.from(e[0]).forEach(function (c) { met[c] = 1; }); });
+      // The sets with a kanji met, and the sets that share a kanji with those (人 brings 人大, then
+      // 大犬太天夫).
+      const hit = sets.filter(function (set) { return Array.from(set).some(function (c) { return met[c]; }); });
+      const near = {};
+      hit.forEach(function (set) { Array.from(set).forEach(function (c) { near[c] = 1; }); });
+      sets = sets.filter(function (set) { return Array.from(set).some(function (c) { return near[c]; }); });
+    }
+    const out = [];
+    sets.forEach(function (set) {
+      Array.from(set).forEach(function (c) { if (out.indexOf(c) < 0) out.push(c); });
+    });
+    return out.map(function (c) { return KANJI_TWIN[c]; });
+  }
+  // The choices: u and n - 1 of its look-alikes (fewer when it has fewer), never the same reading.
   function twinKanjiChoices(u, list, n, rnd) {
     rnd = rnd || Math.random;
-    const read = {};
-    list.forEach(function (e) { read[e[0]] = e[1]; });
-    const words = list.map(function (e) { return e[0]; });
-    const out = [u];
-    const ok = function (c) { return out.indexOf(c) < 0 && read[c] !== read[u]; };
-    const add = function (cands) {
-      shuffle(cands.filter(ok), rnd).forEach(function (c) { if (out.length < n && ok(c)) out.push(c); });
-    };
-    add(words.filter(function (c) { return kanjiShare(u, c); }));
-    add(words.filter(function (c) { return kanjiLookAlike(u, c); }));
-    add(words);
-    return shuffle(out, rnd);
+    const r = KANJI_TWIN[u] ? KANJI_TWIN[u][1] : "";
+    const near = shuffle(kanjiTwinsOf(u).filter(function (c) { return KANJI_TWIN[c] && KANJI_TWIN[c][1] !== r; }), rnd);
+    return shuffle([u].concat(near.slice(0, n - 1)), rnd);
+  }
+  // The next kanji: any in the pool but the last one.
+  function twinKanjiNext(list, last, rnd) {
+    rnd = rnd || Math.random;
+    const ks = list.map(function (e) { return e[0]; }).filter(function (c) { return c !== last || list.length < 2; });
+    return ks[Math.floor(rnd() * ks.length)] || null;
+  }
+  // The hint under a reading: the meaning in the UI's language (Japanese: none) and a word using it.
+  function twinKanjiHint(u, lang) {
+    const r = KANJI_TWIN[u];
+    if (!r) return "";
+    return lang === "jp" ? r[2] : (lang === "kr" ? r[4] : r[3]) + " · " + r[2];
   }
   // The next word: ones with a sharer or look-alike in the pool come up three times as often.
   function twinKanjiPick(list, last, rnd) {
@@ -1534,7 +1600,7 @@
     const min = kanjiNeed(id);
     const few = !kanjiReady(id, opts.all);
     pane.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t("kgKanjiFew", { n: min }) :
-      t(id === "pairs" ? "kgPairsPool" : id === "math" ? "kgMathPool" : "kgTwinsKanjiPool", { n: n })));
+      t(id === "pairs" ? "kgPairsPool" : id === "math" ? "kgMathPool" : id === "twins" ? "kgTwinsLookPool" : "kgTwinsKanjiPool", { n: n })));
     const b = best(bestId(id, true));
     if (b) pane.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t(inRoom() ? "kgMpStartAll" : "kgStart"), play);
@@ -2073,7 +2139,7 @@
 
   // The question: "Which kana is ki?", or for a kanji word "Which kanji is しごと?".
   function twinAsk(g) {
-    return g.kanji ? t("kgTwinsAskKanji", { r: g.read[g.q.u] }) : t("kgTwinsAsk", { r: K().romajiOf(g.q.u) });
+    return g.kanji ? t("kgTwinsAskKanji", { r: g.read[g.q.u] + " (" + twinKanjiHint(g.q.u, hostLang()) + ")" }) : t("kgTwinsAsk", { r: K().romajiOf(g.q.u) });
   }
   // What a choice reads: its romaji, or a kanji word's reading.
   function twinReading(g, c) { return g.kanji ? g.read[c] || "" : K().romajiOf(c); }
@@ -2085,12 +2151,17 @@
   function nextQ() {
     const g = game;
     if (!g || g.ended) return;
-    const u = g.kanji ? twinKanjiPick(g.pool, g.last) : twinPick(g.pool, g.last);
+    const u = g.kanji ? twinKanjiNext(g.pool, g.last) : twinPick(g.pool, g.last);
     g.last = u;
     const n = twinCount(g.streak);
     g.q = { u: u, choices: g.kanji ? twinKanjiChoices(u, g.pool, n) : twinChoices(u, g.pool, n), t0: now(), limit: g.kanji ? twinKanjiMs(g.streak) : twinMs(g.streak) };
     g.lock = false;
     els.ask.textContent = g.ear ? "🔊" : g.kanji ? g.read[u] : K().romajiOf(u);
+    // Kanji: the meaning and a word that uses it under the reading, so は(る) / ほ(す) is one kanji.
+    if (g.kanji) {
+      const hintEl = el("span", "hell-kg-ask-hint", twinKanjiHint(u, hostLang()));
+      els.ask.appendChild(hintEl);
+    }
     els.ask.classList.toggle("is-ear", g.ear);
     els.ask.classList.toggle("is-reading", g.kanji);
     els.ask.tabIndex = g.ear ? 0 : -1;
@@ -2098,9 +2169,6 @@
     els.choices.innerHTML = "";
     els.choices.classList.toggle("is-three", g.q.choices.length > 2);
     // Kanji words take smaller type by their length (会社員 in a third of 320 px).
-    const longest = Math.max.apply(null, g.q.choices.map(function (c) { return c.length; }));
-    els.choices.classList.toggle("is-word", g.kanji && longest === 2);
-    els.choices.classList.toggle("is-word3", g.kanji && longest > 2);
     const jp = host && host.lang && host.lang() === "jp";
     const tap = touch();
     g.q.choices.forEach(function (c, i) {
@@ -2151,7 +2219,7 @@
       g.score += (g.kanji ? TWIN_KANJI_PTS : TWIN_PTS) * mult(g.streak);
       g.caught[q.u] = 1;
       btns[i].classList.add("is-right");
-      if (host && host.playUrl && !g.ear && !(host.muted && host.muted())) host.playUrl(g.kanji ? K().wordSoundUrl(q.u) : K().soundUrl(q.u));
+      if (host && host.playUrl && !g.ear && !g.kanji && !(host.muted && host.muted())) host.playUrl(K().soundUrl(q.u));
       else if (host && host.sfx) host.sfx("right");
       g.timer = setTimeout(nextQ, 260);
     } else {
@@ -5134,6 +5202,11 @@
     twinKanjiMs: twinKanjiMs,
     twinKanjiPool: twinKanjiPool,
     twinKanjiChoices: twinKanjiChoices,
+    twinKanjiNext: twinKanjiNext,
+    twinKanjiHint: twinKanjiHint,
+    kanjiTwinsOf: kanjiTwinsOf,
+    KANJI_TWIN_ROWS: KANJI_TWIN_ROWS,
+    KANJI_TWIN_SETS: KANJI_TWIN_SETS,
     twinKanjiPick: twinKanjiPick,
     kanjiShare: kanjiShare,
     kanjiLookAlike: kanjiLookAlike,
