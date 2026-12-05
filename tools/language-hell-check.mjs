@@ -713,14 +713,15 @@ if (DATA_JA && DATA_JA.talks) {
     // Kanji modes: nothing known without a hero; with all, every kanji word pairs with its reading, boards
     // never show two cards that read the same, and Tile Scramble builds each reading from its own tiles.
     const kl = KANA.kanjiList();
-    check(GAMES.kanjiPool(false).length === 0 && GAMES.kanjiPool(true).length === kl.length && kl.length >= 30, `kanji games: pool ${GAMES.kanjiPool(true).length} of ${kl.length} kanji words`);
-    const kp = GAMES.pairsPool("kanji", "", true);
+    // Kanji pools: "every" is the whole list; true (the kana box) no longer opens the kanji, the set picker does.
+    check(GAMES.kanjiPool(false).length === 0 && GAMES.kanjiPool("every").length === kl.length && kl.length >= 30, `kanji games: pool ${GAMES.kanjiPool("every").length} of ${kl.length} kanji words`);
+    const kp = GAMES.pairsPool("kanji", "", "every");
     check(kp.every((p) => KANA.kanjiList().some((e) => e[0] === p.a && e[1] === p.b)), "pair up kanji: a pair is not a kanji word and its reading");
     for (let i = 0; i < 200; i += 1) {
       const faces = GAMES.pairsDeal(kp, 6).map((c) => c.face);
       check(faces.length === 12 && new Set(faces).size === 12, `pair up kanji: a board is not 6 pairs of different cards (${faces.join(" ")})`);
     }
-    const kt = GAMES.tilesPool("", true, "kanji");
+    const kt = GAMES.tilesPool("", "every", "kanji");
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
     // Party: every game when all kana are in; none without a hero; medals by score per round.
@@ -874,14 +875,14 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
     // The kanji-word party: every kanji mode with everything ticked, none without a hero.
-    check(JSON.stringify(GAMES.partyGames("", true, true)) === JSON.stringify(GAMES.KANJI_GAMES), `party kanji: games ${GAMES.partyGames("", true, true).join(",")}`);
+    check(JSON.stringify(GAMES.partyGames("", "every", true)) === JSON.stringify(GAMES.KANJI_GAMES), `party kanji: games ${GAMES.partyGames("", "every", true).join(",")}`);
     check(GAMES.KANJI_GAMES.every((id) => GAMES.GAMES.indexOf(id) >= 0 && GAMES.ROOM_GAMES.indexOf(id) >= 0), "kanji games: each is a game the rooms know");
     check(GAMES.bestId("rain", true) === "rainKanji" && GAMES.bestId("rain", false) === "rain" && GAMES.bestId("chain", true) === "chain", "kanji games: own bests");
     {
       // Kanji modes: words one per reading; True or False readings (a false one is never the word's own);
       // Pop decoys never the target's reading; the gap's choices hold the answer once, no choice spells
       // another word of the list; Rain judges a reading typed in romaji.
-      const kw = GAMES.kanjiWords(true);
+      const kw = GAMES.kanjiWords("every");
       check(new Set(kw.map((e) => e[1])).size === kw.length, "kanji words: two read the same");
       const reads = {};
       kw.forEach((e) => { reads[e[0]] = e[4] && e[4].length ? e[4] : [e[1]]; });
@@ -898,9 +899,9 @@ if (DATA_JA && DATA_JA.talks) {
         const d = GAMES.popKanji(tg, words);
         check(d === tg || kw.find((e) => e[0] === d)[1] !== kw.find((e) => e[0] === tg)[1], `pop kanji: ${d} reads like ${tg}`);
       }
-      const gw = GAMES.kanjiGapWords(true);
+      const gw = GAMES.kanjiGapWords("every");
       check(gw.length >= 10, `gap kanji: only ${gw.length} words`);
-      const spelled = new Set(GAMES.kanjiPool(true).map((e) => e[0]));
+      const spelled = new Set(GAMES.kanjiPool("every").map((e) => e[0]));
       for (let i = 0; i < 300; i += 1) {
         const q = GAMES.gapQK(gw, "", 2 + (i % 2));
         check(!!q, "gap kanji: no question");
@@ -909,7 +910,7 @@ if (DATA_JA && DATA_JA.talks) {
         check(cs[q.i] === q.u && q.choices.filter((c) => c === q.u).length === 1 && new Set(q.choices).size === q.choices.length && q.choices.length === 2 + (i % 2), `gap kanji: bad choices ${q.w[0]} ${q.choices}`);
         q.choices.filter((c) => c !== q.u).forEach((c) => { const c2 = cs.slice(); c2[q.i] = c; check(!spelled.has(c2.join("")), `gap kanji: ${c2.join("")} is a word too`); });
       }
-      const fw = GAMES.kanjiFlashWords(true);
+      const fw = GAMES.kanjiFlashWords("every");
       for (let i = 0; i < 100; i += 1) {
         const q = GAMES.flashQ(fw, "", 3);
         check(!!q && q.choices.indexOf(q.w) >= 0 && new Set(q.choices.map((c) => c[1])).size === 3, "flash kanji: choices");
@@ -917,7 +918,7 @@ if (DATA_JA && DATA_JA.talks) {
       check(GAMES.judgeReading(["やま"], "yama") === "done" && GAMES.judgeReading(["やま"], "ya") === "part" && GAMES.judgeReading(["やま"], "yu") === "" &&
         GAMES.judgeReading(["なに", "なん"], "nan") !== "" && GAMES.judgeReading(["にじゅうよっか"], "nijuuyokka") === "done", "rain kanji: readings judged");
       for (const id of GAMES.KANJI_GAMES) {
-        check(GAMES.kanjiReady(id, true), `kanji ${id}: not ready with everything ticked`);
+        check(GAMES.kanjiReady(id, "every"), `kanji ${id}: not ready with everything ticked`);
         check(!GAMES.kanjiReady(id, false), `kanji ${id}: ready without a hero`);
       }
     }
@@ -925,7 +926,7 @@ if (DATA_JA && DATA_JA.talks) {
     // Twin Trouble, kanji words: one word per reading; each question holds its answer, n distinct
     // words, none reading the same; a word that shares a kanji with another known word gets one as
     // its first wrong choice (会社 / 会社員); nothing without a hero.
-    const tk = GAMES.twinKanjiPool(true);
+    const tk = GAMES.twinKanjiPool("every");
     check(tk.length >= GAMES.TWIN_KANJI_MIN, `twin kanji: only ${tk.length} words with all`);
     check(new Set(tk.map((e) => e[1])).size === tk.length, "twin kanji: two words in the pool read the same");
     check(GAMES.twinKanjiPool(false).length === 0, "twin kanji: unlearned words in the learned-only pool");

@@ -5834,3 +5834,41 @@ html.hell-kana-page body {
 .hell-kg-live .hell-kg-room-note {
   font-size: 0.78rem;
 }
+
+/* Kanji words for the games: Learned, All sets and a box per set, as chips that wrap. */
+.hell-kg-ksets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 0.45rem;
+  max-width: 30rem;
+  margin: 0;
+  padding: 0.5rem 0.6rem 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.hell-kg-ksets legend {
+  padding: 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.hell-kg-ksets .hell-kg-all {
+  padding: 0.2rem 0.55rem 0.2rem 0.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.hell-kg-ksets .hell-kg-all:has(input:checked) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hell-kg-ksets .hell-kg-cb-klearned,
+.hell-kg-ksets .hell-kg-cb-kall {
+  font-weight: 600;
+}

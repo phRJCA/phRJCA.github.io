@@ -128,7 +128,7 @@
   let els = null;
   // set: the menu's Kana / Kanji filter; it sets twins, words, mode and party to match (party is the
   // one the room relay passes on, so kanjiOn() reads that).
-  let opts = { game: "rain", set: "kana", script: "", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana", party: "kana" };
+  let opts = { game: "rain", set: "kana", script: "", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana", party: "kana", kLearned: true, kSets: [] };
   let game = null;
   let raf = 0;
   let result = null;
@@ -156,7 +156,7 @@
   let kanaHost = null;
   let kanaRoot = null;
   const kanaOpts = opts;
-  const srcOpts = { game: "rain", set: "kana", script: "hira", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana", party: "kana" };
+  const srcOpts = { game: "rain", set: "kana", script: "hira", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana", party: "kana", kLearned: true, kSets: [] };
   function K() { return src || window.LANGUAGE_HELL_KANA; }
   // The language of the items on cards, tiles and drops.
   function ulang() { return src ? src.lang || "en" : "ja"; }
@@ -412,11 +412,23 @@
   // [hiragana, katakana] where both are in the pool ("kata" mode). Each pair: { key, a, b, units }.
   // Kanji words (KANA.kanjiList rows: [word, reading, en, kr, readings, examples]) learned at the
   // school or met in the dungeon (hero.kanji["仕事[しごと]"] with met or a right answer); all: every one.
+  // The games' kanji words: the learned ones (opts.kLearned, on by default) and every word of the
+  // sets ticked in the picker (opts.kSets: indices into KANA.kanjiSets(), e.g. 0 = Numbers 1-5).
+  // kanjiPool(EVERY) is the whole list. `all` (the kana "include not learned" box) does not apply.
+  const EVERY = "every";
+  function kanjiSetList() {
+    const kana = K();
+    return kana && kana.kanjiSets ? kana.kanjiSets() : [];
+  }
   function kanjiPool(all) {
     const kana = K();
     if (!kana || !kana.kanjiList) return [];
     const list = kana.kanjiList();
-    if (all) return list;
+    if (all === EVERY) return list;
+    const ticked = {};
+    const sets = kanjiSetList();
+    (opts.kSets || []).forEach(function (i) { (sets[i] || []).forEach(function (w) { ticked[w] = 1; }); });
+    if (!opts.kLearned) return list.filter(function (e) { return ticked[e[0]]; });
     const learned = kana.knownKanji ? kana.knownKanji() : [];
     const h = host && host.hero ? host.hero() : null;
     const met = {};
@@ -426,7 +438,28 @@
         if (r && (r.met || r.ok > 0)) met[k.split("[")[0]] = 1;
       });
     }
-    return list.filter(function (e) { return learned.indexOf(e[0]) >= 0 || met[e[0]]; });
+    return list.filter(function (e) { return ticked[e[0]] || learned.indexOf(e[0]) >= 0 || met[e[0]]; });
+  }
+  // Which kanji words the games use: Learned, All sets, then a box per set (Numbers 1-5, ...).
+  function kanjiPicker() {
+    const sets = kanjiSetList();
+    const box = el("fieldset", "hell-kg-ksets");
+    box.appendChild(el("legend", "", t("kgKanjiFrom")));
+    const on = opts.kSets || [];
+    box.appendChild(checkbox("hell-kg-cb-klearned", t("kgKanjiLearned"), opts.kLearned, false, function (v) { opts.kLearned = v; }));
+    const every = sets.length > 0 && sets.every(function (ws, i) { return on.indexOf(i) >= 0; });
+    box.appendChild(checkbox("hell-kg-cb-kall", t("kgKanjiAllSets"), every, false, function (v) {
+      opts.kSets = v ? sets.map(function (ws, i) { return i; }) : [];
+    }));
+    sets.forEach(function (ws, i) {
+      const name = t("kanjiSet" + i);
+      box.appendChild(checkbox("hell-kg-cb-k" + i, name === "kanjiSet" + i ? ws.slice(0, 3).join(" ") : name, on.indexOf(i) >= 0, false, function (v) {
+        const next = (opts.kSets || []).filter(function (j) { return j !== i; });
+        if (v) next.push(i);
+        opts.kSets = next.sort(function (a, b) { return a - b; });
+      }));
+    });
+    return box;
   }
   // --- Kanji modes ---------------------------------------------------------------
   // The Kanji filter is on (in a party: the party's kind).
@@ -451,7 +484,7 @@
   // Every kanji of the school's list (the gap's fillers) and every word it spells.
   function kanjiAlphabet() {
     const out = [];
-    kanjiPool(true).forEach(function (e) { Array.from(e[0]).forEach(function (c) { if (HAN.test(c) && out.indexOf(c) < 0) out.push(c); }); });
+    kanjiPool(EVERY).forEach(function (e) { Array.from(e[0]).forEach(function (c) { if (HAN.test(c) && out.indexOf(c) < 0) out.push(c); }); });
     return out;
   }
   // How many items a kanji game has, how many it needs, and whether it can start.
@@ -508,7 +541,7 @@
     rnd = rnd || Math.random;
     const abc = kanjiAlphabet();
     const spelled = {};
-    kanjiPool(true).forEach(function (e) { spelled[e[0]] = 1; });
+    kanjiPool(EVERY).forEach(function (e) { spelled[e[0]] = 1; });
     const near = [];
     words.forEach(function (w) { Array.from(w[0]).forEach(function (c) { if (near.indexOf(c) < 0) near.push(c); }); });
     const order = shuffle(words.filter(function (w) { return w[0] !== last || words.length < 2; }), rnd);
@@ -1363,7 +1396,7 @@
   // A kanji game's window: include every kanji, how many words are in play, best, Start.
   function renderKanjiOptions(pane) {
     const id = opts.game;
-    pane.appendChild(checkbox("hell-kg-cb-all", t("kgAllKanji"), opts.all, false, function (v) { opts.all = v; }));
+    pane.appendChild(kanjiPicker());
     const n = kanjiCount(id, opts.all);
     const min = kanjiNeed(id);
     const few = !kanjiReady(id, opts.all);
@@ -4079,7 +4112,7 @@
     // Kana or kanji words, as the menu's filter says.
     const kanji = opts.party === "kanji";
     if (!kanji && !src) box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
-    if (!src) box.appendChild(checkbox("hell-kg-cb-all", t(kanji ? "kgAllKanji" : "kgAll"), opts.all, false, function (v) { opts.all = v; }));
+    if (!src) box.appendChild(kanji ? kanjiPicker() : checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
     const list = partyGames(opts.script, opts.all, kanji);
     const few = list.length < 2;
     box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t(kanji ? "kgPartyFewKanji" : "kgPartyFew") : t("kgPartyPool", { n: list.length })));
@@ -4303,6 +4336,7 @@
     if (!poolOk()) {
       // Too few kana learned for the host's game: this player gets every kana for it.
       opts.all = true;
+      if (opts.party === "kanji") opts.kSets = kanjiSetList().map(function (ws, i) { return i; });
       roomNote = "kgMpAllOn";
     }
     const c = { game: m.game, n: 3, timer: 0 };
