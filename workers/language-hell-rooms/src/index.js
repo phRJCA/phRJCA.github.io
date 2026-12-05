@@ -3,12 +3,12 @@
 // (host=1 opens a new room; without it the room must already exist). The server only keeps the
 // roster and relays a few small messages; every player runs the game in their own browser.
 //
-// Client -> server: { t: "pick", game }        host: the game picked in the menu (shown to the others)
+// Client -> server: { t: "pick", game, set }   host: the game picked in the menu and its kind ("kana" or "kanji"), shown to the others
 //                   { t: "start", game, opts, order } host: everyone starts this game now
 //                   { t: "lobby" }              host: everyone back to the room's menu
 //                   { t: "score", n }           my live score
 //                   { t: "done", n }            my final score
-// Server -> client: { t: "roster", you, host, game, players: [{ id, name, n, done }] }
+// Server -> client: { t: "roster", you, host, game, set, players: [{ id, name, n, done }] }
 //                   { t: "start", game, opts, order, at } / { t: "lobby" }
 //                   { t: "score", id, n } / { t: "done", id, n }
 //                   { t: "error", code }        then the socket closes: "full", "taken", "missing", "bad"
@@ -117,8 +117,9 @@ export class Room {
     const list = this.players();
     const host = this.hostId(list);
     const game = (await this.state.storage.get("game")) || "rain";
+    const set = (await this.state.storage.get("set")) || "kana";
     const players = list.sort((a, b) => a.p.joined - b.p.joined).map((x) => ({ id: x.p.id, name: x.p.name, n: x.p.n | 0, done: !!x.p.done }));
-    list.forEach((x) => this.send(x.ws, { t: "roster", you: x.p.id, host, game, players }));
+    list.forEach((x) => this.send(x.ws, { t: "roster", you: x.p.id, host, game, set, players }));
   }
 
   async fetch(req) {
@@ -139,7 +140,10 @@ export class Room {
       server.close(4000, err);
       return new Response(null, { status: 101, webSocket: client });
     }
-    if (wantsHost) await this.state.storage.put("game", "rain");
+    if (wantsHost) {
+      await this.state.storage.put("game", "rain");
+      await this.state.storage.put("set", "kana");
+    }
     if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + SWEEP_MS);
     this.state.acceptWebSocket(server);
     server.serializeAttachment({ id: crypto.randomUUID().slice(0, 8), name: cleanName(url.searchParams.get("name")), joined: Date.now(), n: 0, done: false });
@@ -166,9 +170,11 @@ export class Room {
     if (!isHost) return;
     if (m.t === "pick" && GAMES.indexOf(m.game) >= 0) {
       await this.state.storage.put("game", m.game);
+      if (m.set === "kana" || m.set === "kanji") await this.state.storage.put("set", m.set);
       await this.roster();
     } else if (m.t === "start" && GAMES.indexOf(m.game) >= 0) {
       await this.state.storage.put("game", m.game);
+      await this.state.storage.put("set", cleanOpts(m.opts).party);
       this.players().forEach((x) => { x.p.n = 0; x.p.done = false; x.ws.serializeAttachment(x.p); });
       await this.roster();
       this.broadcast({ t: "start", game: m.game, opts: cleanOpts(m.opts), order: cleanOrder(m.order), at: Date.now() });

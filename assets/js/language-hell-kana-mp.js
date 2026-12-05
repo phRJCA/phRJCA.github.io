@@ -128,6 +128,8 @@
         room.you = m.you;
         room.host = m.host;
         room.game = m.game;
+        // The picked game's kind (an older relay sends none).
+        room.set = m.set === "kana" || m.set === "kanji" ? m.set : "";
         room.players = Array.isArray(m.players) ? m.players : [];
         if (back) {
           rejoins = 0;
@@ -271,7 +273,7 @@
     room: function () { return room; },
     error: function () { return error; },
     clearError: function () { error = ""; },
-    pick: function (game) { if (isHost()) send({ t: "pick", game: game }); },
+    pick: function (game, set) { if (isHost()) send({ t: "pick", game: game, set: set === "kanji" ? "kanji" : "kana" }); },
     start: function (game, opts, order) { if (isHost()) send({ t: "start", game: game, opts: opts, order: order || [] }); },
     lobby: function () { if (isHost()) send({ t: "lobby" }); },
     score: score,

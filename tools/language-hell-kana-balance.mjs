@@ -75,8 +75,8 @@ function rain(b, ms) {
   while (t < ms && lives > 0) {
     nextSpawn -= dt;
     if (nextSpawn <= 0 && drops.length < T.MAX_ON) {
-      drops.push({ u: pick(b.known), y: 0, speed: 1 / G.fallMs(streak) });
-      nextSpawn = G.spawnMs(streak);
+      drops.push({ u: pick(b.known), y: 0, speed: 1 / (G.fallMs(streak) * (b.kmode ? T.RAIN_KANJI_SLOW : 1)) });
+      nextSpawn = G.spawnMs(streak) * (b.kmode ? T.RAIN_KANJI_SLOW : 1);
     }
     for (const d of drops.slice()) {
       d.y += dt * d.speed;
@@ -84,13 +84,13 @@ function rain(b, ms) {
     }
     if (!aim && drops.length && t >= busy) {
       aim = drops.reduce((a, d) => (d.y > a.y ? d : a));
-      let need = jit(b.read) + K.romajiOf(aim.u).length * jit(b.key);
+      let need = jit(b.read) + (b.romaji ? b.romaji(aim.u) : K.romajiOf(aim.u)).length * jit(b.key);
       if (Math.random() < b.err) { streak = 0; need += 500; }
       busy = t + need;
     }
     if (aim && t >= busy) {
       drops = drops.filter((x) => x !== aim); aim = null;
-      streak += 1; right += 1; score += T.RAIN_PTS * mult(streak);
+      streak += 1; right += 1; score += (b.kmode ? T.RAIN_KANJI_PTS : T.RAIN_PTS) * mult(streak);
       if (!drops.length) nextSpawn = Math.min(nextSpawn, 300);
     }
     t += dt;
@@ -230,11 +230,11 @@ function sort(b, ms) {
 function truth(b, ms) {
   let t = 0, end = ms, streak = 0, score = 0, right = 0;
   while (t < end) {
-    const limit = G.truthMs(streak);
+    const limit = G.truthMs(streak) + (b.kmode ? T.TRUTH_KANJI_EXTRA : 0);
     const take = jit(b.truth);
     if (take <= limit && Math.random() > b.truthErr) {
       t += take; if (t >= end) break;
-      streak += 1; right += 1; score += T.TRUTH_PTS * mult(streak); t += 260;
+      streak += 1; right += 1; score += (b.kmode ? T.TRUTH_KANJI_PTS : T.TRUTH_PTS) * mult(streak); t += 260;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
       streak = 0; end -= T.TWIN_PENALTY; t += 1300;
@@ -288,7 +288,7 @@ function pop(b, ms) {
       const tg = holes.find((h) => h.target && t >= h.at);
       if (tg) {
         holes = holes.filter((h) => h !== tg);
-        streak += 1; right += 1; hits += 1; score += T.POP_PTS * mult(streak); busy = t + 120;
+        streak += 1; right += 1; hits += 1; score += (b.kmode ? T.POP_KANJI_PTS : T.POP_PTS) * mult(streak); busy = t + 120;
         if (hits % T.POP_SWITCH === 0) { holes = []; t += 350; nextAt = t + 400; }
       } else if (decoy) {
         holes = holes.filter((h) => h !== decoy);
@@ -308,7 +308,7 @@ function gap(b, ms) {
     const take = jit(b.gap) * (n > 2 ? 1.15 : 1);
     if (take <= limit && Math.random() > b.gapErr * (n > 2 ? 1.4 : 1)) {
       t += take; if (t >= end) break;
-      streak += 1; right += 1; score += T.GAP_PTS * mult(streak); t += 550;
+      streak += 1; right += 1; score += (b.kmode ? T.GAP_KANJI_PTS : T.GAP_PTS) * mult(streak); t += 550;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
       streak = 0; end -= T.TWIN_PENALTY; t += 1600;
@@ -348,7 +348,7 @@ function flash(b, ms) {
     const err = b.flashErr * (n > 2 ? 1.3 : 1) * (take > G.flashShowMs(streak) ? 1.8 : 1);
     if (take <= limit && Math.random() > err) {
       t += take; if (t >= end) break;
-      streak += 1; right += 1; score += T.FLASH_PTS * mult(streak); t += 500;
+      streak += 1; right += 1; score += (b.kmode ? T.FLASH_KANJI_PTS : T.FLASH_PTS) * mult(streak); t += 500;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
       streak = 0; end -= T.TWIN_PENALTY; t += 1700;
@@ -384,6 +384,26 @@ for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("", true, "kanji").filter((w) => b.kanji.includes(w[3]));
   const games = { twins: (ms) => twins(b, ms, true), pairs: (ms) => pairs(b, ms, true) };
   if (words.length >= 3) games.tiles = (ms) => tiles(b, ms, words, true);
+  // The other kanji modes: the kana bot's timings, slower (a kanji word takes longer to read) and
+  // with more mistakes; Rain types the word's reading.
+  const slow = { beginner: 1.35, average: 1.25, fast: 1.15 }[name] || 1.25;
+  const kw = G.kanjiWords(true).filter((e) => b.kanji.includes(e[0]));
+  const readOf = {};
+  kw.forEach((e) => { readOf[e[0]] = K.wordRomaji(e[1]); });
+  const kb = Object.assign({}, b, {
+    kmode: true, known: kw.map((e) => e[0]), romaji: (u) => readOf[u], read: b.read * slow + b.kread,
+    truth: b.truth * slow, truthErr: b.truthErr * 1.3, bingo: b.bingo * slow, bingoErr: b.bingoErr * 1.3,
+    pop: b.pop * slow, popErr: b.popErr * 1.3, gap: b.gap * slow, gapErr: b.gapErr * 1.3, flash: b.flash * slow, flashErr: b.flashErr * 1.3
+  });
+  if (kw.length >= G.TWIN_KANJI_MIN) {
+    games.rain = (ms) => rain(kb, ms);
+    games.truth = (ms) => truth(kb, ms);
+    games.pop = (ms) => pop(kb, ms);
+  }
+  if (kw.length >= G.bingoMin()) games.bingo = (ms) => bingo(kb, ms);
+  const gw = G.kanjiGapWords(true).filter((w) => b.kanji.includes(w[0]));
+  if (gw.length >= G.TUNE.TILES_MIN) games.gap = (ms) => gap(kb, ms);
+  if (G.kanjiFlashWords(true).filter((w) => b.kanji.includes(w[0])).length >= G.TUNE.TILES_MIN) games.flash = (ms) => flash(kb, ms);
   sets.push([`kanji ${name}: ${b.kanji.length} words, ${words.length} tile words`, games]);
 }
 const only = process.env.ONLY || "";
