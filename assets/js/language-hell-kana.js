@@ -882,6 +882,7 @@
       if (known.length) return pickFrom(known.map(function (u) { return { u: u, w: 1 }; }), last);
       drill.review = false;
       drill.row = Math.max(0, frontier());
+      if (view === "review") view = ROWS[drill.row].script;
     }
     return nextFrom(ROWS[drill.row].units, last);
   }
@@ -892,6 +893,14 @@
     if (drill.kset == null || drill.kset >= 0 && setDone(drill.kset)) drill.kset = kanjiSet();
     if (drill.kset < 0) return open;
     return kanjiSets()[drill.kset].filter(function (w) { return open.indexOf(w) >= 0; });
+  }
+
+  // Same script for two kana; kanji (no kana unit) only with kanji.
+  function sameKind(a, b) {
+    const ua = UNIT[a];
+    const ub = UNIT[b];
+    if (!ua || !ub) return !ua && !ub;
+    return ROWS[ua.row].script === ROWS[ub.row].script;
   }
 
   // Pick from a set of units (a kana row, or the open kanji).
@@ -908,8 +917,10 @@
       if (!s || !s.s) return;
       list.push({ u: u, w: s.k ? (s.d <= n ? 1.2 : 0.4) : (s.b === 0 ? 4 : 2.5) });
     });
-    // Mix in up to three due ones from elsewhere (kana rows already learned, kanji).
-    dueList().filter(function (u) { return units.indexOf(u) < 0; }).slice(0, 3).forEach(function (u) {
+    // Mix in up to three due ones from elsewhere of the same kind: hiragana in the Hiragana tab,
+    // katakana in Katakana, kanji in Kanji (the user saw kanji turn up in the kana lessons; the
+    // Review tab is where everything due comes together).
+    dueList().filter(function (u) { return units.indexOf(u) < 0 && sameKind(u, units[0]); }).slice(0, 3).forEach(function (u) {
       list.push({ u: u, w: 1.2 });
     });
     return pickFrom(list, last);
@@ -1543,6 +1554,7 @@
       } else {
         drill.banner = t(intoExt ? "kanaExtOpen" : "kanaAllDone");
         drill.review = true;
+        view = "review";
       }
     } else if (drill.gain === "learned" && drill.kanji && drill.kset >= 0 && setDone(drill.kset)) {
       // A kanji set learned: say so and name the next one (the drill moves on to it).
@@ -1875,19 +1887,23 @@
     }
     els.tabs.forEach(function (b) {
       const k = b.getAttribute("data-kana-tab");
-      b.textContent = t({ hira: "kanaHira", kata: "kanaKata", words: "kanaWords", kanji: "kanjiTab", chart: "kanaChart", games: "kgTab" }[k]);
+      b.textContent = t({ hira: "kanaHira", kata: "kanaKata", words: "kanaWords", kanji: "kanjiTab", review: "kanaReviewTab", chart: "kanaChart", games: "kgTab" }[k]);
       b.setAttribute("aria-selected", k === view ? "true" : "false");
       b.tabIndex = k === view ? 0 : -1;
       if (k === view && els.panel) els.panel.setAttribute("aria-labelledby", b.id);
       b.classList.toggle("is-on", k === view);
       if (k === "words") b.classList.toggle("is-new", view !== "words" && openWords().length >= WORD_MIN && newWords().length > 0);
+      if (k === "review") {
+        b.classList.toggle("is-new", view !== "review" && p.due > 0);
+        b.hidden = p.learned === 0;
+      }
     });
     // Nothing due: the button practices what was learned last, so it says so ("Review (0)" read as dead).
     const testing = !!(drill && drill.test && !drill.test.end);
     // Already reviewing (or practicing) in the drill: "Review (16)" over a review in progress read as
     // a second, different thing to press. There it goes back to the lessons, or hides once every
     // kana is learned (the review is then all there is).
-    const inReview = !testing && !!(drill && drill.review && !drill.listen && !drill.trouble && (view === "hira" || view === "kata"));
+    const inReview = !testing && !!(drill && drill.review && !drill.listen && !drill.trouble && view === "review");
     // Trouble spots: the same "Back to lessons" as Listen's button (there "Practice" read as one more
     // drill to start, and only Escape or a tab left the practice).
     const inTrouble = !testing && !!(drill && drill.trouble);
@@ -1912,7 +1928,7 @@
     els.chart.hidden = !chart;
     if (els.games) els.games.hidden = !play;
     els.drill.hidden = chart || play;
-    els.rows.hidden = chart || play || view === "words" || view === "kanji" || !!(drill && (drill.test || drill.listen || drill.trouble));
+    els.rows.hidden = chart || play || view === "words" || view === "kanji" || view === "review" || !!(drill && (drill.test || drill.listen || drill.trouble));
     if (play) {
       if (els.test) els.test.hidden = true;
       if (games()) games().render();
@@ -2378,7 +2394,7 @@
     // Very first visit: one line on how the school works (cleared by the first answer).
     const fresh = !ALL.some(function (u) { const s = peek(u); return s && s.s; });
     drill = { row: Math.max(0, f), review: f < 0 || first, words: false, cur: null, banner: first ? t("kanaReviewFirst", { n: due }) : fresh ? t("kanaWelcome") : "", state: "ask" };
-    view = f < 0 ? "hira" : ROWS[f].script;
+    view = f < 0 || first ? "review" : ROWS[f].script;
     newPrompt();
     render();
     focusInput();
@@ -2609,6 +2625,16 @@
           if (games()) games().show();
           return;
         }
+        if (k === "review") {
+          // Review: everything due, kana and kanji together (the lesson tabs keep to their own kind).
+          if (!drill.review) drill.reviewed = 0;
+          drill.review = true;
+          drill.words = false;
+          drill.kanji = false;
+          drill.banner = dueList().length ? "" : t("kanaReviewNone");
+          newPrompt();
+          return;
+        }
         if (k === "words" || k === "kanji") {
           drill.words = k === "words";
           drill.kanji = k === "kanji";
@@ -2682,9 +2708,17 @@
         newPrompt();
         return;
       }
-      if (drill.review && !drill.listen && !drill.trouble && (view === "hira" || view === "kata") && frontier() >= 0) {
+      if (view === "review" && !drill.listen && !drill.trouble && frontier() >= 0) {
         // In a review: back to the lessons.
         toLessons();
+        return;
+      }
+      const rtab = els.tabs.filter(function (b) { return b.getAttribute("data-kana-tab") === "review"; })[0];
+      if (rtab && view !== "review") {
+        // Review (n) / Practice from another tab: the Review tab.
+        if (view === "games" && games()) games().stop();
+        rtab.click();
+        focusInput();
         return;
       }
       drill.test = null;
