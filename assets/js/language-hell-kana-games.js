@@ -2192,10 +2192,12 @@
     g.last = u;
     g.q = { u: u, side: g.rule.a.indexOf(u) >= 0 ? 0 : 1, t0: now(), limit: sortMs(g.streak) };
     g.lock = false;
-    els.card.className = "hell-kg-sort-card";
+    // Two or three characters (ぎゃ, ファ) get a smaller face so they fit the card (the user saw ぎゃ spill out).
+    els.card.className = "hell-kg-sort-card" + (u.length > 2 ? " is-three" : u.length === 2 ? " is-two" : "");
     els.left.classList.remove("is-show");
     els.right.classList.remove("is-show");
-    els.card.textContent = u;
+    els.card.textContent = "";
+    els.card.appendChild(el("span", "hell-kg-sort-face", u));
     els.note.textContent = "";
     els.say.textContent = t("kgSortAsk", { k: u });
     sortHud();

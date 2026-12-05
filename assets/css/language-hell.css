@@ -4424,6 +4424,22 @@
   font: 600 4.2rem/1 "Noto Sans JP", sans-serif;
 }
 
+/* The face scales with the card's own size (it changes with the screen), so ぎゃ fits like あ. */
+.hell-kg-sort-card.is-two > .hell-kg-sort-face {
+  font-size: 0.6em;
+  letter-spacing: -0.04em;
+}
+
+.hell-kg-sort-card.is-three > .hell-kg-sort-face {
+  font-size: 0.44em;
+  letter-spacing: -0.04em;
+}
+
+.hell-kana-games.is-en .hell-kg-sort-card > .hell-kg-sort-face {
+  font-size: inherit;
+  letter-spacing: normal;
+}
+
 .hell-kg-sort-card.is-go-left {
   animation: hell-kg-go-left 0.22s ease-in forwards;
 }
