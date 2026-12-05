@@ -1333,7 +1333,8 @@
     if (game) {
       game.t += dt;
       if (game.eng.tickAll) game.eng.tickAll(game, dt);
-      if (authority()) {
+      // Any of these can end the game (game is null after).
+      if (game && authority()) {
         if (game.eng.tick) game.eng.tick(game, dt);
         heroList().forEach(function (h) {
           if (h.bot && game && game.refs.indexOf(h.ref) >= 0 && game.eng.bot) game.eng.bot(game, h, dt);
