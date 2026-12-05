@@ -10523,6 +10523,7 @@
     }
     els.mapBtn.textContent = t("map");
     els.mapBtn.title = t("map") + " (Tab)";
+    renderFullBtns();
     if (els.typeBtn) {
       els.typeBtn.textContent = t("typeBtn");
       els.typeBtn.title = t("typeBtnTip");
@@ -11981,6 +11982,56 @@
   });
   window.addEventListener("resize", resize);
   window.addEventListener("rjca:langchange", applyStaticUi);
+
+  // Full screen for the whole game (⛶ in the HUD and on the title card): the stage fills the
+  // window, and the screen too through the Fullscreen API where the browser has one (iPhone
+  // Safari has none for a page element: filling the window is the best fit there). Esc stays the
+  // game's where the browser lets a page keep it (Keyboard Lock; holding Esc then leaves full
+  // screen); elsewhere the browser's first Esc leaves full screen, the next is the game's.
+  let fullApi = false;
+  function gameFull() {
+    return stage.classList.contains("is-full");
+  }
+  function setGameFull(on) {
+    if (on === gameFull()) return;
+    stage.classList.toggle("is-full", on);
+    document.documentElement.classList.toggle("hell-full-page", on);
+    if (on) {
+      if (stage.requestFullscreen && !document.fullscreenElement) {
+        stage.requestFullscreen({ navigationUI: "hide" }).then(function () {
+          fullApi = true;
+          if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(["Escape"]).catch(function () { /* not offered */ });
+        }).catch(function () { /* the window is enough */ });
+      }
+    } else {
+      if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+      const was = fullApi;
+      fullApi = false;
+      if (was && document.fullscreenElement === stage && document.exitFullscreen) document.exitFullscreen().catch(function () { /* ignore */ });
+    }
+    renderFullBtns();
+    window.requestAnimationFrame(resize);
+  }
+  function renderFullBtns() {
+    const on = gameFull();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hell-full]"), function (b) {
+      const label = t(on ? "fullScreenExit" : "fullScreen");
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      if (b.id === "btn-title-full") b.textContent = "⛶ " + label;
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-hell-full]"), function (b) {
+    b.addEventListener("click", function () { setGameFull(!gameFull()); });
+  });
+  // The browser's own way out (Esc, its button): leave the full window with it.
+  document.addEventListener("fullscreenchange", function () {
+    if (!document.fullscreenElement && fullApi) {
+      fullApi = false;
+      setGameFull(false);
+    } else window.requestAnimationFrame(resize);
+  });
 
   // Bring the whole stage on screen when play starts: on short laptop screens the
   // orbs and belt used to sit below the fold.

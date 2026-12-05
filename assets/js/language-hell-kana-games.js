@@ -851,10 +851,17 @@
     });
     return q;
   }
-  function gameCards(list, onPick) {
+  // Party (every game at random) has a box of its own: on top in the window, on the left when the
+  // school fills the screen; the games stay together in their grid. Arrow keys go Party, then the games.
+  function gameCards(games, onPick) {
+    const list = ["party"].concat(games);
+    const wrap = el("div", "hell-kg-pick");
+    wrap.setAttribute("role", "radiogroup");
+    wrap.setAttribute("aria-label", t("kgPick"));
+    const solo = el("div", "hell-kg-party-slot");
     const grid = el("div", "hell-kg-cards");
-    grid.setAttribute("role", "radiogroup");
-    grid.setAttribute("aria-label", t("kgPick"));
+    wrap.appendChild(solo);
+    wrap.appendChild(grid);
     list.forEach(function (id, i) {
       const card = el("div", "hell-kg-card" + (opts.game === id ? " is-on" : ""));
       const pick = button("hell-kg-card-pick", "", function () {
@@ -883,9 +890,9 @@
       });
       card.appendChild(pick);
       card.appendChild(tipButton(function () { return t(howKey(id)); }, t("kgHowTo", { name: gameName(id) })));
-      grid.appendChild(card);
+      (id === "party" ? solo : grid).appendChild(card);
     });
-    return grid;
+    return wrap;
   }
   // Small moving pictures of each game (SVG + CSS, so they stay sharp and follow the theme; still
   // under prefers-reduced-motion). 120 x 80.
@@ -995,7 +1002,7 @@
     // In a room: only the games the room server can start.
     const list = inRoom() ? ROOM_GAMES : GAMES;
     if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
-    box.appendChild(gameCards(list.concat(["party"]), function (v) {
+    box.appendChild(gameCards(list, function (v) {
       opts.game = v;
       if (inRoom()) MP().pick(v);
     }));
