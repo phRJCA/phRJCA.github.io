@@ -2042,6 +2042,7 @@
     updateMic();
     const p = progress();
     els.title.textContent = t("kanaTitle");
+    renderFull();
     if (els.tabs[0]) els.tabs[0].parentNode.setAttribute("aria-label", t("kanaTitle"));
     els.count.textContent = t("kanaCount", { n: p.learned, m: p.total });
     renderGoal();
@@ -2455,6 +2456,13 @@
     a: [0, 1, 2, 3, 4], ka: [0, 1, 2, 3, 4], sa: [0, 1, 2, 3, 4], ta: [0, 1, 2, 3, 4], na: [0, 1, 2, 3, 4],
     ha: [0, 1, 2, 3, 4], ma: [0, 1, 2, 3, 4], ya: [0, 2, 4], ra: [0, 1, 2, 3, 4], wa: [0, 4, 5]
   };
+  // Chart: a side menu (Hiragana, Katakana, Kanji; Kanji opens its sets) beside the chosen part.
+  // A part (or kanji set) the player has fully learned is tucked away until "Show cleared".
+  let chartSel = "";
+  let chartShowDone = false;
+  function scriptCleared(script) {
+    return CORE.every(function (u) { return UNIT[u].script !== script || learned(u); });
+  }
   function renderChart() {
     els.chart.innerHTML = "";
     renderTroubleBlock();
@@ -2465,50 +2473,112 @@
       const list = rd.floors.map(function (f) { return t("kanaReadFloor", { f: f[0], n: f[1], m: f[2] }); }).join(", ");
       els.chart.appendChild(el("p", "hell-how hell-kana-chart-note", t("kanaReadable", { list: list })));
     }
-    ["hira", "kata"].forEach(function (script) {
-      const sec = el("section", "hell-kana-chart-sec");
-      sec.appendChild(el("h3", "hell-kana-chart-h", t(script === "hira" ? "kanaHira" : "kanaKata")));
-      [["basic", 5], ["voiced", 5], ["combo", 3]].forEach(function (g) {
-        const grid = el("div", "hell-kana-grid is-" + g[0]);
-        ROWS.forEach(function (r) {
-          if (r.script !== script || r.group !== g[0]) return;
-          const id = r.id.split(":")[1];
-          const slots = g[0] === "basic" ? GRID[id] : null;
-          const cells = [];
-          r.units.forEach(function (u, i) {
-            cells[slots ? slots[i] : i] = u;
-          });
-          const width = slots ? (id === "wa" ? 10 : 5) : r.units.length;
-          for (let i = 0; i < width; i += 1) grid.appendChild(cell(cells[i]));
-        });
-        sec.appendChild(grid);
+    const sets = kanjiSets().map(function (ws, si) { return { id: "k" + si, label: (si + 1) + ". " + setName(si), done: setDone(si) }; });
+    const parts = [
+      { id: "hira", label: t("kanaHira"), done: scriptCleared("hira") },
+      { id: "kata", label: t("kanaKata"), done: scriptCleared("kata") },
+      { id: "kanji", label: t("kanjiTab"), done: sets.every(function (x) { return x.done; }) }
+    ];
+    // With everything cleared there is nothing to tuck away.
+    const tuck = !chartShowDone && !parts.every(function (x) { return x.done; });
+    const shown = function (x) { return !tuck || !x.done; };
+    const isSet = function (id) { return /^k\d+$/.test(id); };
+    const kanjiOn = function () { return chartSel === "kanji" || isSet(chartSel); };
+    const setsShown = sets.filter(function (x) { return !tuck || !x.done || parts[2].done; });
+    let ok = parts.some(function (x) { return x.id === chartSel && shown(x); }) ||
+      (isSet(chartSel) && shown(parts[2]) && setsShown.some(function (x) { return x.id === chartSel; }));
+    if (!ok) chartSel = (parts.filter(shown)[0] || parts[0]).id;
+    const wrap = el("div", "hell-kana-chart-wrap");
+    const nav = el("nav", "hell-kana-chart-nav");
+    nav.setAttribute("aria-label", t("kanaChartMenu"));
+    const item = function (x, cls, parent) {
+      const b = el("button", cls + (chartSel === x.id ? " is-on" : "") + (x.done ? " is-done" : ""), x.label + (x.done ? " ✓" : ""));
+      b.type = "button";
+      b.setAttribute("data-chart", x.id);
+      b.setAttribute("aria-pressed", chartSel === x.id ? "true" : "false");
+      b.addEventListener("click", function () {
+        chartSel = x.id;
+        renderChart();
+        const again = els.chart.querySelector('[data-chart="' + x.id + '"]');
+        if (again) again.focus();
       });
-      if (script === "kata") {
-        // Extended katakana: its own labelled block, each row starting on a new line of five.
-        sec.appendChild(el("p", "hell-kana-group", t("kanaExt")));
-        const grid = el("div", "hell-kana-grid is-" + EXT);
-        ROWS.forEach(function (r) {
-          if (r.group !== EXT) return;
-          const width = Math.ceil(r.units.length / 5) * 5;
-          for (let i = 0; i < width; i += 1) grid.appendChild(cell(r.units[i]));
-        });
-        sec.appendChild(grid);
+      parent.appendChild(b);
+    };
+    parts.filter(shown).forEach(function (x) {
+      item(x, "hell-kana-chart-item", nav);
+      if (x.id === "kanji" && kanjiOn()) {
+        const sub = el("div", "hell-kana-chart-sub");
+        item({ id: "kanji", label: t("kanaChartAll"), done: false }, "hell-kana-chart-item is-sub", sub);
+        setsShown.forEach(function (st) { item(st, "hell-kana-chart-item is-sub", sub); });
+        nav.appendChild(sub);
       }
-      els.chart.appendChild(sec);
     });
-    // Kanji: the kanji with its reading; locked until its reading's kana are learned.
-    // One grid per kanji set, under its name (and the floor it opens, while it is not learned).
+    const hidden = tuck ? parts.filter(function (x) { return x.done; }).length + (kanjiOn() ? sets.length - setsShown.length : 0) : 0;
+    if (hidden || chartShowDone) {
+      const tg = el("button", "hell-kana-chart-toggle", chartShowDone ? t("kanaChartHideDone") : t("kanaChartShowDone", { n: hidden }));
+      tg.type = "button";
+      tg.addEventListener("click", function () {
+        chartShowDone = !chartShowDone;
+        renderChart();
+        const again = els.chart.querySelector(".hell-kana-chart-toggle");
+        if (again) again.focus();
+      });
+      nav.appendChild(tg);
+    }
+    const pane = el("div", "hell-kana-chart-pane");
+    if (chartSel === "hira" || chartSel === "kata") pane.appendChild(chartScript(chartSel));
+    else pane.appendChild(chartKanji(chartSel === "kanji" ? -1 : +chartSel.slice(1), tuck && !parts[2].done));
+    wrap.appendChild(nav);
+    wrap.appendChild(pane);
+    els.chart.appendChild(wrap);
+  }
+  function chartScript(script) {
+    const sec = el("section", "hell-kana-chart-sec");
+    sec.appendChild(el("h3", "hell-kana-chart-h", t(script === "hira" ? "kanaHira" : "kanaKata")));
+    [["basic", 5], ["voiced", 5], ["combo", 3]].forEach(function (g) {
+      const grid = el("div", "hell-kana-grid is-" + g[0]);
+      ROWS.forEach(function (r) {
+        if (r.script !== script || r.group !== g[0]) return;
+        const id = r.id.split(":")[1];
+        const slots = g[0] === "basic" ? GRID[id] : null;
+        const cells = [];
+        r.units.forEach(function (u, i) {
+          cells[slots ? slots[i] : i] = u;
+        });
+        const width = slots ? (id === "wa" ? 10 : 5) : r.units.length;
+        for (let i = 0; i < width; i += 1) grid.appendChild(cell(cells[i]));
+      });
+      sec.appendChild(grid);
+    });
+    if (script === "kata") {
+      // Extended katakana: its own labelled block, each row starting on a new line of five.
+      sec.appendChild(el("p", "hell-kana-group", t("kanaExt")));
+      const grid = el("div", "hell-kana-grid is-" + EXT);
+      ROWS.forEach(function (r) {
+        if (r.group !== EXT) return;
+        const width = Math.ceil(r.units.length / 5) * 5;
+        for (let i = 0; i < width; i += 1) grid.appendChild(cell(r.units[i]));
+      });
+      sec.appendChild(grid);
+    }
+    return sec;
+  }
+  // Kanji: the kanji with its reading; locked until its reading's kana are learned.
+  // One grid per kanji set (or only set `only`; learned sets left out with skipDone), under its
+  // name (and the floor it opens, while it is not learned).
+  function chartKanji(only, skipDone) {
     const sec = el("section", "hell-kana-chart-sec");
     sec.appendChild(el("h3", "hell-kana-chart-h", t("kanjiTab")));
     const open = openKanji();
     kanjiSets().forEach(function (ws, si) {
+      if (only >= 0 ? si !== only : skipDone && setDone(si)) return;
       const f = setFloor(si);
       sec.appendChild(el("p", "hell-kana-chart-set", (si + 1) + ". " + setName(si) + (f && !setDone(si) ? " · " + t("kanjiOpensFloor", { f: f }) : "")));
       const grid = el("div", "hell-kana-grid is-kanji");
       ws.forEach(function (w) { grid.appendChild(kanjiCell(kanjiOf(w), open)); });
       sec.appendChild(grid);
     });
-    els.chart.appendChild(sec);
+    return sec;
   }
   function kanjiCell(e, open) {
     const st0 = peek(e[0]);
@@ -2591,7 +2661,24 @@
     focusInput();
   }
 
+  function isFull() {
+    return !!(els && els.root.classList.contains("is-full"));
+  }
+  function exitFull() {
+    if (!els) return;
+    els.root.classList.remove("is-full");
+    if (document.fullscreenElement === els.root && document.exitFullscreen) document.exitFullscreen().catch(function () { /* ignore */ });
+    renderFull();
+  }
+  function renderFull() {
+    if (!els || !els.full) return;
+    const on = isFull();
+    els.full.title = t(on ? "kanaFullExit" : "kanaFull");
+    els.full.setAttribute("aria-label", els.full.title);
+    els.full.setAttribute("aria-pressed", on ? "true" : "false");
+  }
   function close() {
+    exitFull();
     clearTimeout(busy);
     if (games()) games().stop();
     stopExample();
@@ -2646,6 +2733,27 @@
     if (count) count.parentNode.insertBefore(els.test, count);
     else els.drill.insertBefore(els.test, els.drill.firstChild);
     els.test.addEventListener("click", function () { startTest(els.test.getAttribute("data-kind")); });
+    // Full screen: the school fills the window (and the screen, where the browser allows it).
+    els.full = document.createElement("button");
+    els.full.type = "button";
+    els.full.className = "hell-kana-full";
+    els.full.textContent = "⛶";
+    if (count) count.parentNode.insertBefore(els.full, count.nextSibling);
+    els.full.addEventListener("click", function () {
+      if (isFull()) exitFull();
+      else {
+        els.root.classList.add("is-full");
+        if (els.root.requestFullscreen) els.root.requestFullscreen().catch(function () { /* the window is enough */ });
+      }
+      renderFull();
+    });
+    // Esc (or the browser's own control) left the screen: leave the full window too.
+    document.addEventListener("fullscreenchange", function () {
+      if (!document.fullscreenElement && els.root.classList.contains("is-full")) {
+        els.root.classList.remove("is-full");
+        renderFull();
+      }
+    });
     // Daily goal: a small ring and "3/10" beside the count (role img: one label says it all).
     els.goal = document.createElement("span");
     els.goal.className = "hell-kana-goal";
@@ -2875,16 +2983,19 @@
         focusInput();
       });
     });
-    // Tab row: Left/Right (and Home/End) move between tabs, as in any tab list.
-    els.tabs.forEach(function (b, i) {
+    // Tab row: Left/Right (and Home/End) move between tabs, as in any tab list. Hidden tabs
+    // (Review before anything is learned, and it comes first) are skipped.
+    els.tabs.forEach(function (b) {
       b.addEventListener("keydown", function (e) {
-        const n = els.tabs.length;
+        const shown = els.tabs.filter(function (x) { return !x.hidden; });
+        const n = shown.length;
+        const i = shown.indexOf(b);
         const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i + n - 1) % n :
           e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
-        if (j < 0) return;
+        if (j < 0 || i < 0) return;
         e.preventDefault();
-        els.tabs[j].click();
-        els.tabs[j].focus();
+        shown[j].click();
+        shown[j].focus();
       });
     });
     els.review.addEventListener("click", function () {

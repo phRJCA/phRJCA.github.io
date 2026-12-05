@@ -12361,6 +12361,12 @@
     last = ts;
     window.requestAnimationFrame(loop);
   });
+  // ?kana=1 (a bookmark or its own browser tab): a saved hero studying Japanese goes straight
+  // into the kana school.
+  if (params.get("kana") === "1" && saved && KANA && KANA.active && KANA.active()) {
+    document.getElementById("btn-continue").click();
+    if (hero && mode === "play") openKanaSchool();
+  }
   // ?debug=1 exposes state for console play-testing (single-player, nothing to protect).
   if (params.get("debug") === "1") {
     window.LH_DEBUG = {

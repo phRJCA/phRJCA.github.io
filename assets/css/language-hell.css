@@ -2235,6 +2235,52 @@
   flex-wrap: wrap;
 }
 
+/* Full screen: the school fills the window (fixed over the page; the browser's full screen
+   too where it allows it). The sheet loses its card edges and takes the whole height. */
+.hell-kana-full {
+  flex: none;
+  align-self: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hell-kana-full:hover,
+.hell-kana-full[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.hell-kana-full:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#overlay-kana.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  padding: 0;
+  background: #0b0d11;
+  backdrop-filter: none;
+}
+
+#overlay-kana.is-full > .hell-kana {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  border: 0;
+}
+
 .hell-kana-count {
   margin: 0;
   color: var(--muted);
@@ -2636,6 +2682,124 @@
   margin: 0 0 0.5rem;
 }
 
+/* Chart: side menu (Hiragana, Katakana, Kanji and its sets) beside the chosen part; on a phone
+   the menu is a row of chips above it. */
+.hell-kana-chart-wrap {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: start;
+}
+
+.hell-kana-chart-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.hell-kana-chart-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0 0 0.2rem 0.6rem;
+}
+
+.hell-kana-chart-item {
+  padding: 0.35rem 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: 600 0.82rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hell-kana-chart-item.is-sub {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.hell-kana-chart-item.is-done {
+  color: var(--muted);
+}
+
+.hell-kana-chart-item.is-on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.hell-kana-chart-item:focus-visible,
+.hell-kana-chart-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hell-kana-chart-toggle {
+  margin-top: 0.3rem;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 500 0.74rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hell-kana-chart-pane > .hell-kana-chart-sec > .hell-kana-chart-h:first-child {
+  margin-top: 0;
+}
+
+@media (max-width: 560px) {
+  .hell-kana-chart-wrap {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .hell-kana-chart-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  /* The sets: one row that scrolls sideways, so the chart stays in view. */
+  .hell-kana-chart-sub {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    flex-basis: 100%;
+    min-width: 0;
+    margin: 0;
+    padding-bottom: 0.15rem;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .hell-kana-chart-sub > .hell-kana-chart-item {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* "Show cleared" stays on the parts' line; the sets go below. */
+  .hell-kana-chart-sub {
+    order: 1;
+  }
+
+  /* The menu already names the part. */
+  .hell-kana-chart-pane > .hell-kana-chart-sec > .hell-kana-chart-h:first-child {
+    display: none;
+  }
+
+  .hell-kana-chart-toggle {
+    margin: 0;
+    padding: 0.2rem 0.3rem;
+  }
+}
+
 .hell-kana-chart-set {
   margin: 0.5rem 0 0.3rem;
   color: var(--muted);
@@ -2817,7 +2981,7 @@
   }
 
   /* Seven tabs since the Review tab: English labels ran together again at 320 px, so they wrap
-     to a second line of tabs (Hiragana Katakana Words Kanji / Review Chart Games), each a wider tap. */
+     to a second line of tabs (Review Hiragana Katakana Words / Kanji Chart Games), each a wider tap. */
   .hell-kana-tabs:has(> [data-kana-tab="review"]:not([hidden])) {
     flex-wrap: wrap;
   }
@@ -2827,7 +2991,7 @@
     font-size: 0.74rem;
   }
 
-  .hell-kana-tabs:has(> [data-kana-tab="review"]:not([hidden])) button[data-kana-tab="review"] {
+  .hell-kana-tabs:has(> [data-kana-tab="review"]:not([hidden])) button[data-kana-tab="kanji"] {
     border-left: 0;
   }
 
