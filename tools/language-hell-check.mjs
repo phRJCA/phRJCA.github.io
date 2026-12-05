@@ -628,6 +628,17 @@ if (DATA_JA && DATA_JA.talks) {
     const worker = fs.readFileSync(path.join(ROOT, "workers/language-hell-rooms/src/index.js"), "utf8");
     const wm = worker.match(/const CHARS = (\[[^\]]*\]);/);
     check(!!wm && JSON.stringify(JSON.parse(wm[1])) === JSON.stringify(CHARS.IDS), "chars: the room relay's CHARS should match LANGUAGE_HELL_CHARS.IDS (redeploy the worker after changing it)");
+    // Clips (play-as/<id>/<en|ja>/<key>.mp3): once the folder is baked, every line has its clip
+    // and no clip is left over. Before the bake the lines are simply silent.
+    const pa = path.join(ROOT, "assets", "audio", "language-hell", "play-as");
+    if (fs.existsSync(pa)) {
+      for (const id of CHARS.IDS.slice(1)) for (const lang of ["en", "ja"]) {
+        const dir = path.join(pa, id, lang);
+        const have = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".mp3")) : [];
+        for (const k of CHARS.KEYS) check(have.includes(k + ".mp3"), `chars ${id} ${lang}: no clip for "${k}" (play-as/${id}/${lang}/${k}.mp3)`);
+        for (const f of have) check(CHARS.KEYS.includes(f.replace(/\.mp3$/, "")), `chars ${id} ${lang}: unused clip ${f}`);
+      }
+    }
     // Every moment has a line for every character in both languages.
     for (const m of CHARS.MOMENTS) for (const id of CHARS.IDS.slice(1)) for (const lang of ["en", "ja"]) check(!!CHARS.line(id, m, lang), `chars ${id}: no ${lang} line for ${m}`);
   }
