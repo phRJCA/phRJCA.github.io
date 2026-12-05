@@ -2721,24 +2721,43 @@
   function rememberFull(on) {
     try { window.localStorage.setItem(FULL_KEY, on ? "1" : "0"); } catch (err) { /* ignore */ }
   }
-  // The school asked the browser for full screen itself (not the game's full screen around it).
-  let fullApi = false;
+  // Fill tab (is-full, remembered) fills the browser tab with the school; Full screen is the
+  // browser's real full screen on the whole page (shared with the game's button), and while it
+  // is on the school fills the screen too. Esc leaves real full screen (the browser's).
+  function fsOk() {
+    return !!(typeof document !== "undefined" && document.fullscreenEnabled && document.documentElement.requestFullscreen);
+  }
   function isFull() {
     return !!(els && els.root.classList.contains("is-full"));
   }
   function exitFull() {
     if (!els) return;
     els.root.classList.remove("is-full");
-    fullApi = false;
-    if (document.fullscreenElement === els.root && document.exitFullscreen) document.exitFullscreen().catch(function () { /* ignore */ });
     renderFull();
   }
+  function applyScreen() {
+    if (!els) return;
+    els.root.classList.toggle("is-screen", !!document.fullscreenElement);
+    // The page under a school that fills the tab stops scrolling (no scrollbar beside it).
+    document.documentElement.classList.toggle("hell-kana-page", isFull());
+  }
+  const ICON_FILL = '<svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="6" width="8" height="4" rx="0.5" fill="currentColor"/></svg>';
+  const ICON_FS = '<svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  const ICON_FS_EXIT = '<svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path d="M5.5 1.5v4h-4M14.5 5.5h-4v-4M10.5 14.5v-4h4M1.5 10.5h4v4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
   function renderFull() {
     if (!els || !els.full) return;
     const on = isFull();
-    els.full.title = t(on ? "kanaFullExit" : "kanaFull");
+    els.full.innerHTML = ICON_FILL;
+    els.full.title = t(on ? "fillTabExit" : "fillTab");
     els.full.setAttribute("aria-label", els.full.title);
     els.full.setAttribute("aria-pressed", on ? "true" : "false");
+    const fs = !!document.fullscreenElement;
+    els.fs.hidden = !fsOk();
+    els.fs.innerHTML = fs ? ICON_FS_EXIT : ICON_FS;
+    els.fs.title = t(fs ? "fullScreenExit" : "fullScreen");
+    els.fs.setAttribute("aria-label", els.fs.title);
+    els.fs.setAttribute("aria-pressed", fs ? "true" : "false");
+    applyScreen();
   }
   function close() {
     exitFull();
@@ -2796,34 +2815,33 @@
     if (count) count.parentNode.insertBefore(els.test, count);
     else els.drill.insertBefore(els.test, els.drill.firstChild);
     els.test.addEventListener("click", function () { startTest(els.test.getAttribute("data-kind")); });
-    // Full screen: the school fills the window (and the screen, where the browser allows it).
+    // Fill tab and Full screen, beside the count (see renderFull).
     els.full = document.createElement("button");
     els.full.type = "button";
     els.full.className = "hell-kana-full";
-    els.full.textContent = "⛶";
-    if (count) count.parentNode.insertBefore(els.full, count.nextSibling);
+    els.fs = document.createElement("button");
+    els.fs.type = "button";
+    els.fs.className = "hell-kana-full";
+    const fullBtns = document.createElement("span");
+    fullBtns.className = "hell-kana-fullbtns";
+    fullBtns.appendChild(els.full);
+    fullBtns.appendChild(els.fs);
+    if (count) count.parentNode.insertBefore(fullBtns, count.nextSibling);
     els.full.addEventListener("click", function () {
-      rememberFull(!isFull());
-      if (isFull()) exitFull();
-      else {
-        els.root.classList.add("is-full");
-        // Inside a full-screen game the screen is already the game's: the school fills it only.
-        if (els.root.requestFullscreen && !document.fullscreenElement) {
-          els.root.requestFullscreen().then(function () { fullApi = true; }).catch(function () { /* the window is enough */ });
-        }
-      }
+      const on = !isFull();
+      rememberFull(on);
+      els.root.classList.toggle("is-full", on);
       renderFull();
     });
-    // Esc (or the browser's own control) left the screen: leave the full window too.
-    document.addEventListener("fullscreenchange", function () {
-      // Only the school's own full screen ending (not the game's) leaves the school's full window.
-      if (fullApi && document.fullscreenElement !== els.root && els.root.classList.contains("is-full")) {
-        fullApi = false;
-        rememberFull(false);
-        els.root.classList.remove("is-full");
-        renderFull();
+    els.fs.addEventListener("click", function () {
+      if (document.fullscreenElement) {
+        if (document.exitFullscreen) document.exitFullscreen().catch(function () { /* ignore */ });
+      } else if (fsOk()) {
+        document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(function () { /* refused */ });
       }
     });
+    document.addEventListener("fullscreenchange", renderFull);
+    renderFull();
     // Daily goal: a small ring and "3/10" beside the count (role img: one label says it all).
     els.goal = document.createElement("span");
     els.goal.className = "hell-kana-goal";
@@ -3199,6 +3217,7 @@
     progress: progress,
     gameData: gameData,
     credit: credit,
-    speakRefresh: function () { if (isOpen()) updateMic(); }
+    speakRefresh: function () { if (isOpen()) updateMic(); },
+    renderFull: renderFull
   };
 })();
