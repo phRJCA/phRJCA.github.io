@@ -4,6 +4,8 @@
 // and the room shows everyone's live score, then the final scores. The relay is a small Cloudflare
 // Worker (workers/language-hell-rooms); its address is the games panel's data-mp-url. With no
 // address the Games tab shows no rooms at all.
+// Each player's play-as character (language-hell-chars.js) goes with their name (&char=) and as
+// { t: "char", c } when it changes; rosters carry it as players[].char (an older relay: none).
 (function () {
 
   // Codes skip look-alikes (I/1, O/0).
@@ -36,6 +38,11 @@
   let lastHost = "";
   // My final score this round, sent again after a rejoin (the room forgets it).
   let doneN = -1;
+
+  function myChar() {
+    const C = window.LANGUAGE_HELL_CHARS;
+    return C ? C.current() : "hero";
+  }
 
   function configure(u) {
     url = String(u || "").replace(/\/+$/, "");
@@ -77,7 +84,7 @@
     notify("change");
     let sock;
     try {
-      sock = new WebSocket(url + "/room/" + code + "?name=" + encodeURIComponent(name || "") + (asHost ? "&host=1" : ""));
+      sock = new WebSocket(url + "/room/" + code + "?name=" + encodeURIComponent(name || "") + "&char=" + encodeURIComponent(myChar()) + (asHost ? "&host=1" : ""));
     } catch (err) {
       state = "off";
       error = "net";
@@ -276,6 +283,8 @@
     pick: function (game, set) { if (isHost()) send({ t: "pick", game: game, set: set === "kanji" ? "kanji" : "kana" }); },
     start: function (game, opts, order) { if (isHost()) send({ t: "start", game: game, opts: opts, order: order || [] }); },
     lobby: function () { if (isHost()) send({ t: "lobby" }); },
+    // My play-as character changed: the others see it in the roster.
+    setChar: function (id) { send({ t: "char", c: String(id || "hero") }); },
     score: score,
     done: done,
     // For the node check.

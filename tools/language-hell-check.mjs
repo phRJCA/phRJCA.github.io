@@ -624,6 +624,10 @@ if (DATA_JA && DATA_JA.talks) {
         if (lang === "ja") for (const k of CHARS.KEYS) check(!/[a-z]/i.test(set[k] || ""), `chars ${id} ja ${k}: Latin letters in a Japanese line`);
       }
     }
+    // The room relay knows the same characters (it sends anything else as the hero).
+    const worker = fs.readFileSync(path.join(ROOT, "workers/language-hell-rooms/src/index.js"), "utf8");
+    const wm = worker.match(/const CHARS = (\[[^\]]*\]);/);
+    check(!!wm && JSON.stringify(JSON.parse(wm[1])) === JSON.stringify(CHARS.IDS), "chars: the room relay's CHARS should match LANGUAGE_HELL_CHARS.IDS (redeploy the worker after changing it)");
     // Every moment has a line for every character in both languages.
     for (const m of CHARS.MOMENTS) for (const id of CHARS.IDS.slice(1)) for (const lang of ["en", "ja"]) check(!!CHARS.line(id, m, lang), `chars ${id}: no ${lang} line for ${m}`);
   }
