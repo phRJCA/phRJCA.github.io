@@ -1417,6 +1417,45 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
       });
     });
     check(F.validCode(F.cleanCode(" ab-c2 ")) && !F.validCode("ABI1"), "festival: room code cleaning");
+    // The corner games (language-hell-festival-games.js).
+    vm.runInContext(fs.readFileSync(path.join(JS, "language-hell-festival-games.js"), "utf8"), sandbox, { filename: "language-hell-festival-games.js" });
+    const GT = F.GAMES_TEST;
+    check(!!GT && !!F.ENGINES.floor, "festival: corner games not registered");
+    if (GT) {
+      // Kana Floor: each deal shows the sound on a tile, never leaves a tile empty, and puts a
+      // look-alike beside the sound when it has one (あ next to お).
+      const pool = GT.kanaPool().map((u) => KANA.ALL.indexOf(u));
+      check(pool.length >= 8 && pool.every((i) => i >= 0), "festival floor: kana pool (fresh hero) too small");
+      const looks = (id) => {
+        const u = KANA.ALL[id];
+        const set = KANA.LOOKALIKE.filter((s) => s.includes(u)).join("");
+        return Array.from(new Set(Array.from(set))).filter((c) => c !== u).map((c) => KANA.ALL.indexOf(c)).filter((i) => i >= 0);
+      };
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const same = (a, b) => KANA.UNITS[KANA.ALL[a]].romaji === KANA.UNITS[KANA.ALL[b]].romaji;
+      let besideOk = 0;
+      let besideAll = 0;
+      KANA.ALL.slice(0, 46).forEach((u, target) => {
+        const cells = GT.floorDeal(target, pool, same, looks, rnd, 6, 4);
+        check(cells.length === 24 && cells.every((c) => c >= 0), `festival floor: deal for ${u} has empty tiles`);
+        check(cells.some((c) => same(c, target)), `festival floor: deal for ${u} lacks the sound`);
+        if (looks(target).length) {
+          besideAll += 1;
+          const near = cells.some((c, i) => same(c, target) && [i - 1, i + 1, i - 6, i + 6].some((j) => j >= 0 && j < 24 && looks(target).includes(cells[j])));
+          if (near) besideOk += 1;
+        }
+      });
+      check(besideOk === besideAll, `festival floor: look-alikes beside the sound in only ${besideOk} of ${besideAll} deals`);
+      // Kanji mode: every look-alike kanji row has a reading and a meaning in en and kr.
+      const rows = window.LANGUAGE_HELL_KANA_GAMES.KANJI_TWIN_ROWS;
+      rows.forEach((r) => check(!!r[1] && !!r[3] && !!r[4], `festival floor: twin row ${r[0]} lacks reading or meaning`));
+      check(rows.some((r, i) => GT.twinLooks(i).length > 0), "festival floor: no look-alike kanji rows");
+      ["jp", "kr"].forEach((l) => {
+        const miss = Object.keys(GT.GX.en).filter((k) => !GT.GX[l][k]);
+        check(miss.length === 0, `festival games ${l}: no text for ${miss.join(", ")}`);
+      });
+    }
     // Every festival text in every language.
     ["jp", "kr"].forEach((l) => {
       const miss = Object.keys(A.TX.en).filter((k) => !A.TX[l][k]);

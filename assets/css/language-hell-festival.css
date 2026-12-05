@@ -46,7 +46,10 @@
   background: #0b0d14;
 }
 
-.hell-fest-canvas {
+/* The id beats the stage's own ".hell-stage canvas" heights (all its media queries). */
+#overlay-fest .hell-fest-canvas {
+  display: block;
+  background: #0b0d14;
   position: absolute;
   inset: 0;
   width: 100%;
