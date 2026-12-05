@@ -7690,15 +7690,28 @@
     lantern(1);
   }
 
-  function drawTownBuildingLabel(b, view, pills) {
+  // How far above a town building's middle its sign is written: the cathedral over its tower; the kana
+  // school and the games hall above the board on their ridge (written on the roof it covered the board,
+  // the hall's stripes and its pennants); the rest just over the eaves.
+  function townSignLift(label) {
+    if (label === "cathedral") return 130;
+    if (label === "schoolSign" || label === "hallSign") return townWallH(label) + 60;
+    return townWallH(label) + 18;
+  }
+
+  function drawTownBuildingLabel(b, view, pills, hud) {
     if (!b || b.nosign || b.label === "well") return;
     const wallH = townWallH(b.label);
     const p = screenOf(b.x + b.w / 2, b.y + b.h / 2);
     ctx.font = "600 11px DM Sans, sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = "#f5e6c8";
-    const ty = p.y - (b.label === "cathedral" ? 130 : wallH + 18);
+    let ty = p.y - townSignLift(b.label);
     const tw = ctx.measureText(t(b.label)).width;
+    // Raised above the ridge but under the HUD (a phone's minimap): back down over the eaves.
+    if (hud && townSignLift(b.label) > wallH + 18 && hud.some(function (r) {
+      return p.x + tw / 2 > r.x && p.x - tw / 2 < r.x + r.w && ty + 3 > r.y && ty - 12 < r.y + r.h;
+    })) ty = p.y - (wallH + 18);
     // A sign half off the stage edge read as "Kana Scho": slide it back inside (as NPC names
     // do) while any of it would show; a building well off screen keeps its sign off screen too.
     let x = p.x;
@@ -7760,6 +7773,9 @@
     }
     // The group's box: name pill from y-18 to y-5, the talk pill 15 px above it.
     const view = hud && hud.view ? hud.view : { x: 0, w: canvas.width };
+    // A townsperson wholly off the stage gets no name: clamped to the edge, those names stacked up
+    // on whatever was there (a column of five on a phone, "Smith" on the games hall's roof).
+    if (view.h && (s.y < view.y || s.y - 40 > view.y + view.h || s.x + 14 < view.x || s.x - 14 > view.x + view.w)) return;
     let x = Math.max(view.x + w / 2 + 3, Math.min(view.x + view.w - w / 2 - 3, s.x));
     let y = s.y - 8;
     const top = function () { return y - (near ? 33 : 18); };
@@ -7801,6 +7817,10 @@
       }
       hud.pills.push({ x: x - w / 2, y: top(), w: w, h: y + 5 - top() });
     }
+    // A name the HUD or another pill pushed well away from its NPC ("Healer" under the minimap,
+    // over the games hall's barrel) is drawn faint, so it reads as that NPC's and not the spot's.
+    const far = Math.abs(y - (s.y - 8)) > 30;
+    if (far) ctx.globalAlpha = 0.55;
     function pill(text, py, color, font) {
       ctx.font = font;
       const pw = ctx.measureText(text).width + 10;
@@ -7812,6 +7832,7 @@
     ctx.textAlign = "center";
     pill(name, y, "#f5e6c8", nameFont);
     if (near) pill(talk, y - 15, "#6ee7c5", hintFont);
+    ctx.globalAlpha = 1;
     worldTags.push({ x: x - w / 2, y: y - (near ? 25 : 10), w: w, h: near ? 28 : 13 });
   }
 
@@ -7820,7 +7841,7 @@
     const hud = npcHudBoxes();
     hud.pills = [];
     if (level.dlvl === 0 && level.buildings) {
-      level.buildings.forEach(function (b) { drawTownBuildingLabel(b, hud.view, hud.pills); });
+      level.buildings.forEach(function (b) { drawTownBuildingLabel(b, hud.view, hud.pills, hud); });
     }
     if (level.npcs) {
       level.npcs.forEach(function (n) { drawNpcLabel(n, hud); });
@@ -9452,7 +9473,7 @@
       level.buildings.forEach(function (bd) {
         if (bd.nosign || bd.label === "well") return;
         const sp = screenOf(bd.x + bd.w / 2, bd.y + bd.h / 2);
-        const sy = sp.y - (bd.label === "cathedral" ? 130 : townWallH(bd.label) + 18);
+        const sy = sp.y - townSignLift(bd.label);
         const c0x = (canvas.width / 2 + zoom * (sp.x - 50 - canvas.width / 2)) / k;
         const c0y = (canvas.height / 2 + zoom * (sy - 12 - canvas.height / 2)) / k;
         const c1x = (canvas.width / 2 + zoom * (sp.x + 50 - canvas.width / 2)) / k;
@@ -10181,7 +10202,7 @@
       const bd = level.buildings.filter(function (b) { return b.label === signId && !b.nosign; })[0];
       if (bd) {
         const sp = screenOf(bd.x + bd.w / 2, bd.y + bd.h / 2);
-        const sy = sp.y - (bd.label === "cathedral" ? 130 : townWallH(bd.label) + 18);
+        const sy = sp.y - townSignLift(bd.label);
         const sx = cw / 2 + zoom * (sp.x - cw / 2);
         const syz = ch / 2 + zoom * (sy - ch / 2);
         if (sx > 0 && sx < cw && syz > 0 && syz < ch * 0.8) return null;
