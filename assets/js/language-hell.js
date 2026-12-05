@@ -4672,7 +4672,17 @@
     return best;
   }
 
+  // Mid-step (between two tiles), a new path starts from the tile the hero is walking into and
+  // keeps that step first, so the step always finishes: the user found it clunky when a new click
+  // turned the hero back to the tile it had just left. With no way on from there, it just lands.
   function pathTo(tx, ty) {
+    const mid = path.length && (hero.px !== hero.x || hero.py !== hero.y) ? path[0] : null;
+    const out = pathFrom(mid ? mid.x : hero.x, mid ? mid.y : hero.y, tx, ty);
+    if (mid) out.unshift({ x: mid.x, y: mid.y });
+    return out;
+  }
+
+  function pathFrom(fx, fy, tx, ty) {
     if (ty < 0 || tx < 0 || ty >= level.h || tx >= level.w) return [];
     const blocked = !tileWalkable(tx, ty, false);
     if (blocked && level.kind[ty][tx] !== KIND.building && level.kind[ty][tx] !== KIND.grate && level.kind[ty][tx] !== KIND.door && !unitBlocked(tx, ty)) return [];
@@ -4682,7 +4692,7 @@
       tx = around.x;
       ty = around.y;
     }
-    const dist = GEN.bfs(level.kind, hero.x, hero.y, function (x, y) {
+    const dist = GEN.bfs(level.kind, fx, fy, function (x, y) {
       if (unitBlocked(x, y) || treeAt(x, y)) return true;
       if (level.kind[y][x] === KIND.door) {
         const d = doorAt(x, y);
@@ -4694,7 +4704,7 @@
     const out = [];
     let x = tx;
     let y = ty;
-    while (x !== hero.x || y !== hero.y) {
+    while (x !== fx || y !== fy) {
       out.push({ x: x, y: y });
       let best = dist[y][x];
       let nx = x;
