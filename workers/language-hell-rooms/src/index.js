@@ -15,6 +15,9 @@
 
 const MAX_PLAYERS = 8;
 const MAX_MSG = 2048;
+// Messages one socket may send per second (the page sends at most ~2 score updates a second);
+// the rest are dropped, so one client can't flood the room or the account's request quota.
+const MAX_PER_SEC = 10;
 const CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
 const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "party"];
 
@@ -47,6 +50,19 @@ export class Room {
   constructor(state, env) {
     this.state = state;
     this.env = env;
+    // Per-socket { at, n } for the rate limit. In memory only: it resets if the room hibernates.
+    this.rate = new WeakMap();
+  }
+
+  tooFast(ws) {
+    const now = Date.now();
+    let r = this.rate.get(ws);
+    if (!r || now - r.at >= 1000) {
+      r = { at: now, n: 0 };
+      this.rate.set(ws, r);
+    }
+    r.n += 1;
+    return r.n > MAX_PER_SEC;
   }
 
   players() {
@@ -102,7 +118,7 @@ export class Room {
   }
 
   async webSocketMessage(ws, raw) {
-    if (typeof raw !== "string" || raw.length > MAX_MSG) return;
+    if (typeof raw !== "string" || raw.length > MAX_MSG || this.tooFast(ws)) return;
     let m;
     try { m = JSON.parse(raw); } catch (err) { return; }
     if (!m || typeof m.t !== "string") return;
