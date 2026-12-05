@@ -1066,6 +1066,45 @@
     });
   }
 
+  // A play-as character's voice line (language-hell-chars.js): over the other clips, which keep
+  // playing (a kana's sound is not cut off by a cheer, nor the cheer by the next kana).
+  let overSources = [];
+  function playOver(url, vol) {
+    if (!url || muted || clipMiss[url]) return Promise.resolve(0);
+    const go = function (buf) {
+      if (!buf || muted || !unlockAudio()) return 0;
+      overSources.forEach(function (src) {
+        try { src.stop(); } catch (err) { /* ignore */ }
+      });
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const g = audioCtx.createGain();
+      g.gain.value = vol == null ? 0.9 : Math.max(0.05, vol);
+      src.connect(g);
+      g.connect(voiceGain || master);
+      src.start();
+      overSources = [src];
+      src.onended = function () { overSources = overSources.filter(function (x) { return x !== src; }); };
+      return buf.duration;
+    };
+    const hit = clipCached(url);
+    if (hit) return Promise.resolve(go(hit));
+    return fetch(url).then(function (res) {
+      if (!res.ok) throw new Error("miss");
+      return res.arrayBuffer();
+    }).then(function (raw) {
+      if (!unlockAudio()) return null;
+      return audioCtx.decodeAudioData(raw.slice(0));
+    }).then(function (buf) {
+      if (buf) clipStore(url, buf);
+      return go(buf);
+    }).catch(function () {
+      clipMiss[url] = true;
+      return 0;
+    });
+  }
+  if (window.LANGUAGE_HELL_CHARS) window.LANGUAGE_HELL_CHARS.setPlayer(function (url) { return playOver(url); });
+
   function stopPhononPlay() {
     if (phononCtrl) {
       try { phononCtrl.abort(); } catch (err) { /* ignore */ }

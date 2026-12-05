@@ -27,6 +27,13 @@ b.ws.send(JSON.stringify({ t: "score", n: 42 })); await wait(200);
 console.log("score at a:", JSON.stringify(a.msgs.filter((m) => m.t === "score").at(-1)));
 a.ws.close(); await wait(400);
 console.log("after host left, roster b:", JSON.stringify(b.msgs.at(-1)));
+// Play-as characters: &char= on join, { t: "char" } to change; unknown ids read as the hero.
+const ch = await open(code, "?name=Cy&char=wick"); await wait(300);
+console.log("char on join:", JSON.stringify(ch.msgs.at(-1).players.map((p) => [p.name, p.char])));
+ch.ws.send(JSON.stringify({ t: "char", c: "vesper" })); await wait(200);
+ch.ws.send(JSON.stringify({ t: "char", c: "<b>" })); await wait(200);
+console.log("char changes at b (vesper, then hero):", JSON.stringify(b.msgs.filter((m) => m.t === "roster").slice(-2).map((m) => m.players.map((p) => p.char))));
+ch.ws.close(); await wait(200);
 b.ws.close(); await wait(200);
 const bad = await fetch("http://127.0.0.1:" + PORT + "/room/IIII"); console.log("bad code:", bad.status);
 
