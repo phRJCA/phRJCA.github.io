@@ -3476,6 +3476,8 @@
   // The host started a game: everyone takes the host's options and counts down 3, 2, 1.
   function roomBegin(m) {
     if (!root) return;
+    // Only games this page knows (the relay checks too; a relay set with ?mp= might not).
+    if (!m || (GAMES.indexOf(m.game) < 0 && m.game !== "party")) return;
     const kana = K();
     // The school is closed: this player sits the game out.
     if (kana && kana.isOpen && !kana.isOpen()) return;
@@ -3489,12 +3491,13 @@
     stop();
     result = null;
     const o = m.opts || {};
-    Object.keys(o).forEach(function (k) { if (k in opts) opts[k] = o[k]; });
+    // Own keys only: "k in opts" is also true for "__proto__", which would swap opts' prototype.
+    Object.keys(o).forEach(function (k) { if (Object.prototype.hasOwnProperty.call(opts, k) && k !== "game") opts[k] = o[k]; });
     opts.ear = false;
     // A source plays its own items: the host's kana options (script, kanji modes) do not apply.
     if (src) Object.keys(srcOpts).forEach(function (k) { if (k !== "game") opts[k] = srcOpts[k]; });
     opts.game = m.game;
-    roomOrder = Array.isArray(m.order) ? m.order : [];
+    roomOrder = Array.isArray(m.order) ? m.order.filter(function (g) { return GAMES.indexOf(g) >= 0; }) : [];
     roomNote = "";
     if (!poolOk()) {
       // Too few kana learned for the host's game: this player gets every kana for it.
@@ -3749,7 +3752,8 @@
     let u = root.getAttribute("data-mp-url") || "";
     try {
       const q = new URLSearchParams(window.location.search);
-      if (q.get("debug") === "1" && q.get("mp")) u = q.get("mp");
+      // Local relays only (wrangler dev): a shared link must not send players' names elsewhere.
+      if (q.get("debug") === "1" && /^wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(q.get("mp") || "")) u = q.get("mp");
     } catch (err) { /* no query */ }
     mp.configure(u);
     mp.on({
