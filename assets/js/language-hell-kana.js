@@ -5,6 +5,8 @@
 // in node); the overlay is wired only when the game calls init().
 (function () {
   const STUDY_KEY = "rjca-language-hell-study";
+  // The player's full-screen choice for the school ("1" on, "0" off; unset: on for small screens).
+  const FULL_KEY = "rjca-language-hell-kana-full";
   const NPC = "scribe";
   const SOUND_BASE = "/assets/audio/language-hell/kana/";
   const WORD_SOUND_BASE = "/assets/audio/language-hell/kana-words/";
@@ -955,6 +957,8 @@
     return wordRowCache[i] | 0;
   }
   // Open words the player has not tried yet (hero.kana.w has no entry for them).
+  // More new words than this at once: they are spread over the rows (see nextUnit).
+  const WORD_BACKLOG = 30;
   function newWords() {
     const d = data();
     const w = (d && d.w) || {};
@@ -1003,8 +1007,23 @@
       // Words never tried come first, in teaching order (WORDS is grouped by the row that opens
       // them, so the easiest new word is next); then the least practiced at random.
       if (openWords().length >= WORD_MIN) {
-        const fresh = newWords().filter(function (w) { return w[0] !== last; })[0];
-        if (fresh) return fresh[0];
+        const fresh = newWords().filter(function (w) { return w[0] !== last; });
+        // A big backlog (kana learned elsewhere, or by the test): not 100+ words from あ on, but
+        // one row's word at a time across the rows, the row with the fewest words read first.
+        if (fresh.length > WORD_BACKLOG) {
+          const readIn = {};
+          openWords().forEach(function (w) {
+            const r = topRow(w[0]);
+            readIn[r] = (readIn[r] | 0) + (d.w && Object.prototype.hasOwnProperty.call(d.w, w[0]) ? 1 : 0);
+          });
+          let best = null;
+          fresh.forEach(function (w) {
+            const r = topRow(w[0]);
+            if (!best || (readIn[r] | 0) < (readIn[best.r] | 0)) best = { w: w, r: r };
+          });
+          return best.w[0];
+        }
+        if (fresh[0]) return fresh[0][0];
       }
       const list = openWords().map(function (w) {
         const tried = d.w && Object.prototype.hasOwnProperty.call(d.w, w[0]);
@@ -1086,6 +1105,8 @@
       const tr = drill.trouble;
       drill.trouble = null;
       drill.banner = t(tr.look ? "kanaLookDone" : "kanaTroubleDone", { n: tr.right, m: tr.list.length });
+      // Back to the lessons: the tab of the row asked next (the run sat under its items' tab).
+      view = ROWS[Math.max(0, drill.row | 0)].script;
       drill.cur = nextUnit();
     }
     // Picked once per prompt: the answer moves r/w, which would swap a merged card's example.
@@ -1182,6 +1203,16 @@
   function troubleList() {
     return troubleItems().map(function (x) { return x.u; });
   }
+  // The tab a trouble-spot run sits under: the kind most of its items are (hiragana, katakana,
+  // kanji words or words; a tie goes to the first of those).
+  function troubleTab(list) {
+    const n = { hira: 0, kata: 0, kanji: 0, words: 0 };
+    list.forEach(function (x) {
+      const k = x.word ? "words" : UNIT[x.u] ? UNIT[x.u].script : "kanji";
+      n[k === "ext" ? "kata" : k] += 1;
+    });
+    return ["hira", "kata", "kanji", "words"].reduce(function (a, b) { return n[b] > n[a] ? b : a; }, "hira");
+  }
   function startTrouble() {
     const list = troubleItems();
     if (!drill || !list.length) return;
@@ -1191,7 +1222,7 @@
     drill.kanji = false;
     drill.banner = "";
     drill.trouble = { list: shuffled(list), i: 0, right: 0 };
-    view = "hira";
+    view = troubleTab(list);
     newPrompt();
   }
   // The look-alike drill: each set's kana together (shuffled), sets in a random order. Practice only,
@@ -1730,8 +1761,7 @@
         const toKata = ROWS[nextRow].script !== ROWS[UNIT[unit].row].script;
         view = ROWS[nextRow].script;
         drill.banner = t(toKata ? "kanaKataOpen" : "kanaRowDone");
-        const rd = readable();
-        if (rd.n) drill.banner = joinText(drill.banner, t("kanaReadNow", { n: rd.n, m: rd.m }));
+        // Short: the monster lines it unlocked are counted in the Chart, not here.
         const fresh = openWords().length >= WORD_MIN ? wordsOfRow(UNIT[unit].row) : 0;
         if (fresh) drill.banner = joinText(drill.banner, t("kanaRowWords", { n: fresh }));
       } else {
@@ -2315,7 +2345,7 @@
     const open = openWords().length;
     const u = drill.cur;
     const fresh = newWords().length;
-    els.lesson.textContent = t(fresh ? "kanaWordsHeadNew" : "kanaWordsHead", { n: open, k: fresh });
+    els.lesson.textContent = t(fresh ? "kanaWordsHeadNew" : "kanaWordsHead", { n: open, k: fresh, d: open - fresh });
     showBanner();
     els.dots.innerHTML = "";
     els.big.classList.remove("is-combo");
@@ -2664,6 +2694,9 @@
   function open() {
     if (!els) return;
     data();
+    // Small screens (a phone, a short landscape window): the school fills the window, unless the
+    // player turned that off before. Only the window: the browser's full screen needs a tap.
+    if (fullWanted()) els.root.classList.add("is-full");
     lastLearned = -1;
     const f = frontier();
     // Back with a pile of reviews: those first (in rounds of ten), then new kana. Learning mode
@@ -2679,6 +2712,15 @@
     focusInput();
   }
 
+  function fullWanted() {
+    let v = null;
+    try { v = window.localStorage.getItem(FULL_KEY); } catch (err) { /* ignore */ }
+    if (v === "1" || v === "0") return v === "1";
+    return !!(window.matchMedia && window.matchMedia("(max-width: 560px), (max-height: 500px)").matches);
+  }
+  function rememberFull(on) {
+    try { window.localStorage.setItem(FULL_KEY, on ? "1" : "0"); } catch (err) { /* ignore */ }
+  }
   function isFull() {
     return !!(els && els.root.classList.contains("is-full"));
   }
@@ -2758,6 +2800,7 @@
     els.full.textContent = "⛶";
     if (count) count.parentNode.insertBefore(els.full, count.nextSibling);
     els.full.addEventListener("click", function () {
+      rememberFull(!isFull());
       if (isFull()) exitFull();
       else {
         els.root.classList.add("is-full");
@@ -2768,6 +2811,7 @@
     // Esc (or the browser's own control) left the screen: leave the full window too.
     document.addEventListener("fullscreenchange", function () {
       if (!document.fullscreenElement && els.root.classList.contains("is-full")) {
+        rememberFull(false);
         els.root.classList.remove("is-full");
         renderFull();
       }
