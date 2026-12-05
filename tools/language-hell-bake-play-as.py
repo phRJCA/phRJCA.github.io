@@ -56,10 +56,19 @@ VOICES = {
     # shy, sharp, quick courier: soft-spoken but clear, short lines
     "vesper": {
         "en": dict(voice=("kokoro", "bf_isabella", 1.0), fx="highpass=f=110",
-                   lines={"Vesper. I'll be quick.": dict(voice=("kokoro", "bf_isabella", 0.94))}),  # breath after at 1.0
+                   lines={"Vesper. I'll be quick.": dict(voice=("kokoro", "bf_isabella", 0.94)),  # breath after at 1.0
+                          # a lone "Lost." at 1.0 grows a vowel after the t ("Lostie"); 1.05 ends on the t
+                          "Lost. Hm.": dict(voice=("kokoro", "bf_isabella", 1.05))}),
         "ja": dict(voice=("kokoro-ja", "jf_nezumi", 1.1), fx="highpass=f=110"),  # soft (~225 Hz)
     },
 }
+
+
+# A real stop between sentences (each sentence is synthesised on its own: Kokoro runs "ブルックです。よろしく。"
+# together), paced per character; Japanese 、 gets a short break too. English commas stay inside the sentence
+# (Kokoro phrases them itself). pause_exact trims the TTS silence around each piece so the gap is the pause.
+PAUSE = {"wick": 0.25, "brook": 0.35, "bram": 0.28, "vesper": 0.3}
+JA_COMMA_PAUSE = 0.15
 
 
 def lines():
@@ -104,6 +113,12 @@ def main():
         for lang in sorted(L[cid]):
             recipe = (trying or {}).get(cid, {}).get(lang) or VOICES[cid][lang]
             recipe = dict(recipe, voice=tuple(recipe["voice"]))
+            recipe.setdefault("pause", PAUSE[cid])
+            recipe.setdefault("pause_exact", True)
+            if lang == "ja":
+                recipe.setdefault("comma_pause", JA_COMMA_PAUSE)
+            else:
+                recipe.setdefault("trim_hiss", True)  # Kokoro's hiss after a final vowel / nasal ("I won." -> "I want")
             for key, text in L[cid][lang].items():
                 path = os.path.join(out, cid, lang, key + ".mp3")
                 os.makedirs(os.path.dirname(path), exist_ok=True)
