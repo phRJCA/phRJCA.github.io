@@ -836,6 +836,7 @@
       return;
     }
     root.innerHTML = "";
+    removeSheet();
     tip = null;
     if (countdown) renderCountdown();
     else if (party && party.between) renderBetween();
@@ -853,7 +854,7 @@
       const b = button("hell-kg-opt", o[1], function () {
         onPick(o[0]);
         render();
-        const again = root.querySelector("[" + attr + '="' + o[0] + '"]');
+        const again = find("[" + attr + '="' + o[0] + '"]');
         if (again) again.focus();
       });
       b.setAttribute(attr, o[0]);
@@ -867,7 +868,7 @@
         if (j < 0) return;
         e.preventDefault();
         e.stopPropagation();
-        root.querySelector("[" + attr + '="' + list[j][0] + '"]').click();
+        find("[" + attr + '="' + list[j][0] + '"]').click();
       });
       seg.appendChild(b);
     });
@@ -880,6 +881,8 @@
     return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", party: "kgPartyHow" }[id] || "kgRainHow";
   }
   let tip = null;
+  // The game's own window (rules, options, Start) over the picker, open after a game is tapped.
+  let sheet = false;
   function closeTip() {
     if (!tip) return;
     tip.el.remove();
@@ -948,7 +951,7 @@
   function gameCards(games, onPick) {
     const list = ["party"].concat(games);
     const wrap = el("div", "hell-kg-pick");
-    wrap.setAttribute("role", "radiogroup");
+    wrap.setAttribute("role", "group");
     wrap.setAttribute("aria-label", t("kgPick"));
     const solo = el("div", "hell-kg-party-slot");
     const grid = el("div", "hell-kg-cards");
@@ -956,16 +959,16 @@
     wrap.appendChild(grid);
     list.forEach(function (id, i) {
       const card = el("div", "hell-kg-card" + (opts.game === id ? " is-on" : ""));
+      // A tap opens the game's window; arrow keys only move between the boxes.
       const pick = button("hell-kg-card-pick", "", function () {
         closeTip();
         onPick(id);
+        sheet = true;
         render();
-        const again = root.querySelector('[data-kg-game="' + id + '"]');
-        if (again) again.focus();
+        focusFirst();
       });
       pick.setAttribute("data-kg-game", id);
-      pick.setAttribute("role", "radio");
-      pick.setAttribute("aria-checked", opts.game === id ? "true" : "false");
+      pick.setAttribute("aria-haspopup", "dialog");
       pick.tabIndex = opts.game === id ? 0 : -1;
       const pic = el("span", "hell-kg-thumb");
       pic.setAttribute("aria-hidden", "true");
@@ -978,7 +981,11 @@
         if (j < 0) return;
         e.preventDefault();
         e.stopPropagation();
-        root.querySelector('[data-kg-game="' + list[j] + '"]').click();
+        closeTip();
+        onPick(list[j]);
+        render();
+        const next = root.querySelector('[data-kg-game="' + list[j] + '"]');
+        if (next) next.focus();
       });
       card.appendChild(pick);
       card.appendChild(tipButton(function () { return t(howKey(id)); }, t("kgHowTo", { name: gameName(id) })));
@@ -1079,7 +1086,7 @@
     cb.addEventListener("change", function () {
       onChange(cb.checked);
       render();
-      const again = root.querySelector("." + cls + " input");
+      const again = find("." + cls + " input");
       if (again) again.focus();
     });
     lab.appendChild(cb);
@@ -1114,10 +1121,13 @@
       opts.game = v;
       if (inRoom()) MP().pick(v);
     }));
+    root.appendChild(box);
+    if (!sheet) return;
+    const pane = gameSheet(opts.game);
     const kanjiTwins = opts.all || twinKanjiPool(false).length >= TWIN_KANJI_MIN;
     if (opts.twins === "kanji" && !kanjiTwins) opts.twins = "kana";
     if (opts.game === "party") {
-      renderPartyMenu(box);
+      renderPartyMenu(pane);
       return;
     }
     const pairs = opts.game === "pairs";
@@ -1131,24 +1141,24 @@
     if (pairs && !src) {
       const modes = [["romaji", t("kgPairsRomaji")], ["kata", t("kgPairsKata")]];
       if (kanjiPairs) modes.push(["kanji", t("kgPairsKanji")]);
-      box.appendChild(radios(t("kgPairsMode"), "data-kg-mode", modes, opts.mode, function (v) { opts.mode = v; }));
+      pane.appendChild(radios(t("kgPairsMode"), "data-kg-mode", modes, opts.mode, function (v) { opts.mode = v; }));
     }
     if (tiles && kanjiTiles) {
-      box.appendChild(radios(t("kgTilesWords"), "data-kg-words", [["kana", t("kgTilesKana")], ["kanji", t("kgTilesKanji")]], opts.words, function (v) { opts.words = v; }));
+      pane.appendChild(radios(t("kgTilesWords"), "data-kg-words", [["kana", t("kgTilesKana")], ["kanji", t("kgTilesKanji")]], opts.words, function (v) { opts.words = v; }));
     }
     if (twins && kanjiTwins) {
-      box.appendChild(radios(t("kgTilesWords"), "data-kg-twins", [["kana", t("kgTwinsKana")], ["kanji", t("kgTwinsKanji")]], opts.twins, function (v) { opts.twins = v; }));
+      pane.appendChild(radios(t("kgTilesWords"), "data-kg-twins", [["kana", t("kgTwinsKana")], ["kanji", t("kgTwinsKanji")]], opts.twins, function (v) { opts.twins = v; }));
     }
     const twinKanji = twins && opts.twins === "kanji";
     const kanjiOn = (pairs && opts.mode === "kanji") || (tiles && opts.words === "kanji") || twinKanji;
     // Hiragana with katakana always takes both scripts; kanji words have no script choice.
     // A source's items are all in play: no script to pick, nothing to include.
-    if ((!pairs || opts.mode === "romaji") && !kanjiOn && !src) box.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
-    if (!src) box.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
+    if ((!pairs || opts.mode === "romaji") && !kanjiOn && !src) pane.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
+    if (!src) pane.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
     if (twins && !twinKanji && !src) {
       // Listening needs sound: with the game muted the box is off and says why.
       const muted = !!(host && host.muted && host.muted());
-      box.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
+      pane.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
     }
     const chain = opts.game === "chain";
     const sort = opts.game === "sort";
@@ -1161,7 +1171,7 @@
     const min = pairs ? PAIRS_MIN : tiles || gap || opts.game === "search" || opts.game === "flash" ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : chain ? CHAIN_MIN : opts.game === "bingo" ? bingoMin() : MIN_POOL;
     // Sort Rush also needs a rule with enough kana on both sides; Bingo a card of kana that read apart.
     const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length) || (opts.game === "bingo" && !bingoCard(pool(opts.script, opts.all)));
-    box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), chain ?
+    pane.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), chain ?
       (few ? t("kgChainFew", { n: min }) : t("kgChainPool", { n: n })) : sort && few ?
       t("kgSortFew") : twinKanji ?
       t("kgTwinsKanjiPool", { n: n }) : pairs ?
@@ -1170,11 +1180,69 @@
       (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) :
       (few ? t("kgFew", { n: min }) : t("kgPool", { n: n }))));
     const b = best(opts.game);
-    if (b) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
+    if (b) pane.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t(inRoom() ? "kgMpStartAll" : "kgStart"), play);
     go.disabled = few;
-    box.appendChild(go);
-    root.appendChild(box);
+    pane.appendChild(go);
+  }
+
+  // The game's window: picture, name, rules, then the options and Start (added by renderMenu).
+  // Modal: Tab stays inside, Esc, × or a tap outside closes it and goes back to the game's box.
+  function gameSheet(id) {
+    const back = el("div", "hell-kg-sheet");
+    back.addEventListener("click", function (e) { if (e.target === back) closeSheet(); });
+    const dlg = el("div", "hell-kg-dialog");
+    dlg.setAttribute("role", "dialog");
+    dlg.setAttribute("aria-modal", "true");
+    dlg.setAttribute("aria-labelledby", "hell-kg-dialog-name");
+    dlg.setAttribute("aria-describedby", "hell-kg-dialog-how");
+    const head = el("div", "hell-kg-dialog-head");
+    const pic = el("span", "hell-kg-thumb");
+    pic.setAttribute("aria-hidden", "true");
+    pic.innerHTML = thumbSvg(id);
+    head.appendChild(pic);
+    const name = el("h3", "hell-kg-name", gameName(id));
+    name.id = "hell-kg-dialog-name";
+    head.appendChild(name);
+    const x = button("hell-kg-close", "×", closeSheet);
+    x.setAttribute("aria-label", t("close"));
+    head.appendChild(x);
+    dlg.appendChild(head);
+    const how = el("p", "hell-kg-how hell-kg-dialog-how", t(howKey(id)));
+    how.id = "hell-kg-dialog-how";
+    dlg.appendChild(how);
+    dlg.addEventListener("keydown", function (e) {
+      if (e.key !== "Tab") return;
+      const f = [].slice.call(dlg.querySelectorAll("button, input")).filter(function (b) { return !b.disabled && b.tabIndex >= 0 && b.offsetParent; });
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+    back.appendChild(dlg);
+    // Over the whole school window (its body is a layer of its own, under the school's header).
+    const win = root.closest(".hell-kana") || root;
+    win.classList.add("has-kg-sheet");
+    win.appendChild(back);
+    return dlg;
+  }
+  // The game's window first (it sits outside root, over the school), then the panel.
+  function find(sel) {
+    const w = document.querySelector(".hell-kg-sheet");
+    return (w && w.querySelector(sel)) || (root && root.querySelector(sel));
+  }
+  function removeSheet() {
+    const old = document.querySelector(".hell-kg-sheet");
+    if (!old) return;
+    old.parentNode.classList.remove("has-kg-sheet");
+    old.remove();
+  }
+  function closeSheet() {
+    if (!sheet) return;
+    sheet = false;
+    render();
+    const card = root && root.querySelector('[data-kg-game="' + opts.game + '"]');
+    if (card) card.focus({ preventScroll: true });
   }
 
   function renderResult() {
@@ -1215,9 +1283,12 @@
   }
 
   function focusFirst() {
-    const b = root && (root.querySelector(".hell-kg-go:not([disabled])") || root.querySelector(".hell-kg-cb-all input") || root.querySelector(".hell-kg-leave"));
+    const b = root && (find(".hell-kg-go:not([disabled])") || find(".hell-kg-cb-all input") || find(".hell-kg-sheet .hell-kg-close") ||
+      root.querySelector('.hell-kg-card-pick[tabindex="0"]') || root.querySelector(".hell-kg-leave"));
     if (!b) return;
     b.focus({ preventScroll: true });
+    // The game's window scrolls on its own.
+    if (b.closest(".hell-kg-sheet")) return;
     // A tall menu on a small phone (Pair Up's extra row): scroll the school body, not the page, to Start.
     const body = root.parentNode;
     // With Play with friends on top, the school stays at the top: Start keeps the focus (Enter
@@ -1233,6 +1304,8 @@
   }
 
   function start() {
+    sheet = false;
+    removeSheet();
     if (opts.game === "party") startParty();
     else if (opts.game === "tiles") startTiles();
     else if (opts.game === "chain") startChain();
@@ -3776,7 +3849,6 @@
     const go = button("quiz-btn primary hell-kg-go", t(inRoom() ? "kgMpStartAll" : "kgStart"), play);
     go.disabled = few;
     box.appendChild(go);
-    root.appendChild(box);
   }
 
   // The kanji-word party keeps its own best.
@@ -3926,6 +3998,8 @@
   // --- Rooms (play with friends) -------------------------------------------------
   // Start: in a room the host starts the game for everyone (the start comes back to the host too).
   function play() {
+    sheet = false;
+    removeSheet();
     if (inRoom()) {
       if (!MP().isHost()) return;
       const order = opts.game === "party" ? shuffle(partyGames(opts.script, opts.all, opts.party === "kanji").filter(function (g) { return ROOM_GAMES.indexOf(g) >= 0; })).slice(0, PARTY_MAX) : [];
@@ -4342,6 +4416,10 @@
       focusFirst();
       return true;
     }
+    if (sheet) {
+      closeSheet();
+      return true;
+    }
     return false;
   }
 
@@ -4352,6 +4430,8 @@
     show: show,
     // Leaving the tab or closing the school also ends a party.
     stop: function () {
+      sheet = false;
+      removeSheet();
       cancelCountdown();
       if (party) clearTimeout(party.timer);
       const had = !!party;
