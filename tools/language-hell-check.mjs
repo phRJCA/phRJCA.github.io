@@ -917,6 +917,42 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(GAMES.judgeReading(["やま"], "yama") === "done" && GAMES.judgeReading(["やま"], "ya") === "part" && GAMES.judgeReading(["やま"], "yu") === "" &&
         GAMES.judgeReading(["なに", "なん"], "nan") !== "" && GAMES.judgeReading(["にじゅうよっか"], "nijuuyokka") === "done", "rain kanji: readings judged");
+      // Kanji Math: numbers in kanji; every sum right, its answer once among distinct choices.
+      check(GAMES.kanjiNum(3) === "三" && GAMES.kanjiNum(10) === "十" && GAMES.kanjiNum(23) === "二十三" && GAMES.kanjiNum(105) === "百五" &&
+        GAMES.kanjiNum(1000) === "千" && GAMES.kanjiNum(10000) === "一万" && GAMES.kanjiNum(12000) === "一万二千" && GAMES.kanjiNum(15) === "十五", "math: kanji numbers");
+      const nums = GAMES.mathNums(true);
+      check(nums.length === 102 && nums.includes(99) && nums.includes(10000), `math: ${nums.length} numbers with all`);
+      const ops = { "+": 0, "-": 0, "×": 0 };
+      for (let i = 0; i < 500; i += 1) {
+        const q = GAMES.mathQ(nums, "", 2 + (i % 2));
+        check(!!q, "math: no sum");
+        if (!q) break;
+        ops[q.op] += 1;
+        const c = q.op === "+" ? q.a + q.b : q.op === "-" ? q.a - q.b : q.a * q.b;
+        check(c === q.c && nums.includes(c) && q.choices.filter((x) => x === c).length === 1 && new Set(q.choices).size === q.choices.length && q.choices.every((x) => nums.includes(x)), `math: ${q.a} ${q.op} ${q.b} = ${q.c} ${q.choices}`);
+      }
+      check(ops["+"] > 100 && ops["-"] > 80 && ops["×"] > 30, `math: ops ${JSON.stringify(ops)}`);
+      // Odd One Out: three words of one kind and one of another; no other word is odd by kind.
+      const allW = GAMES.kanjiPool(true).map((e) => e[0]);
+      Object.values(GAMES.KANJI_KINDS).flat().forEach((w) => check(allW.includes(w), `odd: kind word ${w} not in the kanji list`));
+      for (let i = 0; i < 300; i += 1) {
+        const q = GAMES.oddQ(allW, "");
+        check(!!q, "odd: no question");
+        if (!q) break;
+        const kinds = q.words.map(GAMES.kindOf);
+        check(q.words.length === 4 && new Set(q.words).size === 4 && kinds.filter((k) => k === q.kind).length === 3 && GAMES.kindOf(q.odd) !== q.kind && q.words.includes(q.odd), `odd: ${q.words} (${kinds})`);
+      }
+      // Sentence Fill: the sentence holds the word; the answer once; no choice reads like it.
+      const rowsAll = GAMES.kanjiPool(true);
+      for (let i = 0; i < 300; i += 1) {
+        const q = GAMES.sentQ(rowsAll, "", 2 + (i % 2));
+        check(!!q, "sentence: no question");
+        if (!q) break;
+        const own = q.w[4];
+        check(q.ex.ja.includes(q.w[0] + "[") && q.choices.filter((c) => c === q.w[0]).length === 1 && new Set(q.choices).size === q.choices.length, `sentence: ${q.w[0]} ${q.choices}`);
+        q.choices.filter((c) => c !== q.w[0]).forEach((c) => { const r = rowsAll.find((e) => e[0] === c); check(!r[4].some((x) => own.includes(x)), `sentence: ${c} reads like ${q.w[0]}`); });
+      }
+      check(GAMES.KANJI_ONLY.every((id) => GAMES.KANJI_GAMES.includes(id) && GAMES.bestId(id, true) === id), "kanji-only games: listed, own best ids");
       for (const id of GAMES.KANJI_GAMES) {
         check(GAMES.kanjiReady(id, "every"), `kanji ${id}: not ready with everything ticked`);
         check(!GAMES.kanjiReady(id, false), `kanji ${id}: ready without a hero`);
