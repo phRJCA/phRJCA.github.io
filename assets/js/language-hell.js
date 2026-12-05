@@ -93,6 +93,7 @@
     tutor: document.getElementById("overlay-tutor"),
     kana: document.getElementById("overlay-kana"),
     party: document.getElementById("overlay-party"),
+    fest: document.getElementById("overlay-fest"),
     summary: document.getElementById("overlay-summary"),
     talkName: document.getElementById("talk-name"),
     talkBody: document.getElementById("talk-body"),
@@ -266,6 +267,8 @@
   const KANA = window.LANGUAGE_HELL_KANA || null;
   // The English town's games hall (language-hell-party.js).
   const PARTY = window.LANGUAGE_HELL_PARTY || null;
+  // Learn Japanese: the Lantern Festival grounds west of the plaza (language-hell-festival.js).
+  const FEST = window.LANGUAGE_HELL_FESTIVAL || null;
   const GLOSS = I18N.gloss;
   const HINT_MODES = ["always", "after", "off"];
   let hintMode = "always";
@@ -2111,14 +2114,14 @@
   function showOverlay(id) {
     // A confirm card's yes button lives in the talk card's button row: gone with the card.
     document.querySelectorAll(".hell-confirm-yes").forEach(function (el) { el.remove(); });
-    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party"];
+    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party"].forEach(function (k) {
+      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
       // Death, trial-complete, floor-summary and talk cards: put focus on the main button so Enter
@@ -2945,7 +2948,7 @@
       dungeonMem = {};
       drops = [];
       // Learn English: the games hall (the kana school's party games) where the school stands in Japanese.
-      level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, { hall: !!PARTY && !isJa() }));
+      level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, { hall: !!PARTY && !isJa(), fest: !!FEST && isJa() }));
       hero.dlvl = 0;
       let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
       let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
@@ -3196,6 +3199,12 @@
     if (!level || !level.trees) return false;
     for (let i = 0; i < level.trees.length; i += 1) {
       if (level.trees[i][0] === x && level.trees[i][1] === y) return true;
+    }
+    // The festival road's lantern posts stand in the way too.
+    if (level.lanterns) {
+      for (let i = 0; i < level.lanterns.length; i += 1) {
+        if (level.lanterns[i][0] === x && level.lanterns[i][1] === y) return true;
+      }
     }
     return false;
   }
@@ -4554,6 +4563,10 @@
       openGamesHall();
       return;
     }
+    if (FEST && npc.id === FEST.NPC) {
+      openFestival();
+      return;
+    }
     pendingTalk = null;
     if (npc.id === "healer") healFull(true);
     if (npc.id === "herbalist") fillMana();
@@ -4593,6 +4606,18 @@
     showOverlay("party");
     sfx.talkOpen();
     PARTY.open();
+  }
+
+  // The festival grounds also use "kana" mode: the town waits and its keys stay off.
+  function openFestival() {
+    pendingTalk = null;
+    showMap = false;
+    mode = "kana";
+    els.toast.hidden = true;
+    toastTimer = 0;
+    showOverlay("fest");
+    sfx.talkOpen();
+    FEST.open();
   }
 
   function npcAt(tx, ty) {
@@ -8311,9 +8336,80 @@
       chronicler: { body: "#6a6458", pants: "#3a3830", hood: "#4a463c", book: true, beard: "#d9d0c4", face: -1 },
       herbalist: { body: "#5c3d6a", pants: "#3a243a", hood: "#4a2d58", staff: "#7dcea0", face: -1 },
       scribe: { body: "#2e4468", pants: "#1a2436", apron: "#e8e0cc", belt: "#a8323a", book: true, face: 1 },
-      jester: { body: "#a8323a", pants: "#2e4468", hood: "#c9a227", belt: "#2e4468", face: 1 }
+      jester: { body: "#a8323a", pants: "#2e4468", hood: "#c9a227", belt: "#2e4468", face: 1 },
+      keeper: { body: "#f1ece0", pants: "#a8323a", belt: "#a8323a", skin: "#f7f3ea", face: 1 }
     }[n.id] || { body: n.color || "#c4b49a", face: -1 };
     drawPerson(s.x, s.y, looks);
+    if (n.id === "keeper") drawFoxMask(s.x, s.y);
+  }
+
+  // The festival keeper's fox mask: pointed ears and red marks over the face.
+  function drawFoxMask(x, y) {
+    ctx.fillStyle = "#f7f3ea";
+    ctx.beginPath();
+    ctx.moveTo(x - 5, y - 2);
+    ctx.lineTo(x - 3, y - 9);
+    ctx.lineTo(x - 0.5, y - 3);
+    ctx.moveTo(x + 5, y - 2);
+    ctx.lineTo(x + 3, y - 9);
+    ctx.lineTo(x + 0.5, y - 3);
+    ctx.fill();
+    ctx.strokeStyle = "#c0392b";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y + 1);
+    ctx.lineTo(x - 1.5, y + 2);
+    ctx.moveTo(x + 4, y + 1);
+    ctx.lineTo(x + 1.5, y + 2);
+    ctx.stroke();
+  }
+
+  // The festival road: a paper lantern on a post (glowing at night), and the torii at its end.
+  function drawTownLantern(tx, ty) {
+    const s = screenOf(tx, ty);
+    const fl = 0.85 + 0.15 * Math.sin(performance.now() / 300 + tx);
+    const ly = s.y - 14;
+    const g = ctx.createRadialGradient(s.x, ly, 1, s.x, ly, 22);
+    g.addColorStop(0, "rgba(255,170,80," + (0.4 * fl) + ")");
+    g.addColorStop(1, "rgba(255,170,80,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(s.x, ly, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#3a2618";
+    ctx.fillRect(s.x - 1.2, ly, 2.4, 30);
+    ctx.fillStyle = "#d9442e";
+    ctx.beginPath();
+    ctx.ellipse(s.x, ly, 5, 7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,230,160," + (0.6 * fl) + ")";
+    ctx.beginPath();
+    ctx.ellipse(s.x, ly, 2.6, 4.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2a1a10";
+    ctx.fillRect(s.x - 3, ly - 8, 6, 2);
+    ctx.fillRect(s.x - 3, ly + 6, 6, 2);
+  }
+  function drawTownTorii(tr) {
+    const a = screenOf(tr.x, tr.y);
+    const b = screenOf(tr.x, tr.y + tr.h - 1);
+    ctx.fillStyle = "#b8322a";
+    [a, b].forEach(function (p) { ctx.fillRect(p.x - 2.5, p.y - 30, 5, 48); });
+    ctx.beginPath();
+    ctx.moveTo(a.x - 12, a.y - 32);
+    ctx.lineTo(b.x + 12, b.y - 32);
+    ctx.lineTo(b.x + 12, b.y - 27);
+    ctx.lineTo(a.x - 12, a.y - 27);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#2a1a14";
+    ctx.beginPath();
+    ctx.moveTo(a.x - 14, a.y - 36);
+    ctx.lineTo(b.x + 14, b.y - 36);
+    ctx.lineTo(b.x + 14, b.y - 32);
+    ctx.lineTo(a.x - 14, a.y - 32);
+    ctx.closePath();
+    ctx.fill();
   }
 
   // Monster figures. Each family has its own painter, drawn in local space with
@@ -9777,6 +9873,15 @@
       level.trees.forEach(function (pos) {
         addActor(pos[0] + pos[1], 4, function () { drawTownTree(pos[0], pos[1]); }, pos[0], pos[1]);
       });
+    }
+    if (level.lanterns) {
+      level.lanterns.forEach(function (pos) {
+        addActor(pos[0] + pos[1], 4, function () { drawTownLantern(pos[0], pos[1]); }, pos[0], pos[1]);
+      });
+    }
+    if (level.torii) {
+      const tr = level.torii;
+      addActor(tr.x + tr.y + tr.h - 1, 4, function () { drawTownTorii(tr); }, tr.x, tr.y + tr.h - 1);
     }
     if (level.dlvl === 0 && level.buildings) {
       level.buildings.forEach(function (b) {
@@ -12401,6 +12506,21 @@
         refreshHud();
         const recap = KANA.recap ? KANA.recap() : "";
         if (recap) toast(recap);
+      }
+    });
+  }
+  if (FEST) {
+    FEST.init({
+      t: t,
+      lang: lang,
+      hero: function () { return hero; },
+      save: save,
+      muted: function () { return muted; },
+      sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
+      onClose: function () {
+        mode = "play";
+        showOverlay(null);
+        refreshHud();
       }
     });
   }
