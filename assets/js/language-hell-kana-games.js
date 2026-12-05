@@ -1231,6 +1231,16 @@
     const w = document.querySelector(".hell-kg-sheet");
     return (w && w.querySelector(sel)) || (root && root.querySelector(sel));
   }
+  // A selector that finds this control again after a re-render (an option, a box, Start or ×).
+  function focusSel(e) {
+    const attr = [].slice.call(e.attributes || []).filter(function (x) { return /^data-kg-/.test(x.name); })[0];
+    if (attr) return "[" + attr.name + '="' + attr.value + '"]';
+    const lab = e.closest("label");
+    const cb = lab && [].slice.call(lab.classList).filter(function (c) { return /^hell-kg-cb-/.test(c); })[0];
+    if (cb) return "." + cb + " input";
+    const own = ["hell-kg-go", "hell-kg-close"].filter(function (c) { return e.classList.contains(c); })[0];
+    return own ? ".hell-kg-sheet ." + own : "";
+  }
   function removeSheet() {
     const old = document.querySelector(".hell-kg-sheet");
     if (!old) return;
@@ -4320,9 +4330,15 @@
           return;
         }
         // The menu: keep focus in the panel when it was there (Host and Join go away on joining).
-        const had = !!(root.contains(document.activeElement) || document.activeElement === document.body);
+        // In the game's window (outside root) it goes back to the same option, or to Start.
+        const a = document.activeElement;
+        const inSheet = !!(a && a.closest && a.closest(".hell-kg-sheet"));
+        const had = !!(inSheet || root.contains(a) || a === document.body);
+        const key = inSheet ? focusSel(a) : "";
         render();
-        if (had && !root.hidden) focusFirst();
+        const back = key && find(key);
+        if (back) back.focus({ preventScroll: true });
+        else if (had && !root.hidden) focusFirst();
       },
       scores: function () {
         drawBoard(liveEl, true);
