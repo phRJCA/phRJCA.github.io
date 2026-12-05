@@ -1451,6 +1451,21 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
       const rows = window.LANGUAGE_HELL_KANA_GAMES.KANJI_TWIN_ROWS;
       rows.forEach((r) => check(!!r[1] && !!r[3] && !!r[4], `festival floor: twin row ${r[0]} lacks reading or meaning`));
       check(rows.some((r, i) => GT.twinLooks(i).length > 0), "festival floor: no look-alike kanji rows");
+      // Sentences (Sentence Bridge, Siege's boss): 3-5 cards, kanji cards line up with kana
+      // cards, every kana card types with its own romaji, no card twice in one sentence, meanings.
+      GT.SENTENCES.forEach((sn) => {
+        const [kana, kanji, en, kr] = sn;
+        const tag = kana.join(" ");
+        check(kana.length >= 3 && kana.length <= 5, `festival sentence "${tag}": ${kana.length} cards (3 to 5)`);
+        check(kanji.length === kana.length, `festival sentence "${tag}": kanji cards don't line up`);
+        check(new Set(kana).size === kana.length, `festival sentence "${tag}": a card twice`);
+        check(!!en && !!kr, `festival sentence "${tag}": no meaning`);
+        kana.forEach((c) => {
+          check(/^[\u3041-\u3096\u30a1-\u30fa\u30fc]+$/.test(c), `festival sentence "${tag}": card ${c} is not all kana`);
+          check(KANA.judgeWord(c, KANA.wordRomaji(c).replace(/n'/g, "nn")) === "ok", `festival sentence "${tag}": card ${c} doesn't take ${KANA.wordRomaji(c)}`);
+        });
+      });
+      check(KANA.judgeWord("は", "wa") === "ok" && KANA.judgeWord("を", "o") === "ok" && KANA.judgeWord("へ", "e") === "ok", "festival sentences: particles は/を/へ must take wa/o/e");
       ["jp", "kr"].forEach((l) => {
         const miss = Object.keys(GT.GX.en).filter((k) => !GT.GX[l][k]);
         check(miss.length === 0, `festival games ${l}: no text for ${miss.join(", ")}`);
