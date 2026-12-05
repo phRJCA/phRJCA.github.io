@@ -82,6 +82,11 @@
   border-color: #e11d48;
 }
 
+.hell-fest-input.is-ready {
+  border-color: #6ee7a0;
+  box-shadow: 0 0 0 2px rgba(110, 231, 160, 0.35);
+}
+
 .hell-fest-results {
   position: absolute;
   inset: 50% auto auto 50%;
