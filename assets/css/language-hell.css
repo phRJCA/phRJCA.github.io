@@ -5821,3 +5821,40 @@ html.hell-kana-page body {
     font-size: 1.5rem;
   }
 }
+
+/* Kanji-only games: Kanji Math's sum, Odd One Out's four words, Sentence Fill's sentence with ruby. */
+.hell-kg-pick-odd {
+  font: 700 1.15rem/1.3 "DM Sans", "Noto Sans JP", sans-serif;
+  color: var(--muted);
+}
+
+.hell-kg-pick-sentence {
+  font-size: 1.45rem;
+  line-height: 2.3;
+  letter-spacing: 0.02em;
+}
+
+.hell-kg-pick-sentence rt {
+  font-size: 0.5em;
+  color: var(--muted);
+}
+
+.hell-kg-pick-sentence mark rt,
+.hell-kg-pick-sentence ruby:has(mark) rt {
+  color: var(--accent);
+}
+
+.hell-kg-choices.is-four .hell-kg-choice {
+  min-height: 4.4rem;
+}
+
+@media (max-height: 700px) {
+  .hell-kg-pick-sentence {
+    font-size: 1.2rem;
+    line-height: 2.1;
+  }
+
+  .hell-kg-choices.is-four .hell-kg-choice {
+    min-height: 3.4rem;
+  }
+}

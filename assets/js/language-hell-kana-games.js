@@ -47,12 +47,14 @@
   const LANES = 5;
   const TWIN_MS = 45000;
   const TWIN_PENALTY = 2000;
-  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash"];
+  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence"];
+  // Kanji-only games (Kanji Math, Odd One Out, Sentence Fill): under the Kanji filter only, no kana mode.
+  const KANJI_ONLY = ["math", "odd", "sentence"];
   // The games a room can start: the room server (workers/language-hell-rooms) checks the name, so
   // its GAMES must list each of these. Redeploy the worker before a site with new names goes live.
   // The games with a kanji mode (the Kanji filter shows these): kanji words in place of kana.
-  const KANJI_GAMES = ["rain", "twins", "pairs", "tiles", "truth", "bingo", "pop", "gap", "flash"];
-  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash"];
+  const KANJI_GAMES = ["rain", "twins", "pairs", "tiles", "truth", "bingo", "pop", "gap", "flash", "math", "odd", "sentence"];
+  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
@@ -114,6 +116,13 @@
   const FLASH_PTS = 12;
   // Kanji modes: a kanji word takes longer to read than a kana, so Rain falls slower (fall and spawn
   // times x RAIN_KANJI_SLOW) and the answers score more.
+  // Kanji Math, Odd One Out, Sentence Fill: 45 s rounds; points per right answer.
+  const MATH_MS = 45000;
+  const MATH_PTS = 16;
+  const ODD_MS = 45000;
+  const ODD_PTS = 15;
+  const SENT_MS = 45000;
+  const SENT_PTS = 19;
   const RAIN_KANJI_SLOW = 1.7;
   // True or False, kanji: more time on the bar to read the word.
   const TRUTH_KANJI_EXTRA = 600;
@@ -457,15 +466,23 @@
     if (id === "tiles") return tilesPool("", all, "kanji").length;
     if (id === "gap") return kanjiGapWords(all).length;
     if (id === "flash") return kanjiFlashWords(all).length;
+    if (id === "math") return mathNums(all).length;
+    if (id === "odd") return kanjiPool(all).filter(function (e) { return kindOf(e[0]); }).length;
     return kanjiWords(all).length;
   }
   function kanjiNeed(id) {
+    if (id === "math") return 5;
+    if (id === "odd") return 4;
+    if (id === "sentence") return TILES_MIN;
     return id === "pairs" ? PAIRS_MIN : id === "tiles" || id === "gap" || id === "flash" ? TILES_MIN : id === "bingo" ? bingoMin() : TWIN_KANJI_MIN;
   }
   function kanjiReady(id, all) {
     if (KANJI_GAMES.indexOf(id) < 0 || kanjiCount(id, all) < kanjiNeed(id)) return false;
     if (id === "gap") return !!gapQK(kanjiGapWords(all), "", 2);
     if (id === "flash") return !!flashQ(kanjiFlashWords(all), "", 2);
+    if (id === "math") return !!mathQ(mathNums(all), "", 3);
+    if (id === "odd") return !!oddQ(kanjiPool(all).map(function (e) { return e[0]; }), "");
+    if (id === "sentence") return !!sentQ(kanjiPool(all), "", 3);
     return true;
   }
   // What a kanji word reads (its first reading), for calls, notes and labels.
@@ -530,7 +547,136 @@
     return null;
   }
   // A kanji game's own best (rainKanji...), apart from the kana one.
-  function bestId(id, kanji) { return kanji && KANJI_GAMES.indexOf(id) >= 0 ? id + "Kanji" : id; }
+  function bestId(id, kanji) { return kanji && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0 ? id + "Kanji" : id; }
+
+  // --- Kanji Math helpers ----------------------------------------------------------
+  // The number kanji and their values.
+  const NUM_KANJI = { "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "百": 100, "千": 1000, "万": 10000 };
+  // A number in kanji (1 to 99999): 二十三, 百五, 三千, 一万二千.
+  function kanjiNum(n) {
+    const D = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+    let out = "";
+    const man = Math.floor(n / 10000);
+    if (man) out += D[man] + "万";
+    n %= 10000;
+    [[1000, "千"], [100, "百"], [10, "十"]].forEach(function (u) {
+      const d = Math.floor(n / u[0]);
+      if (d) out += (d > 1 ? D[d] : "") + u[1];
+      n %= u[0];
+    });
+    return out + D[n];
+  }
+  // The numbers a round can use: one to ten as learned (or all); with 十, the tens and teens made of
+  // learned digits (二十, 十三, 四十五); 百, 千 and 万 when learned.
+  function mathNums(all) {
+    const known = {};
+    kanjiPool(all).forEach(function (e) { if (NUM_KANJI[e[0]]) known[e[0]] = 1; });
+    const out = [];
+    const ok = function (n) { return Array.from(kanjiNum(n)).every(function (c) { return known[c]; }); };
+    for (let n = 1; n <= 99; n += 1) if (ok(n)) out.push(n);
+    [100, 1000, 10000].forEach(function (n) { if (ok(n)) out.push(n); });
+    return out;
+  }
+  // A sum: a op b = c, all three in nums; op "+", "-" or "×". The choices: c and the nearest other
+  // numbers (c±1 and c±10 first). null when no sum fits.
+  function mathQ(nums, last, n, rnd) {
+    rnd = rnd || Math.random;
+    if (nums.length < 3) return null;
+    const has = {};
+    nums.forEach(function (x) { has[x] = 1; });
+    for (let k = 0; k < 300; k += 1) {
+      const r = rnd();
+      const op = r < 0.45 ? "+" : r < 0.8 ? "-" : "×";
+      let a = nums[Math.floor(rnd() * nums.length)];
+      let b = nums[Math.floor(rnd() * nums.length)];
+      if (op === "×") {
+        // A small times table: b from two to ten, a whatever keeps the product in play.
+        const bs = nums.filter(function (x) { return x >= 2 && x <= 10; });
+        if (!bs.length) continue;
+        b = bs[Math.floor(rnd() * bs.length)];
+        const as = nums.filter(function (x) { return x >= 2 && has[x * b]; });
+        if (!as.length) continue;
+        a = as[Math.floor(rnd() * as.length)];
+      }
+      const c = op === "+" ? a + b : op === "-" ? a - b : a * b;
+      if (c <= 0 || !has[c] || (op === "×" && (a === 1 || b === 1))) continue;
+      const key = a + op + b;
+      if (key === last && k < 250) continue;
+      const near = nums.filter(function (x) { return x !== c; }).sort(function (x, y) {
+        const dx = Math.abs(x - c), dy = Math.abs(y - c);
+        const px = dx === 1 || dx === 10 ? 0 : 1, py = dy === 1 || dy === 10 ? 0 : 1;
+        return px - py || dx - dy;
+      });
+      if (near.length < n - 1) return null;
+      const wrong = shuffle(near.slice(0, Math.max(n, 4)), rnd).slice(0, n - 1);
+      return { a: a, b: b, op: op, c: c, key: key, choices: shuffle([c].concat(wrong), rnd) };
+    }
+    return null;
+  }
+  function mathMs(streak) { return Math.max(3000, 7000 - 120 * streak); }
+
+  // --- Odd One Out helpers -----------------------------------------------------------
+  // Kinds of kanji words (the meaning, not the look): three of one kind and one of another.
+  const KANJI_KINDS = {
+    number: ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百", "千", "万"],
+    money: ["円", "百円", "千円"],
+    day: ["月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日", "日曜日"],
+    date: ["一月", "四月", "九月", "一日", "二十日"],
+    person: ["田中", "山田", "学生", "先生", "会社員", "医者", "人"],
+    time: ["今", "朝", "昼", "晩", "何時", "午前", "午後", "毎日", "来週", "去年"],
+    place: ["山", "川", "日本", "中国", "会社", "学校", "駅"],
+    thing: ["本", "電車", "自転車"]
+  };
+  function kindOf(w) {
+    const ks = Object.keys(KANJI_KINDS);
+    for (let i = 0; i < ks.length; i += 1) if (KANJI_KINDS[ks[i]].indexOf(w) >= 0) return ks[i];
+    return "";
+  }
+  // A question from the words in play: three of a kind (not the last kind asked) and one other; the
+  // odd one shares a kanji with the three where it can (一日 among the days). { kind, words, odd } or null.
+  function oddQ(words, last, rnd) {
+    rnd = rnd || Math.random;
+    const by = {};
+    words.forEach(function (w) { const k = kindOf(w); if (k) (by[k] = by[k] || []).push(w); });
+    const kinds = Object.keys(by).filter(function (k) { return by[k].length >= 3; });
+    const others = function (k) { return words.filter(function (w) { const o = kindOf(w); return o && o !== k; }); };
+    const fit = kinds.filter(function (k) { return others(k).length && (k !== last || kinds.length < 2); });
+    if (!fit.length) return null;
+    const kind = fit[Math.floor(rnd() * fit.length)];
+    const three = shuffle(by[kind], rnd).slice(0, 3);
+    const rest = others(kind);
+    const near = rest.filter(function (w) { return three.some(function (x) { return kanjiShare(w, x) || kanjiLookAlike(w, x); }); });
+    const from = near.length && rnd() < 0.7 ? near : rest;
+    const odd = from[Math.floor(rnd() * from.length)];
+    return { kind: kind, odd: odd, words: shuffle(three.concat([odd]), rnd) };
+  }
+  function oddMs(streak) { return Math.max(3000, 6500 - 110 * streak); }
+
+  // --- Sentence Fill helpers -----------------------------------------------------------
+  // A question: an example sentence of a word in play with the word taken out (its reading stays over
+  // the gap), and n words to fill it: words of the same kind first, then ones that share a kanji or
+  // look alike, then any; never one that reads like the answer. { w (row), ex, choices } or null.
+  function sentQ(rows, last, n, rnd) {
+    rnd = rnd || Math.random;
+    const from = rows.filter(function (e) {
+      return e[5] && e[5].some(function (x) { return x.ja.indexOf(e[0] + "[") >= 0; }) && (e[0] !== last || rows.length < 2);
+    });
+    if (!from.length) return null;
+    const w = from[Math.floor(rnd() * from.length)];
+    const exs = w[5].filter(function (x) { return x.ja.indexOf(w[0] + "[") >= 0; });
+    const ex = exs[Math.floor(rnd() * exs.length)];
+    const own = w[4] && w[4].length ? w[4] : [w[1]];
+    const out = [w[0]];
+    const ok = function (e) { return out.indexOf(e[0]) < 0 && own.indexOf(e[1]) < 0 && !(e[4] || []).some(function (r) { return own.indexOf(r) >= 0; }); };
+    const add = function (list) { shuffle(list, rnd).forEach(function (e) { if (out.length < n && ok(e)) out.push(e[0]); }); };
+    const k = kindOf(w[0]);
+    add(rows.filter(function (e) { return k && kindOf(e[0]) === k; }));
+    add(rows.filter(function (e) { return kanjiShare(w[0], e[0]) || kanjiLookAlike(w[0], e[0]); }));
+    add(rows);
+    if (out.length < n) return null;
+    return { w: w, ex: ex, choices: shuffle(out, rnd) };
+  }
+  function sentMs(streak) { return Math.max(3500, 8000 - 130 * streak); }
 
   function pairsPool(mode, script, all) {
     const kana = K();
@@ -1014,11 +1160,11 @@
   // and its name; the rules sit behind the box's ? (hover, focus or a tap), not under the menu.
   // A kanji game's rules: kgTwinsKanjiHow, kgRainKanjiHow...
   function howKey(id) {
-    if (opts.set === "kanji" && !src && KANJI_GAMES.indexOf(id) >= 0) return howKeyKana(id).replace(/How$/, "KanjiHow");
+    if (opts.set === "kanji" && !src && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0) return howKeyKana(id).replace(/How$/, "KanjiHow");
     return howKeyKana(id);
   }
   function howKeyKana(id) {
-    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", party: "kgPartyHow" }[id] || "kgRainHow";
+    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", math: "kgMathHow", odd: "kgOddHow", sentence: "kgSentHow", party: "kgPartyHow" }[id] || "kgRainHow";
   }
   let tip = null;
   // The game's own window (rules, options, Start) over the picker, open after a game is tapped.
@@ -1222,6 +1368,26 @@
         '<g class="t-swap-b">' + T(60, 32, "?", "t-roma", 18) + "</g>" +
         R(24, 44, 72, 13, "t-card") + T(60, 54, "fish", "t-roma", 9) +
         R(24, 60, 72, 13, "t-card") + T(60, 70, "sky", "t-roma", 9);
+    } else if (id === "math") {
+      // 三 + 四 = ?, then 七 lights.
+      g = T(60, 30, "三＋四＝", "t-kana", 15) +
+        '<g class="t-swap-a">' + T(60, 52, "？", "t-roma", 15) + "</g>" +
+        '<g class="t-swap-b">' + T(60, 52, "七", "t-kana t-hot", 16) + "</g>" +
+        R(18, 60, 24, 16, "t-card") + T(30, 72, "六", "t-kana", 10) +
+        R(48, 60, 24, 16, "t-card t-win") + T(60, 72, "七", "t-kana", 10) +
+        R(78, 60, 24, 16, "t-card") + T(90, 72, "八", "t-kana", 10);
+    } else if (id === "odd") {
+      // Three days and 日本: the odd one lights.
+      const w = [["月曜日", 8], ["火曜日", 8], ["日本", 10], ["水曜日", 8]];
+      w.forEach(function (o, i) {
+        const x = 8 + (i % 2) * 54, y = 12 + Math.floor(i / 2) * 32;
+        g += R(x, y, 50, 26, "t-card" + (i === 2 ? " t-mark t-d1" : "")) + T(x + 25, y + 17, o[0], "t-kana", o[1]);
+      });
+    } else if (id === "sentence") {
+      // 山[やま]へ: the gap under its reading fills in.
+      g = T(42, 22, "やま", "t-roma", 8) + R(30, 26, 24, 22, "t-slot") +
+        '<g class="t-tile-a">' + T(42, 43, "山", "t-kana t-hot", 15) + "</g>" + T(80, 43, "へ いく", "t-kana", 11) +
+        T(60, 66, "to the mountains", "t-roma", 7);
     } else if (id === "gap") {
       // ね_ (cat): the missing こ slides into its place.
       g = T(60, 14, "cat", "t-roma", 10) +
@@ -1260,7 +1426,7 @@
   function gameName(id) {
     // Under the Kanji filter: Kanji Rain, Kanji Bingo, Kanji Pop.
     if (opts.set === "kanji" && !src && ["rain", "bingo", "pop"].indexOf(id) >= 0) return t({ rain: "kgRainNameKanji", bingo: "kgBingoNameKanji", pop: "kgPopNameKanji" }[id]);
-    return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", party: "kgPartyName" }[id] || "kgRainName");
+    return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", math: "kgMathName", odd: "kgOddName", sentence: "kgSentName", party: "kgPartyName" }[id] || "kgRainName");
   }
 
   function renderMenu() {
@@ -1283,7 +1449,7 @@
     const kanji = opts.set === "kanji";
     syncSet();
     // In a room: only the games the room server can start.
-    const list = (kanji ? KANJI_GAMES : GAMES).filter(function (id) { return !inRoom() || ROOM_GAMES.indexOf(id) >= 0; });
+    const list = (kanji ? KANJI_GAMES : GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0; })).filter(function (id) { return !inRoom() || ROOM_GAMES.indexOf(id) >= 0; });
     if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
     box.appendChild(gameCards(list, function (v) {
       opts.game = v;
@@ -1364,7 +1530,7 @@
     const min = kanjiNeed(id);
     const few = !kanjiReady(id, opts.all);
     pane.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t("kgKanjiFew", { n: min }) :
-      t(id === "pairs" ? "kgPairsPool" : "kgTwinsKanjiPool", { n: n })));
+      t(id === "pairs" ? "kgPairsPool" : id === "math" ? "kgMathPool" : "kgTwinsKanjiPool", { n: n })));
     const b = best(bestId(id, true));
     if (b) pane.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t(inRoom() ? "kgMpStartAll" : "kgStart"), play);
@@ -1450,7 +1616,7 @@
     box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
     if (r.landed.length) {
       const p = el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : "kgMixed") + " ");
       r.landed.forEach(function (u) {
@@ -1512,6 +1678,7 @@
     else if (opts.game === "gap") startGap();
     else if (opts.game === "search") startSearch();
     else if (opts.game === "flash") startFlash();
+    else if (KANJI_ONLY.indexOf(opts.game) >= 0) startPick(opts.game);
     else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
     else startRain();
@@ -2936,6 +3103,9 @@
     } else if (game.kind === "flash" && n >= 1 && n <= 3) {
       e.preventDefault();
       if (game.q && n <= game.q.choices.length) answerFlash(n - 1);
+    } else if (KANJI_ONLY.indexOf(game.kind) >= 0 && n >= 1 && n <= 4) {
+      e.preventDefault();
+      if (game.q && n <= game.q.choices.length) answerPick(n - 1);
     } else if (game.kind === "pop" && n >= 1 && n <= 9) {
       e.preventDefault();
       hitPop(n - 1);
@@ -4065,6 +4235,221 @@
     finish("flash", game, why);
   }
 
+  // --- Kanji Math, Odd One Out, Sentence Fill ---------------------------------------
+  // One runner for the three kanji-only games: a question on top, a bar, 2 to 4 choices (keys 1-4 or
+  // a tap), a note after a miss (2 seconds off). Each kind makes its questions (pickMake).
+  function startPick(kind) {
+    const rows = kanjiPool(opts.all);
+    const g0 = { kind: kind, rows: rows, words: rows.map(function (e) { return e[0]; }), nums: kind === "math" ? mathNums(opts.all) : null, last: "", streak: 0 };
+    if (!kanjiReady(kind, opts.all) || !pickMake(g0)) return;
+    stop();
+    result = null;
+    const ms = kind === "math" ? MATH_MS : kind === "odd" ? ODD_MS : SENT_MS;
+    game = Object.assign(g0, {
+      kanji: true, score: 0, top: 0, right: 0, t0: now(), endAt: now() + roundMs(ms), q: null, lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: pickHud, end: function (why) { endPick(why); }
+    });
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      word: el("p", "hell-kg-chain-word hell-kg-pick-q hell-kg-pick-" + kind),
+      sub: el("p", "hell-kg-chain-mean"),
+      bar: el("div", "hell-kg-qbar"),
+      fill: el("span"),
+      choices: el("div", "hell-kg-choices" + (kind === "odd" ? " is-four" : "")),
+      note: el("p", "hell-kg-sort-note"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    els.word.lang = "ja";
+    [els.word, els.sub].forEach(function (e) { e.setAttribute("aria-hidden", "true"); root.appendChild(e); });
+    els.bar.setAttribute("aria-hidden", "true");
+    els.bar.appendChild(els.fill);
+    root.appendChild(els.bar);
+    els.choices.setAttribute("role", "group");
+    els.choices.tabIndex = -1;
+    root.appendChild(els.choices);
+    root.appendChild(els.note);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endPick("stop"); }));
+    root.appendChild(row);
+    nextPick();
+    raf = requestAnimationFrame(pickTick);
+  }
+  // The next question of g's kind: { show(el, done), sub, say, choices: [text], right, credit, was, limit, key }.
+  function pickMake(g) {
+    const n = twinCount(g.streak);
+    if (g.kind === "math") {
+      const q = mathQ(g.nums, g.last, n) || mathQ(g.nums, g.last, 2);
+      if (!q) return null;
+      const sym = { "+": "＋", "-": "−", "×": "×" }[q.op];
+      const line = kanjiNum(q.a) + " " + sym + " " + kanjiNum(q.b) + " ＝ ";
+      const used = Array.from(kanjiNum(q.a) + kanjiNum(q.b) + kanjiNum(q.c)).filter(function (c) { return NUM_KANJI[c]; });
+      return {
+        key: q.key, limit: mathMs(g.streak),
+        show: function (e, done) { e.textContent = line + (done ? kanjiNum(q.c) : "？"); },
+        sub: "", say: t("kgMathAsk", { q: line + "？" }),
+        choices: q.choices.map(kanjiNum), right: q.choices.indexOf(q.c), credit: used,
+        was: t("kgMathWas", { q: line + kanjiNum(q.c), n: q.a + " " + q.op.replace("-", "−") + " " + q.b + " = " + q.c })
+      };
+    }
+    if (g.kind === "odd") {
+      const q = oddQ(g.words, g.last);
+      if (!q) return null;
+      return {
+        key: q.kind, limit: oddMs(g.streak),
+        show: function (e) { e.textContent = t("kgOddAsk"); },
+        sub: "", say: t("kgOddAsk"),
+        choices: q.words, right: q.words.indexOf(q.odd), credit: q.words,
+        was: t("kgOddWas", { w: q.odd, k: t("kgKind_" + q.kind), o: t("kgKind_" + kindOf(q.odd)) })
+      };
+    }
+    const q = sentQ(g.rows, g.last, n) || sentQ(g.rows, g.last, 2);
+    if (!q) return null;
+    const lang = host && host.lang ? host.lang() : "en";
+    const tr = lang === "kr" ? q.ex.kr || q.ex.en : q.ex.en;
+    const plain = q.ex.ja.replace(/\[[^\]]*\]/g, "");
+    return {
+      key: q.w[0], limit: sentMs(g.streak),
+      show: function (e, done) { drawSentence(e, q.ex.ja, q.w[0], done); },
+      sub: tr, say: t("kgSentAsk", { s: plain.replace(q.w[0], "＿"), r: q.ex.reading || q.w[1], m: tr }),
+      choices: q.choices, right: q.choices.indexOf(q.w[0]), credit: [q.w[0]],
+      was: t("kgSentWas", { w: q.w[0], r: q.ex.reading || q.w[1], s: plain })
+    };
+  }
+  // A sentence with furigana (word[reading]) as ruby; the answer's place shows ？ under its reading
+  // (or, done, the word lit).
+  function drawSentence(e, ja, word, done) {
+    e.innerHTML = "";
+    const re = /([㐀-鿿豈-﫿々]+)\[([^\]]+)\]/g;
+    let at = 0;
+    let m;
+    let gap = false;
+    while ((m = re.exec(ja))) {
+      if (m.index > at) e.appendChild(document.createTextNode(ja.slice(at, m.index)));
+      const r = el("ruby", "");
+      const isGap = !gap && m[1].slice(-word.length) === word;
+      if (isGap) {
+        gap = true;
+        const pre = m[1].slice(0, m[1].length - word.length);
+        if (pre) e.appendChild(document.createTextNode(pre));
+        r.appendChild(el("mark", done ? "hell-kg-tail" : "hell-kg-gap", done ? word : "？"));
+      } else r.appendChild(document.createTextNode(m[1]));
+      r.appendChild(el("rt", "", m[2]));
+      e.appendChild(r);
+      at = m.index + m[0].length;
+    }
+    if (at < ja.length) e.appendChild(document.createTextNode(ja.slice(at)));
+  }
+  function pickHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    els.choices.setAttribute("aria-label", hint("kgPickPick"));
+  }
+  function nextPick() {
+    const g = game;
+    if (!g || g.ended) return;
+    const q = pickMake(g);
+    if (!q) {
+      endPick("time");
+      return;
+    }
+    g.last = q.key;
+    g.q = Object.assign(q, { t0: now() });
+    g.lock = false;
+    q.show(els.word, false);
+    els.sub.textContent = q.sub;
+    els.sub.hidden = !q.sub;
+    els.note.textContent = "";
+    els.choices.innerHTML = "";
+    els.choices.classList.toggle("is-three", q.choices.length === 3);
+    const jp = host && host.lang && host.lang() === "jp";
+    const tap = touch();
+    const longest = Math.max.apply(null, q.choices.map(function (c) { return Array.from(c).length; }));
+    els.choices.classList.toggle("is-word", longest === 2);
+    els.choices.classList.toggle("is-word3", longest > 2);
+    q.choices.forEach(function (c, i) {
+      const b = button("hell-kg-choice", "", function () { answerPick(i); });
+      const num = el("span", "hell-kg-num", String(i + 1));
+      num.setAttribute("aria-hidden", "true");
+      const k = el("span", "hell-kg-kana", c);
+      k.lang = "ja";
+      b.appendChild(num);
+      b.appendChild(k);
+      b.setAttribute("aria-label", tap ? c : (i + 1) + (jp ? "：" : ": ") + c);
+      els.choices.appendChild(b);
+    });
+    els.say.textContent = q.say + " " + q.choices.map(function (c, i) { return tap ? c : (i + 1) + " " + c; }).join(jp ? "、" : ", ");
+    pickHud();
+    els.choices.focus({ preventScroll: true });
+  }
+  function answerPick(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q || KANJI_ONLY.indexOf(g.kind) < 0) return;
+    g.lock = true;
+    const q = g.q;
+    const ok = i === q.right;
+    const btns = els.choices.querySelectorAll(".hell-kg-choice");
+    q.show(els.word, true);
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += (g.kind === "math" ? MATH_PTS : g.kind === "odd" ? ODD_PTS : SENT_PTS) * mult(g.streak);
+      q.credit.forEach(function (w) { g.caught[w] = 1; });
+      btns[i].classList.add("is-right");
+      if (host && host.sfx) host.sfx("right");
+    } else {
+      g.streak = 0;
+      g.endAt -= TWIN_PENALTY;
+      q.credit.forEach(function (w) { g.landed[w] = 1; });
+      if (i >= 0) btns[i].classList.add("is-wrong");
+      if (btns[q.right]) btns[q.right].classList.add("is-right");
+      els.note.textContent = q.was;
+      els.say.textContent = q.was;
+      if (host && host.sfx) host.sfx("miss");
+      els.time.classList.remove("is-pen");
+      void els.time.offsetWidth;
+      els.time.classList.add("is-pen");
+    }
+    pickHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextPick(); }, ok ? 450 : 1800);
+  }
+  function pickTick(ts) {
+    const g = game;
+    if (!g || g.ended || KANJI_ONLY.indexOf(g.kind) < 0) return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endPick("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (g.q && !g.lock) {
+      const f = Math.max(0, 1 - (tnow - g.q.t0) / g.q.limit);
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) answerPick(-1);
+    }
+    raf = requestAnimationFrame(pickTick);
+  }
+  function endPick(why) {
+    if (!game || game.ended) return;
+    // The credit only counts kanji words of the list (the numbers of a sum are list words too).
+    Object.keys(game.caught).forEach(function (w) { if (!kanjiPool(true).some(function (e) { return e[0] === w; })) delete game.caught[w]; });
+    finish(game.kind, game, why);
+  }
+
   // --- Party ----------------------------------------------------------------------
   function renderPartyMenu(box) {
     // Kana or kanji words, as the menu's filter says.
@@ -4154,8 +4539,8 @@
   }
 
   function partyTip(id, kanji) {
-    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash" }[id] || "kgTipRain";
-    return t(kanji && KANJI_GAMES.indexOf(id) >= 0 ? key + "Kanji" : key);
+    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash", math: "kgTipMath", odd: "kgTipOdd", sentence: "kgTipSent" }[id] || "kgTipRain";
+    return t(kanji && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0 ? key + "Kanji" : key);
   }
 
   function startRound() {
@@ -4175,6 +4560,7 @@
     else if (id === "gap") startGap();
     else if (id === "search") startSearch();
     else if (id === "flash") startFlash();
+    else if (KANJI_ONLY.indexOf(id) >= 0) startPick(id);
     else startRain();
     // A game with too few kana left would not start: skip it.
     if (!game) nextRound();
@@ -4751,6 +5137,17 @@
     searchMs: searchMs,
     flashWords: flashWords,
     KANJI_GAMES: KANJI_GAMES,
+    KANJI_ONLY: KANJI_ONLY,
+    kanjiNum: kanjiNum,
+    mathNums: mathNums,
+    mathQ: mathQ,
+    mathMs: mathMs,
+    KANJI_KINDS: KANJI_KINDS,
+    kindOf: kindOf,
+    oddQ: oddQ,
+    oddMs: oddMs,
+    sentQ: sentQ,
+    sentMs: sentMs,
     kanjiWords: kanjiWords,
     kanjiFlashWords: kanjiFlashWords,
     kanjiGapWords: kanjiGapWords,
@@ -4784,7 +5181,8 @@
       TILES_MIN: TILES_MIN, POP_MS: POP_MS, POP_PTS: POP_PTS, POP_SWITCH: POP_SWITCH, POP_MAX_UP: POP_MAX_UP, GAP_MS: GAP_MS, GAP_PTS: GAP_PTS,
       SEARCH_MS: SEARCH_MS, SEARCH_PTS: SEARCH_PTS, SEARCH_PER: SEARCH_PER, FLASH_MS: FLASH_MS, FLASH_PTS: FLASH_PTS,
       RAIN_KANJI_SLOW: RAIN_KANJI_SLOW, RAIN_KANJI_PTS: RAIN_KANJI_PTS, TRUTH_KANJI_PTS: TRUTH_KANJI_PTS, POP_KANJI_PTS: POP_KANJI_PTS,
-      GAP_KANJI_PTS: GAP_KANJI_PTS, FLASH_KANJI_PTS: FLASH_KANJI_PTS, TRUTH_KANJI_EXTRA: TRUTH_KANJI_EXTRA
+      GAP_KANJI_PTS: GAP_KANJI_PTS, FLASH_KANJI_PTS: FLASH_KANJI_PTS,
+      MATH_MS: MATH_MS, MATH_PTS: MATH_PTS, ODD_MS: ODD_MS, ODD_PTS: ODD_PTS, SENT_MS: SENT_MS, SENT_PTS: SENT_PTS, TRUTH_KANJI_EXTRA: TRUTH_KANJI_EXTRA
     }
   };
 })();
