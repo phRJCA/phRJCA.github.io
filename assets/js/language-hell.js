@@ -7870,6 +7870,7 @@
     return out;
   }
 
+  const NPC_NAME_LIFT = 15;
   const coarseMq = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
   function coarsePointer() {
     return !!(coarseMq && coarseMq.matches);
@@ -7889,14 +7890,17 @@
       ctx.font = hintFont;
       w = Math.max(w, ctx.measureText(talk).width + 10);
     }
-    // The group's box: name pill from y-18 to y-5, the talk pill 15 px above it.
+    // The group's box: name pill from y-10 to y+3, the talk pill 15 px above it. y starts
+    // NPC_NAME_LIFT over the NPC's tile point: clear of hoods (top at -5) and the fox keeper's ears (-9).
     const view = hud && hud.view ? hud.view : { x: 0, w: canvas.width };
     // A townsperson wholly off the stage gets no name: clamped to the edge, those names stacked up
     // on whatever was there (a column of five on a phone, "Smith" on the games hall's roof).
     if (view.h && (s.y < view.y || s.y - 40 > view.y + view.h || s.x + 14 < view.x || s.x - 14 > view.x + view.w)) return;
     let x = Math.max(view.x + w / 2 + 3, Math.min(view.x + view.w - w / 2 - 3, s.x));
-    let y = s.y - 8;
+    let y = s.y - NPC_NAME_LIFT;
     const top = function () { return y - (near ? 33 : 18); };
+    // An NPC at the stage's top edge (the Chronicler by the well): keep the name inside, not half cut off.
+    if (view.h && top() < view.y + 2) y += view.y + 2 - top();
     // Two passes: stepping above the belt can land on the side buttons.
     for (let pass = 0; pass < 2; pass += 1) {
       (hud || []).forEach(function (r) {
@@ -7937,7 +7941,7 @@
     }
     // A name the HUD or another pill pushed well away from its NPC ("Healer" under the minimap,
     // over the games hall's barrel) is drawn faint, so it reads as that NPC's and not the spot's.
-    const far = Math.abs(y - (s.y - 8)) > 30;
+    const far = Math.abs(y - (s.y - NPC_NAME_LIFT)) > 30;
     if (far) ctx.globalAlpha = 0.55;
     function pill(text, py, color, font) {
       ctx.font = font;
