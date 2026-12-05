@@ -2240,22 +2240,22 @@
 .hell-kana-full {
   flex: none;
   align-self: center;
-  width: 1.9rem;
-  height: 1.9rem;
+  width: 2.1rem;
+  height: 2.1rem;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid var(--accent);
   border-radius: 8px;
-  background: none;
-  color: var(--muted);
-  font-size: 1rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--accent);
+  font-size: 1.15rem;
   line-height: 1;
   cursor: pointer;
 }
 
 .hell-kana-full:hover,
 .hell-kana-full[aria-pressed="true"] {
-  color: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent);
+  color: #10141a;
 }
 
 .hell-kana-full:focus-visible {
