@@ -110,6 +110,8 @@
   const FONT_JA = "\"Noto Sans JP\", \"DM Sans\", sans-serif";
   const FONT_UI = "\"DM Sans\", \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
 
+  // The top banner: under the corner's round and score lines on a narrow canvas.
+  function bannerY(cw) { return cw < 560 ? 70 : 8; }
   function K() { return A.KANA(); }
   function G() { return A.KGAMES(); }
 
@@ -386,6 +388,7 @@
       }
     },
     drawHud: function (ctx, game, cw) {
+      const by = bannerY(cw);
       const st = game.st;
       const mine = game.scores[A.myRef()] || 0;
       // The prompt banner and the drum's timer.
@@ -396,13 +399,13 @@
       ctx.font = "700 " + (big ? 26 : 18) + "px " + (st.kanji ? FONT_JA : FONT_UI);
       const w = Math.max(160, ctx.measureText(p).width + 40);
       ctx.fillStyle = "rgba(14,10,18,0.82)";
-      ctx.fillRect(cw / 2 - w / 2, 8, w, big ? 48 : 34);
+      ctx.fillRect(cw / 2 - w / 2, by, w, big ? 48 : 34);
       ctx.fillStyle = "#fde68a";
-      ctx.fillText(p, cw / 2, 14);
+      ctx.fillText(p, cw / 2, by + 6);
       if (st.phase === "go") {
         const left = Math.max(0, st.beatAt - A.now()) / (st.beatMs || 1);
         ctx.fillStyle = left < 0.3 ? "#e11d48" : "#f59e0b";
-        ctx.fillRect(cw / 2 - w / 2 + 6, 8 + 48 - 6, (w - 12) * left, 3);
+        ctx.fillRect(cw / 2 - w / 2 + 6, by + 48 - 6, (w - 12) * left, 3);
       }
       ctx.font = "600 13px " + FONT_UI;
       ctx.textAlign = "left";
@@ -636,6 +639,7 @@
       ctx.fillText(g, s.x, s.y - 22.5);
     },
     drawHud: function (ctx, game, cw) {
+      const by = bannerY(cw);
       const st = game.st;
       const left = Math.max(0, Math.ceil((st.endAt - A.now()) / 1000));
       ctx.font = "600 13px " + FONT_UI;
@@ -652,9 +656,9 @@
       ctx.textAlign = "center";
       const w = Math.min(cw - 20, ctx.measureText(msg).width + 30);
       ctx.fillStyle = "rgba(14,10,18,0.82)";
-      ctx.fillRect(cw / 2 - w / 2, 8, w, 28);
+      ctx.fillRect(cw / 2 - w / 2, by, w, 28);
       ctx.fillStyle = st.oni === A.myRef() ? "#fca5a5" : "#fde68a";
-      ctx.fillText(msg, cw / 2, 14, cw - 30);
+      ctx.fillText(msg, cw / 2, by + 6, cw - 30);
     }
   };
   F.ENGINES.oni = oni;
@@ -912,6 +916,7 @@
       }
     },
     drawHud: function (ctx, game, cw) {
+      const by = bannerY(cw);
       const st = game.st;
       ctx.font = "600 13px " + FONT_UI;
       ctx.textAlign = "left";
@@ -927,9 +932,9 @@
       ctx.textAlign = "center";
       const w = Math.min(cw - 20, ctx.measureText(top).width + 30);
       ctx.fillStyle = "rgba(14,10,18,0.82)";
-      ctx.fillRect(cw / 2 - w / 2, 8, w, 30);
+      ctx.fillRect(cw / 2 - w / 2, by, w, 30);
       ctx.fillStyle = "#fde68a";
-      ctx.fillText(top, cw / 2, 15, cw - 30);
+      ctx.fillText(top, cw / 2, by + 7, cw - 30);
     }
   };
   // The sentence in order, as its cards read ("私 は 学生 です").
@@ -1261,6 +1266,7 @@
       });
     },
     drawHud: function (ctx, game, cw) {
+      const by = bannerY(cw);
       const st = game.st;
       ctx.font = "600 13px " + FONT_UI;
       ctx.textAlign = "left";
@@ -1283,9 +1289,9 @@
         ctx.textAlign = "center";
         const w = Math.min(cw - 20, ctx.measureText(msg).width + 30);
         ctx.fillStyle = "rgba(14,10,18,0.82)";
-        ctx.fillRect(cw / 2 - w / 2, 8, w, 28);
+        ctx.fillRect(cw / 2 - w / 2, by, w, 28);
         ctx.fillStyle = "#fde68a";
-        ctx.fillText(msg, cw / 2, 14, cw - 30);
+        ctx.fillText(msg, cw / 2, by + 6, cw - 30);
       }
     }
   };
