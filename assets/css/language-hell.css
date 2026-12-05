@@ -5353,3 +5353,89 @@
     min-height: 0;
   }
 }
+
+/* Kana Pop: Bingo's 3x3 grid as holes; a kana up is a card, an empty hole is dark. */
+.hell-kg-hole:not(.is-up) {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.35);
+  cursor: default;
+}
+
+.hell-kg-hole.is-up {
+  animation: hell-kg-up 0.14s ease-out;
+}
+
+.hell-kg-hole .hell-kg-num {
+  top: 0.15rem;
+  left: 0.3rem;
+  font-size: 0.65rem;
+}
+
+.hell-kg-hole:not(.is-up) .hell-kg-num {
+  color: rgba(241, 232, 210, 0.35);
+}
+
+/* A hit or a wrong hit flashes on the hole and fades (the hole is empty again at once). */
+.hell-kg-hole.is-hit {
+  animation: hell-kg-hole-hit 0.4s ease-out;
+}
+
+.hell-kg-hole.is-wrong {
+  animation: hell-kg-hole-wrong 0.5s ease-out;
+}
+
+@keyframes hell-kg-hole-hit {
+  from { border-color: #3fbf5f; background: rgba(63, 191, 95, 0.45); transform: scale(1.06); }
+}
+
+@keyframes hell-kg-hole-wrong {
+  from { border-color: #ff6b6b; background: rgba(255, 107, 107, 0.45); }
+  20% { transform: translateX(-3px); }
+  40% { transform: translateX(3px); }
+}
+
+@keyframes hell-kg-up {
+  from { transform: translateY(30%) scale(0.85); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}
+
+.hell-kg-pop-find .hell-kg-call-or {
+  font-size: 1rem;
+}
+
+/* Fill the Gap: the missing kana's place in the word. */
+.hell-kg-gap {
+  display: inline-block;
+  min-width: 1em;
+  margin: 0 0.05em;
+  border-bottom: 3px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-hole.is-up,
+  .hell-kg-hole.is-hit,
+  .hell-kg-hole.is-wrong {
+    animation-duration: 0.01s;
+  }
+}
+
+/* The school full-window on a phone has room: Bingo's card and Kana Pop's holes at full size. */
+.is-full .hell-kg-bingo {
+  grid-template-columns: repeat(3, 4rem);
+  gap: 0.4rem;
+}
+
+.is-full .hell-kg-bcell {
+  height: 4rem;
+}
+
+.is-full .hell-kg-bcell .hell-kg-kana {
+  font-size: 2.2rem;
+}
+
+.is-full .hell-kg-bcell.is-two .hell-kg-kana {
+  font-size: 1.5rem;
+}

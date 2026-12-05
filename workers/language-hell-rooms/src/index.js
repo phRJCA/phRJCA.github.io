@@ -16,7 +16,7 @@
 const MAX_PLAYERS = 8;
 const MAX_MSG = 2048;
 const CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
-const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "party"];
+const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "party"];
 
 // Letters of any script (勇者, 민수, Zoë), digits, spaces, ' and -; 16 characters at most.
 function cleanName(s) {

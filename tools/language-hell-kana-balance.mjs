@@ -53,6 +53,11 @@ Object.assign(BOTS.fast, { chain: 1250, chainErr: 0.03, trapErr: 0.03, sort: 520
 Object.assign(BOTS.beginner, { truth: 1700, truthErr: 0.14, bingo: 2600, bingoErr: 0.1, smart: 0.1 });
 Object.assign(BOTS.average, { truth: 1000, truthErr: 0.07, bingo: 1600, bingoErr: 0.05, smart: 0.5 });
 Object.assign(BOTS.fast, { truth: 600, truthErr: 0.03, bingo: 950, bingoErr: 0.02, smart: 0.9 });
+// Kana Pop: time to spot and hit the target once it is up (pop), chance of hitting a look-alike
+// instead while one is up (popErr). Fill the Gap: time to read the word and pick (gap), mistakes.
+Object.assign(BOTS.beginner, { pop: 1300, popErr: 0.12, gap: 2700, gapErr: 0.14 });
+Object.assign(BOTS.average, { pop: 800, popErr: 0.06, gap: 1650, gapErr: 0.07 });
+Object.assign(BOTS.fast, { pop: 500, popErr: 0.025, gap: 950, gapErr: 0.03 });
 const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
@@ -258,10 +263,58 @@ function bingo(b, ms) {
   return { score, right };
 }
 
+function pop(b, ms) {
+  let t = 0, end = ms, streak = 0, score = 0, right = 0, hits = 0, nextAt = 500, lastTarget = 0, busy = 0;
+  let holes = []; // { target, until, seenAt }
+  const dt = 10;
+  while (t < end) {
+    holes = holes.filter((h) => { if (t >= h.until) { if (h.target) streak = 0; return false; } return true; });
+    if (t >= nextAt && holes.length < T.POP_MAX_UP) {
+      const tUp = holes.some((h) => h.target);
+      const target = (!tUp && t - lastTarget > 1600) || Math.random() < 0.42;
+      if (target) lastTarget = t;
+      // A decoy the bot will hit by mistake (popErr of them), when it gets to it.
+      holes.push({ target, slip: !target && Math.random() < b.popErr, until: t + G.popUpMs(streak), at: t + jit(b.pop) });
+      nextAt = t + G.popEveryMs(streak) * (0.7 + 0.6 * Math.random());
+    }
+    if (t >= busy) {
+      const decoy = holes.find((h) => h.slip && t >= h.at);
+      const tg = holes.find((h) => h.target && t >= h.at);
+      if (tg) {
+        holes = holes.filter((h) => h !== tg);
+        streak += 1; right += 1; hits += 1; score += T.POP_PTS * mult(streak); busy = t + 120;
+        if (hits % T.POP_SWITCH === 0) { holes = []; t += 350; nextAt = t + 400; }
+      } else if (decoy) {
+        holes = holes.filter((h) => h !== decoy);
+        streak = 0; end -= T.TWIN_PENALTY; busy = t + 500;
+      }
+    }
+    t += dt;
+  }
+  return { score, right };
+}
+
+function gap(b, ms) {
+  let t = 0, end = ms, streak = 0, score = 0, right = 0;
+  while (t < end) {
+    const n = G.twinCount(streak);
+    const limit = G.gapMs(streak);
+    const take = jit(b.gap) * (n > 2 ? 1.15 : 1);
+    if (take <= limit && Math.random() > b.gapErr * (n > 2 ? 1.4 : 1)) {
+      t += take; if (t >= end) break;
+      streak += 1; right += 1; score += T.GAP_PTS * mult(streak); t += 550;
+    } else {
+      t += Math.min(take, limit); if (t >= end) break;
+      streak = 0; end -= T.TWIN_PENALTY; t += 1600;
+    }
+  }
+  return { score, right };
+}
+
 const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
 const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
 
-const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS };
+const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS };
 const sets = [];
 for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
@@ -273,6 +326,8 @@ for (const [name, b] of Object.entries(BOTS)) {
   if (G.sortRules(b.known).length) games.sort = (ms) => sort(b, ms);
   games.truth = (ms) => truth(b, ms);
   if (b.known.length >= G.bingoMin() && G.bingoCard(b.known)) games.bingo = (ms) => bingo(b, ms);
+  games.pop = (ms) => pop(b, ms);
+  if (words.length >= G.TUNE.TILES_MIN) games.gap = (ms) => gap(b, ms);
   sets.push([`${name}: ${b.known.length} kana, ${words.length} tile words, ${links} chain words`, games]);
 }
 for (const [name, b] of Object.entries(BOTS)) {
