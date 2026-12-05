@@ -1,0 +1,185 @@
+/* Language Hell: the Lantern Festival grounds (language-hell-festival.js). */
+.hell-fest.hell-sheet {
+  width: min(64rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  height: min(100%, 48rem);
+  border-color: rgba(217, 68, 46, 0.45);
+  box-shadow: 0 0 0 1px rgba(217, 68, 46, 0.15), 0 0 40px rgba(255, 170, 80, 0.12), var(--shadow);
+}
+
+.hell-fest-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.9rem;
+}
+
+.hell-fest-head h2 {
+  margin: 0;
+  color: #f1d48a;
+}
+
+.hell-fest-note {
+  margin: 0;
+  min-height: 1.3em;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.hell-fest-play {
+  flex: 1 1 auto;
+  min-height: 14rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.hell-fest-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 12rem;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b0d14;
+}
+
+.hell-fest-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.hell-fest-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.hell-fest-type {
+  display: flex;
+  justify-content: center;
+}
+
+.hell-fest-type[hidden],
+.hell-fest-room[hidden],
+.hell-fest-results[hidden] {
+  display: none;
+}
+
+.hell-fest-input {
+  width: min(16rem, 100%);
+}
+
+.hell-fest-input.is-miss {
+  border-color: #e11d48;
+}
+
+.hell-fest-results {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(20rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 1.5rem);
+  overflow: auto;
+  padding: 1rem 1.1rem;
+  border-radius: 12px;
+  background: rgba(14, 12, 20, 0.92);
+  border: 1px solid rgba(241, 212, 138, 0.4);
+  text-align: center;
+}
+
+.hell-fest-results h3 {
+  margin: 0 0 0.6rem;
+  color: #f1d48a;
+  font-size: 1.05rem;
+}
+
+.hell-fest-results-list {
+  margin: 0 0 0.6rem;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.hell-fest-results-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 6px;
+}
+
+.hell-fest-results-list li.is-me {
+  background: rgba(241, 212, 138, 0.14);
+  color: #fde68a;
+}
+
+.hell-fest-best {
+  margin: 0 0 0.7rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.hell-fest-room {
+  padding: 0.6rem 0.7rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.hell-fest-room-lead,
+.hell-fest-room-err {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.hell-fest-room-err {
+  color: #fca5a5;
+}
+
+.hell-fest-room-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.hell-fest-field {
+  flex: 1 1 8rem;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(8, 8, 12, 0.75);
+  color: var(--text);
+  font: 600 0.95rem "DM Sans", sans-serif;
+}
+
+.hell-fest-field.is-code {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.hell-fest-room-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .hell-fest.hell-sheet {
+    padding: 0.8rem 0.7rem;
+  }
+}
