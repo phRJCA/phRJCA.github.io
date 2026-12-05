@@ -9,6 +9,12 @@
   // Codes skip look-alikes (I/1, O/0).
   const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const SCORE_MS = 500;
+  // Keep-alive: a "ping" every PING_MS (the relay answers "pong" without waking the room); no pong
+  // for DEAD_MS means the link is gone even if the socket has not said so: close it and rejoin.
+  const PING_MS = 25000;
+  const DEAD_MS = 60000;
+  // A lost link rejoins the same room a few times (1 s, 2 s, 4 s), as a guest.
+  const REJOIN_MAX = 3;
 
   let url = "";
   let ws = null;
@@ -21,6 +27,15 @@
   let pendingScore = -1;
   let wantHost = false;
   let tries = 0;
+  let myName = "";
+  let rejoins = 0;
+  let rejoinTimer = 0;
+  let pingTimer = 0;
+  let lastPong = 0;
+  // The host before a roster (kept over a rejoin), to tell everyone when it changes.
+  let lastHost = "";
+  // My final score this round, sent again after a rejoin (the room forgets it).
+  let doneN = -1;
 
   function configure(u) {
     url = String(u || "").replace(/\/+$/, "");
@@ -44,10 +59,19 @@
     if (handlers && handlers[kind]) handlers[kind](msg);
   }
 
-  function connect(code, name, asHost) {
+  function connect(code, name, asHost, again) {
+    const before = room.host || lastHost;
+    const left = rejoins;
     leave(true);
+    rejoins = again ? left : 0;
+    if (!again) {
+      rejoins = 0;
+      doneN = -1;
+    }
+    lastHost = again ? before : "";
     error = "";
     wantHost = asHost;
+    myName = name || "";
     room = { code: code, you: "", host: "", game: "rain", players: [] };
     state = "connecting";
     notify("change");
@@ -61,8 +85,25 @@
       return;
     }
     ws = sock;
+    sock.onopen = function () {
+      if (sock !== ws) return;
+      lastPong = Date.now();
+      clearInterval(pingTimer);
+      pingTimer = setInterval(function () {
+        if (sock !== ws) return clearInterval(pingTimer);
+        if (Date.now() - lastPong > DEAD_MS) {
+          // Silent link: treat it as closed (onclose rejoins).
+          try { sock.close(4002, "dead"); } catch (err) { /* gone */ }
+          sock.onclose();
+          return;
+        }
+        try { sock.send("ping"); } catch (err) { /* closing */ }
+      }, PING_MS);
+    };
     sock.onmessage = function (e) {
       if (sock !== ws) return;
+      lastPong = Date.now();
+      if (e.data === "pong") return;
       let m;
       try { m = JSON.parse(e.data); } catch (err) { return; }
       if (!m || typeof m.t !== "string") return;
@@ -75,15 +116,27 @@
           return;
         }
         error = m.code;
+        // Rejoining a room that has emptied meanwhile: it is gone.
+        if (rejoins && m.code === "missing") error = "closed";
+        rejoins = REJOIN_MAX;
         return;
       }
       if (m.t === "roster") {
         tries = 0;
+        const back = rejoins > 0 && state !== "in";
         state = "in";
         room.you = m.you;
         room.host = m.host;
         room.game = m.game;
         room.players = Array.isArray(m.players) ? m.players : [];
+        if (back) {
+          rejoins = 0;
+          lastSent = -1;
+          if (doneN >= 0) send({ t: "done", n: doneN });
+        }
+        const changed = !!lastHost && lastHost !== m.host;
+        lastHost = m.host;
+        if (changed) notify("host", { id: m.host, name: hostName(), you: m.host === m.you });
         notify("change");
       } else if (m.t === "score" || m.t === "done") {
         room.players.forEach(function (p) {
@@ -94,23 +147,42 @@
         notify("scores");
       } else if (m.t === "start") {
         lastSent = -1;
+        doneN = -1;
         room.game = m.game;
         room.players.forEach(function (p) { p.n = 0; p.done = false; });
         notify("start", m);
       } else if (m.t === "lobby") {
+        doneN = -1;
         notify("lobby");
       }
     };
     sock.onerror = function () {
       if (sock !== ws) return;
-      if (!error) error = state === "in" ? "closed" : "net";
+      if (!error && !rejoins) error = state === "in" ? "closed" : "net";
     };
     sock.onclose = function () {
       if (sock !== ws) return;
       ws = null;
-      if (!error) error = state === "in" ? "closed" : "net";
-      state = "off";
+      clearInterval(pingTimer);
       clearTimeout(scoreTimer);
+      scoreTimer = 0;
+      // A link lost after joining (or while rejoining) tries the same room again, as a guest.
+      const wasIn = state === "in" || rejoins > 0;
+      if (wasIn && rejoins < REJOIN_MAX && (!error || error === "closed")) {
+        error = "";
+        state = "connecting";
+        rejoins += 1;
+        const code = room.code;
+        clearTimeout(rejoinTimer);
+        rejoinTimer = setTimeout(function () {
+          if (state === "connecting" && !ws) connect(code, myName, false, true);
+        }, 1000 * Math.pow(2, rejoins - 1));
+        notify("change");
+        return;
+      }
+      if (!error) error = state === "in" || rejoins ? "closed" : "net";
+      state = "off";
+      rejoins = 0;
       // A round in play goes on (offline); the room view says the room was lost.
       notify("change");
     };
@@ -132,6 +204,8 @@
   // quiet: no change notice (connect() sends its own).
   function leave(quiet) {
     clearTimeout(scoreTimer);
+    clearTimeout(rejoinTimer);
+    clearInterval(pingTimer);
     if (ws) {
       const s = ws;
       ws = null;
@@ -140,6 +214,7 @@
     if (state !== "off") {
       state = "off";
       room = { code: "", you: "", host: "", game: "rain", players: [] };
+      rejoins = 0;
       if (!quiet) notify("change");
     }
   }
@@ -168,6 +243,7 @@
     clearTimeout(scoreTimer);
     scoreTimer = 0;
     lastSent = n | 0;
+    doneN = n | 0;
     send({ t: "done", n: n | 0 });
   }
 
@@ -185,8 +261,10 @@
     on: function (h) { handlers = h; },
     host: host,
     join: join,
-    leave: function () { error = ""; leave(false); },
+    leave: function () { error = ""; rejoins = 0; leave(false); },
     state: function () { return state; },
+    // Rejoining after a lost link (the room view says so).
+    rejoining: function () { return state === "connecting" && rejoins > 0; },
     inRoom: function () { return state === "in"; },
     isHost: isHost,
     hostName: hostName,
