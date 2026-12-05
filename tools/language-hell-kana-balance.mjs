@@ -64,6 +64,10 @@ Object.assign(BOTS.fast, { pop: 500, popErr: 0.025, gap: 950, gapErr: 0.03 });
 Object.assign(BOTS.beginner, { seek: 2600, step: 950, searchErr: 0.06, flash: 2300, flashErr: 0.15 });
 Object.assign(BOTS.average, { seek: 1500, step: 560, searchErr: 0.03, flash: 1350, flashErr: 0.07 });
 Object.assign(BOTS.fast, { seek: 850, step: 320, searchErr: 0.012, flash: 750, flashErr: 0.03 });
+// Kanji Math, Odd One Out, Sentence Fill: time to answer (math, odd, sent), mistakes.
+Object.assign(BOTS.beginner, { math: 3800, mathErr: 0.15, odd: 3300, oddErr: 0.15, sent: 4300, sentErr: 0.16 });
+Object.assign(BOTS.average, { math: 2300, mathErr: 0.07, odd: 2000, oddErr: 0.07, sent: 2600, sentErr: 0.08 });
+Object.assign(BOTS.fast, { math: 1300, mathErr: 0.03, odd: 1150, oddErr: 0.03, sent: 1500, sentErr: 0.03 });
 const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
@@ -357,10 +361,30 @@ function flash(b, ms) {
   return { score, right };
 }
 
+// A pick game (Kanji Math, Odd One Out, Sentence Fill): answer within the bar or miss (2 s off).
+function pickGame(b, ms, kind) {
+  let t = 0, end = ms, streak = 0, score = 0, right = 0;
+  const limitOf = kind === "math" ? G.mathMs : kind === "odd" ? G.oddMs : G.sentMs;
+  const pts = kind === "math" ? T.MATH_PTS : kind === "odd" ? T.ODD_PTS : T.SENT_PTS;
+  const base = b[kind], err = b[kind + "Err"];
+  while (t < end) {
+    const limit = limitOf(streak);
+    const take = jit(base) * (G.twinCount(streak) > 2 ? 1.12 : 1);
+    if (take <= limit && Math.random() > err) {
+      t += take; if (t >= end) break;
+      streak += 1; right += 1; score += pts * mult(streak); t += 450;
+    } else {
+      t += Math.min(take, limit); if (t >= end) break;
+      streak = 0; end -= T.TWIN_PENALTY; t += 1800;
+    }
+  }
+  return { score, right };
+}
+
 const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
 const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
 
-const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS, search: T.SEARCH_MS, flash: T.FLASH_MS };
+const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS, search: T.SEARCH_MS, flash: T.FLASH_MS, math: T.MATH_MS, odd: T.ODD_MS, sent: T.SENT_MS };
 const sets = [];
 for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
@@ -404,6 +428,13 @@ for (const [name, b] of Object.entries(BOTS)) {
   const gw = G.kanjiGapWords(true).filter((w) => b.kanji.includes(w[0]));
   if (gw.length >= G.TUNE.TILES_MIN) games.gap = (ms) => gap(kb, ms);
   if (G.kanjiFlashWords(true).filter((w) => b.kanji.includes(w[0])).length >= G.TUNE.TILES_MIN) games.flash = (ms) => flash(kb, ms);
+  // The kanji-only games, as kanjiReady offers them with this bot's words.
+  const kpool = K.kanjiList().filter((e) => b.kanji.includes(e[0]));
+  const nums = [];
+  for (let n = 1; n <= 99; n += 1) if (Array.from(G.kanjiNum(n)).every((c) => b.kanji.includes(c))) nums.push(n);
+  if (nums.length >= 5 && G.mathQ(nums, "", 3)) games.math = (ms) => pickGame(b, ms, "math");
+  if (G.oddQ(kpool.map((e) => e[0]), "")) games.odd = (ms) => pickGame(b, ms, "odd");
+  if (kpool.length >= 3 && G.sentQ(kpool, "", 3)) games.sent = (ms) => pickGame(b, ms, "sent");
   sets.push([`kanji ${name}: ${b.kanji.length} words, ${words.length} tile words`, games]);
 }
 const only = process.env.ONLY || "";
