@@ -12,6 +12,10 @@
 //                   { t: "start", game, opts, order, at } / { t: "lobby" }
 //                   { t: "score", id, n } / { t: "done", id, n }
 //                   { t: "error", code }        then the socket closes: "full", "taken", "missing", "bad"
+// Keep-alive: the page sends "ping" every 25 s and gets "pong" without waking the room. A player
+// whose pings stop for STALE_MS (a dropped network the socket never reported) is closed by a sweep
+// every SWEEP_MS, so the room moves on: when the host leaves, the player in the room longest is host.
+// Pages that never ping (an older page) are never swept.
 
 const MAX_PLAYERS = 8;
 const MAX_MSG = 2048;
@@ -19,6 +23,8 @@ const MAX_MSG = 2048;
 // the rest are dropped, so one client can't flood the room or the account's request quota.
 const MAX_PER_SEC = 10;
 const CODE_RE = /^[A-HJ-NP-Z2-9]{4}$/;
+const STALE_MS = 70000;
+const SWEEP_MS = 30000;
 const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "party"];
 
 // Letters of any script (勇者, 민수, Zoë), digits, spaces, ' and -; 16 characters at most.
@@ -52,6 +58,29 @@ export class Room {
     this.env = env;
     // Per-socket { at, n } for the rate limit. In memory only: it resets if the room hibernates.
     this.rate = new WeakMap();
+    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong")); } catch (err) { /* older runtime */ }
+  }
+
+  // A player whose last ping is older than STALE_MS (players that never pinged count as alive).
+  stale(ws) {
+    let at = null;
+    try { at = this.state.getWebSocketAutoResponseTimestamp(ws); } catch (err) { /* older runtime */ }
+    return !!at && Date.now() - +at > STALE_MS;
+  }
+
+  async alarm() {
+    const dead = this.players().filter((x) => this.stale(x.ws));
+    dead.forEach((x) => {
+      try { x.ws.serializeAttachment({}); } catch (err) { /* gone */ }
+      try { x.ws.close(4001, "stale"); } catch (err) { /* gone */ }
+    });
+    if (this.players().length) {
+      if (dead.length) await this.roster();
+      await this.state.storage.setAlarm(Date.now() + SWEEP_MS);
+    } else {
+      await this.state.storage.deleteAlarm();
+      await this.state.storage.deleteAll();
+    }
   }
 
   tooFast(ws) {
@@ -111,6 +140,7 @@ export class Room {
       return new Response(null, { status: 101, webSocket: client });
     }
     if (wantsHost) await this.state.storage.put("game", "rain");
+    if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + SWEEP_MS);
     this.state.acceptWebSocket(server);
     server.serializeAttachment({ id: crypto.randomUUID().slice(0, 8), name: cleanName(url.searchParams.get("name")), joined: Date.now(), n: 0, done: false });
     await this.roster();
@@ -153,7 +183,10 @@ export class Room {
     try { ws.close(1000, "bye"); } catch (err) { /* already closed */ }
     try { ws.serializeAttachment({}); } catch (err) { /* gone */ }
     if (this.players().length) await this.roster();
-    else await this.state.storage.deleteAll();
+    else {
+      await this.state.storage.deleteAlarm();
+      await this.state.storage.deleteAll();
+    }
   }
 
   async webSocketError(ws) {
