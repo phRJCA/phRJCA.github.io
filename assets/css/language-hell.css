@@ -5598,3 +5598,110 @@ html.hell-kana-page body {
     min-width: 0;
   }
 }
+
+/* Word Search: a 4x4 grid; picked kana fill with the accent, numbered by their place in the word. */
+.hell-kg-search {
+  grid-template-columns: repeat(4, 3rem);
+  gap: 0.35rem;
+}
+
+.hell-kg-search .hell-kg-bcell {
+  height: 3rem;
+}
+
+.hell-kg-search .hell-kg-bcell .hell-kg-kana {
+  font-size: 1.7rem;
+}
+
+.hell-kg-search .hell-kg-bcell.is-marked {
+  border-color: var(--accent);
+  background: #cdeedd;
+  cursor: pointer;
+}
+
+.hell-kg-search .hell-kg-bcell.is-marked::after {
+  content: none;
+}
+
+.hell-kg-search-clue {
+  flex-wrap: wrap;
+  row-gap: 0;
+  font-size: 1.6rem;
+}
+
+.hell-kg-search-clue .hell-kg-call-or {
+  font: 600 1rem "DM Sans", "Noto Sans JP", sans-serif;
+}
+
+/* Flash Read: the word, then a ? in its place; meanings as a list. */
+.hell-kg-flash.is-hidden {
+  color: rgba(241, 232, 210, 0.35);
+}
+
+.hell-kg-choices.is-mean .hell-kg-mean-txt {
+  grid-column: 2;
+  font: 700 1.1rem/1.2 "DM Sans", "Noto Sans JP", sans-serif;
+  text-align: center;
+}
+
+@media (max-height: 800px) {
+  .hell-kg-search {
+    grid-template-columns: repeat(4, 2.7rem);
+    gap: 0.3rem;
+  }
+
+  .hell-kg-search .hell-kg-bcell {
+    height: 2.7rem;
+  }
+
+  .hell-kg-search-clue {
+    font-size: 1.3rem;
+  }
+
+  .hell-kg-choices.is-mean .hell-kg-mean-txt {
+    font-size: 0.95rem;
+  }
+}
+
+/* A laptop at 768 px has about 680 px in the browser: the grid a step smaller. */
+@media (max-height: 700px) {
+  .hell-kg-search {
+    grid-template-columns: repeat(4, 2.3rem);
+    gap: 0.25rem;
+  }
+
+  .hell-kg-search .hell-kg-bcell {
+    height: 2.3rem;
+  }
+
+  .hell-kg-search .hell-kg-bcell .hell-kg-kana {
+    font-size: 1.35rem;
+  }
+}
+
+@media (max-height: 600px) {
+  .hell-kg-search {
+    grid-template-columns: repeat(4, 2.1rem);
+  }
+
+  .hell-kg-search .hell-kg-bcell {
+    height: 2.1rem;
+  }
+
+  .hell-kg-search .hell-kg-bcell .hell-kg-kana {
+    font-size: 1.25rem;
+  }
+}
+
+#overlay-kana.is-full .hell-kg-search {
+  grid-template-columns: repeat(4, 3.4rem);
+  gap: 0.35rem;
+}
+
+#overlay-kana.is-full .hell-kg-search .hell-kg-bcell {
+  height: 3.4rem;
+}
+
+#overlay-kana.is-full .hell-kg-search .hell-kg-bcell .hell-kg-kana {
+  font-size: 1.8rem;
+}

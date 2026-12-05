@@ -22,6 +22,10 @@
 // (a look-alike costs 2 seconds). The kana to hit changes every 5 hits. 45 seconds.
 // Fill the Gap: a word with one kana missing and its meaning; pick the missing kana from 2-3
 // look-alikes before the bar runs out. 45 seconds.
+// Word Search: a word's romaji and meaning; find its kana in a 4x4 grid and tap them in order, each
+// next to the last (diagonals too). 45 seconds.
+// Flash Read: a practice word shows for a moment and hides; pick its meaning from 2-3. The flash
+// gets shorter with the streak. 45 seconds.
 // Party: every game that has enough kana, 30 seconds each in a random order, one running total, a
 // card between rounds and a bronze, silver or gold medal at the end.
 // Rooms (language-hell-kana-mp.js): a player hosts a room, friends join with its code, the host
@@ -43,10 +47,10 @@
   const LANES = 5;
   const TWIN_MS = 45000;
   const TWIN_PENALTY = 2000;
-  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap"];
+  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash"];
   // The games a room can start: the room server (workers/language-hell-rooms) checks the name, so
   // its GAMES must list each of these. Redeploy the worker before a site with new names goes live.
-  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap"];
+  const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
@@ -99,6 +103,13 @@
   const POP_MAX_UP = 3;
   const GAP_MS = 45000;
   const GAP_PTS = 13;
+  // Word Search and Flash Read.
+  const SEARCH_MS = 45000;
+  const SEARCH_SIZE = 4;
+  const SEARCH_PTS = 9;
+  const SEARCH_PER = 3;
+  const FLASH_MS = 45000;
+  const FLASH_PTS = 12;
 
   let host = null;
   let root = null;
@@ -358,6 +369,8 @@
     if (pool(script, all).length >= bingoMin() && bingoCard(pool(script, all))) out.push("bingo");
     if (pool(script, all).length >= MIN_POOL) out.push("pop");
     if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("gap");
+    if (searchWords(script, all).length >= TILES_MIN) out.push("search");
+    if (flashWords(script, all).length >= TILES_MIN) out.push("flash");
     return out;
   }
   function partyMedal(total, rounds) {
@@ -710,6 +723,85 @@
   }
   function gapMs(streak) { return Math.max(2200, 5200 - 110 * streak); }
 
+  // --- Word Search helpers -----------------------------------------------------------
+  // The words the grid can hide: practice words of 2-4 kana, no ー.
+  function searchWords(script, all) {
+    return tilesPool(script, all, "kana").filter(function (w) {
+      const toks = K().tokens(w[0]);
+      return toks.length <= SEARCH_SIZE && toks.every(function (u) { return K().UNITS[u] && u !== "ー"; });
+    });
+  }
+  // Cells a and b touch (sideways, up/down or diagonal) on the 4x4 grid.
+  function searchAdj(a, b) {
+    const n = SEARCH_SIZE;
+    return a !== b && Math.abs(Math.floor(a / n) - Math.floor(b / n)) <= 1 && Math.abs((a % n) - (b % n)) <= 1;
+  }
+  // A path of cells spells toks: each cell the next token, each touching the last, none twice.
+  function searchPathOk(cells, path, toks) {
+    return path.length === toks.length && path.every(function (c, i) {
+      return cells[c] === toks[i] && path.indexOf(c) === i && (i === 0 || searchAdj(path[i - 1], c));
+    });
+  }
+  // A grid hiding toks along a random path; the other cells are look-alikes of its kana (from the pool
+  // first) and other kana of the pool. { cells, path } or null.
+  function searchGrid(toks, list, rnd) {
+    rnd = rnd || Math.random;
+    const n = SEARCH_SIZE * SEARCH_SIZE;
+    let path = null;
+    const walk = function (p) {
+      if (p.length === toks.length) return p;
+      const next = [];
+      for (let c = 0; c < n; c += 1) if (p.indexOf(c) < 0 && (!p.length || searchAdj(p[p.length - 1], c))) next.push(c);
+      const order = shuffle(next, rnd);
+      for (let i = 0; i < order.length; i += 1) {
+        const r = walk(p.concat([order[i]]));
+        if (r) return r;
+      }
+      return null;
+    };
+    path = walk([]);
+    if (!path) return null;
+    const cells = [];
+    path.forEach(function (c, i) { cells[c] = toks[i]; });
+    const kana = K();
+    const script = kana.UNITS[toks[0]] ? kana.UNITS[toks[0]].script : "hira";
+    const lk = [];
+    toks.forEach(function (u) { looks(u).forEach(function (c) { if (kana.UNITS[c] && kana.UNITS[c].script === script && lk.indexOf(c) < 0) lk.push(c); }); });
+    const same = list.filter(function (u) { return kana.UNITS[u] && kana.UNITS[u].script === script && u.length === 1; });
+    const fillers = same.length >= 4 ? same : list.filter(function (u) { return kana.UNITS[u]; });
+    for (let c = 0; c < n; c += 1) {
+      if (cells[c]) continue;
+      const lkIn = lk.filter(function (u) { return list.indexOf(u) >= 0; });
+      const from = rnd() < 0.45 && (lkIn.length || lk.length) ? (lkIn.length ? lkIn : lk) : fillers;
+      cells[c] = from[Math.floor(rnd() * from.length)];
+    }
+    return { cells: cells, path: path };
+  }
+  function searchMs(len, streak) { return Math.max(3500, 4000 + 1500 * len - 150 * streak); }
+
+  // --- Flash Read helpers ----------------------------------------------------------------
+  // A question: word w and n words whose meanings are the choices (w's among them), each meaning
+  // different in both glosses; the others look like w where they can (same length, a shared kana).
+  function flashQ(words, last, n, rnd) {
+    rnd = rnd || Math.random;
+    const kana = K();
+    const pickFrom = words.filter(function (w) { return w[1] && w[2] && (w[0] !== last || words.length < 2); });
+    if (!pickFrom.length) return null;
+    const w = pickFrom[Math.floor(rnd() * pickFrom.length)];
+    const toks = kana.tokens(w[0]);
+    const out = [w];
+    const ok = function (x) { return out.every(function (o) { return o[0] !== x[0] && o[1] !== x[1] && o[2] !== x[2]; }) && x[1] && x[2]; };
+    const like = function (x) {
+      const t2 = kana.tokens(x[0]);
+      return t2.length === toks.length || t2.some(function (u) { return toks.indexOf(u) >= 0; });
+    };
+    shuffle(words.filter(like), rnd).concat(shuffle(words, rnd)).forEach(function (x) { if (out.length < n && ok(x)) out.push(x); });
+    if (out.length < n) return null;
+    return { w: w, choices: shuffle(out, rnd) };
+  }
+  function flashShowMs(streak) { return Math.max(600, 2000 - 60 * streak); }
+  function flashMs(streak) { return Math.max(2600, 5500 - 100 * streak); }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -785,7 +877,7 @@
   // and its name; the rules sit behind the box's ? (hover, focus or a tap), not under the menu.
   function howKey(id) {
     if (id === "twins" && opts.twins === "kanji") return "kgTwinsKanjiHow";
-    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", party: "kgPartyHow" }[id] || "kgRainHow";
+    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", party: "kgPartyHow" }[id] || "kgRainHow";
   }
   let tip = null;
   function closeTip() {
@@ -948,6 +1040,22 @@
         '<g class="t-pop t-d0">' + R(52, 39, 16, 17, "t-card") + T(60, 52, "か", "t-kana t-hot", 12) + "</g>" +
         '<g class="t-pop t-d1">' + R(70, 58, 16, 17, "t-card") + T(78, 71, "が", "t-kana", 12) + "</g>" +
         '<g class="t-pop t-d2">' + R(34, 20, 16, 17, "t-card") + T(42, 33, "か", "t-kana t-hot", 12) + "</g>";
+    } else if (id === "search") {
+      // A 4x4 grid; ね, こ light up in turn along a path.
+      const k = ["ぬ", "ね", "る", "わ", "め", "れ", "こ", "た", "そ", "の", "に", "あ", "う", "ろ", "て", "か"];
+      k.forEach(function (c, i) {
+        const x = 30 + (i % 4) * 15;
+        const y = 14 + Math.floor(i / 4) * 16;
+        const hit = i === 1 ? " t-mark t-d0" : i === 6 ? " t-mark t-d1" : "";
+        g += R(x, y, 14, 15, "t-card" + hit) + T(x + 7, y + 11.5, c, "t-kana", 9);
+      });
+      g += T(60, 9, "neko", "t-roma", 8);
+    } else if (id === "flash") {
+      // A word flashes, then the meaning lights.
+      g = '<g class="t-swap-a">' + T(60, 32, "さかな", "t-kana", 18) + "</g>" +
+        '<g class="t-swap-b">' + T(60, 32, "?", "t-roma", 18) + "</g>" +
+        R(24, 44, 72, 13, "t-card") + T(60, 54, "fish", "t-roma", 9) +
+        R(24, 60, 72, 13, "t-card") + T(60, 70, "sky", "t-roma", 9);
     } else if (id === "gap") {
       // ね_ (cat): the missing こ slides into its place.
       g = T(60, 14, "cat", "t-roma", 10) +
@@ -983,7 +1091,7 @@
   function scoreText(n) {
     return party ? t("kgScore", { n: n }) + " · " + t("kgPartyTotal", { n: party.total + n }) : t("kgScore", { n: n });
   }
-  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", party: "kgPartyName" }[id] || "kgRainName"); }
+  function gameName(id) { return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", party: "kgPartyName" }[id] || "kgRainName"); }
 
   function renderMenu() {
     if (!opts.script) opts.script = defaultScript();
@@ -1047,8 +1155,10 @@
     const gap = opts.game === "gap";
     const n = pairs ? pairsPool(opts.mode, opts.script, opts.all).length : tiles ? tilesPool(opts.script, opts.all, opts.words).length :
       gap ? tilesPool(opts.script, opts.all, "kana").length :
+      opts.game === "search" ? searchWords(opts.script, opts.all).length :
+      opts.game === "flash" ? flashWords(opts.script, opts.all).length :
       twinKanji ? twinKanjiPool(opts.all).length : chain ? chainLinks(chainPool(opts.script, opts.all)).length : pool(opts.script, opts.all).length;
-    const min = pairs ? PAIRS_MIN : tiles || gap ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : chain ? CHAIN_MIN : opts.game === "bingo" ? bingoMin() : MIN_POOL;
+    const min = pairs ? PAIRS_MIN : tiles || gap || opts.game === "search" || opts.game === "flash" ? TILES_MIN : twinKanji ? TWIN_KANJI_MIN : chain ? CHAIN_MIN : opts.game === "bingo" ? bingoMin() : MIN_POOL;
     // Sort Rush also needs a rule with enough kana on both sides; Bingo a card of kana that read apart.
     const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length) || (opts.game === "bingo" && !bingoCard(pool(opts.script, opts.all)));
     box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), chain ?
@@ -1056,7 +1166,7 @@
       t("kgSortFew") : twinKanji ?
       t("kgTwinsKanjiPool", { n: n }) : pairs ?
       (few ? t("kgPairsFew", { n: min }) : t("kgPairsPool", { n: n })) : tiles ?
-      (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) : gap ?
+      (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) : gap || opts.game === "search" || opts.game === "flash" ?
       (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) :
       (few ? t("kgFew", { n: min }) : t("kgPool", { n: n }))));
     const b = best(opts.game);
@@ -1076,7 +1186,7 @@
     box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
     if (r.landed.length) {
       const p = el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : "kgMixed") + " ");
       r.landed.forEach(function (u) {
@@ -1131,6 +1241,8 @@
     else if (opts.game === "bingo") startBingo();
     else if (opts.game === "pop") startPop();
     else if (opts.game === "gap") startGap();
+    else if (opts.game === "search") startSearch();
+    else if (opts.game === "flash") startFlash();
     else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
     else startRain();
@@ -2539,6 +2651,9 @@
     } else if (game.kind === "gap" && n >= 1 && n <= 3) {
       e.preventDefault();
       if (game.q && n <= game.q.choices.length) answerGap(n - 1);
+    } else if (game.kind === "flash" && n >= 1 && n <= 3) {
+      e.preventDefault();
+      if (game.q && n <= game.q.choices.length) answerFlash(n - 1);
     } else if (game.kind === "pop" && n >= 1 && n <= 9) {
       e.preventDefault();
       hitPop(n - 1);
@@ -3283,6 +3398,365 @@
     finish("gap", game, why);
   }
 
+  // --- Word Search ------------------------------------------------------------------
+  function startSearch() {
+    const words = searchWords(opts.script, opts.all);
+    const list = pool(opts.script, opts.all);
+    if (words.length < TILES_MIN) return;
+    stop();
+    result = null;
+    game = {
+      kind: "search", words: words, list: list, cells: [], path: [], q: null, last: "", at: 0, score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), endAt: now() + roundMs(SEARCH_MS), lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: searchHud, end: endSearch
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      clue: el("p", "hell-kg-call hell-kg-search-clue"),
+      bar: el("div", "hell-kg-qbar"),
+      fill: el("span"),
+      grid: el("div", "hell-kg-bingo hell-kg-search"),
+      note: el("p", "hell-kg-sort-note"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    els.clue.setAttribute("aria-hidden", "true");
+    root.appendChild(els.clue);
+    els.bar.setAttribute("aria-hidden", "true");
+    els.bar.appendChild(els.fill);
+    root.appendChild(els.bar);
+    els.grid.setAttribute("role", "group");
+    els.grid.addEventListener("keydown", searchKey);
+    root.appendChild(els.grid);
+    root.appendChild(els.note);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endSearch("stop"); }));
+    root.appendChild(row);
+    nextSearch();
+    raf = requestAnimationFrame(searchTick);
+  }
+
+  function nextSearch() {
+    const g = game;
+    if (!g || g.ended) return;
+    const pickFrom = g.words.filter(function (w) { return w[0] !== g.last || g.words.length < 2; });
+    const w = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+    const toks = K().tokens(w[0]);
+    const grid = searchGrid(toks, g.list);
+    g.last = w[0];
+    g.q = { w: w, toks: toks, sol: grid.path, t0: now(), limit: searchMs(toks.length, g.streak) };
+    g.cells = grid.cells;
+    g.path = [];
+    g.lock = false;
+    els.grid.innerHTML = "";
+    els.cells = g.cells.map(function (u, i) {
+      const b = button("hell-kg-bcell hell-kg-scell" + (u.length > 1 ? " is-two" : ""), "", function () { tapSearch(i); });
+      const k = el("span", "hell-kg-kana", u);
+      k.lang = "ja";
+      b.appendChild(k);
+      b.tabIndex = i === g.at ? 0 : -1;
+      els.grid.appendChild(b);
+      return b;
+    });
+    els.clue.innerHTML = "";
+    const r = el("span", "hell-kg-call-r", K().wordRomaji(w[0]));
+    r.lang = "en";
+    els.clue.appendChild(r);
+    els.clue.appendChild(el("span", "hell-kg-call-or", meaning(w)));
+    els.note.textContent = "";
+    searchLabels();
+    els.say.textContent = t("kgSearchAsk", { r: K().wordRomaji(w[0]), m: meaning(w) });
+    searchHud();
+    if (els.cells[g.at]) els.cells[g.at].focus({ preventScroll: true });
+  }
+
+  function searchLabels() {
+    const g = game;
+    els.cells.forEach(function (b, i) {
+      const n = g.path.indexOf(i);
+      b.classList.toggle("is-marked", n >= 0);
+      b.setAttribute("aria-pressed", n >= 0 ? "true" : "false");
+      b.setAttribute("aria-label", n >= 0 ? t("kgSearchPicked", { k: g.cells[i], n: n + 1 }) : g.cells[i]);
+    });
+  }
+
+  function searchHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    if (game.q) els.grid.setAttribute("aria-label", hint("kgSearchPick") + " · " + t("kgSearchAsk", { r: K().wordRomaji(game.q.w[0]), m: meaning(game.q.w) }));
+  }
+
+  // Arrow keys move on the 4x4 grid (Home / End too); Enter or Space taps.
+  function searchKey(e) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "search") return;
+    const n = SEARCH_SIZE;
+    const i = g.at;
+    const to = e.key === "ArrowLeft" ? (i % n ? i - 1 : i) : e.key === "ArrowRight" ? (i % n < n - 1 ? i + 1 : i) :
+      e.key === "ArrowUp" ? (i >= n ? i - n : i) : e.key === "ArrowDown" ? (i < n * (n - 1) ? i + n : i) :
+      e.key === "Home" ? 0 : e.key === "End" ? n * n - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    searchAt(to);
+  }
+  function searchAt(i) {
+    const g = game;
+    g.at = i;
+    els.cells.forEach(function (b, j) { b.tabIndex = j === i ? 0 : -1; });
+    els.cells[i].focus({ preventScroll: true });
+  }
+
+  function tapSearch(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    if (g.at !== i) searchAt(i);
+    const q = g.q;
+    const last = g.path[g.path.length - 1];
+    if (g.path.indexOf(i) >= 0) {
+      // The last kana again takes it back.
+      if (i === last) {
+        g.path.pop();
+        searchLabels();
+        els.say.textContent = t("kgSearchBack", { k: g.cells[i] });
+      }
+      return;
+    }
+    const want = q.toks[g.path.length];
+    if (g.cells[i] === want && (last === undefined || searchAdj(last, i))) {
+      g.path.push(i);
+      searchLabels();
+      if (g.path.length < q.toks.length) {
+        els.say.textContent = t("kgSearchPicked", { k: g.cells[i], n: g.path.length });
+        return;
+      }
+      g.lock = true;
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += (SEARCH_PTS + SEARCH_PER * q.toks.length) * mult(g.streak);
+      q.toks.forEach(function (u) { g.caught[u] = 1; });
+      g.path.forEach(function (c) { els.cells[c].classList.add("is-line"); });
+      if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(K().wordSoundUrl(q.w[0]));
+      else if (host && host.sfx) host.sfx("right");
+      els.say.textContent = t("kgSearchFound", { w: q.w[0] });
+      searchHud();
+      g.timer = setTimeout(function () { if (game === g && !g.ended) nextSearch(); }, 550);
+      return;
+    }
+    // Not the next kana, or not next to the last: 2 seconds off, start the word again.
+    g.streak = 0;
+    g.landed[want] = 1;
+    g.endAt -= TWIN_PENALTY;
+    const b = els.cells[i];
+    b.classList.remove("is-wrong");
+    void b.offsetWidth;
+    b.classList.add("is-wrong");
+    g.path = [];
+    searchLabels();
+    els.note.textContent = t("kgSearchWrong", { k: want, r: K().romajiOf(want) });
+    els.say.textContent = els.note.textContent;
+    if (host && host.sfx) host.sfx("miss");
+    els.time.classList.remove("is-pen");
+    void els.time.offsetWidth;
+    els.time.classList.add("is-pen");
+    searchHud();
+  }
+
+  function searchTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "search") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endSearch("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (g.q && !g.lock) {
+      const f = Math.max(0, 1 - (tnow - g.q.t0) / g.q.limit);
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) {
+        // Too slow: show where the word was, then the next one.
+        g.lock = true;
+        g.streak = 0;
+        g.q.sol.forEach(function (c) { els.cells[c].classList.add("is-show"); });
+        els.note.textContent = t("kgSearchWas", { w: g.q.w[0], r: K().wordRomaji(g.q.w[0]) });
+        els.say.textContent = els.note.textContent;
+        searchHud();
+        g.timer = setTimeout(function () { if (game === g && !g.ended) nextSearch(); }, 1500);
+      }
+    }
+    raf = requestAnimationFrame(searchTick);
+  }
+
+  function endSearch(why) {
+    if (!game || game.ended) return;
+    finish("search", game, why);
+  }
+
+  // --- Flash Read -------------------------------------------------------------------
+  function flashWords(script, all) {
+    return tilesPool(script, all, "kana").filter(function (w) { return w[1] && w[2]; });
+  }
+  function startFlash() {
+    const words = flashWords(opts.script, opts.all);
+    if (words.length < TILES_MIN || !flashQ(words, "", 2)) return;
+    stop();
+    result = null;
+    game = {
+      kind: "flash", words: words, q: null, last: "", score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), endAt: now() + roundMs(FLASH_MS), lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: flashHud, end: endFlash
+    };
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = {
+      score: el("span", "hell-kg-score"),
+      streak: el("span", "hell-kg-streak"),
+      time: el("span", "hell-kg-time"),
+      word: el("p", "hell-kg-chain-word hell-kg-flash"),
+      bar: el("div", "hell-kg-qbar"),
+      fill: el("span"),
+      choices: el("div", "hell-kg-choices is-list is-mean"),
+      note: el("p", "hell-kg-sort-note"),
+      say: el("p", "hell-kana-sr")
+    };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    els.word.lang = "ja";
+    els.word.setAttribute("aria-hidden", "true");
+    root.appendChild(els.word);
+    els.bar.setAttribute("aria-hidden", "true");
+    els.bar.appendChild(els.fill);
+    root.appendChild(els.bar);
+    els.choices.setAttribute("role", "group");
+    els.choices.tabIndex = -1;
+    root.appendChild(els.choices);
+    root.appendChild(els.note);
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endFlash("stop"); }));
+    root.appendChild(row);
+    nextFlash();
+    raf = requestAnimationFrame(flashTick);
+  }
+
+  function flashHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    els.choices.setAttribute("aria-label", hint("kgFlashPick"));
+  }
+
+  function nextFlash() {
+    const g = game;
+    if (!g || g.ended) return;
+    const q = flashQ(g.words, g.last, twinCount(g.streak)) || flashQ(g.words, g.last, 2);
+    g.last = q.w[0];
+    g.q = { w: q.w, choices: q.choices, t0: now(), show: flashShowMs(g.streak), limit: flashMs(g.streak), hidden: false };
+    g.lock = false;
+    els.word.textContent = q.w[0];
+    els.word.classList.remove("is-hidden");
+    els.note.textContent = "";
+    els.choices.innerHTML = "";
+    const jp = host && host.lang && host.lang() === "jp";
+    const tap = touch();
+    q.choices.forEach(function (c, i) {
+      const b = button("hell-kg-choice", "", function () { answerFlash(i); });
+      const num = el("span", "hell-kg-num", String(i + 1));
+      num.setAttribute("aria-hidden", "true");
+      b.appendChild(num);
+      b.appendChild(el("span", "hell-kg-mean-txt", meaning(c)));
+      b.setAttribute("aria-label", tap ? meaning(c) : (i + 1) + (jp ? "：" : ": ") + meaning(c));
+      els.choices.appendChild(b);
+    });
+    els.say.textContent = t("kgFlashAsk", { w: q.w[0] }) + " " +
+      q.choices.map(function (c, i) { return tap ? meaning(c) : (i + 1) + " " + meaning(c); }).join(jp ? "、" : ", ");
+    flashHud();
+    els.choices.focus({ preventScroll: true });
+  }
+
+  function answerFlash(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    g.lock = true;
+    const q = g.q;
+    const ok = i >= 0 && q.choices[i] === q.w;
+    const btns = els.choices.querySelectorAll(".hell-kg-choice");
+    const kana = K();
+    els.word.textContent = q.w[0];
+    els.word.classList.remove("is-hidden");
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += FLASH_PTS * mult(g.streak);
+      kana.tokens(q.w[0]).forEach(function (u) { if (kana.UNITS[u]) g.caught[u] = 1; });
+      btns[i].classList.add("is-right");
+      if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(kana.wordSoundUrl(q.w[0]));
+      else if (host && host.sfx) host.sfx("right");
+    } else {
+      g.streak = 0;
+      g.endAt -= TWIN_PENALTY;
+      if (i >= 0) btns[i].classList.add("is-wrong");
+      q.choices.forEach(function (c, j) { if (c === q.w) btns[j].classList.add("is-right"); });
+      els.note.textContent = t("kgFlashWas", { w: q.w[0], r: kana.wordRomaji(q.w[0]), m: meaning(q.w) });
+      els.say.textContent = els.note.textContent;
+      if (host && host.sfx) host.sfx("miss");
+      els.time.classList.remove("is-pen");
+      void els.time.offsetWidth;
+      els.time.classList.add("is-pen");
+    }
+    flashHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextFlash(); }, ok ? 500 : 1700);
+  }
+
+  function flashTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "flash") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      endFlash("time");
+      return;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    if (g.q && !g.lock) {
+      // The word hides after its flash.
+      if (!g.q.hidden && tnow - g.q.t0 >= g.q.show) {
+        g.q.hidden = true;
+        els.word.textContent = "?";
+        els.word.classList.add("is-hidden");
+      }
+      const f = Math.max(0, 1 - (tnow - g.q.t0) / g.q.limit);
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) answerFlash(-1);
+    }
+    raf = requestAnimationFrame(flashTick);
+  }
+
+  function endFlash(why) {
+    if (!game || game.ended) return;
+    finish("flash", game, why);
+  }
+
   // --- Party ----------------------------------------------------------------------
   function renderPartyMenu(box) {
     // "Kanji words" shows once at least two kanji games can be played (or with everything ticked).
@@ -3375,7 +3849,7 @@
   }
 
   function partyTip(id, kanji) {
-    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap" }[id] || "kgTipRain";
+    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash" }[id] || "kgTipRain";
     return t(kanji && ["twins", "pairs", "tiles"].indexOf(id) >= 0 ? key + "Kanji" : key);
   }
 
@@ -3394,6 +3868,8 @@
     else if (id === "bingo") startBingo();
     else if (id === "pop") startPop();
     else if (id === "gap") startGap();
+    else if (id === "search") startSearch();
+    else if (id === "flash") startFlash();
     else startRain();
     // A game with too few kana left would not start: skip it.
     if (!game) nextRound();
@@ -3469,6 +3945,8 @@
     if (g === "sort") return pool(opts.script, opts.all).length >= MIN_POOL && sortRules(pool(opts.script, opts.all)).length > 0;
     if (g === "bingo") return pool(opts.script, opts.all).length >= bingoMin() && !!bingoCard(pool(opts.script, opts.all));
     if (g === "gap") return tilesPool(opts.script, opts.all, "kana").length >= TILES_MIN;
+    if (g === "search") return searchWords(opts.script, opts.all).length >= TILES_MIN;
+    if (g === "flash") return flashWords(opts.script, opts.all).length >= TILES_MIN;
     if (g === "twins" && opts.twins === "kanji") return twinKanjiPool(opts.all).length >= TWIN_KANJI_MIN;
     return pool(opts.script, opts.all).length >= MIN_POOL;
   }
@@ -3941,6 +4419,15 @@
     popEveryMs: popEveryMs,
     gapQ: gapQ,
     gapMs: gapMs,
+    searchWords: searchWords,
+    searchAdj: searchAdj,
+    searchPathOk: searchPathOk,
+    searchGrid: searchGrid,
+    searchMs: searchMs,
+    flashWords: flashWords,
+    flashQ: flashQ,
+    flashShowMs: flashShowMs,
+    flashMs: flashMs,
     BINGO_LINES: BINGO_LINES,
     plainRow: plainRow,
     marked: marked,
@@ -3958,7 +4445,8 @@
       SORT_MS: SORT_MS, SORT_PTS: SORT_PTS, SORT_EVERY: SORT_EVERY, TWIN_KANJI_PTS: TWIN_KANJI_PTS, PAIR_KANJI_PTS: PAIR_KANJI_PTS,
       TILE_KANJI_PTS: TILE_KANJI_PTS, TILE_KANJI_PER: TILE_KANJI_PER, TRUTH_MS: TRUTH_MS, TRUTH_PTS: TRUTH_PTS,
       BINGO_MS: BINGO_MS, BINGO_SIZE: BINGO_SIZE, BINGO_PTS: BINGO_PTS, BINGO_LINE: BINGO_LINE, BINGO_CLEAR: BINGO_CLEAR,
-      TILES_MIN: TILES_MIN, POP_MS: POP_MS, POP_PTS: POP_PTS, POP_SWITCH: POP_SWITCH, POP_MAX_UP: POP_MAX_UP, GAP_MS: GAP_MS, GAP_PTS: GAP_PTS
+      TILES_MIN: TILES_MIN, POP_MS: POP_MS, POP_PTS: POP_PTS, POP_SWITCH: POP_SWITCH, POP_MAX_UP: POP_MAX_UP, GAP_MS: GAP_MS, GAP_PTS: GAP_PTS,
+      SEARCH_MS: SEARCH_MS, SEARCH_PTS: SEARCH_PTS, SEARCH_PER: SEARCH_PER, FLASH_MS: FLASH_MS, FLASH_PTS: FLASH_PTS
     }
   };
 })();
