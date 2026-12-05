@@ -234,14 +234,27 @@
   // each kana line to its { ja, romaji, en, kr } entry, for meanings and romaji hints.
   const JA_TALKS = {};
   const JA_INDEX = {};
+  // Scenes (DATA_JA talks entries' scene: n, in course order): JA_SCENE[talk][floor] runs beside
+  // JA_TALKS with each line's scene; SCENE_LINES[n] lists every line of scene n once.
+  const JA_SCENE = {};
+  const SCENE_LINES = {};
+  let SCENE_MAX = 1;
   (function indexJa() {
     if (!DATA_JA) return;
     function add(e) { if (e && e.ja && !JA_INDEX[e.ja]) JA_INDEX[e.ja] = e; }
     Object.keys(DATA_JA.talks || {}).forEach(function (talk) {
       const pack = DATA_JA.talks[talk] || {};
       JA_TALKS[talk] = {};
+      JA_SCENE[talk] = {};
       Object.keys(pack).forEach(function (floor) {
         JA_TALKS[talk][floor] = (pack[floor] || []).map(function (e) { add(e); return e.ja; });
+        JA_SCENE[talk][floor] = (pack[floor] || []).map(function (e) {
+          const n = e.scene | 0 || 1;
+          SCENE_MAX = Math.max(SCENE_MAX, n);
+          const list = SCENE_LINES[n] = SCENE_LINES[n] || [];
+          if (list.indexOf(e.ja) < 0) list.push(e.ja);
+          return n;
+        });
       });
     });
     add(DATA_JA.tutor);
@@ -2250,8 +2263,25 @@
   function ariaColon() {
     return lang() === "jp" ? "：" : ": ";
   }
+  // A kanji word in a line (本[ほん]) shows as its reading until the player has learned it at
+  // the kana school; the hero's own name (勇者[ゆうしゃ]) is put in afterwards and always kept.
+  const RUBY_WORD = /([\u4e00-\u9fff々〆ヶ]+)\[([ぁ-ゖ]+)\]/g;
+  let knownKanjiAt = 0;
+  let knownKanjiList = [];
+  function kanjiShown(base) {
+    if (!KANA || !KANA.knownKanji) return true;
+    const now = Date.now();
+    if (now - knownKanjiAt > 500) {
+      knownKanjiList = KANA.knownKanji();
+      knownKanjiAt = now;
+    }
+    return knownKanjiList.indexOf(base) >= 0;
+  }
   function lineOf(text, name) {
-    const s = String(text || "");
+    let s = String(text || "");
+    if (study === "ja" && s.indexOf("[") >= 0) {
+      s = s.replace(RUBY_WORD, function (all, base, reading) { return kanjiShown(base) ? all : reading; });
+    }
     let n = name || "Hero";
     if (n === JA_HERO) n = isKanaLine(s) ? JA_HERO + "[ゆうしゃ]" : "Hero";
     return s.replace(/\{name\}/g, n);
@@ -2654,11 +2684,70 @@
 
   function talkScript(type) {
     const talks = talksSrc();
-    const pack = talks[(type && type.talk) || (type && type.id)] || {};
+    const talk = (type && type.talk) || (type && type.id);
+    const pack = talks[talk] || {};
     const dlvl = (level && level.dlvl) || 1;
-    if (pack[dlvl] && pack[dlvl].length) return pack[dlvl];
-    if (pack[1] && pack[1].length) return pack[1];
-    return [isJa() ? "こんにちは。" : "Hello."];
+    const floor = pack[dlvl] && pack[dlvl].length ? dlvl : (pack[1] && pack[1].length ? 1 : 0);
+    if (!floor) return [isJa() ? "こんにちは。" : "Hello."];
+    if (isJa() && JA_SCENE[talk] && JA_SCENE[talk][floor]) return sceneScript(pack[floor], JA_SCENE[talk][floor], type);
+    return pack[floor];
+  }
+
+  // Japanese talk by scene: a monster says one unlocked scene's lines (in order: they pair up
+  // into a small exchange), the newest scene half the time; the other unlocked lines follow for
+  // the monsters that need more lines. A boss says every unlocked line, in order.
+  function sceneScript(lines, scenes, type) {
+    const top = sceneTop();
+    const open = lines.filter(function (raw, i) { return scenes[i] <= top; });
+    if (!open.length) return lines.slice();
+    if (type && type.boss) return open;
+    const have = [];
+    scenes.forEach(function (n) { if (n <= top && have.indexOf(n) < 0) have.push(n); });
+    const newest = Math.max.apply(null, have);
+    const pick = have.length === 1 || Math.random() < 0.5 ? newest : have[Math.floor(Math.random() * have.length)];
+    const first = lines.filter(function (raw, i) { return scenes[i] === pick; });
+    return first.concat(shuffled(open.filter(function (raw) { return first.indexOf(raw) < 0; })));
+  }
+  function shuffled(list) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const x = a[i];
+      a[i] = a[j];
+      a[j] = x;
+    }
+    return a;
+  }
+  // Scenes open in course order: the next one once the newest is cleared (each of its lines
+  // beaten once, or SCENE_CLEAR of them), or at once up to a lesson with the Course setting.
+  const SCENE_CLEAR = 8;
+  const COURSE_KEY = "rjca-language-hell-course";
+  // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 5 -> 9-11).
+  const LESSON_SCENE = [0, 2, 4, 6, 8, 11];
+  let courseLesson = 0;
+  try {
+    const cl = parseInt(localStorage.getItem(COURSE_KEY), 10);
+    if (cl > 0 && cl < LESSON_SCENE.length) courseLesson = cl;
+  } catch (err) { /* ignore */ }
+  function sceneCleared(n) {
+    const list = SCENE_LINES[n] || [];
+    const pb = (hero && hero.phrasebook) || {};
+    const beaten = list.filter(function (raw) { return pb[raw] && pb[raw].n > 0; }).length;
+    return beaten >= Math.min(SCENE_CLEAR, list.length);
+  }
+  function sceneTop() {
+    if (!hero) return 1;
+    let top = 1;
+    while (top < SCENE_MAX && sceneCleared(top)) top += 1;
+    return Math.min(SCENE_MAX, Math.max(top, LESSON_SCENE[courseLesson] || 0));
+  }
+  // After a beaten line: a toast when it opened a new scene.
+  function noteScene() {
+    if (!isJa() || !hero) return;
+    const top = sceneTop();
+    if (top <= (hero.sceneTop || 1)) return;
+    hero.sceneTop = top;
+    toast(t("sceneNew", { name: t("scene" + top) }));
   }
 
   function talkKey(mon) {
@@ -3915,6 +4004,7 @@
   function hitMonster(mon) {
     hero.stats.lines += 1;
     recordLine(mon);
+    noteScene();
     const hint = hintMode === "after" ? glossOf(mon.raw) : "";
     if (hint) toast(displayOf(mon.raw, hero.name) + " — " + hint);
     speakLine(mon.raw, "warrior");
@@ -5546,6 +5636,11 @@
           romajiMode = ROMAJI_MODES[(ROMAJI_MODES.indexOf(romajiMode) + 1) % ROMAJI_MODES.length];
           storeSetting(ROMAJI_HINT_KEY, romajiMode === "always" ? "always" : romajiMode === "off" ? "0" : "auto");
         }, t("romajiHelp")));
+        box.appendChild(settingButton(t("courseLabel"), courseLesson ? t("courseLesson", { n: courseLesson }) : t("courseOff"), function () {
+          courseLesson = (courseLesson + 1) % LESSON_SCENE.length;
+          storeSetting(COURSE_KEY, String(courseLesson));
+          noteScene();
+        }, t("courseHelp")));
         const furiLabel = { auto: t("romajiAuto"), always: t("hintAlways"), off: t("hintOff") };
         box.appendChild(settingButton(t("furiganaLabel"), furiLabel[furiganaMode], function () {
           furiganaMode = FURIGANA_MODES[(FURIGANA_MODES.indexOf(furiganaMode) + 1) % FURIGANA_MODES.length];
@@ -12285,6 +12380,10 @@
       kill: kill,
       hurtHero: hurtHero,
       lineup: monsterLineup,
+      talkScript: talkScript,
+      sceneTop: sceneTop,
+      sceneCleared: sceneCleared,
+      lineOf: lineOf,
       // One game frame at time ts (ms): lets a play-test drive the game at a
       // simulated clock when the page is hidden or to fast-forward.
       frame: function (ts) { loop(ts); },

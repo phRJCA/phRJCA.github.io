@@ -184,6 +184,15 @@ WORD_VV_SPEED = 0.9
 VV_TEXT = {
     "かれは 会社員[かいしゃいん]です。": "彼は会社員です。",
     "これは 何[なん]ですか。": "これは なんですか。",
+    # Kanji examples (BJ1 order) VOICEVOX misread or split mid-word (ゴ/ヒャク, マイ/バン, イチ/ネン/セイ).
+    "一日[ついたち]は やすみです。": "ついたちは休みです。",
+    "おちゃは ごひゃく円[えん]です。": "お茶は五百円です。",
+    "まい晩[ばん] べんきょうします。": "毎晩勉強します。",
+    "一[いち]ねんせいです。": "一年生です。",
+    "七[しち]じに おきます。": "しちじに起きます。",
+    "今[いま] なんじですか。": "今、何時ですか。",
+    "日本[にほん]から きました。": "にほんから来ました。",
+    "去年[きょねん] にほんへ いきました。": "去年、にほんへ行きました。",  # run together: キョネンニ/ホン
     "ははは みせで 働[はたら]いて います。": "母は店で働いています。",
     "会社[かいしゃ]は とうきょうに あります。": "会社は東京にあります。",  # run together, とうきょう split: トオ/キョオ
     # Kana-school words (BJ1 course order) a lone は / へ would be read as a particle (ワ / エ).
@@ -200,6 +209,11 @@ VV_KANA = {
     "なまえ": "ナマエ'",          # flat (0)
     "まど": "マ'ド",              # 1
     "かいしゃいん": "カイシャ'イン",  # 3
+    "たなか": "タナカ'",          # flat (0)
+    "はつか": "ハツカ'",          # flat (0)
+    "いちがつ": "イチガツ'",      # 4
+    "しがつ": "シ'ガツ",          # 1
+    "くがつ": "ク'ガツ",          # 1
 }
 
 
@@ -218,7 +232,8 @@ def sounds(text, particles=False):
     """Kana (or VOICEVOX notation) -> katakana as said. particles: a は / へ that ends a word before a
     space or punctuation is read ワ / エ (sentences only; a lone word keeps ハ / ヘ)."""
     t = unicodedata.normalize("NFKC", text)
-    t = re.sub(r"(\S+?)\[([^\]]+)\]", r"\2", t)  # 学生[がくせい] -> がくせい
+    # 学生[がくせい] -> がくせい; only the kanji run is the base, so いち万[まん] -> いちまん
+    t = re.sub(r"[\u4e00-\u9fff々〆ヶ]+\[([^\]]+)\]", r"\1", t)
     if particles:
         t = re.sub("[はへ](?=[\\s。、？！?!,.]|$)", lambda m: "わ" if m.group(0) == "は" else "え", t)
         t = re.sub("を", "お", t)
@@ -540,9 +555,12 @@ KANA_JS = os.path.join(SITE, "assets", "js", "language-hell-kana.js")
 
 # Kanji cards play kana-words/<clipSlug(first reading)>.mp3: full-word readings only (stems such as
 # はたら / い / なが would sound wrong alone, so those cards stay silent). Agreed with kana-school, round 3.
-KANJI_READINGS = ("しごと かいしゃ かいしゃいん せんせい がくせい だいがく なに くじ ごじ ぎんこう ぎんこういん "
-                  "いしゃ えいご べんきょう えき ひゃくえん らいしゅう ほんじつ いちにち "
-                  "わたし がっこう ひと びょういん でんわ あさ").split()
+KANJI_READINGS = ("いち に さん よん ご ろく なな しち はち きゅう く じゅう ひゃく せん まん えん ひゃくえん せんえん "
+                  "げつようび かようび すいようび もくようび きんようび どようび にちようび "
+                  "やま かわ たなか やまだ いちがつ しがつ くがつ ついたち はつか "
+                  "がくせい せんせい かいしゃ かいしゃいん いしゃ にほん ちゅうごく ひと ほん "
+                  "いま あさ ひる ばん なん なんじ ごぜん ごご まいにち "
+                  "がっこう らいしゅう きょねん えき でんしゃ じてんしゃ").split()
 
 
 def school_words():

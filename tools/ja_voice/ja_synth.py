@@ -33,6 +33,10 @@ def _resample(x, sr, to=SR):
 
 def _pipeline():
     if "p" not in _eng:
+        import mlx.core as mx
+        # MLX keeps freed Metal buffers in its own cache and never returns them; with every line a
+        # different length that cache grew past 11 GB on a 16 GB Mac. Cap it ($LH_MLX_CACHE_GB, default 8).
+        mx.set_cache_limit(int(float(os.environ.get("LH_MLX_CACHE_GB", "8")) * 1024 ** 3))
         from mlx_audio.tts.utils import load_model
         from mlx_audio.tts.models.kokoro.pipeline import KokoroPipeline
         m = load_model("mlx-community/Kokoro-82M-bf16")
