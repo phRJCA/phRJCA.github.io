@@ -47,6 +47,7 @@
     en: {
       title: "Lantern Festival",
       lead: "Every night the spirits hold the same festival. Walk with the arrow keys or tap the ground; stand on a corner's mat to play.",
+      leadShort: "Tap the ground or use the arrow keys; stand on a corner's mat to play.",
       close: "Back to town",
       stop: "Stop",
       stoppedBy: "Stopped by {name}.",
@@ -94,6 +95,7 @@
     jp: {
       title: "ちょうちん祭り",
       lead: "のろいのせいで、精霊たちは毎晩同じ祭りをひらきます。矢印キーか地面をタップして歩き、すみのマットに立つと遊べます。",
+      leadShort: "地面をタップして歩き、すみのマットに立つと遊べます。",
       close: "町にもどる",
       stop: "やめる",
       stoppedBy: "{name}がゲームを止めました。",
@@ -141,6 +143,7 @@
     kr: {
       title: "등불 축제",
       lead: "저주 때문에 정령들은 매일 밤 같은 축제를 엽니다. 방향키나 땅을 눌러 걷고, 구석의 매트에 서면 게임을 할 수 있어요.",
+      leadShort: "땅을 눌러 걷고, 구석의 매트에 서면 게임을 할 수 있어요.",
       close: "마을로 돌아가기",
       stop: "중지",
       stoppedBy: "{name} 님이 게임을 중지했어요.",
@@ -1307,6 +1310,8 @@
       ctx.fillText(s, X, Y);
     });
   }
+  // On the open field, tiles at least this big (css px) on screen.
+  const FIELD_MIN_PX = 34;
   function draw() {
     const cv = els.canvas;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1318,9 +1323,20 @@
       cv.height = Math.round(ch * dpr);
     }
     const ctx = cv.getContext("2d");
-    // Camera: the whole field, or the arena of the game I play in (and a margin).
+    // Camera: the whole field, or the arena of the game I play in (and a margin). Where the
+    // whole field would make tiles too small to read (a small window, a phone), the camera keeps
+    // tiles at FIELD_MIN_PX and follows my hero instead.
     let goal = { x: 0, y: 0, w: FW, h: FH };
     let free = false;
+    if (!game && Math.min(cw / FW, ch / FH) < FIELD_MIN_PX) {
+      const m = me();
+      const vw = Math.min(FW, cw / FIELD_MIN_PX);
+      const vh = Math.min(FH, ch / FIELD_MIN_PX);
+      const fx = m ? m.px + 0.5 : FW / 2;
+      const fy = m ? m.py + 0.5 : FH / 2;
+      // Follow only along an axis the field doesn't fit; along the other, the whole field.
+      goal = { x: vw >= FW ? 0 : fx - vw / 2, y: vh >= FH ? 0 : fy - vh / 2, w: vw, h: vh };
+    }
     if (game) {
       const z = ZONES[game.id];
       goal = { x: z.x - 1, y: z.y - 1, w: z.w + 2, h: z.h + 2.6 };
@@ -1451,7 +1467,9 @@
     const bots = heroList().filter(function (h) { return h.bot; }).length;
     if (NET.inRoom() && bots) s += " · " + tx("spirits", { n: bots });
     els.status.textContent = s;
-    els.note.textContent = note || (game ? "" : tx("lead"));
+    // On a narrow screen the short how-to, so the field keeps its room.
+    const narrow = els.card && els.card.clientWidth > 0 && els.card.clientWidth < 400;
+    els.note.textContent = note || (game ? "" : tx(narrow ? "leadShort" : "lead"));
   }
   function renderButtons() {
     if (!els) return;
