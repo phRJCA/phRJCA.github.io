@@ -19,7 +19,7 @@ const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
 const sandbox = vm.createContext({ window });
-for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-kana-games.js"]) {
+for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-chars.js", "language-hell-kana-games.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }
 const DATA = window.LANGUAGE_HELL_DATA;
@@ -29,6 +29,7 @@ const ROMAJI = window.LANGUAGE_HELL_ROMAJI;
 const DATA_JA = window.LANGUAGE_HELL_DATA_JA;
 const KANA = window.LANGUAGE_HELL_KANA;
 const GAMES = window.LANGUAGE_HELL_KANA_GAMES;
+const CHARS = window.LANGUAGE_HELL_CHARS;
 
 const failures = [];
 let checks = 0;
@@ -592,6 +593,40 @@ if (DATA_JA && DATA_JA.talks) {
     }
   }
   check(nameLines >= 1, "ja lines: no {name} line to test hero names on");
+}
+
+// --- Play-as characters (language-hell-chars.js) ---------------------------------------
+{
+  check(!!CHARS, "chars: LANGUAGE_HELL_CHARS missing");
+  if (CHARS) {
+    check(CHARS.IDS[0] === "hero" && CHARS.IDS.length === 5, "chars: the hero first, then four characters");
+    check(CHARS.clean("nobody") === "hero" && CHARS.clean("wick") === "wick", "chars: clean() falls back to the hero");
+    const seen = new Set();
+    for (const id of CHARS.IDS) {
+      const c = CHARS.get(id);
+      for (const l of ["en", "jp", "kr"]) {
+        check(!!(c.name && c.name[l]), `chars ${id}: no ${l} name`);
+        check(!!(c.about && c.about[l]), `chars ${id}: no ${l} line about them`);
+        if (c.name && c.name[l]) {
+          check(!seen.has(l + c.name[l]), `chars ${id}: ${l} name "${c.name[l]}" used twice`);
+          seen.add(l + c.name[l]);
+        }
+      }
+      check(/^#[0-9a-f]{6}$/i.test(c.color || ""), `chars ${id}: no colour`);
+      if (id === "hero") continue;
+      for (const lang of ["en", "ja"]) {
+        const set = CHARS.LINES[id] && CHARS.LINES[id][lang];
+        check(!!set, `chars ${id}: no ${lang} lines`);
+        if (!set) continue;
+        for (const k of CHARS.KEYS) check(typeof set[k] === "string" && set[k].trim().length > 0, `chars ${id} ${lang}: no "${k}" line`);
+        check(Object.keys(set).every((k) => CHARS.KEYS.includes(k)), `chars ${id} ${lang}: a line with an unknown key`);
+        // Japanese lines in kana (the bake reads them as written); ん typed as n/nn only matters for typing.
+        if (lang === "ja") for (const k of CHARS.KEYS) check(!/[a-z]/i.test(set[k] || ""), `chars ${id} ja ${k}: Latin letters in a Japanese line`);
+      }
+    }
+    // Every moment has a line for every character in both languages.
+    for (const m of CHARS.MOMENTS) for (const id of CHARS.IDS.slice(1)) for (const lang of ["en", "ja"]) check(!!CHARS.line(id, m, lang), `chars ${id}: no ${lang} line for ${m}`);
+  }
 }
 
 // --- Kana school games (language-hell-kana-games.js) -----------------------------------
