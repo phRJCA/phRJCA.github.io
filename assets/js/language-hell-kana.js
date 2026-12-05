@@ -232,8 +232,8 @@
         if (e.kr && row[3].split(" / ").indexOf(e.kr) < 0) row[3] += " / " + e.kr;
       }
       if (row[4].indexOf(reading) < 0) row[4].push(reading);
-      // Example sentences (ex: { ja, romaji, en, kr }), one per listed pair.
-      if (e.ex && typeof e.ex.ja === "string" && e.ex.ja) row[5].push(e.ex);
+      // Example sentences (ex: { ja, romaji, en, kr }), one per listed pair, with the pair's reading.
+      if (e.ex && typeof e.ex.ja === "string" && e.ex.ja) row[5].push(Object.assign({}, e.ex, { reading: reading }));
     });
     kanjiCache = { list: list, by: by };
     return kanjiCache;
@@ -250,28 +250,60 @@
       return String.fromCharCode(c.charCodeAt(0) - 0x60);
     });
   }
-  // Any listed reading of the word is right, typed in romaji or (kanji only) in hiragana.
-  function judgeKanji(kj, typed) {
-    let part = false;
+  // Real readings the cards do not teach, so typing one is "other" (a gentle try again), not a miss.
+  const KANJI_OTHER = {
+    "一": ["ひと"], "二": ["ふた"], "四": ["し", "よ"], "十": ["とお"], "山": ["さん"], "人": ["じん", "にん"],
+    "日本": ["にっぽん"], "今": ["こん"], "何": ["なに"], "来": ["く", "こ"], "一日": ["いちにち"], "二十日": ["にじゅうにち"]
+  };
+  // One reading against what was typed: "ok", "part" (a start of it) or "no". Romaji, or
+  // (kanji only) hiragana / katakana.
+  function judgeReading(r, typed) {
     const kana = hiraOf(typed);
     if (/[\u3041-\u3096\u30fc]/.test(kana)) {
-      for (let i = 0; i < kj[4].length; i += 1) {
-        const r = hiraOf(kj[4][i]);
-        if (kana === r) return "ok";
-        if (r.indexOf(kana) === 0) part = true;
-      }
-      return part ? "part" : "no";
+      const h = hiraOf(r);
+      return kana === h ? "ok" : h.indexOf(kana) === 0 ? "part" : "no";
     }
-    for (let i = 0; i < kj[4].length; i += 1) {
-      const j = judgeWord(kj[4][i], typed);
+    return judgeWord(r, typed);
+  }
+  // The readings right here: the shown sentence's reading (ctx), else every listed one.
+  function kanjiRight(kj, ctx) {
+    return ctx && kj[4].indexOf(ctx) >= 0 ? [ctx] : kj[4];
+  }
+  // ok: a reading right here. other: a real reading of the word, but not this sentence's (or one
+  // the cards don't teach). part: a start of either (keep typing). no: a miss.
+  function judgeKanji(kj, typed, ctx) {
+    const right = kanjiRight(kj, ctx);
+    const other = kj[4].concat(KANJI_OTHER[kj[0]] || []).filter(function (r) { return right.indexOf(r) < 0; });
+    let part = false;
+    for (let i = 0; i < right.length; i += 1) {
+      const j = judgeReading(right[i], typed);
       if (j === "ok") return "ok";
+      if (j === "part") part = true;
+    }
+    if (part) return "part";
+    for (let i = 0; i < other.length; i += 1) {
+      const j = judgeReading(other[i], typed);
+      if (j === "ok") return "other";
       if (j === "part") part = true;
     }
     return part ? "part" : "no";
   }
-  // "なに nani / なん nan"
-  function kanjiAnswer(kj) {
-    return kj[4].map(function (r) { return r + " " + wordRomaji(r); }).join(" / ");
+  // "なに nani / なん nan"; with a sentence, its reading first: "しち shichi (other contexts: なな nana)".
+  function kanjiAnswer(kj, ctx) {
+    const say = function (r) { return r + " " + wordRomaji(r); };
+    const right = kanjiRight(kj, ctx);
+    const rest = kj[4].filter(function (r) { return right.indexOf(r) < 0; });
+    const a = right.map(say).join(" / ");
+    return rest.length ? a + " (" + t("kanjiOtherCtx", { r: rest.map(say).join(" / ") }) + ")" : a;
+  }
+  // The reading the shown sentence uses, or "" (no sentence: tests, trouble spots).
+  function exReading() {
+    return (drill && drill.ex && drill.ex.reading) || "";
+  }
+  // A real reading, but not this one: clear the box and say so; no miss.
+  function otherReading(kj, inSentence) {
+    els.input.value = "";
+    flash(t(inSentence ? "kanjiOtherReading" : "kanjiOtherReadingAny", { k: kj[0] }), 4000);
   }
   // A kanji word opens once every kana in its readings is learned.
   function openKanji() {
@@ -1057,7 +1089,7 @@
       drill.cur = nextUnit();
     }
     // Picked once per prompt: the answer moves r/w, which would swap a merged card's example.
-    drill.ex = drill.kanji ? pickExample(kanjiOf(drill.cur)) : null;
+    drill.ex = drill.trouble || drill.listen ? null : pickExample(kanjiOf(drill.cur));
     drill.exSaid = false;
     const s = drill.words ? null : peek(drill.cur);
     drill.intro = !drill.listen && !drill.trouble && !drill.words && (!s || !s.s);
@@ -1194,6 +1226,10 @@
     const word = drill.trouble.word;
     const kj = word ? null : kanjiOf(u);
     const j = word ? judgeWord(u, v) : kj ? judgeKanji(kj, v) : judge(u, v);
+    if (j === "other") {
+      otherReading(kj);
+      return;
+    }
     if (j === "ok") {
       if (!drill.missed) drill.trouble.right += 1;
       drill.state = "right";
@@ -1773,9 +1809,13 @@
       return;
     }
     const kj = kanjiOf(drill.cur);
-    const j = drill.words ? judgeWord(drill.cur, v) : kj ? judgeKanji(kj, v) : judge(drill.cur, v);
+    const j = drill.words ? judgeWord(drill.cur, v) : kj ? judgeKanji(kj, v, exReading()) : judge(drill.cur, v);
     if (j === "ok") {
       answer(true);
+      return;
+    }
+    if (j === "other") {
+      otherReading(kj, !!exReading());
       return;
     }
     if (j === "no") {
@@ -1784,7 +1824,7 @@
       const R = window.LANGUAGE_HELL_ROMAJI;
       // Kanji drills: the first reading the letters before the slip still fit.
       if ((drill.words || kj) && R && R.slipTip) {
-        const key = slipKey(drill.words ? [drill.cur] : kj[4], v);
+        const key = slipKey(drill.words ? [drill.cur] : kanjiRight(kj, exReading()), v);
         drill.slip = key ? { word: drill.cur, key: key } : null;
       }
       if (drill.missed || drill.intro) {
@@ -1846,7 +1886,12 @@
     if (!v.trim()) return;
     const item = tt.items[tt.i];
     const kj = kanjiOf(item);
-    const ok = (kj ? judgeKanji(kj, v) : judgeWord(item, v)) === "ok";
+    const j = kj ? judgeKanji(kj, v) : judgeWord(item, v);
+    if (j === "other") {
+      otherReading(kj);
+      return;
+    }
+    const ok = j === "ok";
     if (ok) {
       tt.i += 1;
       tt.tries = 0;
@@ -2211,7 +2256,7 @@
   function renderExample(kj, open) {
     if (!els.ex) return;
     els.ex.innerHTML = "";
-    const ex = (drill && drill.ex) || pickExample(kj);
+    const ex = drill && drill.ex;
     if (!ex) return;
     const ja = el("p", "hell-kana-ex-ja");
     ja.lang = "ja";
@@ -2342,9 +2387,10 @@
       renderDots([], u);
       return;
     }
-    const info = kj ? { romaji: wordRomaji(kj[1]) } : UNIT[u];
-    // Kanji: the answer shows its reading in kana with the romaji ("やま yama").
-    const ansText = kj ? kanjiAnswer(kj) : altText(u);
+    const ctx = kj ? kanjiRight(kj, exReading())[0] : "";
+    const info = kj ? { romaji: wordRomaji(ctx) } : UNIT[u];
+    // Kanji: the answer shows its reading in kana with the romaji ("やま yama"), the sentence's first.
+    const ansText = kj ? kanjiAnswer(kj, exReading()) : altText(u);
     els.big.textContent = u;
     if (kj) {
       els.big.removeAttribute("title");
@@ -2367,7 +2413,7 @@
       hint = missText(ansText, info.romaji);
       if (kj && drill.slip && drill.slip.word === u) hint = joinText(hint, t(drill.slip.key));
     }
-    else if (drill.intro && kj) hint = t("kanjiNew", { r: kj[4].join(" / "), k: info.romaji });
+    else if (drill.intro && kj) hint = t("kanjiNew", { r: kanjiRight(kj, exReading()).join(" / "), k: info.romaji });
     else if (drill.intro) hint = introText(u, info);
     else hint = t(kj ? "kanjiAsk" : "kanaAsk");
     els.hint.textContent = hint;
@@ -2961,6 +3007,9 @@
     WORDS: WORDS,
     tokens: tokens,
     judgeWord: judgeWord,
+    judgeKanji: judgeKanji,
+    kanjiAnswer: kanjiAnswer,
+    KANJI_OTHER: KANJI_OTHER,
     wordRomaji: wordRomaji,
     judge: judge,
     soundUrl: soundUrl,

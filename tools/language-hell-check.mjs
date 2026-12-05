@@ -445,6 +445,37 @@ if (DATA_JA && DATA_JA.talks) {
     check(!!en && !!kr, `kanji ${k}: missing en or kr meaning`);
     check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.soundUrl(k)), `kanji ${k}: bad sound url ${KANA.soundUrl(k)}`);
   }
+  // Context readings: a card with a sentence takes only that sentence's reading; another real
+  // reading is "other" (a try again, not a miss); with no sentence every listed reading is ok.
+  for (const kj of kanji) {
+    for (const ex of kj[5]) {
+      check(kj[4].includes(ex.reading) && ex.ja.includes(kj[0] + "[" + ex.reading + "]"), `kanji ${kj[0]}: example reading ${ex.reading} not in ${ex.ja}`);
+      check(KANA.judgeKanji(kj, KANA.wordRomaji(ex.reading), ex.reading) === "ok", `kanji ${kj[0]}: sentence reading ${ex.reading} (romaji) not ok`);
+      check(KANA.judgeKanji(kj, ex.reading, ex.reading) === "ok", `kanji ${kj[0]}: sentence reading ${ex.reading} (hiragana) not ok`);
+      for (const r of kj[4].concat(KANA.KANJI_OTHER[kj[0]] || [])) {
+        if (r === ex.reading || KANA.wordRomaji(ex.reading).startsWith(KANA.wordRomaji(r))) continue;
+        check(KANA.judgeKanji(kj, r, ex.reading) === "other", `kanji ${kj[0]}: ${r} in ${ex.ja} should be other, got ${KANA.judgeKanji(kj, r, ex.reading)}`);
+        check(KANA.judgeKanji(kj, KANA.wordRomaji(r), ex.reading) === "other", `kanji ${kj[0]}: ${KANA.wordRomaji(r)} in ${ex.ja} should be other`);
+      }
+    }
+    for (const r of kj[4]) check(KANA.judgeKanji(kj, r) === "ok", `kanji ${kj[0]}: no sentence, listed ${r} should be ok`);
+    check(KANA.judgeKanji(kj, "qqq") === "no" && KANA.judgeKanji(kj, "qqq", kj[1]) === "no", `kanji ${kj[0]}: qqq should be a miss`);
+  }
+  for (const [w, rs] of Object.entries(KANA.KANJI_OTHER)) {
+    check(kanji.some((kj) => kj[0] === w), `KANJI_OTHER: ${w} is not a kanji card`);
+    for (const r of rs) check(KANA.tokens(r).join("") === r && !(kanji.find((kj) => kj[0] === w) || [, , , , []])[4].includes(r), `KANJI_OTHER ${w}: ${r} untaught kana or already listed`);
+  }
+  {
+    const nana = kanji.find((kj) => kj[0] === "七");
+    if (nana) {
+      check(KANA.judgeKanji(nana, "shichi", "しち") === "ok" && KANA.judgeKanji(nana, "しち", "しち") === "ok", "七 しち sentence: shichi / しち ok");
+      check(KANA.judgeKanji(nana, "nana", "しち") === "other" && KANA.judgeKanji(nana, "なな", "しち") === "other", "七 しち sentence: nana is other");
+      check(KANA.judgeKanji(nana, "shi", "しち") === "part", "七 しち sentence: shi waits");
+      check(KANA.kanjiAnswer(nana, "しち").indexOf("しち") === 0, "七 しち sentence: answer leads with しち");
+    }
+    const yon = kanji.find((kj) => kj[0] === "四");
+    if (yon) check(KANA.judgeKanji(yon, "shi", "よん") === "other" && KANA.judgeKanji(yon, "yon", "よん") === "ok", "四 よん sentence: shi other, yon ok");
+  }
   // Example sentences play kanji-ex/<clipSlug(ex.ja)>.mp3 (ja-voices' names) after the answer.
   for (const e of DATA_JA.kanji || []) {
     if (!e || !e.ex) continue;
