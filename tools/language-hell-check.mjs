@@ -866,15 +866,61 @@ if (DATA_JA && DATA_JA.talks) {
     check(GAMES.partyMedal(399, 4) === "" && GAMES.partyMedal(400, 4) === "bronze" && GAMES.partyMedal(1000, 4) === "silver" && GAMES.partyMedal(2000, 4) === "gold" && GAMES.partyMedal(500, 2) === "silver", "party: medal lines should be 100 / 250 / 500 points per round");
     check(GAMES.PARTY_MS === 30000, "party: rounds should be 30 s");
     // The card between party rounds says how to play the next game (kana and kanji parties).
-    for (const id of ["rain", "twins", "pairs", "tiles"]) {
+    for (const id of GAMES.GAMES) {
       for (const kanji of [false, true]) {
         // In node t() gives the key: every language needs a text for it.
         const key = GAMES.partyTip(id, kanji);
         for (const l of ["en", "jp", "kr"]) check(!!(ui[l] && ui[l][key]), `party tip ${id}${kanji ? " kanji" : ""} ${l}: no text for ${key}`);
       }
     }
-    // The kanji-word party: the three kanji modes with everything ticked, none without a hero.
-    check(JSON.stringify(GAMES.partyGames("", true, true)) === JSON.stringify(["twins", "pairs", "tiles"]), `party kanji: games ${GAMES.partyGames("", true, true).join(",")}`);
+    // The kanji-word party: every kanji mode with everything ticked, none without a hero.
+    check(JSON.stringify(GAMES.partyGames("", true, true)) === JSON.stringify(GAMES.KANJI_GAMES), `party kanji: games ${GAMES.partyGames("", true, true).join(",")}`);
+    check(GAMES.KANJI_GAMES.every((id) => GAMES.GAMES.indexOf(id) >= 0 && GAMES.ROOM_GAMES.indexOf(id) >= 0), "kanji games: each is a game the rooms know");
+    check(GAMES.bestId("rain", true) === "rainKanji" && GAMES.bestId("rain", false) === "rain" && GAMES.bestId("chain", true) === "chain", "kanji games: own bests");
+    {
+      // Kanji modes: words one per reading; True or False readings (a false one is never the word's own);
+      // Pop decoys never the target's reading; the gap's choices hold the answer once, no choice spells
+      // another word of the list; Rain judges a reading typed in romaji.
+      const kw = GAMES.kanjiWords(true);
+      check(new Set(kw.map((e) => e[1])).size === kw.length, "kanji words: two read the same");
+      const reads = {};
+      kw.forEach((e) => { reads[e[0]] = e[4] && e[4].length ? e[4] : [e[1]]; });
+      let yes = 0;
+      for (let i = 0; i < 400; i += 1) {
+        const q = GAMES.truthQK(kw, "");
+        if (q.yes) yes += 1;
+        check(q.yes === (reads[q.u].indexOf(q.r) >= 0), `truth kanji: ${q.u} ${q.r} marked ${q.yes}`);
+      }
+      check(yes > 120 && yes < 280, `truth kanji: ${yes} of 400 true`);
+      const words = kw.map((e) => e[0]);
+      for (let i = 0; i < 300; i += 1) {
+        const tg = words[i % words.length];
+        const d = GAMES.popKanji(tg, words);
+        check(d === tg || kw.find((e) => e[0] === d)[1] !== kw.find((e) => e[0] === tg)[1], `pop kanji: ${d} reads like ${tg}`);
+      }
+      const gw = GAMES.kanjiGapWords(true);
+      check(gw.length >= 10, `gap kanji: only ${gw.length} words`);
+      const spelled = new Set(GAMES.kanjiPool(true).map((e) => e[0]));
+      for (let i = 0; i < 300; i += 1) {
+        const q = GAMES.gapQK(gw, "", 2 + (i % 2));
+        check(!!q, "gap kanji: no question");
+        if (!q) break;
+        const cs = Array.from(q.w[0]);
+        check(cs[q.i] === q.u && q.choices.filter((c) => c === q.u).length === 1 && new Set(q.choices).size === q.choices.length && q.choices.length === 2 + (i % 2), `gap kanji: bad choices ${q.w[0]} ${q.choices}`);
+        q.choices.filter((c) => c !== q.u).forEach((c) => { const c2 = cs.slice(); c2[q.i] = c; check(!spelled.has(c2.join("")), `gap kanji: ${c2.join("")} is a word too`); });
+      }
+      const fw = GAMES.kanjiFlashWords(true);
+      for (let i = 0; i < 100; i += 1) {
+        const q = GAMES.flashQ(fw, "", 3);
+        check(!!q && q.choices.indexOf(q.w) >= 0 && new Set(q.choices.map((c) => c[1])).size === 3, "flash kanji: choices");
+      }
+      check(GAMES.judgeReading(["やま"], "yama") === "done" && GAMES.judgeReading(["やま"], "ya") === "part" && GAMES.judgeReading(["やま"], "yu") === "" &&
+        GAMES.judgeReading(["なに", "なん"], "nan") !== "" && GAMES.judgeReading(["にじゅうよっか"], "nijuuyokka") === "done", "rain kanji: readings judged");
+      for (const id of GAMES.KANJI_GAMES) {
+        check(GAMES.kanjiReady(id, true), `kanji ${id}: not ready with everything ticked`);
+        check(!GAMES.kanjiReady(id, false), `kanji ${id}: ready without a hero`);
+      }
+    }
     check(GAMES.partyGames("", false, true).length === 0, "party kanji: games ready without a hero");
     // Twin Trouble, kanji words: one word per reading; each question holds its answer, n distinct
     // words, none reading the same; a word that shares a kanji with another known word gets one as
