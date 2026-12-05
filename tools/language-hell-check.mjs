@@ -958,22 +958,37 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
     check(GAMES.partyGames("", false, true).length === 0, "party kanji: games ready without a hero");
-    // Twin Trouble, kanji words: one word per reading; each question holds its answer, n distinct
-    // words, none reading the same; a word that shares a kanji with another known word gets one as
-    // its first wrong choice (会社 / 会社員); nothing without a hero.
+    // Twin Trouble, kanji: single look-alike kanji. Every set has 2+ kanji, all with a row, and at
+    // least one the course teaches; readings differ within a set; each kanji has a look-alike; each
+    // question holds its answer, n distinct look-alikes (fewer only when it has fewer), never the same
+    // reading; hints in en / jp / kr; nothing without a hero.
     const tk = GAMES.twinKanjiPool(true);
-    check(tk.length >= GAMES.TWIN_KANJI_MIN, `twin kanji: only ${tk.length} words with all`);
-    check(new Set(tk.map((e) => e[1])).size === tk.length, "twin kanji: two words in the pool read the same");
-    check(GAMES.twinKanjiPool(false).length === 0, "twin kanji: unlearned words in the learned-only pool");
-    const readOf = Object.fromEntries(tk);
+    const rowOf = Object.fromEntries(GAMES.KANJI_TWIN_ROWS.map((r) => [r[0], r]));
+    const courseK = new Set(KANA.kanjiList().flatMap((e) => Array.from(e[0])));
+    check(tk.length >= GAMES.TWIN_KANJI_MIN && tk.length === GAMES.KANJI_TWIN_ROWS.length, `twin kanji: ${tk.length} kanji with all, ${GAMES.KANJI_TWIN_ROWS.length} rows`);
+    check(new Set(GAMES.KANJI_TWIN_ROWS.map((r) => r[0])).size === GAMES.KANJI_TWIN_ROWS.length, "twin kanji: a kanji has two rows");
+    for (const r of GAMES.KANJI_TWIN_ROWS) check(r.length === 5 && r.every((x) => typeof x === "string" && x) && /^[ぁ-ん()]+$/.test(r[1]) && /^[ぁ-んー]+$/.test(r[2]), `twin kanji ${r[0]}: a bad row ${r.join(" ")}`);
+    for (const set of GAMES.KANJI_TWIN_SETS) {
+      const ks = Array.from(set);
+      check(ks.length >= 2 && ks.every((c) => rowOf[c]), `twin kanji set ${set}: too small or a kanji without a row`);
+      const taught = (st) => Array.from(st).some((c) => courseK.has(c));
+      check(taught(set) || GAMES.KANJI_TWIN_SETS.some((o) => o !== set && taught(o) && ks.some((c) => o.includes(c))), `twin kanji set ${set}: no kanji the course teaches, nor a set next to one`);
+      check(new Set(ks.map((c) => rowOf[c] && rowOf[c][1])).size === ks.length, `twin kanji set ${set}: two read the same`);
+    }
+    check(GAMES.twinKanjiPool(false).length === 0, "twin kanji: kanji in the learned-only pool without a hero");
     for (const [w] of tk) {
+      const near = GAMES.kanjiTwinsOf(w);
+      check(near.length >= 1, `twin kanji ${w}: no look-alike`);
       for (const n of [2, 3]) {
         const c = GAMES.twinKanjiChoices(w, tk, n);
-        check(c.length === n && c.includes(w) && new Set(c).size === n, `twin kanji ${w}: choices ${c.join(" ")} for n=${n}`);
-        check(c.filter((x) => readOf[x] === readOf[w]).length === 1, `twin kanji ${w}: a choice reads the same`);
-        if (n === 2 && tk.some(([x]) => GAMES.kanjiShare(w, x))) check(c.some((x) => GAMES.kanjiShare(w, x)), `twin kanji ${w}: the wrong choice should share a kanji (${c.join(" ")})`);
+        const want = Math.min(n, near.length + 1);
+        check(c.length === want && c.includes(w) && new Set(c).size === want && c.every((x) => x === w || near.includes(x)), `twin kanji ${w}: choices ${c.join(" ")} for n=${n}`);
+        check(c.filter((x) => rowOf[x][1] === rowOf[w][1]).length === 1, `twin kanji ${w}: a choice reads the same`);
       }
+      for (const l of ["en", "jp", "kr"]) check(GAMES.twinKanjiHint(w, l).length > 0, `twin kanji ${w}: no ${l} hint`);
     }
+    check(GAMES.twinKanjiNext(tk, tk[0][0]) !== tk[0][0], "twin kanji: the same kanji twice in a row");
+    for (const l of ["en", "jp", "kr"]) check(/\{n\}/.test((ui[l] || {}).kgTwinsLookPool || ""), `twin kanji ${l}: kgTwinsLookPool needs {n}`);
     check(GAMES.kanjiShare("会社", "会社員") && !GAMES.kanjiShare("会社", "会社") && GAMES.kanjiLookAlike("人", "大") && !GAMES.kanjiLookAlike("私", "駅"), "twin kanji: share / look-alike tests");
     check(GAMES.twinKanjiPick(tk, tk[0][0]) !== tk[0][0], "twin kanji: the same word twice in a row");
     for (const l of ["en", "jp", "kr"]) {
