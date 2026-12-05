@@ -2778,6 +2778,21 @@
     letter-spacing: -0.01em;
   }
 
+  /* Seven tabs since the Review tab: English labels ran together again at 320 px, so they wrap
+     to a second line of tabs (Hiragana Katakana Words Kanji / Review Chart Games), each a wider tap. */
+  .hell-kana-tabs:has(> [data-kana-tab="review"]:not([hidden])) {
+    flex-wrap: wrap;
+  }
+
+  .hell-kana-tabs:has(> [data-kana-tab="review"]:not([hidden])) button {
+    flex-basis: 24%;
+    font-size: 0.74rem;
+  }
+
+  .hell-kana-tabs:has(> [data-kana-tab="review"]:not([hidden])) button[data-kana-tab="review"] {
+    border-left: 0;
+  }
+
   .hell-kana-tabs button + button {
     border-left: 1px solid rgba(255, 255, 255, 0.12);
   }
