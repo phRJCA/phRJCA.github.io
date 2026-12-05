@@ -1231,7 +1231,12 @@
       return;
     }
     if (j === "ok") {
-      if (!drill.missed) drill.trouble.right += 1;
+      if (!drill.missed) {
+        drill.trouble.right += 1;
+        // Right first time: one miss off its count, so a fixed trouble spot leaves the list
+        // (it stayed there for good before). The look-alike drill keeps no counts.
+        if (!drill.trouble.look) uncountMiss(u, word);
+      }
       drill.state = "right";
       if (host && host.sfx) host.sfx("right");
       render();
@@ -1253,6 +1258,17 @@
       troubleSay(u);
     }
     render();
+  }
+  function uncountMiss(u, word) {
+    const d = data();
+    if (!d) return;
+    if (word) {
+      if (d.wm && d.wm[u] > 0) d.wm[u] -= 1;
+    } else {
+      const st0 = peek(u);
+      if (st0 && st0.w > 0) st0.w -= 1;
+    }
+    if (host && host.save) host.save();
   }
   function renderTrouble() {
     const tr = drill.trouble;
@@ -2095,8 +2111,10 @@
       els.listen.setAttribute("aria-pressed", drill && drill.listen ? "true" : "false");
     }
     els.close.textContent = t("close");
-    els.input.placeholder = t("kanaInput");
-    els.input.setAttribute("aria-label", t("kanaInput"));
+    // A kanji word's reading may be typed in hiragana too: the box says so.
+    const inKey = kanaReadingOk() ? "kanaInputKanji" : "kanaInput";
+    els.input.placeholder = t(inKey);
+    els.input.setAttribute("aria-label", t(inKey));
     const chart = view === "chart";
     const play = view === "games";
     // In Games the menu's Start (or a round's Go!) is the one filled button: Close stood next

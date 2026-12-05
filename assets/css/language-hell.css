@@ -4301,6 +4301,13 @@
   font-size: 0.75rem;
 }
 
+.hell-kg-between-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
 .hell-kana-trouble-go {
   margin-bottom: 0.6rem;
 }

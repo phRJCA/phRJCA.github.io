@@ -2896,7 +2896,11 @@
       box.appendChild(liveEl);
     }
     const go = button("quiz-btn primary hell-kg-go", t("kgPartyGo"), startRound);
-    box.appendChild(go);
+    // Stop as in a round (Escape did it too, but a phone has no Escape).
+    const row = el("div", "hell-kg-between-row");
+    row.appendChild(go);
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), quitParty));
+    box.appendChild(row);
     // The next round starts by itself after a short wait: say so, or a player who looked away
     // came back to a round already over with 0 points. Seen only (a status line read out every
     // second would talk over the card).
