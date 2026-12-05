@@ -1571,7 +1571,8 @@
     const n = kanjiCount(id, opts.all);
     const min = kanjiNeed(id);
     const few = !kanjiReady(id, opts.all);
-    pane.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t("kgKanjiFew", { n: min }) :
+    // Kanji Math needs number kanji: its hint names the Numbers sets.
+    pane.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t(id === "math" ? "kgMathFewKanji" : "kgKanjiFew", { n: min }) :
       t(id === "pairs" ? "kgPairsPool" : id === "math" ? "kgMathPool" : "kgTwinsKanjiPool", { n: n })));
     const b = best(bestId(id, true));
     if (b) pane.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
@@ -4493,7 +4494,7 @@
   function endPick(why) {
     if (!game || game.ended) return;
     // The credit only counts kanji words of the list (the numbers of a sum are list words too).
-    Object.keys(game.caught).forEach(function (w) { if (!kanjiPool(true).some(function (e) { return e[0] === w; })) delete game.caught[w]; });
+    Object.keys(game.caught).forEach(function (w) { if (!kanjiPool(EVERY).some(function (e) { return e[0] === w; })) delete game.caught[w]; });
     finish(game.kind, game, why);
   }
 
