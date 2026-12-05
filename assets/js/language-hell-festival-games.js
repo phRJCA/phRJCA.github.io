@@ -15,21 +15,45 @@
       floorHowKanji: "Run to the kanji that matches the reading and meaning before the drum!",
       round: "Round {n} / {total}",
       ready: "Get ready…",
-      score: "Score {n}"
+      score: "Score {n}",
+      oniHow: "Whoever wears the oni mask earns a point each second. Get next to the oni and type its reading to take the mask!",
+      oniYou: "You wear the mask! Run (arrow keys or tap).",
+      oniChase: "Catch {name}: stand next to the oni and type the reading.",
+      oniCloser: "Get next to the oni first.",
+      oniTagged: "{a} took the mask from {b}!",
+      oniSafe: "The new oni is safe for a moment.",
+      timeLeft: "{n} s left",
+      points: "Points {n}"
     },
     jp: {
       floorHow: "太鼓が鳴る前に、その音のタイルへ走ろう！まちがったタイルはくずれます。",
       floorHowKanji: "太鼓が鳴る前に、読みと意味に合う漢字へ走ろう！",
       round: "ラウンド {n} / {total}",
       ready: "じゅんびして…",
-      score: "スコア {n}"
+      score: "スコア {n}",
+      oniHow: "鬼のお面をつけている人は1秒ごとに1点。鬼のとなりで読みを入力すると、お面をうばえます！",
+      oniYou: "あなたが鬼！にげよう（矢印キーかタップ）。",
+      oniChase: "{name}をつかまえよう：鬼のとなりに立って読みを入力。",
+      oniCloser: "まず鬼のとなりに行こう。",
+      oniTagged: "{a}が{b}からお面をうばった！",
+      oniSafe: "新しい鬼は少しのあいだ安全です。",
+      timeLeft: "のこり {n} 秒",
+      points: "ポイント {n}"
     },
     kr: {
       floorHow: "북이 울리기 전에 그 소리의 타일로 달려가세요! 틀린 타일은 무너져요.",
       floorHowKanji: "북이 울리기 전에 읽기와 뜻에 맞는 한자로 달려가세요!",
       round: "라운드 {n} / {total}",
       ready: "준비하세요…",
-      score: "점수 {n}"
+      score: "점수 {n}",
+      oniHow: "오니 가면을 쓴 사람은 1초마다 1점. 오니 옆에서 읽기를 입력하면 가면을 빼앗아요!",
+      oniYou: "당신이 오니예요! 도망가세요 (방향키나 탭).",
+      oniChase: "{name} 잡기: 오니 옆에 서서 읽기를 입력하세요.",
+      oniCloser: "먼저 오니 옆으로 가세요.",
+      oniTagged: "{a} 님이 {b} 님의 가면을 빼앗았어요!",
+      oniSafe: "새 오니는 잠깐 안전해요.",
+      timeLeft: "{n}초 남음",
+      points: "포인트 {n}"
     }
   };
   function gx(key, vars) {
@@ -344,6 +368,251 @@
   };
 
   F.ENGINES.floor = floor;
+
+  // --- Oni Tag (Setsubun, SW corner) ---------------------------------------------------------
+  // One hero wears the oni mask and holds a kana (or a kanji word). The mask earns a point a
+  // second. A hero next to the oni types its reading to take the mask (and a new kana); the new
+  // oni is safe for a moment. Most points after the time wins.
+  const ONI = A.ZONES.oni;
+  const ONI_MS = 90000;
+  const ONI_SAFE_MS = 2500;
+  // The host's reach is a tile more than a page's own (the host sees steps a little late).
+  const ONI_REACH = 1;
+  const ONI_REACH_HOST = 2;
+  function cheb(a, b) { return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)); }
+  function knownKanjiIdx() {
+    const kana = K();
+    if (!kana || !kana.kanjiList) return [];
+    const list = kana.kanjiList();
+    const known = kana.knownKanji ? kana.knownKanji() : [];
+    return known.map(function (w) {
+      for (let i = 0; i < list.length; i += 1) if (list[i][0] === w) return i;
+      return -1;
+    }).filter(function (i) { return i >= 0; });
+  }
+  function oniGlyph(st) {
+    if (st.id < 0) return "";
+    if (st.kanji) return (K().kanjiList()[st.id] || [""])[0];
+    return kanaAt(st.id);
+  }
+  function oniJudge(st, typed) {
+    const kana = K();
+    if (st.kanji) {
+      const row = kana.kanjiList()[st.id];
+      return row ? kana.judgeKanji(row, typed) : "no";
+    }
+    return kana.judge(kanaAt(st.id), typed);
+  }
+  function oniNewId(st, old) {
+    const pool = st.kanji ? knownKanjiIdx() : kanaPool().map(kanaIdx).filter(function (i) { return i >= 0; });
+    const others = pool.filter(function (i) { return i !== old; });
+    const from = others.length ? others : pool;
+    return from[Math.floor(Math.random() * from.length)];
+  }
+  const oni = {
+    kanjiReady: function () { return knownKanjiIdx().length >= 3; },
+    typing: function (game) {
+      return game.st.oni !== A.myRef() && game.refs.indexOf(A.myRef()) >= 0;
+    },
+    spawn: function (i, n) {
+      const sp = [[2, 12], [9, 12], [2, 18], [9, 18], [5, 15], [6, 12], [1, 15], [10, 15], [5, 18], [3, 14], [8, 14], [6, 17]];
+      const p = sp[i % sp.length];
+      return A.spotNear(p[0], p[1], ONI);
+    },
+    begin: function (game) {
+      game.st = { kanji: A.mode() === "kanji", oni: -1, id: -1, safeUntil: 0, endAt: A.now() + ONI_MS };
+      A.say(gx("oniHow"), 7000);
+    },
+    start: function (game) {
+      const first = game.refs[Math.floor(Math.random() * game.refs.length)];
+      A.emit("round", [ONI_MS]);
+      A.emit("tag", [-1, first, oniNewId(game.st, -1), ONI_SAFE_MS]);
+    },
+    ev: function (game, e, a) {
+      const st = game.st;
+      if (e === "round") {
+        st.endAt = A.now() + (a[0] | 0);
+      } else if (e === "tag") {
+        const was = a[0] | 0;
+        st.oni = a[1] | 0;
+        st.id = a[2] | 0;
+        st.safeUntil = A.now() + (a[3] | 0);
+        const hs = A.heroes();
+        if (was >= 0 && hs[was] && hs[st.oni]) A.say(gx("oniTagged", { a: A.heroName(hs[st.oni]), b: A.heroName(hs[was]) }), 3000);
+        if (st.oni === A.myRef()) {
+          if (was >= 0) A.sfx("type");
+          A.say(gx("oniYou"), 4000);
+        }
+        const inp = A.input();
+        if (inp) inp.value = "";
+        A.renderInput();
+        game.refs.forEach(function (r) { if (hs[r]) hs[r].read = 0; });
+      }
+    },
+    tickAll: function (game, dt) {
+      const st = game.st;
+      if (st.oni >= 0 && game.scores[st.oni] != null) game.scores[st.oni] += dt / 1000;
+    },
+    tick: function (game) {
+      if (A.now() >= game.st.endAt && !game.st.over) {
+        game.st.over = true;
+        A.endGame();
+      }
+    },
+    // The authority's check of a tag (a guest's act, a bot, or me).
+    tryTag: function (game, ref, id) {
+      const st = game.st;
+      const hs = A.heroes();
+      if (ref === st.oni || id !== st.id || A.now() < st.safeUntil || st.over) return false;
+      const a = hs[ref];
+      const o = hs[st.oni];
+      if (!a || !o || cheb(a, o) > ONI_REACH_HOST) return false;
+      A.emit("tag", [st.oni, ref, oniNewId(st, st.id), ONI_SAFE_MS]);
+      return true;
+    },
+    act: function (game, ref, e, a) {
+      if (e === "tag") oni.tryTag(game, ref, a[0] | 0);
+    },
+    type: function (game, text) {
+      const st = game.st;
+      const inp = A.input();
+      const j = oniJudge(st, text);
+      if (inp) inp.classList.toggle("is-miss", j === "no");
+      if (j !== "ok") return;
+      const m = A.me();
+      const o = A.heroes()[st.oni];
+      if (!m || !o || cheb(m, o) > ONI_REACH) {
+        A.say(gx("oniCloser"), 2000);
+        return;
+      }
+      if (A.now() < st.safeUntil) {
+        A.say(gx("oniSafe"), 2000);
+        return;
+      }
+      if (inp) inp.value = "";
+      A.act("tag", [st.id]);
+    },
+    enter: function (game) {
+      const inp = A.input();
+      if (inp) {
+        inp.value = "";
+        inp.classList.remove("is-miss");
+      }
+    },
+    // Spirits: the oni runs (not always at full speed); the others chase it and, next to it, read
+    // its kana in a second or three.
+    bot: function (game, h, dt) {
+      const st = game.st;
+      const hs = A.heroes();
+      const o = hs[st.oni];
+      if (!o || h.stun > 0 || st.over) return;
+      if (h.ref === st.oni) {
+        if (h.moveT > 0 || h.path.length) return;
+        h.botWait = (h.botWait || 0) - dt;
+        if (h.botWait > 0) return;
+        h.botWait = 120 + Math.random() * 260;
+        let best = null;
+        let bd = -1;
+        [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]].forEach(function (d) {
+          const x = h.x + d[0];
+          const y = h.y + d[1];
+          if ((d[0] || d[1]) && !A.canStand(x, y, ONI)) return;
+          let near = 99;
+          game.refs.forEach(function (r) {
+            if (r === h.ref || !hs[r]) return;
+            near = Math.min(near, Math.abs(hs[r].x - x) + Math.abs(hs[r].y - y));
+          });
+          const score = near + Math.random() * 1.5;
+          if (score > bd) { bd = score; best = [x, y]; }
+        });
+        if (best && (best[0] !== h.x || best[1] !== h.y)) A.walkTo(h, best[0], best[1]);
+        return;
+      }
+      if (cheb(h, o) <= ONI_REACH) {
+        if (A.now() < st.safeUntil) return;
+        if (!h.readMs) h.readMs = 1400 + Math.random() * 1800;
+        h.read = (h.read || 0) + dt;
+        if (h.read >= h.readMs) {
+          h.read = 0;
+          h.readMs = 0;
+          oni.tryTag(game, h.ref, st.id);
+        }
+        return;
+      }
+      h.read = 0;
+      if (h.moveT > 0) return;
+      h.botWait = (h.botWait || 0) - dt;
+      if (h.botWait > 0 && h.path.length) return;
+      h.botWait = 350;
+      A.walkTo(h, o.x, o.y);
+      // Stop next to the oni, not on it.
+      if (h.path.length) h.path.pop();
+    },
+    drawOn: function (ctx, game, h, s) {
+      const st = game.st;
+      if (h.ref !== st.oni) return;
+      const now = A.now();
+      // The mask: a red face with two horns.
+      ctx.fillStyle = "#c0392b";
+      ctx.beginPath();
+      ctx.arc(s.x, s.y + 1.4, 5.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f1d48a";
+      ctx.beginPath();
+      ctx.moveTo(s.x - 4.5, s.y - 2);
+      ctx.lineTo(s.x - 6, s.y - 9);
+      ctx.lineTo(s.x - 2, s.y - 3.5);
+      ctx.moveTo(s.x + 4.5, s.y - 2);
+      ctx.lineTo(s.x + 6, s.y - 9);
+      ctx.lineTo(s.x + 2, s.y - 3.5);
+      ctx.fill();
+      ctx.fillStyle = "#1a0a08";
+      ctx.fillRect(s.x - 3, s.y + 0.5, 2, 1.5);
+      ctx.fillRect(s.x + 1, s.y + 0.5, 2, 1.5);
+      if (now < st.safeUntil) {
+        ctx.strokeStyle = "rgba(255,230,140," + (0.5 + 0.4 * Math.sin(now / 80)) + ")";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y + 8, 15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // The kana it holds, in a bubble over its head.
+      const g = oniGlyph(st);
+      ctx.font = "700 " + (st.kanji ? 15 : 17) + "px " + FONT_JA;
+      const w = Math.max(22, ctx.measureText(g).width + 10);
+      ctx.fillStyle = "rgba(250,244,230,0.95)";
+      ctx.fillRect(s.x - w / 2, s.y - 34, w, 22);
+      ctx.strokeStyle = "#c0392b";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(s.x - w / 2, s.y - 34, w, 22);
+      ctx.fillStyle = "#1a1210";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(g, s.x, s.y - 22.5);
+    },
+    drawHud: function (ctx, game, cw) {
+      const st = game.st;
+      const left = Math.max(0, Math.ceil((st.endAt - A.now()) / 1000));
+      ctx.font = "600 13px " + FONT_UI;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "#f1ece0";
+      ctx.fillText(gx("timeLeft", { n: left }), 12, 12);
+      ctx.fillText(gx("points", { n: Math.floor(game.scores[A.myRef()] || 0) }), 12, 30);
+      const hs = A.heroes();
+      const o = hs[st.oni];
+      if (!o) return;
+      const msg = st.oni === A.myRef() ? gx("oniYou") : gx("oniChase", { name: A.heroName(o) });
+      ctx.font = "700 15px " + FONT_UI;
+      ctx.textAlign = "center";
+      const w = Math.min(cw - 20, ctx.measureText(msg).width + 30);
+      ctx.fillStyle = "rgba(14,10,18,0.82)";
+      ctx.fillRect(cw / 2 - w / 2, 8, w, 28);
+      ctx.fillStyle = st.oni === A.myRef() ? "#fca5a5" : "#fde68a";
+      ctx.fillText(msg, cw / 2, 14, cw - 30);
+    }
+  };
+  F.ENGINES.oni = oni;
 
   // For the node check.
   F.GAMES_TEST = {
