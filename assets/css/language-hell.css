@@ -31,10 +31,12 @@
   touch-action: none;
 }
 
-/* Full screen (⛶): the stage fills the window (and the screen, where the browser allows it);
-   the page under it stops scrolling. The canvas takes the whole height. */
+/* Fill tab (and real full screen): the stage fills the browser tab; the page under it stops
+   scrolling. The canvas takes the whole height. */
 html.hell-full-page,
-html.hell-full-page body {
+html.hell-full-page body,
+html.hell-kana-page,
+html.hell-kana-page body {
   overflow: hidden;
 }
 
@@ -54,8 +56,41 @@ html.hell-full-page body {
 }
 
 .hell-full-btn {
-  font-size: 1rem;
+  display: inline-grid;
+  place-items: center;
   line-height: 1;
+}
+
+.hell-full-btn[hidden],
+.hell-title-full[hidden],
+.hell-kana-full[hidden] {
+  display: none;
+}
+
+/* A phone's HUD row has room for one of the two: Fill tab stays, Full screen is on the title
+   card. */
+@media (max-width: 400px) {
+  .hell-view .hell-full-btn[data-hell-fs] {
+    display: none;
+  }
+}
+
+.hell-title-full {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Bigger windowed game on desktop and laptop screens: a wider page and a taller stage
+   (the canvas scales to whatever size the stage has). */
+@media (min-width: 1100px) and (min-height: 760px) {
+  .page-hell #language-hell {
+    width: min(80rem, 100%);
+  }
+
+  .hell-stage canvas {
+    height: min(78vh, 48rem);
+  }
 }
 
 .hell-full-btn[aria-pressed="true"] {
@@ -2187,6 +2222,17 @@ html.hell-full-page body {
 /* Kana school (Learn Japanese): drills, row picker and chart. */
 .hell-kana {
   width: min(42rem, 100%);
+}
+
+/* Windowed on a desktop or laptop: a bigger window (most of the stage), still a window. */
+@media (min-width: 900px) and (min-height: 640px) {
+  .hell-kana.hell-sheet {
+    width: min(60rem, 100%);
+    height: min(100%, 46rem);
+  }
+}
+
+.hell-kana {
   display: flex;
   flex-direction: column;
 }
@@ -2269,9 +2315,18 @@ html.hell-full-page body {
 
 /* Full screen: the school fills the window (fixed over the page; the browser's full screen
    too where it allows it). The sheet loses its card edges and takes the whole height. */
+.hell-kana-fullbtns {
+  display: flex;
+  flex: none;
+  align-self: center;
+  gap: 0.35rem;
+}
+
 .hell-kana-full {
   flex: none;
   align-self: center;
+  display: inline-grid;
+  place-items: center;
   width: 2.1rem;
   height: 2.1rem;
   padding: 0;
@@ -2295,7 +2350,8 @@ html.hell-full-page body {
   outline-offset: 2px;
 }
 
-#overlay-kana.is-full {
+#overlay-kana.is-full,
+#overlay-kana.is-screen {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -2304,7 +2360,8 @@ html.hell-full-page body {
   backdrop-filter: none;
 }
 
-#overlay-kana.is-full > .hell-kana {
+#overlay-kana.is-full > .hell-kana,
+#overlay-kana.is-screen > .hell-kana {
   width: 100%;
   max-width: none;
   height: 100%;
