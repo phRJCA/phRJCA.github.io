@@ -3142,7 +3142,12 @@
       if (view === "chart" || view === "words" || view === "kanji" || view === "games") view = "hira";
       newPrompt();
     });
-    els.close.addEventListener("click", close);
+    els.close.addEventListener("click", function () {
+      // In a round played alone, Back (or Close) ends the round first, as Stop does; the next press leaves.
+      const g = games();
+      if (view === "games" && g && g.busy && g.busy() && g.escape()) return;
+      close();
+    });
     // Ctrl held = the mic, as in the game (its own key handler is off while the school is open).
     root.addEventListener("keydown", function (e) {
       if (e.key === "Control") {

@@ -144,6 +144,8 @@
   let game = null;
   let raf = 0;
   let result = null;
+  // The last round stopped alone ({ id, score }), shown on the menu until a game starts.
+  let stoppedNote = null;
   // A party in progress: { order, i, total, rounds: [{ id, score }], credited, between, timer }.
   let party = null;
   // Rooms: a room game counting down ({ game, n, timer }), the live score strip, the result's room
@@ -1349,9 +1351,11 @@
     });
     return q;
   }
-  // Party (every game at random) has a box of its own: on top in the window, on the left when the
-  // school fills the screen; the games stay together in their grid. Arrow keys go Party, then the games.
-  function gameCards(games, onPick) {
+  // Party (every game at random) has a box of its own: on top on a phone, on the left from 640 px
+  // (as in the title card's mini games); the games stay together in their grid. Arrow keys go Party,
+  // then the games. top: above Party in its column (Play with friends); side: under Party (Play as,
+  // in the school and the games hall).
+  function gameCards(games, onPick, side, top) {
     const list = ["party"].concat(games);
     const wrap = el("div", "hell-kg-pick");
     wrap.setAttribute("role", "group");
@@ -1360,6 +1364,10 @@
     const grid = el("div", "hell-kg-cards");
     wrap.appendChild(solo);
     wrap.appendChild(grid);
+    if (top) {
+      solo.appendChild(top);
+      solo.classList.add("has-top");
+    }
     list.forEach(function (id, i) {
       const card = el("div", "hell-kg-card" + (opts.game === id ? " is-on" : ""));
       // A tap opens the game's window; arrow keys only move between the boxes.
@@ -1394,6 +1402,7 @@
       card.appendChild(tipButton(function () { return t(howKey(id)); }, t("kgHowTo", { name: gameName(id) })));
       (id === "party" ? solo : grid).appendChild(card);
     });
+    if (side) solo.appendChild(side);
     return wrap;
   }
   // The picture for the menu: under the Kanji filter its kana and romaji turn into kanji and readings.
@@ -1409,10 +1418,29 @@
     flash: [["さかな", "先生"], ["fish", "teacher"], ["sky", "doctor"]],
     party: [["あ", "山"], ["ka", "やま"], ["ネ", "川"]]
   };
+  // The English games hall: English phrases and their Japanese meanings, as its games play them
+  // (Phrase Rain drops "Hi.", Twin Trouble asks いいえ and offers No / Go, Word Chain goes cat > tea > art...).
+  const THUMB_EN = {
+    rain: [["あ", "Hi"], ["か", "Yes"], ["さ", "No"], ["ka", "hi"]],
+    twins: [["nu", "いいえ"], ["め", "Go"], ["ぬ", "No"]],
+    pairs: [["か", "Hi"], ["ka", "やあ"], ["ね", "No"], ["ne", "いや"]],
+    tiles: [["cat", "どうぞ"], ["ね", "Go"], ["こ", "on"]],
+    chain: [["ねこ", "cat"], ["こえ", "tea"], ["えき", "art"]],
+    sort: [["あ", "?"], ["ア", "."], ["か", "Who?"], ["カ", "Hi."]],
+    truth: [["し", "Hi"], ["ツ", "No"], ["shi", "やあ"]],
+    bingo: [["あ", "hi"], ["き", "no"], ["す", "go"], ["て", "up"], ["の", "on"], ["ひ", "ok"], ["む", "me"], ["よ", "we"], ["る", "so"]],
+    pop: [["ka", "やあ"], ["か", "Hi"], ["が", "He"]],
+    gap: [["cat", "ねこ"], ["ね", "ca"], ["ろ", "x"], ["こ", "t"]],
+    search: [["neko", "no"], ["ね", "n"], ["こ", "o"], ["ぬ", "k"], ["る", "a"], ["わ", "e"], ["め", "t"], ["れ", "s"], ["た", "i"],
+      ["そ", "m"], ["の", "u"], ["に", "p"], ["あ", "r"], ["う", "g"], ["ろ", "h"], ["て", "l"], ["か", "d"]],
+    flash: [["さかな", "Thanks"], ["fish", "ありがとう"], ["sky", "だいじょうぶ"]],
+    party: [["あ", "Hi"], ["ka", "やあ"], ["ネ", "No"]]
+  };
   function thumbFor(id) {
     let svg = thumbSvg(id);
-    if (opts.set !== "kanji" || src || !THUMB_KANJI[id]) return svg;
-    THUMB_KANJI[id].forEach(function (p) { svg = svg.split(">" + p[0] + "<").join(">" + p[1] + "<"); });
+    const subs = src ? THUMB_EN[id] : opts.set === "kanji" ? THUMB_KANJI[id] : null;
+    if (!subs) return svg;
+    subs.forEach(function (p) { svg = svg.split(">" + p[0] + "<").join(">" + p[1] + "<"); });
     return svg;
   }
   // Small moving pictures of each game (SVG + CSS, so they stay sharp and follow the theme; still
@@ -1557,13 +1585,17 @@
         return;
       }
     }
-    // Play with friends (Host / Join) comes first, so it is seen without scrolling. In the title
-    // card's mini games the games come first instead (they are what the player came for), and the
-    // friends box follows them.
+    // Play with friends (Host / Join) heads the Party column: on top on a phone, top left from 640 px
+    // (school, games hall and title card alike).
     const friends = MP() && MP().state() === "off" ? friendsBox() : null;
-    if (friends && !plain) root.appendChild(friends);
+    // A round stopped alone ends without a score screen: its score stays on the menu until the next.
+    if (stoppedNote && !inRoom()) {
+      const sn = el("p", "hell-kg-stopped", t(stoppedNote.id === "party" ? "kgStoppedParty" : "kgStopped", { name: gameName(stoppedNote.id), n: stoppedNote.score }));
+      sn.setAttribute("role", "status");
+      root.appendChild(sn);
+    }
+    // Play as goes in the Party column (under the Party box), where the window has room for it.
     const as = playAsRow(false);
-    if (as) root.appendChild(as);
     // The mini-game music, picked right here (language-hell.js makes the button; Settings has it too).
     if (host && host.musicButton) {
       const row = el("div", "hell-kg-music");
@@ -1587,9 +1619,8 @@
     box.appendChild(gameCards(list, function (v) {
       opts.game = v;
       if (inRoom()) MP().pick(v, opts.set);
-    }));
+    }, as, friends));
     root.appendChild(box);
-    if (friends && plain) root.appendChild(friends);
     if (!sheet) return;
     const pane = gameSheet(opts.game);
     if (opts.game === "party") {
@@ -1875,6 +1906,7 @@
       clearInterval(liveTimer);
       MP().lobby();
     } else if (room) roomDone(g.score);
+    stoppedNote = why === "stop" && !room ? { id: id, score: g.score } : null;
     result = why === "stop" && (!room || hostStop) ? null : {
       game: id, why: why, score: g.score, right: g.right, top: g.top, best: old, newBest: newBest && old > 0,
       landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0, bingos: g.bingos | 0, room: room
@@ -4753,6 +4785,7 @@
   // Escape or Stop in a party: back to the menu, nothing saved.
   function quitParty() {
     if (party) clearTimeout(party.timer);
+    stoppedNote = party && !inRoom() ? { id: "party", score: party.total } : null;
     // The host's Stop ends the party for everyone (all go back to the room).
     if (party && inRoom() && MP().isHost()) {
       clearInterval(liveTimer);
@@ -5366,6 +5399,7 @@
   }
   // Leaving the tab or closing the school: a round in play just stops.
   function stop() {
+    stoppedNote = null;
     if (game) {
       game.ended = true;
       cancelAnimationFrame(raf);
@@ -5429,6 +5463,8 @@
     setPlain: function (on) { plain = !!on; },
     isPlain: function () { return plain; },
     playing: function () { return !!game; },
+    // A round (or a party) runs alone: the window's Back stops it first, as Stop and Escape do.
+    busy: function () { return !inRoom() && !!(game || party); },
     partyOn: function () { return !!party; },
     // For the node check.
     pool: pool,

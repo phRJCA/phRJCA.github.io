@@ -230,7 +230,12 @@
       panel: root.querySelector("#party-games"),
       close: root.querySelector("#btn-party-close")
     };
-    els.close.addEventListener("click", close);
+    els.close.addEventListener("click", function () {
+      // In a round played alone, Back ends the round first, as Stop does; the next press leaves.
+      const g = GAMES();
+      if (g && g.busy && g.busy() && g.escape()) return;
+      close();
+    });
     root.addEventListener("keydown", function (e) {
       if (e.key !== "Escape") return;
       e.preventDefault();

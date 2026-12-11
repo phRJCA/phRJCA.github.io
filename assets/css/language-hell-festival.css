@@ -218,6 +218,12 @@
   .hell-fest.hell-sheet {
     padding: 0.8rem 0.7rem;
   }
+
+  /* Standing on a mat: Start gets the whole first row, the other buttons wrap under it. */
+  #btn-fest-start {
+    order: -1;
+    flex: 1 0 100%;
+  }
 }
 
 /* Narrow phones: a smaller note and a play area that may shrink further, so the how-to line,
