@@ -50,6 +50,7 @@
       leadShort: "Tap the ground or use the arrow keys; stand on a corner's mat to play.",
       close: "Back to town",
       stop: "Stop",
+      romaji: "romaji",
       stoppedBy: "Stopped by {name}.",
       team: "Team score: {n}",
       room: "Room",
@@ -98,6 +99,7 @@
       leadShort: "地面をタップして歩き、すみのマットに立つと遊べます。",
       close: "町にもどる",
       stop: "やめる",
+      romaji: "ローマ字",
       stoppedBy: "{name}がゲームを止めました。",
       team: "チームの点：{n}",
       room: "部屋",
@@ -146,6 +148,7 @@
       leadShort: "땅을 눌러 걷고, 구석의 매트에 서면 게임을 할 수 있어요.",
       close: "마을로 돌아가기",
       stop: "중지",
+      romaji: "로마자",
       stoppedBy: "{name} 님이 게임을 중지했어요.",
       team: "팀 점수: {n}",
       room: "방",
@@ -1492,6 +1495,9 @@
     if (!els) return;
     const typing = !!(game && game.eng.typing && game.eng.typing(game));
     els.inputRow.hidden = !typing;
+    // What to type, in the page's language (it can change while the grounds are open).
+    els.input.placeholder = tx("romaji");
+    els.input.setAttribute("aria-label", tx("romaji"));
     if (!typing) els.input.value = "";
     else if (open) {
       try { els.input.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
@@ -1675,7 +1681,8 @@
     input.setAttribute("autocorrect", "off");
     input.lang = "en";
     input.maxLength = 40;
-    input.setAttribute("aria-label", "Romaji");
+    input.setAttribute("aria-label", tx("romaji"));
+    input.placeholder = tx("romaji");
     inputRow.appendChild(input);
     inputRow.hidden = true;
     const results = el("div", "hell-fest-results");

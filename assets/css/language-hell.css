@@ -3868,6 +3868,14 @@ html.hell-kana-page body {
   gap: 0.5rem;
 }
 
+/* The rows of buttons (Stop, Skip, Go!, Play again) keep their own height: on a tall phone screen
+   the game's grid shares out its spare height, which turned these buttons into tall ovals. */
+.hell-kg-actions,
+.hell-kg-play,
+.hell-kg-between-row {
+  align-self: start;
+}
+
 .hell-kg-hud {
   display: flex;
   flex-wrap: wrap;
@@ -6079,6 +6087,27 @@ html.hell-kana-page body {
   line-height: 1.45;
 }
 
+/* A box whose label runs to two lines (Listen: hear the kana...) keeps its text next to the box. */
+.hell-kg-dialog .hell-kg-all {
+  text-align: left;
+}
+
+/* Narrow phones: a smaller picture so the game's name stays on one line. */
+@media (max-width: 360px) {
+  .hell-kg-dialog {
+    padding: 0.75rem 0.7rem 0.85rem;
+  }
+
+  .hell-kg-dialog-head {
+    grid-template-columns: 3.3rem minmax(0, 1fr) auto;
+    gap: 0.45rem;
+  }
+
+  .hell-kg-dialog-head .hell-kg-name {
+    font-size: 1.15rem;
+  }
+}
+
 @media (max-height: 600px) {
   .hell-kg-sheet {
     padding: 0.4rem;
@@ -6377,6 +6406,7 @@ html.hell-kana-page body {
   justify-content: center;
   margin: 2px 0 8px;
 }
+/* The ♪ button is a plain quiz button: the same size as Room, Stop and Back to town beside it. */
 .hell-music-btn {
-  font-size: 0.9em;
+  white-space: nowrap;
 }

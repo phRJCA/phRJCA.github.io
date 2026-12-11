@@ -4936,7 +4936,8 @@
       if (hostNote) box.appendChild(hostLine());
     }
     const row = el("div", "hell-kg-actions");
-    const back = button("quiz-btn", t(room ? "kgMpToRoom" : "back"), function () {
+    // "All games", not "Back": the window's own Back (or Close) sits just below and leaves.
+    const back = button("quiz-btn", t(room ? "kgMpToRoom" : "kgToGames"), function () {
       if (room && MP().isHost()) MP().lobby();
       result = null;
       render();
