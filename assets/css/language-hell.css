@@ -6210,6 +6210,14 @@ html.hell-kana-page body {
   font-weight: 600;
 }
 
+/* A light line across the chips between the first five sets and the rest. */
+.hell-kg-ksets-rule {
+  flex: 0 0 calc(100% - 2.4rem);
+  height: 0;
+  margin: 0.15rem 1.2rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
 /* Play as (language-hell-chars.js): a row of character pictures above the games and in a game's window. */
 .hell-kg-playas {
   display: flex;

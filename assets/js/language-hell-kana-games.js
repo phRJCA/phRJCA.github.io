@@ -520,6 +520,8 @@
     return list.filter(function (e) { return ticked[e[0]] || learned.indexOf(e[0]) >= 0 || met[e[0]]; });
   }
   // Which kanji words the games use: Learned, All sets, then a box per set (Numbers 1-5, ...).
+  // The picker draws a line before this set (Numbers 1-5 ... Names and dates | People ...).
+  const KSET_BREAK = 5;
   function kanjiPicker() {
     const sets = kanjiSetList();
     const box = el("fieldset", "hell-kg-ksets");
@@ -531,6 +533,12 @@
       opts.kSets = v ? sets.map(function (ws, i) { return i; }) : [];
     }));
     sets.forEach(function (ws, i) {
+      // A quiet line between the first five sets and the rest (no text; not focusable).
+      if (i === KSET_BREAK) {
+        const rule = el("span", "hell-kg-ksets-rule");
+        rule.setAttribute("aria-hidden", "true");
+        box.appendChild(rule);
+      }
       const name = t("kanjiSet" + i);
       box.appendChild(checkbox("hell-kg-cb-k" + i, name === "kanjiSet" + i ? ws.slice(0, 3).join(" ") : name, on.indexOf(i) >= 0, false, function (v) {
         const next = (opts.kSets || []).filter(function (j) { return j !== i; });
