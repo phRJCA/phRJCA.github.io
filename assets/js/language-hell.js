@@ -8141,6 +8141,8 @@
 
   function drawWorldLabels() {
     if (!level) return;
+    // Signs and name pills are placed for the alphabetic baseline, whatever was drawn before them.
+    ctx.textBaseline = "alphabetic";
     const hud = npcHudBoxes();
     hud.pills = [];
     if (level.dlvl === 0 && level.buildings) {
@@ -8824,6 +8826,9 @@
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(label, bx + 16, by + 9.5);
+    // Back to the canvas default: left on "middle", every later label (NPC names, building signs)
+    // was drawn ~3.5 px low, its text poking out of the bottom of its pill.
+    ctx.textBaseline = "alphabetic";
     // The arrow, out past the board's left end, up the road.
     ctx.fillStyle = "#fde68a";
     ctx.beginPath();
