@@ -741,7 +741,7 @@ if (DATA_JA && DATA_JA.talks) {
     const first = GAMES.pairsDeal(p12, 6).map((c) => c.key);
     const next = GAMES.pairsDeal(p12, 6, first).map((c) => c.key);
     check(!next.some((k) => first.includes(k)), "pair up: the next board should not repeat the last board's pairs when the pool has enough");
-    check(GAMES.pairsPeekMs(0) > GAMES.pairsPeekMs(2) && GAMES.pairsPeekMs(99) === 700 && GAMES.pairsShowMs(99) === 450, "pair up: the look and the wrong-pair time should shrink each board, down to 0.7 s and 0.45 s");
+    check(GAMES.pairsPeekMs(0) > GAMES.pairsPeekMs(2) && GAMES.pairsPeekMs(0) === 4000 && GAMES.pairsPeekMs(99) === 2500 && GAMES.pairsShowMs(0) === 1500 && GAMES.pairsShowMs(99) === 1000, "pair up: the look and the wrong-pair time should shrink each board, 4 s down to 2.5 s and 1.5 s down to 1 s");
     // Tile Scramble: every practice word of two tiles or more is in play; its own romaji covers all of its
     // tiles; decoys are look-alikes of the same script that are not in the word.
     const tw = GAMES.tilesPool("both", true);

@@ -75,13 +75,13 @@
   const MULT_MAX = 5;
   const RAIN_PTS = 5;
   const TWIN_PTS = 10;
-  const PAIR_PTS = 10;
+  const PAIR_PTS = 7; // 10 until the slower look (2026-12-12): a longer look remembers more cards
   const PAIRS_CLEAR = 50;
   const TILE_PTS = 20;
   const TILE_PER = 4;
   // The kanji modes (balanced the same way, with bots that know 5 / 14 / all kanji words).
   const TWIN_KANJI_PTS = 14;
-  const PAIR_KANJI_PTS = 15;
+  const PAIR_KANJI_PTS = 10;
   const TILE_KANJI_PTS = 28;
   const TILE_KANJI_PER = 5;
   // Word Chain and Sort Rush.
@@ -829,9 +829,10 @@
     });
     return shuffle(cards, rnd);
   }
-  // The look at the whole board before it turns over, and how long a wrong pair stays up: shorter each board.
-  function pairsPeekMs(board) { return Math.max(700, 1800 - 300 * board); }
-  function pairsShowMs(board) { return Math.max(450, 900 - 150 * board); }
+  // The look at the whole board before it turns over, and how long a wrong pair stays up: shorter each
+  // board, but always long enough to take in (4 s, then 0.5 s less a board to 2.5 s; 1.5 s to 1 s).
+  function pairsPeekMs(board) { return Math.max(2500, 4000 - 500 * board); }
+  function pairsShowMs(board) { return Math.max(1000, 1500 - 250 * board); }
 
   // Tile Scramble. Words (KANA.WORDS: [kana, en, kr]) of two tiles or more, all kana known (or all),
   // in the chosen script (a word with any katakana counts as katakana).
