@@ -117,6 +117,17 @@
     return s;
   }
   const FONT_JA = "\"Noto Sans JP\", \"DM Sans\", sans-serif";
+  // A kana or word centred on (x, cy) by its ink, whatever the font's own metrics: Noto Sans JP's
+  // line box sits its glyphs low, and a hand-set nudge only fits one size.
+  function fillMid(ctx, s, x, cy, maxW) {
+    const was = ctx.textBaseline;
+    ctx.textBaseline = "alphabetic";
+    const m = ctx.measureText(s);
+    const y = cy + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    if (maxW) ctx.fillText(s, x, y, maxW);
+    else ctx.fillText(s, x, y);
+    ctx.textBaseline = was;
+  }
   const FONT_UI = "\"DM Sans\", \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
 
   // The top banner: under the corner's round and score lines on a narrow canvas.
@@ -397,7 +408,7 @@
           ctx.font = "600 " + (st.kanji ? 20 : 21) + "px " + FONT_JA;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(floorGlyph(st, st.cells[c]), X + T / 2, Y + T / 2 + 1);
+          fillMid(ctx, floorGlyph(st, st.cells[c]), X + T / 2, Y + T / 2);
         }
       }
     },
@@ -423,7 +434,7 @@
         ctx.fillStyle = "#fde68a";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(g, X + T - w / 2 - 1, Y + 3 + sz / 2);
+        fillMid(ctx, g, X + T - w / 2 - 1, Y + 3 + sz / 2);
       });
     },
     drawHud: function (ctx, game, cw) {
@@ -703,7 +714,7 @@
       ctx.fillStyle = "#1a1210";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(g, s.x, s.y - 22.5);
+      fillMid(ctx, g, s.x, s.y - 23);
     },
     drawHud: function (ctx, game, cw) {
       const by = bannerY(cw);
@@ -1033,7 +1044,7 @@
           ctx.fillText(c.w, s.x, top + 21.5 * k);
         } else {
           ctx.font = "700 " + fw + "px " + FONT_JA;
-          ctx.fillText(c.w, s.x, top + hgt / 2 + 0.5 * k);
+          fillMid(ctx, c.w, s.x, top + hgt / 2);
         }
       });
     },
@@ -1167,7 +1178,8 @@
         }
         ctx.fillStyle = "#1a1210";
         ctx.font = "700 " + big + "px " + FONT_JA;
-        ctx.fillText(cd.w, x + sw / 2, y0 + (cd.r ? 37 : sh / 2 + 3), sw - 8);
+        if (cd.r) ctx.fillText(cd.w, x + sw / 2, y0 + 37, sw - 8);
+        else fillMid(ctx, cd.w, x + sw / 2, y0 + sh / 2, sw - 8);
       }
     }
   };

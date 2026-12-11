@@ -7706,7 +7706,11 @@
     ctx.fillStyle = "#a8323a";
     ctx.font = "600 14px \"Noto Sans JP\", sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("あ", x, y - 9);
+    // Centred on the board by its ink (the baseline is set here: the labels drawn before it leave
+    // "middle", which put the kana's foot on the board's edge).
+    ctx.textBaseline = "alphabetic";
+    const ink = ctx.measureText("あ");
+    ctx.fillText("あ", x, y - 14 + (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2);
   }
 
   function drawHerbalistCauldron(b) {
