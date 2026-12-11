@@ -5909,71 +5909,93 @@ html.hell-kana-page body {
     min-width: 0;
   }
 
-  /* Play with friends at the top of the Party column: the column starts at the top, and the name,
-     Host and Code + Join stack in its width. */
+  /* Play with friends at the top of the Party column, then Party, then Play as: all three fit
+     beside the games without scrolling (1024 x 768 and up). The column is a little wider then. */
   .hell-kana-games .hell-kg-party-slot.has-top {
     align-self: flex-start;
   }
 
+  /* ...and the window as much wider, so the games keep their five columns. */
+  .hell-kana-games .hell-kg-pick:has(.hell-kg-party-slot.has-top) {
+    max-width: 58rem;
+  }
+
+  .hell-kana-games .hell-kg-party-slot:has(.hell-kg-playas),
+  .hell-kana-games .hell-kg-party-slot.has-top {
+    flex-basis: 15rem;
+    width: 15rem;
+  }
+
+  /* Friends: [name][Host a room] / [CODE][Join]; "Your name" stays for screen readers. */
   .hell-kg-party-slot .hell-kg-mp {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 0.45rem;
-    margin: 0 0 0.9rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.4rem;
+    margin: 0 0 0.6rem;
+    padding-bottom: 0.6rem;
+  }
+
+  .hell-kg-party-slot .hell-kg-mp-top {
+    grid-column: 1 / -1;
+  }
+
+  .hell-kg-party-slot .hell-kg-mp-row {
+    display: contents;
   }
 
   .hell-kg-party-slot .hell-kg-mp-name {
-    justify-content: flex-start;
-  }
-
-  .hell-kg-party-slot .hell-kg-mp .hell-kana-input.hell-kg-name-input {
-    flex: 1 1 0;
-    width: auto;
+    display: block;
     min-width: 0;
   }
 
-  .hell-kg-party-slot .hell-kg-mp-row,
-  .hell-kg-party-slot .hell-kg-mp-name {
-    flex-wrap: wrap;
-    justify-content: stretch;
+  .hell-kg-party-slot .hell-kg-mp-name-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .hell-kg-party-slot .hell-kg-mp .hell-kana-input.hell-kg-name-input,
+  .hell-kg-party-slot .hell-kg-mp .hell-kana-input.hell-kg-code {
+    width: 100%;
     min-width: 0;
+    min-height: 2.1rem;
   }
 
-  .hell-kg-party-slot .hell-kg-host {
-    flex: 1 0 100%;
+  .hell-kg-party-slot .hell-kg-mp .hell-kana-input.hell-kg-code {
+    letter-spacing: 0.1em;
   }
 
-  .hell-kg-party-slot .hell-kg-mp-row > * {
-    min-width: 0;
+  .hell-kg-party-slot .hell-kg-mp .quiz-btn {
+    min-height: 2.1rem;
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
   }
 
-  .hell-kg-party-slot .hell-kana-input.hell-kg-code {
-    flex: 1 1 0;
-    width: 0;
-    letter-spacing: 0.08em;
+  /* Party: a shorter picture. */
+  .hell-kana-games .hell-kg-party-slot.has-top > .hell-kg-card .hell-kg-thumb {
+    aspect-ratio: 5 / 2;
   }
 
-  /* Play as in the Party column (a little wider then): the characters three to a row. */
-  .hell-kana-games .hell-kg-party-slot:has(.hell-kg-playas) {
-    flex-basis: 12.5rem;
-    width: 12.5rem;
-  }
-
+  /* Play as: the five characters in one row, the line about them under it. */
   .hell-kg-party-slot .hell-kg-playas {
-    margin: 0.9rem 0 0;
+    margin: 0.5rem 0 0;
+    gap: 0.25rem;
   }
 
   .hell-kg-party-slot .hell-kg-playas-list {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.25rem;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.2rem;
     width: 100%;
   }
 
   .hell-kg-party-slot .hell-kg-playas-opt {
     min-width: 0;
-    padding: 0.25rem 0.15rem 0.2rem;
+    padding: 0.2rem 0.05rem 0.15rem;
+    font-size: 0.64rem;
   }
 
   .hell-kg-party-slot .hell-kg-playas-name {
@@ -5981,7 +6003,7 @@ html.hell-kana-page body {
   }
 
   .hell-kg-party-slot .hell-kg-playas-about {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
   }
 }
 
