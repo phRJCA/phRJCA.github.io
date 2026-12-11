@@ -8,24 +8,30 @@
 // The game ships 9 (Island Errand, mini games), 2 (Lantern Hop, festival games) and 1, 5, 6, 8, 10
 // as choices:
 //   node tools/language-hell-minigame-synth.mjs assets/audio/language-hell/ambience 9 2 1 5 6 8 10 --game
+// Those seven are an intro (played once) and a body that loops; the run prints each loop's samples,
+// which go in MUSIC_LOOP in assets/js/language-hell.js.
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
-  SR, TAU, makeRng, mtof, Mix, attackRamp, fadeTail, pluck, wind, pad, bell, drum, knock, noiseBed, mel,
+  SR, TAU, makeRng, mtof, Mix, freeverb, attackRamp, fadeTail, pluck, wind, pad, bell, drum, knock, noiseBed, mel,
   writeWavFloat, measure,
 } from "./language-hell-town-synth.mjs";
 
 // ---------- mix bus with stem meters ----------
 const SEAM_WIN = 4;
+// set while rendering a piece's intro: { from } = when its tune may come in (s)
+let INTRO = null;
 // tune parts: the longest stretch with no new tune note shows where the music seems to stop
 const MELODY = new Set(["lead", "flute", "shamisen-lead", "kalimba", "marimba-lead", "celesta", "clarinet", "musicbox", "pan", "accordion", "pizz-lead", "whistle", "bell"]);
 class SMix extends Mix {
-  constructor(loopSec, tail = 6) { super(loopSec, tail); this.loopSec = loopSec; this.stem = {}; this.head = {}; this.tail = {}; this.tune = []; }
+  constructor(loopSec, tail = 6) { super(loopSec, tail); this.loopSec = loopSec; this.stem = {}; this.head = {}; this.tail = {}; this.tune = []; this.intro = INTRO; }
   put(tag, buf, t, gain = 1, pan = 0, send = 0.2) {
-    if (t < 0) t += this.loopSec; // a pickup or early jitter before bar 1 belongs at the loop's end
+    if (this.intro) { // the intro is played once: nothing wraps, and the tune comes in only for its last bar
+      if (t < 0 || (MELODY.has(tag) && t < this.intro.from - 1e-6)) return;
+    } else if (t < 0) t += this.loopSec; // a pickup or early jitter before bar 1 belongs at the loop's end
     if (MELODY.has(tag)) this.tune.push(t % this.loopSec);
     let e = 0;
     for (let i = 0; i < buf.length; i++) e += buf[i] * buf[i];
@@ -35,6 +41,18 @@ class SMix extends Mix {
     if (t < SEAM_WIN) this.head[tag] = (this.head[tag] || 0) + e;
     if (t >= this.loopSec - SEAM_WIN) this.tail[tag] = (this.tail[tag] || 0) + e;
     this.add(buf, t, gain, pan, send);
+  }
+  // folded (circular) and linear (one pass, tail kept) renders from one reverb run
+  renderBoth({ room = 0.84, damp = 0.25, wet = 0.6 } = {}) {
+    const [rL, rR] = freeverb(this.wL, this.wR, room, damp);
+    const fL = new Float32Array(this.loopN), fR = new Float32Array(this.loopN);
+    const lL = new Float32Array(this.n), lR = new Float32Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      const vL = this.dL[i] + rL[i] * wet, vR = this.dR[i] + rR[i] * wet;
+      lL[i] = vL; lR[i] = vR;
+      fL[i % this.loopN] += vL; fR[i % this.loopN] += vR;
+    }
+    return { fold: [fL, fR], linear: [lL, lR] };
   }
   tuneGap() { // longest gap between tune notes, round the loop
     const ts = this.tune.slice().sort((a, b) => a - b);
@@ -260,6 +278,7 @@ const YO = [0, 2, 5, 7, 9];
 // play a melody; swing delays off-beat eighths by swing * eighth
 function play(mix, tag, str, scale, root, unit, t0, make, o = {}) {
   const { notes, len } = mel(str, scale, root, unit);
+  if (INTRO && !o.bridge) return len; // an intro has only the bridge's run into the tune
   if (o.expect && Math.abs(len - o.expect) > 1e-6) throw new Error(`${tag}: melody is ${len / unit} units, want ${o.expect / unit}`);
   const beat = o.beat ?? unit, r = o.rng;
   let prev = null;
@@ -288,11 +307,11 @@ const bars = (s) => s.trim().split(/\s+/);
 // ======================= pieces =======================
 
 // 1. Pixel Picnic: chiptune bounce, C major, 140 bpm
-function p1() {
+function p1(intro = false) {
   const r = makeRng(9101);
   const beat = 60 / 140, bar = beat * 4;
   const A = bars("C Am F G C Am Dm G"), B = bars("F G Em Am F G C C");
-  const prog = [...A, ...A, ...B, ...A, ...bars("C Am F G")]; // the tune returns right after the wrap
+  const prog = intro ? bars("C G") : [...A, ...A, ...B, ...A, ...bars("C Am F G")]; // the tune returns right after the wrap
   const last = prog.length - 1;
   const mix = new SMix(bar * prog.length, 4);
   prog.forEach((name, b) => {
@@ -315,18 +334,18 @@ function p1() {
   L(tuneA, 0); L(tuneA, 8); L(tuneB, 16); L(tuneA, 24);
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "lead", "5:.5 6:.5 5:.5 3:.5 1:1 3:1 | 6:.5 5:.5 6:.5 8:.5 6:1 3:1 | 4:.5 6:.5 8:.5 6:.5 4:.5 6:.5 8:1 | 7:.5 6:.5 5:.5 4:.5 3:.5 2:.5 5,:.5 7,:.5",
-    MAJOR, 72, beat, (prog.length - 4) * bar, lead, { gain: 0.15, pan: -0.05, rng: r, expect: 4 * bar });
+    MAJOR, 72, beat, (prog.length - 4) * bar, lead, { bridge: true, gain: 0.15, pan: -0.05, rng: r, expect: 4 * bar });
   play(mix, "echo", tuneA, MAJOR, 60, beat, 8 * bar + beat / 2, echo, { gain: 0.07, pan: 0.4, rng: r });
   play(mix, "echo", tuneB, MAJOR, 60, beat, 16 * bar + beat / 2, echo, { gain: 0.07, pan: 0.4, rng: r });
-  return { mix, rot: 10.5 * bar, rev: { room: 0.6, damp: 0.4, wet: 0.3 } };
+  return { mix, loopAt: 4.5 * bar, introFrom: 1 * bar, rev: { room: 0.6, damp: 0.4, wet: 0.3 } };
 }
 
 // 2. Lantern Hop: festival flavour, D yo pentatonic, 120 bpm
-function p2() {
+function p2(intro = false) {
   const r = makeRng(9202);
   const beat = 0.5, bar = 2;
   const A = bars("D5 G5 A5 D5 G5 E5 A5 D5"), B = bars("G5 A5 D5 D5 G5 A5 E5 A5");
-  const prog = [...A, ...A, ...B, ...A, ...bars("G5 A5 G5 A5")]; // the tune returns right after the wrap
+  const prog = intro ? bars("D5 A5") : [...A, ...A, ...B, ...A, ...bars("G5 A5 G5 A5")]; // the tune returns right after the wrap
   const last = prog.length - 1;
   const mix = new SMix(bar * prog.length, 5);
   prog.forEach((name, b) => {
@@ -355,8 +374,8 @@ function p2() {
   play(mix, "flute", call, YO, 74, beat, 16 * bar + beat * 2, flute, { gain: 0.05, pan: -0.3, send: 0.5, rng: r });
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "flute", "3:1 5:.5 3:.5 2:1 3:1 | 4:1.5 5:.5 4:1 2:1 | 6:.5 5:.5 3:.5 5:.5 6:1 8:1 | 7:1 6:.5 5:.5 4:.5 2:.5 4,:.5 5,:.5",
-    YO, 74, beat, (prog.length - 4) * bar, flute, { gain: 0.1, pan: -0.1, send: 0.35, rng: r, expect: 4 * bar });
-  return { mix, rot: 10.5 * bar, rev: { room: 0.78, damp: 0.35, wet: 0.45 } };
+    YO, 74, beat, (prog.length - 4) * bar, flute, { bridge: true, gain: 0.1, pan: -0.1, send: 0.35, rng: r, expect: 4 * bar });
+  return { mix, loopAt: 4.5 * bar, introFrom: 1 * bar, rev: { room: 0.78, damp: 0.35, wet: 0.45 } };
 }
 
 // 3. Plucky Pumpkins: quirky pizzicato, G harmonic minor, 104 bpm
@@ -419,11 +438,11 @@ function p4() {
 }
 
 // 5. Marimba Market: marimba and kalimba, D major, 116 bpm
-function p5() {
+function p5(intro = false) {
   const r = makeRng(9505);
   const beat = 60 / 116, bar = beat * 4;
   const A = bars("D G D A D G A D"), B = bars("Bm F#m G A Bm G Em A");
-  const prog = [...A, ...A, ...B, ...A, ...bars("D G A A")]; // the tune returns right after the wrap
+  const prog = intro ? bars("D A") : [...A, ...A, ...B, ...A, ...bars("D G A A")]; // the tune returns right after the wrap
   const last = prog.length - 1;
   const mix = new SMix(bar * prog.length, 5);
   prog.forEach((name, b) => {
@@ -448,16 +467,16 @@ function p5() {
   }, { gain: 0.24, pan: -0.15, send: 0.3, rng: r, expect: 8 * bar });
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "kalimba", "3:.5 5:.5 8:.5 5:.5 3:.5 5:.5 8:1 | 8:.5 6:.5 4:.5 6:.5 8:1 6:1 | 7:.5 5:.5 2:.5 5:.5 7:1 5:1 | 5:.5 4:.5 3:.5 2:.5 1:.5 2:.5 3:.5 4:.5",
-    MAJOR, 74, beat, (prog.length - 4) * bar, (f) => kalimba(f), { gain: 0.16, pan: -0.15, send: 0.3, rng: r, expect: 4 * bar });
-  return { mix, rot: 10.5 * bar, rev: { room: 0.72, damp: 0.4, wet: 0.35 } };
+    MAJOR, 74, beat, (prog.length - 4) * bar, (f) => kalimba(f), { bridge: true, gain: 0.16, pan: -0.15, send: 0.3, rng: r, expect: 4 * bar });
+  return { mix, loopAt: 4.5 * bar, introFrom: 1 * bar, rev: { room: 0.72, damp: 0.4, wet: 0.35 } };
 }
 
 // 6. Spooky Swing: spooky-cute jazz, A minor, 132 bpm swung
-function p6() {
+function p6(intro = false) {
   const r = makeRng(9606);
   const beat = 60 / 132, bar = beat * 4, sw = 0.33;
   const A = bars("Am Am Dm Dm E7 E7 Am E7"), B = bars("F E7 Am Am Dm Am B7 E7");
-  const prog = [...A, ...A, ...B, ...A, ...bars("Am Dm E7 E7")]; // the tune returns right after the wrap
+  const prog = intro ? bars("Am E7") : [...A, ...A, ...B, ...A, ...bars("Am Dm E7 E7")]; // the tune returns right after the wrap
   const last = prog.length - 1;
   const mix = new SMix(bar * prog.length, 5);
   prog.forEach((name, b) => {
@@ -486,9 +505,9 @@ function p6() {
   play(mix, "celesta", tuneA, HMINOR, 81, beat, 24 * bar, (f) => celesta(f), { ...o, gain: 0.14, pan: 0.1, send: 0.35 });
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "celesta", "1:.5 2:.5 3:.5 5:.5 8:1 5:1 | 4:.5 6:.5 8:.5 6:.5 4:1 3:1 | 7,:.5 2:.5 5:.5 7:.5 6:1 5:1 | 4:.5 2:.5 7,:.5 2:.5 4:.5 5:.5 3:.5 4:.5",
-    HMINOR, 81, beat, (prog.length - 4) * bar, (f) => celesta(f), { ...o, gain: 0.13, pan: 0.1, send: 0.35, expect: 4 * bar });
-  play(mix, "clarinet", "3:4 | 4:4 | 7,:4 | 2:4", HMINOR, 69, beat, (prog.length - 4) * bar, clar, { ...o, gain: 0.06, pan: -0.2, send: 0.35, expect: 4 * bar });
-  return { mix, rot: 26.5 * bar, rev: { room: 0.8, damp: 0.45, wet: 0.4 } };
+    HMINOR, 81, beat, (prog.length - 4) * bar, (f) => celesta(f), { bridge: true, ...o, gain: 0.13, pan: 0.1, send: 0.35, expect: 4 * bar });
+  play(mix, "clarinet", "3:4 | 4:4 | 7,:4 | 2:4", HMINOR, 69, beat, (prog.length - 4) * bar, clar, { bridge: true, ...o, gain: 0.06, pan: -0.2, send: 0.35, expect: 4 * bar });
+  return { mix, loopAt: 4.5 * bar, introFrom: 1 * bar, rev: { room: 0.8, damp: 0.45, wet: 0.4 } };
 }
 
 // 7. Arcade Fizz: soft arcade synth-pop, E minor, 124 bpm
@@ -527,11 +546,11 @@ function p7() {
 }
 
 // 8. Haunted Hopscotch: spooky-cute 6/8, D harmonic minor, dotted quarter 76
-function p8() {
+function p8(intro = false) {
   const r = makeRng(9808);
   const e8 = 60 / 76 / 3, bar = e8 * 6;
   const A = bars("Dm Dm A7 A7 Dm Dm Gm A7"), B = bars("Bb F Gm A7 Bb F Gm A7");
-  const prog = [...A, ...B, ...A, ...B, ...A, ...bars("Dm Dm A7 A7")]; // the tune returns right after the wrap
+  const prog = intro ? bars("Dm A7") : [...A, ...B, ...A, ...B, ...A, ...bars("Dm Dm A7 A7")]; // the tune returns right after the wrap
   const last = prog.length - 1;
   const mix = new SMix(bar * prog.length, 5);
   const bassoon = (f, d) => osc(f, d, { kind: "bassoon", maxF: 2500, att: 0.015, dec: 0.12, sus: 0.6, rel: 0.06, lp: 1800 });
@@ -559,17 +578,17 @@ function p8() {
   play(mix, "musicbox", tuneA, HMINOR, 86, e8, 16 * bar + e8 * 3, (f) => musicBox(f), { gain: 0.035, pan: -0.4, send: 0.5, rng: r });
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "musicbox", "1:1 2:1 3:1 5:2 3:1 | 8:1 7:1 6:1 5:1 4:1 3:1 | 2:1 7,:1 2:1 4:2 2:1 | 5:1 4:1 3:1 2:1 7,:1 2:1",
-    HMINOR, 74, e8, (prog.length - 4) * bar, (f) => musicBox(f), { ...o, gain: 0.11, pan: 0.1, send: 0.35, expect: 4 * bar });
-  play(mix, "bassoon-lead", "5:6 | 3:6 | 2:6 | 7,:6", HMINOR, 62, e8, (prog.length - 4) * bar, (f, d) => bassoon(f, d * 0.9), { ...o, gain: 0.06, pan: -0.25, send: 0.3, expect: 4 * bar });
-  return { mix, rot: 18.5 * bar, rev: { room: 0.82, damp: 0.45, wet: 0.45 } };
+    HMINOR, 74, e8, (prog.length - 4) * bar, (f) => musicBox(f), { bridge: true, ...o, gain: 0.11, pan: 0.1, send: 0.35, expect: 4 * bar });
+  play(mix, "bassoon-lead", "5:6 | 3:6 | 2:6 | 7,:6", HMINOR, 62, e8, (prog.length - 4) * bar, (f, d) => bassoon(f, d * 0.9), { bridge: true, ...o, gain: 0.06, pan: -0.25, send: 0.3, expect: 4 * bar });
+  return { mix, loopAt: 5.5 * bar, introFrom: 1 * bar, rev: { room: 0.82, damp: 0.45, wet: 0.45 } };
 }
 
 // 9. Island Errand: calypso lite with steel pan, G major, 112 bpm
-function p9() {
+function p9(intro = false) {
   const r = makeRng(9909);
   const beat = 60 / 112, bar = beat * 4;
   const A = bars("G C D G G C D7 G"), B = bars("Em Am D G C G D7 G");
-  const prog = [...A, ...A, ...B, ...A, ...bars("G C D7 D7")]; // the tune returns right after the wrap
+  const prog = intro ? bars("G D7") : [...A, ...A, ...B, ...A, ...bars("G C D7 D7")]; // the tune returns right after the wrap
   const last = prog.length - 1;
   const mix = new SMix(bar * prog.length, 5);
   prog.forEach((name, b) => {
@@ -598,16 +617,16 @@ function p9() {
   play(mix, "pan2", tuneB, MAJOR, 55, beat, 16 * bar, (f) => marimba(f), { gain: 0.06, pan: 0.35, rng: r });
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "pan", "5:.5 3:.5 1:.5 3:.5 5:1 8:1 | 8:.5 6:.5 4:.5 6:.5 8:1 6:1 | 7:.5 5:.5 4:.5 2:.5 7,:1 2:1 | 4:.5 5:.5 4:.5 2:.5 7,:.5 5,:.5 1:.5 2:.5",
-    MAJOR, 67, beat, (prog.length - 4) * bar, pan, { gain: 0.11, pan: -0.1, send: 0.3, rng: r, expect: 4 * bar });
-  return { mix, rot: 10.5 * bar, rev: { room: 0.7, damp: 0.4, wet: 0.35 } };
+    MAJOR, 67, beat, (prog.length - 4) * bar, pan, { bridge: true, gain: 0.11, pan: -0.1, send: 0.3, rng: r, expect: 4 * bar });
+  return { mix, loopAt: 4.5 * bar, introFrom: 1 * bar, rev: { room: 0.7, damp: 0.4, wet: 0.35 } };
 }
 
 // 10. Goblin Polka: accordion and tuba, F major, 2/4 at 112
-function p10() {
+function p10(intro = false) {
   const r = makeRng(10010);
   const beat = 60 / 112, bar = beat * 2;
   const A = bars("F F C7 C7 C7 C7 F F F F C7 C7 C7 C7 F F"), B = bars("Bb Bb F F C7 C7 F F Bb Bb F F C7 C7 F F");
-  const prog = [...A, ...B, ...A, ...B, ...bars("C7 C7 C7 C7")]; // the tune returns right after the wrap
+  const prog = intro ? bars("F F C7 C7") : [...A, ...B, ...A, ...B, ...bars("C7 C7 C7 C7")]; // the tune returns right after the wrap
   const last = prog.length - 1;
   const mix = new SMix(bar * prog.length, 4);
   const tuba = (f, d) => osc(f, d, { kind: "brass", maxF: 1600, att: 0.02, dec: 0.1, sus: 0.7, rel: 0.06, lp: 1200 });
@@ -635,8 +654,8 @@ function p10() {
   }
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "accordion", "5,:.5 7,:.5 2:.5 4:.5 | 5:.5 4:.5 2:.5 7,:.5 | 2:.5 4:.5 5:.5 7:.5 | 5:.5 2:.5 5,:.5 7,:.5",
-    MAJOR, 65, beat, (prog.length - 4) * bar, lead, { gain: 0.18, pan: 0.05, send: 0.2, rng: r, expect: 4 * bar });
-  return { mix, rot: 21.5 * bar, rev: { room: 0.65, damp: 0.45, wet: 0.3 } };
+    MAJOR, 65, beat, (prog.length - 4) * bar, lead, { bridge: true, gain: 0.18, pan: 0.05, send: 0.2, rng: r, expect: 4 * bar });
+  return { mix, loopAt: 8.5 * bar, introFrom: 2 * bar, rev: { room: 0.65, damp: 0.45, wet: 0.3 } };
 }
 
 const PIECES = {
@@ -663,14 +682,14 @@ function rotate([L, R], rot) {
 }
 
 // ---------- master: seamless loop filters ----------
-function biquadLoop(L, R, type, fc, q = 0.707) {
+function biquadLoop(L, R, type, fc, q = 0.707, passes = 2) {
   const w = TAU * fc / SR, al = Math.sin(w) / (2 * q), cw = Math.cos(w), a0 = 1 + al;
   const b = type === "lp" ? [(1 - cw) / 2, 1 - cw, (1 - cw) / 2] : [(1 + cw) / 2, -(1 + cw), (1 + cw) / 2];
   const c = [b[0] / a0, b[1] / a0, b[2] / a0, -2 * cw / a0, (1 - al) / a0];
   for (const x of [L, R]) {
     let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
     const n = x.length, out = new Float32Array(n);
-    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { // first pass primes the state
+    for (let pass = 2 - passes; pass < 2; pass++) for (let i = 0; i < n; i++) { // a first pass primes the state for a circular loop
       const v = x[i], y = c[0] * v + c[1] * x1 + c[2] * x2 - c[3] * y1 - c[4] * y2;
       x2 = x1; x1 = v; y2 = y1; y1 = y;
       if (pass) out[i] = y;
@@ -703,14 +722,39 @@ function main() {
   for (const k of which) {
     const t0 = Date.now();
     const [fn, slug, title, desc] = PIECES[k];
-    const { mix, rev, rot } = fn();
-    const [L, R] = rotate(mix.render(rev), rot || 0);
-    biquadLoop(L, R, "hp", 35);
-    biquadLoop(L, R, "lp", 8500);
+    const res = fn(), { mix, rot } = res;
+    let L, R, loopStart = 0, loopEnd, same = 0;
+    if (res.loopAt != null) {
+      // intro + body: the intro (played once) opens on the home chord and runs into the tune's top;
+      // then the piece plays through once, and the loop region is [intro + loopAt, intro + piece +
+      // loopAt): it wraps mid-phrase, where both sides of the wrap hold the same music.
+      const body = mix.renderBoth(res.rev);
+      INTRO = { from: res.introFrom };
+      const ir = fn(true);
+      INTRO = null;
+      const I = ir.mix.renderBoth(ir.rev).linear;
+      const Li = ir.mix.loopN, T = mix.loopN, Rn = Math.round(res.loopAt * SR);
+      if (mix.n > T + Rn) throw new Error(`${k}: loopAt must outlast the ${((mix.n - T) / SR).toFixed(1)} s tail`);
+      const N = Li + T + Rn;
+      L = new Float32Array(N); R = new Float32Array(N);
+      for (let i = 0; i < I[0].length && i < N; i++) { L[i] += I[0][i]; R[i] += I[1][i]; }
+      for (let x = 0; x < T; x++) { L[Li + x] += body.linear[0][x]; R[Li + x] += body.linear[1][x]; }
+      for (let x = 0; x < Rn; x++) { L[Li + T + x] += body.fold[0][x]; R[Li + T + x] += body.fold[1][x]; }
+      biquadLoop(L, R, "hp", 35, 0.707, 1);
+      biquadLoop(L, R, "lp", 8500, 0.707, 1);
+      loopStart = Li + Rn; loopEnd = N;
+      // the 2 s before each end of the loop must be the same music
+      for (let x = 1; x <= 2 * SR; x++) same = Math.max(same, Math.abs(L[loopStart - x] - L[loopEnd - x]));
+    } else {
+      [L, R] = rotate(mix.render(res.rev), rot || 0);
+      biquadLoop(L, R, "hp", 35);
+      biquadLoop(L, R, "lp", 8500);
+      loopEnd = L.length;
+    }
     let pk = 0;
     for (let i = 0; i < L.length; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
     for (let i = 0; i < L.length; i++) { L[i] *= 0.5 / pk; R[i] *= 0.5 / pk; }
-    const seam = seamReport(L, R);
+    const seam = seamReport(L.subarray(loopStart, loopEnd), R.subarray(loopStart, loopEnd));
     const wav = path.join(tmp, `mg-${k}.wav`);
     writeWavFloat(wav, L, R);
     const m = measure(wav);
@@ -723,8 +767,9 @@ function main() {
     let after = measure(mp3);
     if (Math.abs(after.I - TARGET) > 0.15) { gain += TARGET - after.I; encode(gain); after = measure(mp3); }
     const stems = Object.entries(mix.stem).map(([s, e]) => `${s} ${(10 * Math.log10(e / mix.loopN / (pk * pk) + 1e-12) + 20 * Math.log10(0.5)).toFixed(1)}`).join(", ");
-    info[k] = { file: name, slug, title, desc, samples: L.length, seconds: +(L.length / SR).toFixed(3), lufs: after.I, peak: after.peak };
-    const sp = rot ? [] : mix.seamParts(), tg = mix.tuneGap();
+    info[k] = { file: name, slug, title, desc, loopStart, loopEnd, samples: L.length, seconds: +(L.length / SR).toFixed(3), lufs: after.I, peak: after.peak };
+    const sp = rot || loopStart ? [] : mix.seamParts(), tg = mix.tuneGap();
+    if (loopStart) console.log(`   intro ${(loopStart / SR - res.loopAt).toFixed(2)} s, loop ${(loopStart / SR).toFixed(3)}-${(loopEnd / SR).toFixed(3)} s (samples ${loopStart}-${loopEnd}), music before both loop ends differs by ${same.toExponential(1)}`);
     console.log(`${k} ${title}: ${(L.length / SR).toFixed(1)} s, ${after.I} LUFS, peak ${after.peak} dBFS, seam ${seam.toFixed(2)}x mean step, ${(Date.now() - t0) / 1000}s\n   longest tune gap ${tg.gap.toFixed(2)} s at ${tg.at.toFixed(1)} s\n   stems dB: ${stems}${sp.length ? "\n   SEAM: " + sp.join("; ") : ""}`);
   }
   if (game) { fs.rmSync(tmp, { recursive: true, force: true }); return; }

@@ -354,6 +354,17 @@
   const MUSIC_DEFAULT = { games: "island", festival: "lantern" };
   const MUSIC_KEY = "rjca-language-hell-music";
   for (const k of MUSIC_TRACKS) AMBIENT_ZONE_VOL["minigame-" + k] = 0.13;
+  // Each track is an intro played once, then a body that loops: [start, end) in samples at 44.1 kHz,
+  // as the synth prints them. The loop wraps mid-phrase where both sides hold the same music.
+  const MUSIC_LOOP = {
+    island: [614250, 4016250],
+    lantern: [573300, 3748500],
+    pixel: [491400, 3213000],
+    marimba: [593069, 3877759],
+    swing: [521182, 3407727],
+    hopscotch: [522237, 3586026],
+    polka: [590625, 3803625],
+  };
   function ambientVol(zone) {
     return AMBIENT_ZONE_VOL[zone] != null ? AMBIENT_ZONE_VOL[zone] : AMBIENT_VOL;
   }
@@ -462,6 +473,11 @@
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
+    const lp = isMusicZone(zone) ? MUSIC_LOOP[zone.slice(9)] : null;
+    if (lp && lp[1] / 44100 <= buf.duration + 0.01) { // seconds, so a 48 kHz context's resampled buffer fits too
+      src.loopStart = lp[0] / 44100;
+      src.loopEnd = Math.min(buf.duration, lp[1] / 44100);
+    }
     const g = audioCtx.createGain();
     src.connect(g);
     g.connect(ambGain);
