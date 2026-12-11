@@ -7918,7 +7918,19 @@
     return out;
   }
 
-  const NPC_NAME_LIFT = 15;
+  const NPC_NAME_LIFT = 16;
+  // Name and talk-hint pills: their height and, per font, the ink above and below the baseline.
+  const PILL_H = 15;
+  const pillInkCache = {};
+  function pillInk(font) {
+    if (pillInkCache[font]) return pillInkCache[font];
+    ctx.font = font;
+    const m = ctx.measureText("Hgyjpあ漢한");
+    const ink = { a: m.actualBoundingBoxAscent || 8, d: m.actualBoundingBoxDescent || 2 };
+    // Fonts still loading measure from a fallback: keep that guess only for this frame.
+    if (!document.fonts || document.fonts.status === "loaded") pillInkCache[font] = ink;
+    return ink;
+  }
   const coarseMq = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
   function coarsePointer() {
     return !!(coarseMq && coarseMq.matches);
@@ -7929,16 +7941,17 @@
     const hintFont = "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
     const name = t(n.id + "Name") + badge;
-    const near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
+    let near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
     // A phone has nothing to click: "Tap to talk" there.
     const talk = t(coarsePointer() ? "talkHintTouch" : "talkHint");
     ctx.font = nameFont;
-    let w = ctx.measureText(name).width + 10;
+    const nameW = ctx.measureText(name).width + 10;
+    let w = nameW;
     if (near) {
       ctx.font = hintFont;
       w = Math.max(w, ctx.measureText(talk).width + 10);
     }
-    // The group's box: name pill from y-10 to y+3, the talk pill 15 px above it. y starts
+    // The group's box: name pill from y-11 to y+4, the talk pill 17 px above it. y starts
     // NPC_NAME_LIFT over the NPC's tile point: clear of hoods (top at -5) and the fox keeper's ears (-9).
     const view = hud && hud.view ? hud.view : { x: 0, w: canvas.width };
     // A townsperson wholly off the stage gets no name: clamped to the edge, those names stacked up
@@ -7956,6 +7969,9 @@
         if (y + 5 <= r.y || top() >= r.y + r.h) return;
         // Above the box when there is room, else below it (the top info, the minimap).
         if (r.y - (y + 5 - top()) - 3 >= hud.view.y) y = r.y - 8;
+        // The name alone fits under the box: drop the talk hint rather than step the name down onto
+        // its NPC's head (zoomed in, the Jester's "Click or tap to talk" met the minimap).
+        else if (near && pass === 0 && y - 18 >= r.y + r.h) { near = false; w = nameW; }
         else y = r.y + r.h + (near ? 33 : 18) + 3;
       });
     }
@@ -7965,45 +7981,68 @@
       // Every spot just above or below a pill in the way is a candidate; the nearest one clear of
       // all pills, signs and the HUD wins. (Stepping one pill at a time, four tries, could end on
       // a third: "Chronicler" under the Scribe's "Tap to talk" beside the Kana School sign.)
-      const gh = y + 5 - (y - (near ? 33 : 18)); // group height, name pill bottom to top
-      const clear = function (yy) {
-        const tt = yy - (gh - 5);
-        if (tt < hud.view.y || yy + 5 > hud.view.y + hud.view.h) return false;
-        const over = function (o) { return x + w / 2 > o.x && x - w / 2 < o.x + o.w && yy + 5 > o.y && tt < o.y + o.h; };
-        return !hud.pills.some(over) && !hud.some(over);
-      };
-      if (!clear(y)) {
+      // A spot lower than where the name starts would sit on its NPC's head (the Jester's name over
+      // the Jester, pushed down by "Healer"), and one far above reads as nobody's: first the name
+      // where it starts, with its talk hint or without, then spots above, and only then any clear spot.
+      const y0 = y;
+      // mode 0: only where it starts; 1: there or above; 2: anywhere clear.
+      const fits = function (talkToo, mode) {
+        const gh = talkToo ? 38 : 23; // group height, name pill bottom (y+5) to top
+        const ww = talkToo ? w : nameW;
+        const clear = function (yy) {
+          const tt = yy - (gh - 5);
+          if (tt < hud.view.y || yy + 5 > hud.view.y + hud.view.h) return false;
+          const over = function (o) { return x + ww / 2 > o.x && x - ww / 2 < o.x + o.w && yy + 5 > o.y && tt < o.y + o.h; };
+          return !hud.pills.some(over) && !hud.some(over);
+        };
+        if (clear(y0)) return y0;
+        if (!mode) return null;
         const cands = [];
         hud.pills.forEach(function (o) {
-          if (x + w / 2 <= o.x || x - w / 2 >= o.x + o.w) return;
+          if (x + ww / 2 <= o.x || x - ww / 2 >= o.x + o.w) return;
           cands.push(o.y - 6);
           cands.push(o.y + o.h + gh - 5 + 2);
         });
-        const y0 = y;
         cands.sort(function (a, b2) { return Math.abs(a - y0) - Math.abs(b2 - y0); });
         for (let i = 0; i < cands.length; i += 1) {
-          if (clear(cands[i])) { y = cands[i]; break; }
+          if ((mode === 2 || cands[i] <= y0 + 2) && clear(cands[i])) return cands[i];
+        }
+        return null;
+      };
+      let at = null;
+      for (let mode = 0; mode < 3 && at === null; mode += 1) {
+        at = fits(near, mode);
+        if (at === null && near && mode < 2) {
+          at = fits(false, mode);
+          if (at !== null) { near = false; w = nameW; }
         }
       }
+      if (at !== null) y = at;
       hud.pills.push({ x: x - w / 2, y: top(), w: w, h: y + 5 - top() });
     }
     // A name the HUD or another pill pushed well away from its NPC ("Healer" under the minimap,
     // over the games hall's barrel) is drawn faint, so it reads as that NPC's and not the spot's.
     const far = Math.abs(y - (s.y - NPC_NAME_LIFT)) > 30;
     if (far) ctx.globalAlpha = 0.55;
+    // A pill is PILL_H tall from py-11 to py+4. Its text is centred on the box from the font's
+    // ink (Latin capitals and descenders, kana, hangul measured together), so every name sits at
+    // the same height in the middle: a fixed baseline at the box's foot left the glyphs touching it.
     function pill(text, py, color, font) {
       ctx.font = font;
       const pw = ctx.measureText(text).width + 10;
+      const m = pillInk(font);
+      const mid = py - 11 + PILL_H / 2;
       ctx.fillStyle = "rgba(8,8,12,0.66)";
-      ctx.fillRect(x - pw / 2, py - 10, pw, 13);
+      ctx.fillRect(x - pw / 2, py - 11, pw, PILL_H);
       ctx.fillStyle = color;
-      ctx.fillText(text, x, py);
+      ctx.fillText(text, x, mid + (m.a - m.d) / 2);
     }
     ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
     pill(name, y, "#f5e6c8", nameFont);
-    if (near) pill(talk, y - 15, "#6ee7c5", hintFont);
+    if (near) pill(talk, y - 17, "#6ee7c5", hintFont);
     ctx.globalAlpha = 1;
-    worldTags.push({ x: x - w / 2, y: y - (near ? 25 : 10), w: w, h: near ? 28 : 13 });
+    worldTags.push({ x: x - w / 2, y: y - (near ? 28 : 11), w: w, h: near ? 32 : PILL_H });
   }
 
   function drawWorldLabels() {
