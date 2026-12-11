@@ -1555,6 +1555,12 @@
     if (friends && !plain) root.appendChild(friends);
     const as = playAsRow(false);
     if (as) root.appendChild(as);
+    // The mini-game music, picked right here (language-hell.js makes the button; Settings has it too).
+    if (host && host.musicButton) {
+      const row = el("div", "hell-kg-music");
+      row.appendChild(host.musicButton());
+      root.appendChild(row);
+    }
     const box = el("div", "hell-kg-menu");
     // Kana or Kanji: the filter shows only the games that play that kind (a source has no kanji).
     if (src) opts.set = "kana";

@@ -6362,3 +6362,13 @@ html.hell-kana-page body {
 .hell-kana-games.is-en .hell-kg-drop {
   padding-bottom: 0;
 }
+
+/* Mini-game music picker under the games menu (the festival's sits in its button row). */
+.hell-kg-music {
+  display: flex;
+  justify-content: center;
+  margin: 2px 0 8px;
+}
+.hell-music-btn {
+  font-size: 0.9em;
+}

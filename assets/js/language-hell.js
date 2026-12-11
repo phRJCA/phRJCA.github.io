@@ -547,6 +547,7 @@
     musicKind = k;
     musicPick = null;
     syncAmbient();
+    refreshMusicButtons();
   }
 
   const MUSIC_CHOICES = ["default", "mix"].concat(MUSIC_TRACKS, ["off"]);
@@ -556,12 +557,46 @@
     return t("music" + v.charAt(0).toUpperCase() + v.slice(1));
   }
 
+  // The ♪ button in the mini games themselves (games menu, festival): the same choices as the
+  // Settings row, one click to the next. Default and Mix it up also name the track playing.
+  const musicButtons = [];
+  function musicButtonText() {
+    const v = musicChoice;
+    let s = musicChoiceLabel(v);
+    if ((v === "default" || v === "mix") && musicPick) s += " · " + musicChoiceLabel(musicPick);
+    return "♪ " + s;
+  }
+  function refreshMusicButtons() {
+    for (let i = musicButtons.length - 1; i >= 0; i -= 1) {
+      const b = musicButtons[i];
+      // a menu's button is dropped once its menu has been redrawn (it was on the page, and is gone)
+      if (b.isConnected) b.dataset.seen = "1";
+      else if (b.dataset.seen && b.dataset.keep !== "1") { musicButtons.splice(i, 1); continue; }
+      b.textContent = musicButtonText();
+      b.title = t("musicLabel") + ": " + musicChoiceLabel(musicChoice);
+      b.setAttribute("aria-label", b.title);
+    }
+  }
+  function musicButton(keep) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "quiz-btn hell-music-btn";
+    if (keep) b.dataset.keep = "1";
+    b.addEventListener("click", function () {
+      setMusicChoice(MUSIC_CHOICES[(MUSIC_CHOICES.indexOf(musicChoice) + 1) % MUSIC_CHOICES.length]);
+    });
+    musicButtons.push(b);
+    refreshMusicButtons();
+    return b;
+  }
+
   function setMusicChoice(v) {
     if (!(v === "default" || v === "mix" || v === "off" || MUSIC_TRACKS.indexOf(v) >= 0)) return;
     musicChoice = v;
     musicPick = null;
     try { localStorage.setItem(MUSIC_KEY, v); } catch (err) { /* ignore */ }
     if (musicKind) syncAmbient();
+    refreshMusicButtons();
   }
 
   function ambientZoneFor(dlvl) {
@@ -12953,6 +12988,7 @@
       t: t,
       lang: lang,
       music: setGameMusic, // the Games tab: "games" on show, null on leaving it
+      musicButton: musicButton, // the ♪ button under the games menu
       study: function () { return study; },
       hero: function () { return hero; },
       save: save,
@@ -13012,12 +13048,16 @@
         setGameMusic(null);
       }
     });
+    // The festival's ♪ music button sits in its button row, just before Back to town.
+    const fc = document.getElementById("btn-fest-close");
+    if (fc && fc.parentNode) fc.parentNode.insertBefore(musicButton(true), fc);
   }
   if (PARTY) {
     PARTY.init({
       t: t,
       lang: lang,
       music: setGameMusic, // the games hall plays the school's games module
+      musicButton: musicButton,
       hero: function () { return hero; },
       save: save,
       gloss: GLOSS,
