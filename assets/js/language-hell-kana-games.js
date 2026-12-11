@@ -50,6 +50,9 @@
   const LANES = 5;
   const TWIN_MS = 45000;
   const TWIN_PENALTY = 2000;
+  // A wrong answer the player picked (not one the bar ran out on) also costs half the answer's
+  // points, never below 0, so tapping at random doesn't pay.
+  const MISS_SHARE = 0.5;
   const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence"];
   // Kanji-only games (Kanji Math, Odd One Out, Sentence Fill): under the Kanji filter only, no kana mode.
   const KANJI_ONLY = ["math", "odd", "sentence"];
@@ -127,6 +130,8 @@
   const SENT_MS = 45000;
   const SENT_PTS = 19;
   const RAIN_KANJI_SLOW = 1.7;
+  // Kanji Rain: each word falls up to 1 s faster or slower than that, so they don't move in step.
+  const RAIN_KANJI_JITTER = 1000;
   // True or False, kanji: more time on the bar to read the word.
   const TRUTH_KANJI_EXTRA = 600;
   const RAIN_KANJI_PTS = 8;
@@ -213,7 +218,20 @@
   // The touch wording of a key hint where there is one ("kgPairsGo" -> "kgPairsGoTouch").
   function hint(key) { return t(touch() ? key + "Touch" : key); }
   function mult(streak) { return 1 + Math.min(MULT_MAX - 1, Math.floor(streak / MULT_EVERY)); }
+  function missPts(base) { return Math.round(base * MISS_SHARE); }
+  function loseMiss(g, base) {
+    g.score = Math.max(0, g.score - missPts(base));
+    if (!els || !els.score) return;
+    els.score.classList.remove("is-pen");
+    void els.score.offsetWidth;
+    els.score.classList.add("is-pen");
+  }
   function fallMs(streak) { return FALL_MS / (1 + 0.07 * Math.min(streak, 30)); }
+  // One drop's fall time: kana fall at fallMs, kanji words slower and each ±RAIN_KANJI_JITTER (r: 0..1).
+  function rainFallMs(streak, kanji, r) {
+    if (!kanji) return fallMs(streak);
+    return fallMs(streak) * RAIN_KANJI_SLOW + (2 * r - 1) * RAIN_KANJI_JITTER;
+  }
   function spawnMs(streak) { return SPAWN_MS / (1 + 0.08 * Math.min(streak, 30)); }
 
   // Typed romaji against one kana: "done" (a full answer), "part" (a prefix of one) or "".
@@ -2008,7 +2026,7 @@
     node.lang = ulang();
     node.style.left = ((lane + 0.5) * 100 / LANES) + "%";
     els.field.appendChild(node);
-    g.drops.push({ id: ++g.id, u: u, y: 0, speed: 1 / (fallMs(g.streak) * (g.kanji ? RAIN_KANJI_SLOW : 1)), node: node });
+    g.drops.push({ id: ++g.id, u: u, y: 0, speed: 1 / rainFallMs(g.streak, g.kanji, Math.random()), node: node });
     g.lastLane = lane;
     g.lastUnit = u;
     els.say.textContent = u;
@@ -2346,6 +2364,7 @@
       g.streak = 0;
       g.landed[q.u] = 1;
       g.endAt -= TWIN_PENALTY;
+      if (i >= 0) loseMiss(g, g.kanji ? TWIN_KANJI_PTS : TWIN_PTS);
       if (i >= 0) btns[i].classList.add("is-wrong");
       q.choices.forEach(function (c, j) {
         if (c === q.u) btns[j].classList.add("is-right");
@@ -3061,6 +3080,7 @@
       g.streak = 0;
       if (kana.UNITS[q.tail]) g.landed[q.tail] = 1;
       g.endAt -= TWIN_PENALTY;
+      if (i >= 0) loseMiss(g, CHAIN_PTS);
       if (i >= 0) btns[i].classList.add("is-wrong");
       q.choices.forEach(function (c, j) {
         if (c === q.right) btns[j].classList.add("is-right");
@@ -3239,6 +3259,7 @@
       g.streak = 0;
       g.landed[q.u] = 1;
       g.endAt -= TWIN_PENALTY;
+      if (side >= 0) loseMiss(g, SORT_PTS);
       els.card.classList.add("is-wrong");
       bin.classList.remove("is-show");
       void bin.offsetWidth;
@@ -3433,6 +3454,7 @@
       g.streak = 0;
       g.landed[q.u] = 1;
       g.endAt -= TWIN_PENALTY;
+      if (yes !== null) loseMiss(g, g.kanji ? TRUTH_KANJI_PTS : TRUTH_PTS);
       if (yes !== null) (yes ? els.yes : els.no).classList.add("is-wrong");
       right.classList.add("is-right");
       els.card.classList.add("is-wrong");
@@ -3652,6 +3674,7 @@
     if (i >= 0) {
       g.landed[g.card[i]] = 1;
       g.endAt -= TWIN_PENALTY;
+      loseMiss(g, BINGO_PTS);
       els.cells[i].classList.add("is-wrong");
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
@@ -3830,6 +3853,7 @@
     g.streak = 0;
     g.landed[g.target] = 1;
     g.endAt -= TWIN_PENALTY;
+    loseMiss(g, g.kanji ? POP_KANJI_PTS : POP_PTS);
     b.classList.remove("is-hit", "is-wrong");
     void b.offsetWidth;
     b.classList.add("is-wrong");
@@ -4026,6 +4050,7 @@
       g.streak = 0;
       g.landed[g.kanji ? q.w[0] : q.u] = 1;
       g.endAt -= TWIN_PENALTY;
+      if (i >= 0) loseMiss(g, g.kanji ? GAP_KANJI_PTS : GAP_PTS);
       if (i >= 0) btns[i].classList.add("is-wrong");
       q.choices.forEach(function (c, j) {
         if (c === q.u) btns[j].classList.add("is-right");
@@ -4226,6 +4251,7 @@
     g.streak = 0;
     g.landed[want] = 1;
     g.endAt -= TWIN_PENALTY;
+    loseMiss(g, SEARCH_PTS);
     const b = els.cells[i];
     b.classList.remove("is-wrong");
     void b.offsetWidth;
@@ -4387,6 +4413,7 @@
       g.streak = 0;
       if (g.kanji) g.landed[q.w[0]] = 1;
       g.endAt -= TWIN_PENALTY;
+      if (i >= 0) loseMiss(g, g.kanji ? FLASH_KANJI_PTS : FLASH_PTS);
       if (i >= 0) btns[i].classList.add("is-wrong");
       q.choices.forEach(function (c, j) { if (c === q.w) btns[j].classList.add("is-right"); });
       els.note.textContent = t("kgFlashWas", { w: q.w[0], r: g.kanji ? q.w[3] : kana.wordRomaji(q.w[0]), m: meaning(q.w) });
@@ -4514,15 +4541,17 @@
     const plain = q.ex.ja.replace(/\[[^\]]*\]/g, "");
     return {
       key: q.w[0], limit: sentMs(g.streak),
-      show: function (e, done) { drawSentence(e, q.ex.ja, q.w[0], done); },
+      show: function (e, done) { drawSentence(e, q.ex.ja, q.w[0], done, q.choices); },
       sub: tr, say: t("kgSentAsk", { s: plain.replace(q.w[0], "＿"), r: q.ex.reading || q.w[1], m: tr }),
       choices: q.choices, right: q.choices.indexOf(q.w[0]), credit: [q.w[0]],
       was: t("kgSentWas", { w: q.w[0], r: q.ex.reading || q.w[1], s: plain })
     };
   }
   // A sentence with furigana (word[reading]) as ruby; the answer's place shows ？ under its reading
-  // (or, done, the word lit).
-  function drawSentence(e, ja, word, done) {
+  // (or, done, the word lit). The place is as wide as the longest choice and its reading (furigana
+  // are half size), the same before and after, so its width says nothing about which is right and
+  // the reading sits over it without spilling.
+  function drawSentence(e, ja, word, done, choices) {
     e.innerHTML = "";
     const re = /([㐀-鿿豈-﫿々]+)\[([^\]]+)\]/g;
     let at = 0;
@@ -4536,7 +4565,10 @@
         gap = true;
         const pre = m[1].slice(0, m[1].length - word.length);
         if (pre) e.appendChild(document.createTextNode(pre));
-        r.appendChild(el("mark", done ? "hell-kg-tail" : "hell-kg-gap", done ? word : "？"));
+        const slot = el("mark", "hell-kg-sent-slot " + (done ? "hell-kg-tail" : "hell-kg-gap"), done ? word : "？");
+        const longest = Math.max.apply(null, (choices || [word]).map(function (c) { return Array.from(c).length; }));
+        slot.style.width = (Math.max(longest, Math.ceil(Array.from(m[2]).length / 2)) + 0.8) + "em";
+        r.appendChild(slot);
       } else r.appendChild(document.createTextNode(m[1]));
       r.appendChild(el("rt", "", m[2]));
       e.appendChild(r);
@@ -4607,6 +4639,7 @@
     } else {
       g.streak = 0;
       g.endAt -= TWIN_PENALTY;
+      if (i >= 0) loseMiss(g, g.kind === "math" ? MATH_PTS : g.kind === "odd" ? ODD_PTS : SENT_PTS);
       q.credit.forEach(function (w) { g.landed[w] = 1; });
       if (i >= 0) btns[i].classList.add("is-wrong");
       if (btns[q.right]) btns[q.right].classList.add("is-right");
@@ -5501,6 +5534,8 @@
     TWIN_KANJI_MIN: TWIN_KANJI_MIN,
     pairsPool: pairsPool,
     pairsDeal: pairsDeal,
+    rainFallMs: rainFallMs,
+    missPts: missPts,
     pairsPeekMs: pairsPeekMs,
     pairsShowMs: pairsShowMs,
     tilesPool: tilesPool,

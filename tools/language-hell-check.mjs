@@ -686,6 +686,13 @@ if (DATA_JA && DATA_JA.talks) {
     // Speed: faster (shorter fall and gap) as the streak grows, capped.
     check(GAMES.fallMs(10) < GAMES.fallMs(0) && GAMES.fallMs(30) === GAMES.fallMs(99), "kana rain: fall time should shrink with the streak and stop at 30");
     check(GAMES.spawnMs(10) < GAMES.spawnMs(0) && GAMES.fallMs(30) > 1500, "kana rain: spawn gap should shrink, and the fastest fall stay over 1.5 s");
+    // Kanji Rain: each word ±1 s around the kanji speed (kana keep one speed); never under 3 s.
+    {
+      const mid = GAMES.rainFallMs(0, true, 0.5);
+      check(GAMES.rainFallMs(0, false, 0) === GAMES.fallMs(0) && GAMES.rainFallMs(0, false, 1) === GAMES.fallMs(0), "kana rain: every drop should fall at one speed");
+      check(Math.abs(GAMES.rainFallMs(0, true, 0) - (mid - 1000)) < 1e-6 && Math.abs(GAMES.rainFallMs(0, true, 1) - (mid + 1000)) < 1e-6, "kanji rain: a word should fall up to 1 s faster or slower than the kanji speed");
+      check(GAMES.rainFallMs(99, true, 0) > 3000, "kanji rain: the fastest word should still take over 3 s");
+    }
     check(GAMES.mult(0) === 1 && GAMES.mult(5) === 2 && GAMES.mult(100) === 5, "kana rain: multiplier should be 1, then +1 every 5 in a streak, up to 5");
     // Review credit: only clean catches, and only for a good round.
     const g = { right: 12, caught: { "あ": 1, "い": 1, "う": 1 }, landed: { "い": 1 }, slipped: { "う": 1 } };

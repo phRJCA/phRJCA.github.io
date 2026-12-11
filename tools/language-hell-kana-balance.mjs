@@ -27,6 +27,8 @@ const G = window.LANGUAGE_HELL_KANA_GAMES;
 const T = Object.assign({}, G.TUNE, JSON.parse(process.env.OV || "{}"));
 if (process.env.KMS) { const [base, floor, step] = process.env.KMS.split(",").map(Number); G.twinKanjiMs = (s) => Math.max(floor, base - step * s); }
 if (process.env.FALL) G.fallMs = (s) => Number(process.env.FALL) / (1 + 0.07 * Math.min(s, 30));
+// A wrong pick costs half the answer's points in the game (not a timeout); 0 for an older game file.
+const miss = (p) => (G.missPts ? G.missPts(p) : 0);
 if (process.env.SPAWN) G.spawnMs = (s) => Number(process.env.SPAWN) / (1 + 0.08 * Math.min(s, 30));
 const TRIALS = Number(process.argv[2]) || 300;
 
@@ -79,7 +81,7 @@ function rain(b, ms) {
   while (t < ms && lives > 0) {
     nextSpawn -= dt;
     if (nextSpawn <= 0 && drops.length < T.MAX_ON) {
-      drops.push({ u: pick(b.known), y: 0, speed: 1 / (G.fallMs(streak) * (b.kmode ? T.RAIN_KANJI_SLOW : 1)) });
+      drops.push({ u: pick(b.known), y: 0, speed: 1 / (G.rainFallMs ? G.rainFallMs(streak, b.kmode, Math.random()) : G.fallMs(streak) * (b.kmode ? T.RAIN_KANJI_SLOW : 1)) });
       nextSpawn = G.spawnMs(streak) * (b.kmode ? T.RAIN_KANJI_SLOW : 1);
     }
     for (const d of drops.slice()) {
@@ -115,7 +117,7 @@ function twins(b, ms, kanji) {
       streak += 1; right += 1; score += pts * mult(streak); t += 260;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
-      streak = 0; end -= T.TWIN_PENALTY; t += 1100;
+      streak = 0; end -= T.TWIN_PENALTY; if (take <= limit) score = Math.max(0, score - miss(kanji ? T.TWIN_KANJI_PTS : T.TWIN_PTS)); t += 1100;
     }
   }
   return { score, right };
@@ -207,7 +209,7 @@ function chain(b, ms) {
       streak += 1; right += 1; score += T.CHAIN_PTS * mult(streak); t += 450;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
-      streak = 0; end -= T.TWIN_PENALTY; t += 1500;
+      streak = 0; end -= T.TWIN_PENALTY; if (take <= limit) score = Math.max(0, score - miss(T.CHAIN_PTS)); t += 1500;
     }
   }
   return { score, right };
@@ -225,7 +227,7 @@ function sort(b, ms) {
       streak += 1; right += 1; score += T.SORT_PTS * mult(streak); t += 200;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
-      streak = 0; end -= T.TWIN_PENALTY; t += 1200;
+      streak = 0; end -= T.TWIN_PENALTY; if (take <= limit) score = Math.max(0, score - miss(T.SORT_PTS)); t += 1200;
     }
   }
   return { score, right };
@@ -241,7 +243,7 @@ function truth(b, ms) {
       streak += 1; right += 1; score += (b.kmode ? T.TRUTH_KANJI_PTS : T.TRUTH_PTS) * mult(streak); t += 260;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
-      streak = 0; end -= T.TWIN_PENALTY; t += 1300;
+      streak = 0; end -= T.TWIN_PENALTY; if (take <= limit) score = Math.max(0, score - miss(b.kmode ? T.TRUTH_KANJI_PTS : T.TRUTH_PTS)); t += 1300;
     }
   }
   return { score, right };
@@ -267,7 +269,7 @@ function bingo(b, ms) {
       else t += fresh > 0 ? 600 : 220;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
-      streak = 0; if (take <= limit) end -= T.TWIN_PENALTY; t += 1200;
+      streak = 0; if (take <= limit) { end -= T.TWIN_PENALTY; score = Math.max(0, score - miss(T.BINGO_PTS)); } t += 1200;
     }
   }
   return { score, right };
@@ -296,7 +298,7 @@ function pop(b, ms) {
         if (hits % T.POP_SWITCH === 0) { holes = []; t += 350; nextAt = t + 400; }
       } else if (decoy) {
         holes = holes.filter((h) => h !== decoy);
-        streak = 0; end -= T.TWIN_PENALTY; busy = t + 500;
+        streak = 0; end -= T.TWIN_PENALTY; score = Math.max(0, score - miss(b.kmode ? T.POP_KANJI_PTS : T.POP_PTS)); busy = t + 500;
       }
     }
     t += dt;
@@ -315,7 +317,7 @@ function gap(b, ms) {
       streak += 1; right += 1; score += (b.kmode ? T.GAP_KANJI_PTS : T.GAP_PTS) * mult(streak); t += 550;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
-      streak = 0; end -= T.TWIN_PENALTY; t += 1600;
+      streak = 0; end -= T.TWIN_PENALTY; if (take <= limit) score = Math.max(0, score - miss(b.kmode ? T.GAP_KANJI_PTS : T.GAP_PTS)); t += 1600;
     }
   }
   return { score, right };
@@ -334,7 +336,7 @@ function search(b, ms, words) {
       for (let i = 1; i < len && ok; i += 1) { took += jit(b.step); if (Math.random() < b.searchErr) ok = false; }
       if (Math.random() < b.searchErr) ok = false;
       if (ok && took <= limit) { done = true; break; }
-      if (!ok) { streak = 0; end -= T.TWIN_PENALTY; took += 300; }
+      if (!ok) { streak = 0; end -= T.TWIN_PENALTY; score = Math.max(0, score - miss(T.SEARCH_PTS)); took += 300; }
     }
     t += Math.min(took, limit); if (t >= end) break;
     if (done) { streak += 1; right += 1; score += (T.SEARCH_PTS + T.SEARCH_PER * len) * mult(streak); t += 550; }
@@ -355,7 +357,7 @@ function flash(b, ms) {
       streak += 1; right += 1; score += (b.kmode ? T.FLASH_KANJI_PTS : T.FLASH_PTS) * mult(streak); t += 500;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
-      streak = 0; end -= T.TWIN_PENALTY; t += 1700;
+      streak = 0; end -= T.TWIN_PENALTY; if (take <= limit) score = Math.max(0, score - miss(b.kmode ? T.FLASH_KANJI_PTS : T.FLASH_PTS)); t += 1700;
     }
   }
   return { score, right };
@@ -375,7 +377,7 @@ function pickGame(b, ms, kind) {
       streak += 1; right += 1; score += pts * mult(streak); t += 450;
     } else {
       t += Math.min(take, limit); if (t >= end) break;
-      streak = 0; end -= T.TWIN_PENALTY; t += 1800;
+      streak = 0; end -= T.TWIN_PENALTY; if (take <= limit) score = Math.max(0, score - miss(pts)); t += 1800;
     }
   }
   return { score, right };

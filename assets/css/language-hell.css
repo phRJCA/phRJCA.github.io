@@ -4160,7 +4160,8 @@ html.hell-kana-page body {
   animation: hell-kg-shake 0.3s;
 }
 
-.hell-kg-time.is-pen {
+.hell-kg-time.is-pen,
+.hell-kg-score.is-pen {
   animation: hell-kg-pen 0.6s ease-out;
 }
 
@@ -4172,7 +4173,8 @@ html.hell-kana-page body {
 @media (prefers-reduced-motion: reduce) {
   .hell-kg-choice.is-right,
   .hell-kg-choice.is-wrong,
-  .hell-kg-time.is-pen {
+  .hell-kg-time.is-pen,
+  .hell-kg-score.is-pen {
     animation-duration: 0.01s;
   }
 }
@@ -6536,4 +6538,15 @@ html.hell-kana-page body {
 /* The ♪ button is a plain quiz button: the same size as Room, Stop and Back to town beside it. */
 .hell-music-btn {
   white-space: nowrap;
+}
+
+/* Sentence Fill: the answer's place keeps one width before and after (set inline). */
+.hell-kg-sent-slot {
+  display: inline-block;
+  box-sizing: border-box;
+  margin: 0 0.15em;
+  text-align: center;
+}
+.hell-kg-pick-sentence ruby:has(.hell-kg-sent-slot) rt {
+  ruby-align: center;
 }
