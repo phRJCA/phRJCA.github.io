@@ -126,6 +126,8 @@
   let level = null;
   let monsters = [];
   let mode = "title";
+  // Mini games opened from the title card (no town, no dungeon, no saving): see openMiniGames.
+  let gamesOnly = false;
   let deathLoss = 0;
   // This trip into the cathedral: reset when leaving town.
   let run = newRun();
@@ -1971,7 +1973,9 @@
   }
 
   function save() {
-    if (!hero) return;
+    // Mini games from the title card play with a copy of the saved hero (or a new visitor's
+    // stand-in): nothing they do reaches the save.
+    if (!hero || gamesOnly) return;
     try {
       localStorage.setItem(SAVE, JSON.stringify({
         name: hero.name,
@@ -2202,7 +2206,8 @@
       });
       syncSheets();
     }
-    if (mode === "title" || mode === "create" || mode === "dead" || mode === "won" || mode === "summary" || mode === "tutor") els.hud.hidden = true;
+    // Mini games from the title card: no town under them, so no HUD either.
+    if (gamesOnly || mode === "title" || mode === "create" || mode === "dead" || mode === "won" || mode === "summary" || mode === "tutor") els.hud.hidden = true;
     else els.hud.hidden = false;
     hideTip();
   }
@@ -4658,6 +4663,45 @@
     showOverlay("party");
     sfx.talkOpen();
     PARTY.open();
+  }
+
+  // Mini games from the title card (or a ?games= link): the kana school's games when learning
+  // Japanese, the Jester's games hall when learning English, with no town or dungeon loaded. A saved
+  // hero lends a copy of its progress (which kana count as learned, its best scores); a new visitor
+  // plays as a stand-in hero. Either way nothing is saved, and Back returns to the title card.
+  // game: a game to have picked (the link's &game=).
+  function openMiniGames(game) {
+    if (gamesOnly || mode !== "title") return;
+    unlockAudio();
+    gamesOnly = true;
+    hero = loadSave() || newHero(isJa() ? JA_HERO : "Hero");
+    pendingTalk = null;
+    showMap = false;
+    mode = "kana";
+    if (isJa() && KANA) {
+      showOverlay("kana");
+      KANA.open({ games: true, game: game });
+    } else if (PARTY) {
+      showOverlay("party");
+      PARTY.open();
+      // Back to the title card, not "Close" (the hall's own word when the town is under it).
+      const pc = document.getElementById("btn-party-close");
+      if (pc) pc.textContent = t("back");
+    } else closeMiniGames();
+  }
+  function closeMiniGames() {
+    // A room joined from the mini games is left with them: the title card shows no room.
+    const MPm = window.LANGUAGE_HELL_KANA_MP;
+    if (MPm && MPm.state && MPm.state() !== "off" && MPm.leave) MPm.leave();
+    gamesOnly = false;
+    hero = null;
+    mode = "title";
+    showOverlay("title");
+    applyLabels();
+    const b = document.getElementById("btn-games");
+    if (b) {
+      try { b.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+    }
   }
 
   // The festival grounds also use "kana" mode: the town waits and its keys stay off.
@@ -10875,7 +10919,7 @@
 
   function refreshHud() {
     if (!hero) return;
-    els.hud.hidden = mode !== "play" && mode !== "pause" && mode !== "talk" && !sheetsOpen();
+    els.hud.hidden = gamesOnly || (mode !== "play" && mode !== "pause" && mode !== "talk" && !sheetsOpen());
     if (leftPanel === "char") fillCharSheet();
     els.place.textContent = hero.dlvl === 0 ? t("town") : t("floor", { n: hero.dlvl, theme: themeName(hero.dlvl) });
     const need = xpNeed(hero.level);
@@ -11086,7 +11130,7 @@
       els.restart.title = t("restartTip");
     }
     speakIndicator();
-    document.getElementById("btn-continue").textContent = t("continue");
+    document.getElementById("title-continue-label").textContent = t("continue");
     document.getElementById("btn-new").textContent = t("newHero");
     document.getElementById("btn-create").textContent = t("enterTown");
     document.getElementById("btn-create-back").textContent = t("back");
@@ -11155,16 +11199,25 @@
     if (touch) touch.textContent = t("touchNote");
     const nameHint = document.getElementById("name-hint");
     if (nameHint) nameHint.textContent = t("nameHint");
-    // Say which saved hero Continue will load.
+    // Continue says, on its second line, which saved hero it loads.
     const saveInfo = document.getElementById("title-save");
     if (saveInfo) {
       const sv = loadSave();
       saveInfo.hidden = !sv;
       if (sv) {
         const place = sv.dlvl > 0 ? t("floor", { n: sv.dlvl, theme: themeName(sv.dlvl) }) : t("town");
-        saveInfo.textContent = t("saveInfo", { name: sv.name, n: sv.level, place: place });
+        saveInfo.textContent = t("saveLine", { name: sv.name, n: sv.level, place: place });
       }
     }
+    // Mini games: what they are depends on what is learned (kana school games, or the English hall's).
+    const gName = document.getElementById("title-games-name");
+    const gSub = document.getElementById("title-games-sub");
+    if (gName) gName.textContent = t("miniGames");
+    if (gSub) gSub.textContent = t(isJa() ? "miniGamesSubJa" : "miniGamesSubEn");
+    const howSum = document.getElementById("title-how-sum");
+    if (howSum) howSum.textContent = t("howToPlay");
+    const tools = document.getElementById("title-tools");
+    if (tools) tools.setAttribute("aria-label", t("screenTools"));
     fillSettings();
     els.tutor.querySelector("h2").textContent = t("chroniclerName");
     els.tutor.querySelector(".hell-card-lead").textContent = t(tutorStep === 2 ? "tutorStep2" : "tutorStep1");
@@ -12746,6 +12799,7 @@
   });
   document.getElementById("btn-tutor").addEventListener("click", endTutorial);
   document.getElementById("btn-summary").addEventListener("click", closeSummary);
+  document.getElementById("btn-games").addEventListener("click", function () { openMiniGames(""); });
   const touchNote = document.getElementById("touch-note");
   if (touchNote && window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches) touchNote.hidden = false;
   document.getElementById("btn-town").addEventListener("click", function () {
@@ -12792,6 +12846,10 @@
         label: function (text) { return heardLabel(text); }
       },
       onClose: function () {
+        if (gamesOnly) {
+          closeMiniGames();
+          return;
+        }
         mode = "play";
         showOverlay(null);
         refreshHud();
@@ -12825,6 +12883,10 @@
       muted: function () { return muted; },
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       onClose: function () {
+        if (gamesOnly) {
+          closeMiniGames();
+          return;
+        }
         mode = "play";
         showOverlay(null);
         refreshHud();
@@ -12836,6 +12898,9 @@
   document.getElementById("btn-continue").hidden = !saved;
   // With a saved hero, Continue is the one filled button; New hero steps back to a plain one.
   document.getElementById("btn-new").classList.toggle("primary", !saved);
+  // How to play starts open for a new player and folded for one coming back.
+  const howFold = document.getElementById("title-how-fold");
+  if (howFold) howFold.open = !saved;
   const params = new URLSearchParams(window.location.search);
   const qLvl = Number(params.get("dlvl") || 0);
   const qSeed = params.get("seed");
@@ -12852,6 +12917,13 @@
   if (params.get("kana") === "1" && saved && KANA && KANA.active && KANA.active()) {
     document.getElementById("btn-continue").click();
     if (hero && mode === "play") openKanaSchool();
+  }
+  // ?games=1 (or ?games=ja / ?games=en, which also pick what is learned): straight into the mini
+  // games, no hero needed; &game=flash (or kanji-flash, math...) has that game picked.
+  const qGames = params.get("games");
+  if (qGames) {
+    if (qGames === "ja" || qGames === "en") setStudy(qGames);
+    openMiniGames(params.get("game") || "");
   }
   // ?debug=1 exposes state for console play-testing (single-player, nothing to protect).
   if (params.get("debug") === "1") {

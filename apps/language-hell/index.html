@@ -94,24 +94,34 @@ permalink: /apps/language-hell/
         <input class="hell-type-in" id="hell-type-in" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Type the line" tabindex="-1">
 
         <div class="hell-overlay" id="overlay-title">
-          <div class="hell-card">
+          <div class="hell-card hell-title-card">
             <h2 data-i18n="navLanguageHell">Language Hell</h2>
             <p class="hell-card-lead" data-i18n="hellLead">Type English to fight your way through a cursed cathedral.</p>
             <p class="hell-card-lead" id="title-lead-ja" hidden></p>
             <div class="hell-study" id="title-study" role="group"></div>
-            <div class="hell-how" id="title-how"></div>
-            <p class="hell-how hell-touch-note" id="touch-note" hidden></p>
-            <div class="quiz-actions">
-              <button type="button" class="quiz-btn primary" id="btn-continue" hidden>Continue</button>
-              <button type="button" class="quiz-btn primary" id="btn-new">New hero</button>
-              <button type="button" class="quiz-btn hell-title-full" id="btn-title-fill" data-hell-fill data-hell-label aria-pressed="false">Fill tab</button>
-              <button type="button" class="quiz-btn hell-title-full" id="btn-title-fs" data-hell-fs data-hell-label aria-pressed="false">Full screen</button>
+            <div class="hell-title-main">
+              <button type="button" class="quiz-btn primary hell-title-go" id="btn-continue" hidden><span class="hell-title-go-main" id="title-continue-label">Continue</span><span class="hell-title-go-sub" id="title-save" hidden></span></button>
+              <button type="button" class="quiz-btn primary hell-title-go" id="btn-new">New hero</button>
             </div>
-            <p class="hell-save-info" id="title-save" hidden></p>
+            <button type="button" class="hell-title-games" id="btn-games">
+              <span class="hell-title-games-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="3" width="18" height="18" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.6" fill="currentColor"/></svg></span>
+              <span class="hell-title-games-text"><span class="hell-title-games-name" id="title-games-name">Mini games</span><span class="hell-title-games-sub" id="title-games-sub"></span></span>
+              <span class="hell-title-games-go" aria-hidden="true">›</span>
+            </button>
+            <details class="hell-settings-fold hell-how-fold" id="title-how-fold">
+              <summary class="hell-settings-sum" id="title-how-sum">How to play</summary>
+              <div class="hell-how" id="title-how"></div>
+              <p class="hell-how hell-touch-note" id="touch-note" hidden></p>
+            </details>
             <details class="hell-settings-fold">
               <summary class="hell-settings-sum">Settings</summary>
               <div class="hell-settings"></div>
             </details>
+            <!-- Fill tab / Full screen: small icon buttons in the card's corner (last in the tab order). -->
+            <div class="hell-title-tools" id="title-tools" role="group">
+              <button type="button" class="hell-title-icon" id="btn-title-fill" data-hell-fill aria-pressed="false" aria-label="Fill tab"></button>
+              <button type="button" class="hell-title-icon" id="btn-title-fs" data-hell-fs aria-pressed="false" aria-label="Full screen"></button>
+            </div>
           </div>
         </div>
 

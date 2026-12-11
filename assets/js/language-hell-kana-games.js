@@ -5316,6 +5316,24 @@
     render();
     if (!game) setTimeout(focusFirst, 0);
   }
+  // Mini games from the title card (often a new player who has learned nothing): every kana, and All
+  // sets of kanji, when what is learned is too little to play. id picks a game, as a shared link
+  // asks ("flash", or "kanji-flash" for its kanji kind; the kanji-only games need no prefix).
+  function freshDefaults(id) {
+    if (src) return;
+    if (pool("", false).length < MIN_POOL) opts.all = true;
+    if (kanjiPool(false).length < TWIN_KANJI_MIN) opts.kSets = kanjiSetList().map(function (w, i) { return i; });
+    if (typeof id !== "string" || !id) return;
+    const kj = id.indexOf("kanji-") === 0;
+    const g = kj ? id.slice(6) : id;
+    if ((kj || KANJI_ONLY.indexOf(g) >= 0) && KANJI_GAMES.indexOf(g) >= 0) {
+      opts.set = "kanji";
+      opts.game = g;
+    } else if (!kj && GAMES.indexOf(g) >= 0) {
+      opts.set = "kana";
+      opts.game = g;
+    }
+  }
   // Leaving the tab or closing the school: a round in play just stops.
   function stop() {
     if (game) {
@@ -5376,6 +5394,7 @@
       if (had && root) root.innerHTML = "";
     },
     escape: escape,
+    freshDefaults: freshDefaults,
     playing: function () { return !!game; },
     partyOn: function () { return !!party; },
     // For the node check.

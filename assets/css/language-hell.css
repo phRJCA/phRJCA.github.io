@@ -62,7 +62,7 @@ html.hell-kana-page body {
 }
 
 .hell-full-btn[hidden],
-.hell-title-full[hidden],
+.hell-title-icon[hidden],
 .hell-kana-full[hidden] {
   display: none;
 }
@@ -75,10 +75,224 @@ html.hell-kana-page body {
   }
 }
 
-.hell-title-full {
-  display: inline-flex;
+/* Title card: one clear way in (Continue with the saved hero under it, or New hero), Mini games
+   as its own warm row, How to play and Settings folded below, and Fill tab / Full screen as small
+   icons in the corner. */
+.hell-card.hell-title-card {
+  position: relative;
+  width: min(27rem, 100%);
+}
+
+.hell-card.hell-title-card h2 {
+  padding-right: 4.6rem;
+}
+
+.hell-title-tools {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: flex;
+  gap: 0.3rem;
+}
+
+.hell-title-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.hell-title-icon:hover {
+  color: var(--text, #e7e5e4);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.hell-title-icon[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(110, 231, 197, 0.1);
+}
+
+.hell-title-card .hell-study {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
+  margin: 0.9rem 0 0;
+}
+
+.hell-title-card .hell-study[hidden] {
+  display: none;
+}
+
+.hell-title-card .hell-study .quiz-btn {
+  width: 100%;
+  justify-content: center;
+  padding-inline: 0.5rem;
+}
+
+.hell-title-main {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.hell-title-go {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  width: 100%;
+  min-height: 2.75rem;
+}
+
+.hell-title-go[hidden],
+.hell-title-go-sub[hidden] {
+  display: none;
+}
+
+.hell-title-go.primary {
+  min-height: 3.1rem;
+}
+
+.hell-title-go-main {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.hell-title-go-sub {
+  font-size: 0.75rem;
+  font-weight: 500;
+  opacity: 0.78;
+}
+
+.hell-title-games {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0.75rem 0 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(212, 160, 23, 0.45);
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(212, 160, 23, 0.16), rgba(212, 160, 23, 0.04));
+  color: var(--text, #e7e5e4);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.hell-title-games:hover {
+  border-color: rgba(253, 230, 138, 0.8);
+  background: linear-gradient(135deg, rgba(212, 160, 23, 0.24), rgba(212, 160, 23, 0.08));
+}
+
+.hell-title-games-ico {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  background: rgba(212, 160, 23, 0.18);
+  color: #fde68a;
+}
+
+.hell-title-games-text {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.hell-title-games-name {
+  color: #fde68a;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.hell-title-games-sub {
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.hell-title-games-go {
+  color: #fde68a;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.hell-how-fold .hell-steps {
+  margin-bottom: 0.4rem;
+}
+
+.hell-how-fold + .hell-settings-fold {
+  margin-top: 0;
+}
+
+/* A narrow phone: the Learn label above its two choices, and everything a little tighter so
+   Continue, New hero and Mini games fit on the first screen. */
+@media (max-width: 400px) {
+  .hell-card.hell-title-card {
+    padding: 1rem 0.95rem 0.85rem;
+  }
+
+  .hell-card.hell-title-card h2 {
+    padding-right: 4.2rem;
+    font-size: 1.12rem;
+    line-height: 2rem;
+  }
+
+  .hell-title-tools {
+    top: 0.95rem;
+    right: 0.9rem;
+  }
+
+  .hell-title-icon {
+    width: 1.85rem;
+    height: 1.85rem;
+  }
+
+  .hell-title-card .hell-study {
+    grid-template-columns: 1fr 1fr;
+    margin-top: 0.6rem;
+  }
+
+  .hell-title-card .hell-study-label {
+    grid-column: 1 / -1;
+  }
+
+  .hell-title-card .hell-study .quiz-btn {
+    padding-inline: 0.3rem;
+    font-size: 0.8rem;
+  }
+
+  .hell-title-main {
+    margin-top: 0.8rem;
+  }
+
+  .hell-title-games {
+    gap: 0.6rem;
+    margin-top: 0.6rem;
+    padding: 0.55rem 0.65rem;
+  }
+
+  .hell-title-games-ico {
+    width: 2.1rem;
+    height: 2.1rem;
+  }
+
+  .hell-title-games-sub {
+    font-size: 0.74rem;
+  }
 }
 
 /* Bigger windowed game on desktop and laptop screens: a wider page and a taller stage
@@ -1893,12 +2107,6 @@ html.hell-kana-page body {
   color: #fbbf24;
 }
 
-.hell-save-info {
-  margin: 0.5rem 0 0;
-  font-size: 0.78rem;
-  color: var(--text-muted, #a8a29e);
-}
-
 .hell-setting-row {
   flex: 1 1 100%;
   display: flex;
@@ -2315,6 +2523,18 @@ html.hell-kana-page body {
 
 /* Full screen: the school fills the window (fixed over the page; the browser's full screen
    too where it allows it). The sheet loses its card edges and takes the whole height. */
+/* Mini games from the title card: the school shows only its games (no lesson tabs, progress,
+   goal ring, test offer or Review button). */
+#overlay-kana.is-games-only .hell-kana-tabs,
+#overlay-kana.is-games-only .hell-kana-count,
+#overlay-kana.is-games-only .hell-kana-bar,
+#overlay-kana.is-games-only .hell-kana-goal,
+#overlay-kana.is-games-only .hell-kana-test,
+#overlay-kana.is-games-only .hell-kana-listen,
+#overlay-kana.is-games-only #btn-kana-review {
+  display: none;
+}
+
 .hell-kana-fullbtns {
   display: flex;
   flex: none;

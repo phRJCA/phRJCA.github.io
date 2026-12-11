@@ -2087,7 +2087,7 @@
     if (!els || !isOpen()) return;
     updateMic();
     const p = progress();
-    els.title.textContent = t("kanaTitle");
+    els.title.textContent = t(gamesOnly ? "miniGames" : "kanaTitle");
     renderFull();
     if (els.tabs[0]) els.tabs[0].parentNode.setAttribute("aria-label", t("kanaTitle"));
     els.count.textContent = t("kanaCount", { n: p.learned, m: p.total });
@@ -2140,7 +2140,7 @@
       els.listen.hidden = p.learned === 0 || testing;
       els.listen.setAttribute("aria-pressed", drill && drill.listen ? "true" : "false");
     }
-    els.close.textContent = t("close");
+    els.close.textContent = t(gamesOnly ? "back" : "close");
     // A kanji word's reading may be typed in hiragana too: the box says so.
     const inKey = kanaReadingOk() ? "kanaInputKanji" : "kanaInput";
     els.input.placeholder = t(inKey);
@@ -2691,9 +2691,14 @@
     return !!(els && !els.root.hidden);
   }
 
-  function open() {
+  // Mini games from the title card: only the Games tab (no lessons, tabs or progress line), and
+  // Back returns to the title. o.game: a game to have picked in the menu (a shared link).
+  let gamesOnly = false;
+  function open(o) {
     if (!els) return;
     data();
+    gamesOnly = !!(o && o.games);
+    els.root.classList.toggle("is-games-only", gamesOnly);
     // Small screens (a phone, a short landscape window): the school fills the window, unless the
     // player turned that off before. Only the window: the browser's full screen needs a tap.
     if (fullWanted()) els.root.classList.add("is-full");
@@ -2707,6 +2712,16 @@
     const fresh = !ALL.some(function (u) { const s = peek(u); return s && s.s; });
     drill = { row: Math.max(0, f), review: f < 0 || first, words: false, cur: null, banner: first ? t("kanaReviewFirst", { n: due }) : fresh ? t("kanaWelcome") : "", state: "ask" };
     view = f < 0 || first ? "review" : ROWS[f].script;
+    if (gamesOnly) {
+      // No lesson banner over the games, and a new player's pool: every kana, All sets of kanji.
+      drill.banner = "";
+      view = "games";
+      if (games() && games().freshDefaults) games().freshDefaults(o.game);
+      // No drill card either: a new kana's first card would play its sound and take focus.
+      render();
+      if (games()) games().show();
+      return;
+    }
     newPrompt();
     render();
     focusInput();
@@ -2761,6 +2776,8 @@
   }
   function close() {
     exitFull();
+    gamesOnly = false;
+    els.root.classList.remove("is-games-only");
     clearTimeout(busy);
     if (games()) games().stop();
     stopExample();
