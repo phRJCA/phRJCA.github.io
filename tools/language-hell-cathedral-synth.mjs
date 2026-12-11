@@ -8,6 +8,9 @@
 // Shipped: e (Hollow Nave) is ambience/cathedral.mp3 (picked by the user over
 // the old static-heavy bed); a-d and f-i were the other audition candidates.
 // To rebuild it: render e and copy cathedral-e.mp3 over ambience/cathedral.mp3.
+// e is an intro played once (a far door shutting, the room coming up), then a body
+// that loops (introLoop); the run prints its loop samples, which go in BED_LOOP in
+// assets/js/language-hell.js.
 //
 //   node tools/language-hell-cathedral-synth.mjs [outDir] [a|b|c|d ...]
 import fs from "node:fs";
@@ -16,7 +19,7 @@ import os from "node:os";
 import { execFileSync } from "node:child_process";
 import {
   SR, TAU, makeRng, mtof, Mix, attackRamp, fadeTail, pluck, bowed, pad, bell, wind, drum, noiseBed, mel,
-  writeWavFloat, measure,
+  writeWavFloat, measure, introLoop, bedInto,
 } from "./language-hell-town-synth.mjs";
 
 const TARGET_LUFS = -28.7;
@@ -408,13 +411,17 @@ function groan(m, dur, r) {
 }
 
 // ---------- E: Hollow Nave (the current bed's sounds, on near-silence) ----------
-function pieceE() {
+function pieceE(intro = false) {
   const r = makeRng(5505);
-  const loop = 90;
-  const mix = new Mix(loop, 14);
+  const loop = 90, rev = { room: 0.95, damp: 0.3, wet: 0.9 };
+  const mix = new Mix(intro ? 4 : loop, 14);
   // the faintest room tone, far below the old static
-  const [rL, rR] = noiseBed(mix.loopN, r, { lp: 0.004, cycles: 2, depth: 0.4 });
-  mix.addLoopBed(rL, rR, 0.012, 0.1);
+  bedInto(mix, intro, Math.round(loop * SR), r, { lp: 0.004, cycles: 2, depth: 0.4 }, 0.012, 0.1, 1.5);
+  if (intro) { // a far door shutting behind you, the room coming up, then the first drips
+    mix.add(doorThud(r), 0.15, 0.12, -0.2, 0.9);
+    mix.add(dripFall(r, { f: 1500 }), 2.6, 0.05, -0.4, 0.7);
+    return { mix, rev };
+  }
   // pitch-falling drips: a slow leak and strays
   for (let t = 2; t < loop; t += 5 + r() * 4) mix.add(dripFall(r, { f: 1500 * (0.95 + r() * 0.1) }), t, 0.06, -0.4, 0.7);
   for (let t = 4; t < loop; t += 6 + r() * 9) mix.add(dripFall(r), t, 0.04, r() * 1.6 - 0.8, 0.8);
@@ -428,7 +435,7 @@ function pieceE() {
   mix.add(wind(mtof(45), 6, { breath: 0.1, harm: [1, 0.2, 0.05], attack: 3, release: 3, vibDepth: 0.001, rng: r }), 55, 0.025, 0.2, 0.7);
   // rare ping
   mix.add(bell(mtof(86), { decay: 2.5, index: 0.8, ratio: 2.76, len: 5 }), 38, 0.02, 0.5, 1);
-  return mix.render({ room: 0.95, damp: 0.3, wet: 0.9 });
+  return { mix, rev, loopAt: 19 }; // the loop wraps while the low pipe is sounding
 }
 
 // ---------- F: Night Office (distant monks' chant) ----------
@@ -541,7 +548,10 @@ fs.mkdirSync(outDir, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lh-cathedral-"));
 for (const k of which) {
   const t0 = Date.now();
-  const [L, R] = PIECES[k]();
+  const res = PIECES[k]();
+  let L, R, lp = null;
+  if (Array.isArray(res)) [L, R] = res;
+  else { lp = introLoop(PIECES[k]); ({ L, R } = lp); }
   let pk = 0;
   for (let i = 0; i < L.length; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
   for (let i = 0; i < L.length; i++) { L[i] *= 0.5 / pk; R[i] *= 0.5 / pk; }
@@ -561,5 +571,6 @@ for (const k of which) {
     after = measure(mp3);
   }
   console.log(`cathedral-${k}: ${(L.length / SR).toFixed(1)} s, ${after.I} LUFS, peak ${after.peak} dBFS, ${(Date.now() - t0) / 1000}s`);
+  if (lp) console.log(`   intro ${(lp.intro / SR).toFixed(2)} s, loop samples ${lp.loopStart}-${lp.loopEnd} (${(lp.loopStart / SR).toFixed(2)}-${(lp.loopEnd / SR).toFixed(2)} s), music before both loop ends differs by ${(lp.same * 0.5 / pk).toExponential(1)}`);
 }
 fs.rmSync(tmp, { recursive: true, force: true });

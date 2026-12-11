@@ -7,6 +7,9 @@
 // Shipped: a (Village Morning) is ambience/town.mp3 for English study, d (Paper
 // Garden) is ambience/town-ja.mp3 for Japanese; b (tavern) and c (dusk) were the
 // other audition candidates. The render is deterministic (seeded).
+// a and d are an intro played once, then a body that loops (introLoop): the run
+// prints each loop's samples, which go in BED_LOOP in assets/js/language-hell.js.
+// To rebuild: render a d, copy town-a.mp3 over town.mp3 and town-d.mp3 over town-ja.mp3.
 //
 //   node tools/language-hell-town-synth.mjs [outDir] [a|b|c|d ...]
 import fs from "node:fs";
@@ -66,6 +69,47 @@ class Mix {
     }
     return [L, R];
   }
+  // folded (circular) and linear (one pass, tail kept) renders from one reverb run
+  renderBoth({ room = 0.84, damp = 0.25, wet = 0.6 } = {}) {
+    const [rL, rR] = freeverb(this.wL, this.wR, room, damp);
+    const fL = new Float32Array(this.loopN), fR = new Float32Array(this.loopN);
+    const lL = new Float32Array(this.n), lR = new Float32Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      const vL = this.dL[i] + rL[i] * wet, vR = this.dR[i] + rR[i] * wet;
+      lL[i] = vL; lR[i] = vR;
+      fL[i % this.loopN] += vL; fR[i % this.loopN] += vR;
+    }
+    return { fold: [fL, fR], linear: [lL, lR] };
+  }
+}
+
+// Intro + loop body. fn(false) is the piece ({ mix, rev, loopAt }, rendered circularly), fn(true)
+// its intro, played once. The file is the intro, one pass of the piece, then the piece's first
+// loopAt seconds again (folded, so its ringing tail is in them); the loop is
+// [intro + loopAt, intro + piece + loopAt): it wraps mid-phrase, and the music before both of its
+// ends is the same, so the wrap just carries on. loopAt must outlast both tails.
+function introLoop(fn) {
+  const b = fn(false), body = b.mix.renderBoth(b.rev);
+  const ir = fn(true), I = ir.mix.renderBoth(ir.rev).linear;
+  const Li = ir.mix.loopN, T = b.mix.loopN, Rn = Math.round(b.loopAt * SR);
+  if (b.mix.n - T > Rn || ir.mix.n - Li > Rn) throw new Error("loopAt must outlast the reverb tails");
+  const N = Li + T + Rn, L = new Float32Array(N), R = new Float32Array(N);
+  for (let i = 0; i < I[0].length; i++) { L[i] += I[0][i]; R[i] += I[1][i]; }
+  for (let x = 0; x < T; x++) { L[Li + x] += body.linear[0][x]; R[Li + x] += body.linear[1][x]; }
+  for (let x = 0; x < Rn; x++) { L[Li + T + x] += body.fold[0][x]; R[Li + T + x] += body.fold[1][x]; }
+  const loopStart = Li + Rn, loopEnd = N;
+  let same = 0; // the 2 s before each end of the loop must be the same music
+  for (let x = 1; x <= 2 * SR; x++) same = Math.max(same, Math.abs(L[loopStart - x] - L[loopEnd - x]), Math.abs(R[loopStart - x] - R[loopEnd - x]));
+  return { L, R, loopStart, loopEnd, same, intro: Li };
+}
+// A seamless noise bed n samples long. In an intro it is the bed's last mix.loopN samples, faded in,
+// so it runs straight on into the piece's bed.
+function bedInto(mix, intro, n, r, o, gain, send, fade = 2.5) {
+  const [L, R] = noiseBed(n, r, o);
+  if (!intro) return mix.addLoopBed(L, R, gain, send);
+  const k = mix.loopN, a = L.slice(n - k), b = R.slice(n - k);
+  for (let i = 0; i < k; i++) { const e = Math.min(1, i / (fade * SR)); a[i] *= e; b[i] *= e; }
+  mix.addLoopBed(a, b, gain, send);
 }
 
 function freeverb(inL, inR, room, damp) {
@@ -382,15 +426,32 @@ const PHRYGIAN = [0, 1, 3, 5, 7, 8, 10];
 const YO = [0, 2, 5, 7, 9];
 
 // ---------- A: calm medieval village ----------
-function pieceA() {
+function pieceA(intro = false) {
   const r = makeRng(1101);
   const beat = 60 / 76, bar = beat * 4, bars = 32;
-  const mix = new Mix(bar * bars);
   const prog = [
     [50, 57, 62, 65], [48, 55, 60, 64], [43, 55, 59, 62], [50, 57, 62, 65],
     [41, 53, 57, 60], [48, 55, 60, 64], [45, 52, 57, 60], [50, 57, 62, 65],
   ];
   const arp = [0, 1, 2, 3, 2, 1, 2, 3];
+  const rev = { room: 0.8, damp: 0.35, wet: 0.5 };
+  const bed = (mix) => bedInto(mix, intro, Math.round(bar * bars * SR), makeRng(1102), { lp: 0.05, cycles: 2, depth: 0.5 }, 0.006, 0.2);
+  if (intro) { // two bars of lute on D minor and A minor, the drone coming in, a bird, and the recorder's pickup
+    const mix = new Mix(bar * 2);
+    [prog[0], prog[6]].forEach((ch, b) => {
+      for (let e = 0; e < 8; e++) {
+        const vel = (e === 0 ? 1 : e === 4 ? 0.8 : 0.55) * (0.85 + r() * 0.2) * (b === 0 && e < 4 ? 0.75 : 1);
+        mix.add(pluck(mtof(ch[arp[e]]), { decay: 1.3, bright: 0.45, pos: 0.17, click: 0.15, rng: r }), b * bar + e * beat / 2, 0.16 * vel, -0.25 + (e % 2) * 0.12, 0.25);
+      }
+    });
+    mix.add(pad([38, 45], bar * 2 + 1, { attack: 2.5, release: 2.5, harmonics: 5, rng: r }), 0, 0.06, 0, 0.5);
+    mix.add(chirp(r), bar * 0.8, 0.016, 0.5, 0.5);
+    for (const n of mel("5,:.5 7,:.5", DORIAN, 74, beat).notes) mix.add(
+      wind(mtof(n.m), n.dur * 0.92, { breath: 0.05, harm: [1, 0.12, 0.05, 0.02], vibDepth: 0.004, rng: r }), 2 * bar - beat + n.t, 0.085, 0.2, 0.4);
+    bed(mix);
+    return { mix, rev };
+  }
+  const mix = new Mix(bar * bars);
   for (let b = 0; b < bars; b++) {
     const ch = prog[Math.floor(b / 2) % 8];
     for (let e = 0; e < 8; e++) {
@@ -418,7 +479,9 @@ function pieceA() {
     wind(mtof(n.m), n.dur * 0.92, { breath: 0.05, harm: [1, 0.12, 0.05, 0.02], vibDepth: 0.004, rng: r }),
     off + n.t + (r() - 0.5) * 0.01, g, 0.2, 0.4);
   for (const n of notes) rec(n, 0, 0.09);
-  for (const n of notes) if (n.t >= 8 * bar - 0.001) rec(n, 16 * bar, 0.085);
+  // the second time, the last bar runs on into the tune's first note instead of holding it
+  for (const n of notes) if (n.t >= 8 * bar - 0.001 && n.t < 15 * bar - 0.001) rec(n, 16 * bar, 0.085);
+  for (const n of mel("1:2 2:1 7,:1", DORIAN, 74, beat).notes) rec(n, 31 * bar, 0.085);
   // harp counter-line (bars 17-24): quarter notes from the chord, high
   for (let b = 16; b < 24; b++) {
     const ch = prog[Math.floor(b / 2) % 8];
@@ -432,9 +495,8 @@ function pieceA() {
     const t = r() * (bar * bars - 2);
     mix.add(chirp(r), t, 0.012 + r() * 0.012, r() * 1.6 - 0.8, 0.5);
   }
-  const [wL, wR] = noiseBed(mix.loopN, r, { lp: 0.05, cycles: 2, depth: 0.5 });
-  mix.addLoopBed(wL, wR, 0.006, 0.2);
-  return mix.render({ room: 0.8, damp: 0.35, wet: 0.5 });
+  bed(mix);
+  return { mix, rev, loopAt: 4.5 * bar }; // the loop wraps in the tune's second phrase
 }
 
 // ---------- B: warm tavern folk ----------
@@ -548,15 +610,26 @@ function pieceC() {
 }
 
 // ---------- D: gentle Japanese garden ----------
-function pieceD() {
+function pieceD(intro = false) {
   const r = makeRng(4404);
   const beat = 60 / 66, bar = beat * 4, bars = 28, eighth = beat / 2;
-  const mix = new Mix(bar * bars, 12);
+  const rev = { room: 0.86, damp: 0.3, wet: 0.65 };
+  const mix = new Mix(bar * (intro ? 2 : bars), 12);
   const koto = (m, t, g, pan = -0.3) => mix.add(
     pluck(mtof(m), { decay: 1.5, bright: 0.75, pos: 0.11, hiDamp: 0.9, inharm: 0.0004, click: 0.35, len: 3.5, rng: r }),
     t + (r() - 0.5) * 0.01, g, pan, 0.35);
   const deg = (d, root) => root + 12 * Math.floor((d - 1) / 5) + YO[((d - 1) % 5 + 5) % 5];
   // sho-like reed clusters, breathing every 4 bars
+  if (intro) { // a temple bowl, the sho breathing in, the low koto, then one bar of the koto pattern
+    const deg0 = (d, root) => root + 12 * Math.floor((d - 1) / 5) + YO[((d - 1) % 5 + 5) % 5];
+    mix.add(bowl(mtof(50)), 0.05, 0.07, 0.1, 0.5);
+    mix.add(pad([62, 64, 69, 71], bar * 2 + 0.6, { attack: 2.6, release: 2.4, harmonics: 8, tilt: 1.1, oddBoost: 0.6, detunes: [-0.002, 0.002], rng: r }), 0, 0.03, 0, 0.5);
+    koto(deg0(1, 38), 0.05, 0.12, -0.45);
+    koto(deg0(5, 38), 2 * beat, 0.08, -0.45);
+    [[0, 1], [4, 0.6], [2, 0.75], [4, 0.6], [5, 0.85], [4, 0.6], [2, 0.7]].forEach(([o, v], e) => koto(deg0(1 + o, 50), bar + e * eighth, 0.1 * v));
+    bedInto(mix, true, Math.round(bar * bars * SR), makeRng(4405), { lp: 0.03, cycles: 3, depth: 0.6 }, 0.006, 0.2);
+    return { mix, rev };
+  }
   const clusters = [[62, 64, 69, 71], [62, 64, 69, 71], [57, 62, 64, 69], [62, 64, 69, 71], [62, 67, 69, 74], [57, 62, 64, 69], [62, 64, 69, 71]];
   clusters.forEach((cl, i) => mix.add(pad(cl, bar * 4 - 1.2, { attack: 2.4, release: 2.4, harmonics: 8, tilt: 1.1, oddBoost: 0.6, detunes: [-0.002, 0.002], rng: r }), i * 4 * bar, 0.035, 0, 0.5));
   mix.add(pad([38], bar * bars - 3, { attack: 3, release: 3, harmonics: 4, tilt: 2, rng: r }), 0, 0.05, 0, 0.3);
@@ -575,7 +648,7 @@ function pieceD() {
   sweep(0); sweep(12 * bar - 6 * 0.045 - 0.05);
   // B section (bars 12-19): koto melody over low koto bass
   const kotoTune =
-    "6:1 5:1 4:2 3:2 4:2 | 5:2 6:2 4:4 | 3:1 4:1 5:2 4:2 2:2 | 1:4 r:4 | " +
+    "6:1 5:1 4:2 3:2 4:2 | 5:2 6:2 4:4 | 3:1 4:1 5:2 4:2 2:2 | 1:4 2:2 3:2 | " +
     "4:2 6:2 7:4 | 6:1 7:1 6:2 5:4 | 4:2 3:2 2:2 3:2 | 4:8";
   for (const n of mel(kotoTune, YO, 62, eighth).notes) koto(n.m, 12 * bar + n.t, 0.12, -0.15);
   [1, 4, 3, 1, 4, 3, 2, 4].forEach((d, k) => koto(deg(d, 38), (12 + k) * bar, 0.12, -0.45));
@@ -591,14 +664,15 @@ function pieceD() {
     }
   };
   shak("6:3 7:1 | 6:2 5:2 | 4:6 r:2 | 5:2 6:2 | 7:3 8:1 | 7:2 5:2 | 6:4", 4 * bar);
-  shak("4:2 5:2 | 6:4 | 8:3 7:1 | 6:2 4:2 | 5:4 | 4:2 3:2 | 2:2 3:2 | 1:4", 20 * bar);
+  shak("4:2 5:2 | 6:4 | 8:3 7:1 | 6:2 4:2 | 5:4 | 4:2 3:2 | 2:2 3:2 | 1:2 3:2", 20 * bar);
+  // a soft line over the koto's opening bars, so the shakuhachi runs on from the end into bar 1
+  shak("5:4 | 6:2 5:2 | 4:4 | 3:2 5:2", 0);
   // temple bowl at the B section, bamboo knock near the end
   mix.add(bowl(mtof(50)), 12 * bar, 0.07, 0.1, 0.5);
   mix.add(bowl(mtof(57)), 0, 0.045, -0.1, 0.5);
   mix.add(knock(), 26 * bar + 2 * beat, 0.08, 0.5, 0.5);
-  const [wL, wR] = noiseBed(mix.loopN, r, { lp: 0.03, cycles: 3, depth: 0.6 });
-  mix.addLoopBed(wL, wR, 0.006, 0.2);
-  return mix.render({ room: 0.86, damp: 0.3, wet: 0.65 });
+  bedInto(mix, false, mix.loopN, makeRng(4405), { lp: 0.03, cycles: 3, depth: 0.6 }, 0.006, 0.2);
+  return { mix, rev, loopAt: 5.5 * bar }; // the loop wraps in the shakuhachi's first phrase
 }
 
 // ---------- output ----------
@@ -628,7 +702,10 @@ fs.mkdirSync(outDir, { recursive: true });
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lh-town-"));
 for (const k of which) {
   const t0 = Date.now();
-  const [L, R] = PIECES[k]();
+  const res = PIECES[k]();
+  let L, R, lp = null;
+  if (Array.isArray(res)) [L, R] = res;
+  else { lp = introLoop(PIECES[k]); ({ L, R } = lp); }
   let pk = 0;
   for (let i = 0; i < L.length; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
   for (let i = 0; i < L.length; i++) { L[i] *= 0.5 / pk; R[i] *= 0.5 / pk; }
@@ -647,6 +724,7 @@ for (const k of which) {
     after = measure(mp3);
   }
   console.log(`town-${k}: ${(L.length / SR).toFixed(1)} s, ${after.I} LUFS, peak ${after.peak} dBFS, ${(Date.now() - t0) / 1000}s`);
+  if (lp) console.log(`   intro ${(lp.intro / SR).toFixed(2)} s, loop samples ${lp.loopStart}-${lp.loopEnd} (${(lp.loopStart / SR).toFixed(2)}-${(lp.loopEnd / SR).toFixed(2)} s), music before both loop ends differs by ${(lp.same * 0.5 / pk).toExponential(1)}`);
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 }
@@ -654,7 +732,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
 // shared with tools/language-hell-cathedral-synth.mjs
 export {
   SR, TAU, makeRng, mtof, Mix, freeverb, attackRamp, fadeTail, pluck, wind, bowed, pad, bell, bowl,
-  drum, knock, noiseBed, mel, writeWavFloat, measure,
+  drum, knock, noiseBed, mel, writeWavFloat, measure, introLoop, bedInto,
 };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
