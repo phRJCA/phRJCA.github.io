@@ -346,13 +346,30 @@
   // through the 0.36 voice gain) and buried them. 0.13 puts it about 10 dB under them (-40.6 vs -30.9 LUFS); the
   // cathedral bed (-35 LUFS, sparse) keeps 0.34.
   const AMBIENT_ZONE_VOL = { town: 0.13, "town-ja": 0.13 };
+  // Mini-game music: original loops from tools/language-hell-minigame-synth.mjs, full mixes at the
+  // town bed's -22.9 LUFS, so they share its 0.13. Island Errand plays in the games by default and
+  // Lantern Hop at the festival games; the Music choice (MUSIC_KEY) can pick one track for both, a
+  // different one each game ("mix"), or none ("off").
+  const MUSIC_TRACKS = ["island", "lantern", "pixel", "marimba", "swing", "hopscotch", "polka"];
+  const MUSIC_DEFAULT = { games: "island", festival: "lantern" };
+  const MUSIC_KEY = "rjca-language-hell-music";
+  for (const k of MUSIC_TRACKS) AMBIENT_ZONE_VOL["minigame-" + k] = 0.13;
   function ambientVol(zone) {
     return AMBIENT_ZONE_VOL[zone] != null ? AMBIENT_ZONE_VOL[zone] : AMBIENT_VOL;
   }
   const ambCache = {};
   let ambSrc = null;
+  let ambSrcGain = null;
   let ambZone = null;
   let ambWant = null;
+  let musicChoice = "default";
+  let musicKind = null; // "games" or "festival" while a mini game is open
+  let musicPick = null; // the track for this visit ("mix" picks a new one each time)
+  let musicLastMix = null;
+  try {
+    const m = localStorage.getItem(MUSIC_KEY);
+    if (m === "mix" || m === "off" || MUSIC_TRACKS.indexOf(m) >= 0) musicChoice = m;
+  } catch (err) { /* ignore */ }
   try { muted = localStorage.getItem(MUTE_KEY) === "1"; } catch (err) { /* ignore */ }
   try {
     const stored = parseFloat(localStorage.getItem(VOL_KEY));
@@ -388,8 +405,8 @@
       voiceGain = audioCtx.createGain();
       voiceGain.gain.value = 0.36;
       voiceGain.connect(master);
-      ambGain = audioCtx.createGain();
-      ambGain.gain.value = 0;
+      ambGain = audioCtx.createGain(); // each bed or music track has its own fade gain into this
+      ambGain.gain.value = 1;
       ambGain.connect(master);
     }
     if (audioCtx.state === "suspended") audioCtx.resume();
@@ -411,51 +428,51 @@
     return ctx;
   }
 
+  // Fade the playing bed or track out and stop it; a new one can fade in over it (crossfade).
+  function fadeOutAmbSrc(fadeSec) {
+    const dying = ambSrc, g = ambSrcGain;
+    ambSrc = null;
+    ambSrcGain = null;
+    ambZone = null;
+    if (!dying) return;
+    const fade = fadeSec == null ? 1.2 : Math.max(0.05, fadeSec);
+    if (audioCtx && g) {
+      const t0 = audioCtx.currentTime;
+      try {
+        g.gain.cancelScheduledValues(t0);
+        g.gain.setValueAtTime(Math.max(0.0001, g.gain.value || 0.0001), t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + fade);
+      } catch (err) { /* ignore */ }
+    } else fadeSec = 0;
+    window.setTimeout(function () {
+      try { dying.stop(); } catch (err) { /* ignore */ }
+      if (g) { try { g.disconnect(); } catch (err) { /* ignore */ } }
+    }, fadeSec === 0 ? 0 : fade * 1000 + 40);
+  }
+
   function stopAmbient(fadeSec) {
     ambWant = null;
-    if (!audioCtx || !ambGain) {
-      if (ambSrc) {
-        try { ambSrc.stop(); } catch (err) { /* ignore */ }
-        ambSrc = null;
-      }
-      ambZone = null;
-      return;
-    }
-    const t0 = audioCtx.currentTime;
-    const fade = fadeSec == null ? 1.2 : Math.max(0.05, fadeSec);
-    try {
-      ambGain.gain.cancelScheduledValues(t0);
-      ambGain.gain.setValueAtTime(Math.max(0.0001, ambGain.gain.value || 0.0001), t0);
-      ambGain.gain.exponentialRampToValueAtTime(0.0001, t0 + fade);
-    } catch (err) { /* ignore */ }
-    const dying = ambSrc;
-    ambSrc = null;
-    ambZone = null;
-    window.setTimeout(function () {
-      if (dying) {
-        try { dying.stop(); } catch (err) { /* ignore */ }
-      }
-    }, fade * 1000 + 40);
+    fadeOutAmbSrc(fadeSec);
   }
 
   function startAmbientBuf(zone, buf) {
     if (!buf || muted || ambWant !== zone || !audioCtx || !ambGain) return;
-    if (ambSrc) {
-      try { ambSrc.stop(); } catch (err) { /* ignore */ }
-      ambSrc = null;
-    }
+    if (ambSrc && ambZone === zone) return;
+    fadeOutAmbSrc(isMusicZone(zone) || isMusicZone(ambZone) ? 0.9 : 0.4);
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
-    src.connect(ambGain);
+    const g = audioCtx.createGain();
+    src.connect(g);
+    g.connect(ambGain);
     const t0 = audioCtx.currentTime;
     try {
-      ambGain.gain.cancelScheduledValues(t0);
-      ambGain.gain.setValueAtTime(0.0001, t0);
-      ambGain.gain.exponentialRampToValueAtTime(ambientVol(zone), t0 + 1.1);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(ambientVol(zone), t0 + 1.1);
     } catch (err) { /* ignore */ }
     src.start(0);
     ambSrc = src;
+    ambSrcGain = g;
     ambZone = zone;
   }
 
@@ -483,8 +500,52 @@
     if (ambZone === zone && ambSrc) return;
     loadAmbient(zone).then(function (buf) {
       if (ambWant !== zone || muted) return;
+      // no file for this zone: dungeon beds keep the last bed, but mini-game music never lingers
+      if (!buf && isMusicZone(ambZone)) fadeOutAmbSrc(1.0);
       startAmbientBuf(zone, buf);
     });
+  }
+
+  function isMusicZone(zone) {
+    return !!zone && zone.indexOf("minigame-") === 0;
+  }
+
+  // The track for a mini-game visit: the player's Music choice, else the default for the kind.
+  function musicZone() {
+    if (!musicKind || musicChoice === "off") return null;
+    if (!musicPick) {
+      if (musicChoice === "mix") {
+        const pool = MUSIC_TRACKS.filter(function (k) { return k !== musicLastMix; });
+        musicPick = pool[Math.floor(Math.random() * pool.length)];
+        musicLastMix = musicPick;
+      } else musicPick = MUSIC_TRACKS.indexOf(musicChoice) >= 0 ? musicChoice : MUSIC_DEFAULT[musicKind];
+    }
+    return "minigame-" + musicPick;
+  }
+
+  // Mini games call this on entering ("games" or "festival") and leaving (null); the music fades
+  // in over the town or dungeon bed and back out again.
+  function setGameMusic(kind) {
+    const k = kind === "games" || kind === "festival" ? kind : null;
+    if (k === musicKind) return;
+    musicKind = k;
+    musicPick = null;
+    syncAmbient();
+  }
+
+  const MUSIC_CHOICES = ["default", "mix"].concat(MUSIC_TRACKS, ["off"]);
+  function musicChoiceLabel(v) {
+    if (v === "off") return t("off");
+    if (v === "default" || v === "mix") return t(v === "mix" ? "musicMix" : "musicDefault");
+    return t("music" + v.charAt(0).toUpperCase() + v.slice(1));
+  }
+
+  function setMusicChoice(v) {
+    if (!(v === "default" || v === "mix" || v === "off" || MUSIC_TRACKS.indexOf(v) >= 0)) return;
+    musicChoice = v;
+    musicPick = null;
+    try { localStorage.setItem(MUSIC_KEY, v); } catch (err) { /* ignore */ }
+    if (musicKind) syncAmbient();
   }
 
   function ambientZoneFor(dlvl) {
@@ -500,8 +561,18 @@
   }
 
   function syncAmbient() {
-    if (!hero || muted || soundVol <= 0.001) {
+    if (muted || soundVol <= 0.001) {
       stopAmbient(0.35);
+      return;
+    }
+    const music = musicZone();
+    if (music) {
+      setAmbient(music);
+      return;
+    }
+    // No town or dungeon bed on the title card, nor in the title card's mini games (their hero is a copy).
+    if (!hero || gamesOnly) {
+      stopAmbient(isMusicZone(ambZone) ? 1.0 : 0.35);
       return;
     }
     const zone = ambientZoneFor(hero.dlvl);
@@ -4692,6 +4763,7 @@
     } else closeMiniGames();
   }
   function closeMiniGames() {
+    setGameMusic(null);
     // A room joined from the mini games is left with them: the title card shows no room.
     const MPm = window.LANGUAGE_HELL_KANA_MP;
     if (MPm && MPm.state && MPm.state() !== "off" && MPm.leave) MPm.leave();
@@ -4718,6 +4790,7 @@
     showOverlay("fest");
     sfx.talkOpen();
     FEST.open();
+    setGameMusic("festival");
   }
 
   function npcAt(tx, ty) {
@@ -5800,6 +5873,11 @@
         calm = !calm;
         storeSetting(CALM_KEY, calm ? "1" : "0");
       }, t("calmHelp")));
+      // Mini-game music: Default (Island Errand, Lantern Hop at the festival), Mix it up (a new
+      // track each visit), one track everywhere, or Off.
+      box.appendChild(settingButton(t("musicLabel"), musicChoiceLabel(musicChoice), function () {
+        setMusicChoice(MUSIC_CHOICES[(MUSIC_CHOICES.indexOf(musicChoice) + 1) % MUSIC_CHOICES.length]);
+      }, t("musicHelp")));
       // Speak mode in Japanese needs language-hell-speak-ja.js.
       if (SPEAK && !speakUnavailable()) {
         const speakState = !speakOn ? t("off") : speakHands ? t("speakHands") : t("speakHold");
@@ -12849,6 +12927,7 @@
     KANA.init({
       t: t,
       lang: lang,
+      music: setGameMusic, // the Games tab: "games" on show, null on leaving it
       study: function () { return study; },
       hero: function () { return hero; },
       save: save,
@@ -12905,6 +12984,7 @@
         mode = "play";
         showOverlay(null);
         refreshHud();
+        setGameMusic(null);
       }
     });
   }
@@ -12912,6 +12992,7 @@
     PARTY.init({
       t: t,
       lang: lang,
+      music: setGameMusic, // the games hall plays the school's games module
       hero: function () { return hero; },
       save: save,
       gloss: GLOSS,

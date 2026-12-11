@@ -5325,6 +5325,8 @@
   }
   // The Games tab was opened.
   function show() {
+    // Mini-game music (language-hell.js): on while the games are shown, off when stop() leaves them.
+    if (host && host.music) host.music("games");
     render();
     if (!game) setTimeout(focusFirst, 0);
   }
@@ -5396,6 +5398,7 @@
     show: show,
     // Leaving the tab or closing the school also ends a party.
     stop: function () {
+      if (host && host.music) host.music(null);
       sheet = false;
       removeSheet();
       cancelCountdown();
