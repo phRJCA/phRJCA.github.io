@@ -6334,3 +6334,31 @@ html.hell-kana-page body {
     max-width: 2.9rem;
   }
 }
+
+/* Big kana and kanji, centred by their ink. Noto Sans JP sets its glyphs about 0.055em below the
+   middle of the line (its ascent and descent are uneven), so a centred box showed あ low, near its
+   bottom edge. A glyph inside a box moves up by that much (translate, so it adds to any transform);
+   a box that is its own glyph gets the same lift as extra bottom padding. The English games hall
+   (DM Sans, centred already) keeps its words where they are. */
+.hell-kg-kana,
+.hell-kg-sort-face,
+.hell-kg-truth-kana,
+.hell-kg-truth-romaji {
+  translate: 0 -0.055em;
+}
+
+.hell-kana-big,
+.hell-kg-drop,
+.hell-kg-tail {
+  padding-bottom: 0.11em;
+}
+
+.hell-kana-games.is-en .hell-kg-kana,
+.hell-kana-games.is-en .hell-kg-truth-kana,
+.hell-kana-games.is-en .hell-kg-truth-romaji {
+  translate: none;
+}
+
+.hell-kana-games.is-en .hell-kg-drop {
+  padding-bottom: 0;
+}
