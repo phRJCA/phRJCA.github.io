@@ -87,7 +87,8 @@
 
   // Voice lines (clips: play-as/<id>/<en|ja>/<key>.mp3, baked by tools/language-hell-bake-play-as.py).
   // Plain, short lines in each character's own voice, no cute filler: Wick quick and cocky (casual ぼく),
-  // Brook polite and dry (です/ます), Bram loud and generous (おれ, だ/ぞ), Vesper terse (short plain form).
+  // Brook polite and dry (です/ます), Bram loud and generous (おれ, だ/ぞ), Vesper
+  // quick with a light, playful smugness (soft わたし, ～よ/～ね; still no baby talk).
   // Separate sentences with 。 so the bake pauses between them. Japanese in kana (spaces between words).
   const LINES = {
     wick: {
@@ -176,30 +177,30 @@
     },
     vesper: {
       en: {
-        pick: "Vesper. Let's keep it quick.",
-        start: "Starting. Keep up.",
-        correct: "Easy.",
-        correct2: "Saw it coming.",
-        miss: "Missed. Again.",
-        miss2: "Not twice.",
-        win: "First. As usual.",
-        lose: "Lost. Next time.",
-        cheer: "Focus. You can do this.",
-        tag: "Found you.",
-        turn: "Your move."
+        pick: "Vesper. Try to keep up, okay?",
+        start: "Here we go. Don't blink.",
+        correct: "Too easy.",
+        correct2: "Saw that one coming.",
+        miss: "Oh. That one got away.",
+        miss2: "Hmm. Not again.",
+        win: "First place. Did you see?",
+        lose: "Oh, I lost. Next time, okay?",
+        cheer: "You can do it. I'm watching.",
+        tag: "Found you. You're it.",
+        turn: "Your turn. Go on."
       },
       ja: {
-        pick: "ベスパー。てみじかに いこう。",
-        start: "はじめる。ついてきて。",
-        correct: "かんたん。",
-        correct2: "よめてた。",
-        miss: "しまった。もう いちど。",
-        miss2: "つぎは はずさない。",
-        win: "いちばん。とうぜん。",
-        lose: "まけた。つぎで とりかえす。",
-        cheer: "しゅうちゅう して。きみなら できる。",
-        tag: "みつけた。",
-        turn: "きみの ばん。"
+        pick: "ベスパーよ。ついてきてね。",
+        start: "いくよ。よそみ しないでね。",
+        correct: "かんたんね。",
+        correct2: "それ、よめてたよ。",
+        miss: "あれ、にげられちゃった。",
+        miss2: "もう。つぎは はずさないよ。",
+        win: "わたしが いちばん。みてた？",
+        lose: "まけちゃった。つぎは かつからね。",
+        cheer: "がんばって。ちゃんと みてるから。",
+        tag: "みつけた。つぎは きみが おにね。",
+        turn: "はい、きみの ばん。"
       }
     }
   };
