@@ -85,70 +85,122 @@
     }
   };
 
-  // Voice lines (clips: play-as/<id>/<en|ja>/<key>.mp3, baked by the voices pipeline).
+  // Voice lines (clips: play-as/<id>/<en|ja>/<key>.mp3, baked by tools/language-hell-bake-play-as.py).
+  // Plain, short lines in each character's own voice, no cute filler: Wick quick and cocky (casual ぼく),
+  // Brook polite and dry (です/ます), Bram loud and generous (おれ, だ/ぞ), Vesper
+  // quick with a light, playful smugness (soft わたし, ～よ/～ね; still no baby talk).
+  // Separate sentences with 。 so the bake pauses between them. Japanese in kana (spaces between words).
   const LINES = {
     wick: {
       en: {
-        pick: "Wick's lit and ready!", start: "Here we go. Light it up!",
-        correct: "Got it!", correct2: "Ooh, nice one!",
-        miss: "Oops, fizzle!", miss2: "Not out yet!",
-        win: "Brightest one here!", lose: "Aw, I'm all melted.",
-        cheer: "Go, go, go!", tag: "Tag, you're it!", turn: "Your turn!"
+        pick: "I'm Wick. Let's get going.",
+        start: "All right. Here we go.",
+        correct: "Got it.",
+        correct2: "Keep them coming.",
+        miss: "No! That one was mine.",
+        miss2: "Fine. Next one.",
+        win: "Told you I'd win.",
+        lose: "Ugh. One more try.",
+        cheer: "Come on. You've got this.",
+        tag: "Got you. You're it.",
+        turn: "You're up."
       },
       ja: {
-        pick: "ウィック、いくよ！", start: "よーし、もえてきた！",
-        correct: "やった！", correct2: "いいね、いいね！",
-        miss: "あちゃー！", miss2: "まだまだ！",
-        win: "ぼくの かちだ！", lose: "ううっ、まけた！",
-        cheer: "がんばれー！", tag: "タッチ！", turn: "きみの ばんだよ！"
+        pick: "ウィックだ。はやく はじめよう。",
+        start: "よし。いくよ。",
+        correct: "とった。",
+        correct2: "どんどん こい。",
+        miss: "いまの、とれたのに。",
+        miss2: "まあ いい。つぎ。",
+        win: "ほらね。ぼくの かち。",
+        lose: "くやしい。もう いっかい。",
+        cheer: "だいじょうぶ。いけるよ。",
+        tag: "つかまえた。つぎは きみが おに。",
+        turn: "きみの ばんだよ。"
       }
     },
     brook: {
       en: {
-        pick: "Brook here. Let's take it easy.", start: "All right. Let's begin.",
-        correct: "Nicely done.", correct2: "Just like that.",
-        miss: "Oh, so close.", miss2: "Steady now.",
-        win: "I won. Don't tell anyone I'm pleased.", lose: "Next time, I won't lose.",
-        cheer: "You can do it!", tag: "Caught you.", turn: "It's your turn."
+        pick: "Brook. Nice to meet you.",
+        start: "Let's begin.",
+        correct: "Good.",
+        correct2: "That's how it's done.",
+        miss: "Hm. Careless of me.",
+        miss2: "Breathe. Next one.",
+        win: "I won. As expected.",
+        lose: "I lost. Not next time.",
+        cheer: "Steady. You can do this.",
+        tag: "Caught you.",
+        turn: "Your turn. Take your time."
       },
       ja: {
-        pick: "ブルックです。よろしく。", start: "では、はじめましょう。",
-        correct: "いいですね。", correct2: "その ちょうし。",
-        miss: "あら、ざんねん。", miss2: "おちついて。",
-        win: "ふふ、かちました。", lose: "つぎは まけません。",
-        cheer: "がんばって！", tag: "つかまえた。", turn: "あなたの ばんです。"
+        pick: "ブルックです。よろしく おねがいします。",
+        start: "では、はじめましょう。",
+        correct: "いいですね。",
+        correct2: "その ちょうしです。",
+        miss: "あら。ゆだん しました。",
+        miss2: "おちついて。つぎです。",
+        win: "わたしの かちですね。",
+        lose: "まけました。つぎは まけません。",
+        cheer: "だいじょうぶ。あなたなら できます。",
+        tag: "つかまえました。",
+        turn: "あなたの ばんです。どうぞ。"
       }
     },
     bram: {
       en: {
-        pick: "Bram's here! Make some noise!", start: "Ready? Boom!",
-        correct: "Yeah! That's it!", correct2: "Right on the beat!",
-        miss: "Whoa, off beat!", miss2: "Shake it off!",
-        win: "Who's the best? Bram!", lose: "Argh! One more round!",
-        cheer: "Louder! You've got this!", tag: "Got you!", turn: "You're up!"
+        pick: "Bram's here. Let's make some noise.",
+        start: "Everybody ready? Let's go!",
+        correct: "Yes! That's it!",
+        correct2: "Right on the beat.",
+        miss: "Off the beat. Again.",
+        miss2: "Shake it off!",
+        win: "Ha! That's how a drummer wins.",
+        lose: "You got me. Next round's mine.",
+        cheer: "Louder! You've got this!",
+        tag: "Got you! You're it!",
+        turn: "Your turn. Show them."
       },
       ja: {
-        pick: "ブラム、さんじょう！", start: "いくぞ！ドン！",
-        correct: "よっしゃ！", correct2: "ばっちりだ！",
-        miss: "おっと！", miss2: "まだ いけるぞ！",
-        win: "おれが いちばんだ！", lose: "くうっ、もう いっかい！",
-        cheer: "いけいけ！", tag: "つかまえたぞ！", turn: "おまえの ばんだ！"
+        pick: "ブラムだ。もりあげて いくぞ。",
+        start: "じゅんびは いいか。いくぞ。",
+        correct: "よし、それだ。",
+        correct2: "いい リズムだ。",
+        miss: "おっと、ずれた。",
+        miss2: "きに するな。つぎだ。",
+        win: "どうだ。おれの かちだ。",
+        lose: "まけた。つぎは おれが かつ。",
+        cheer: "まだ いける。ふんばれ。",
+        tag: "つかまえたぞ。つぎは おまえが おにだ。",
+        turn: "おまえの ばんだ。みせて やれ。"
       }
     },
     vesper: {
       en: {
-        pick: "Vesper. I'll be quick.", start: "Let's go. Fast.",
-        correct: "Easy.", correct2: "Saw that coming.",
-        miss: "Ah, missed.", miss2: "Again.",
-        win: "I won? I won.", lose: "Lost. Hm.",
-        cheer: "You've got this.", tag: "Found you.", turn: "You next."
+        pick: "Vesper. Try to keep up, okay?",
+        start: "Here we go. Don't blink.",
+        correct: "Too easy.",
+        correct2: "Saw that one coming.",
+        miss: "Oh. That one got away.",
+        miss2: "Hmm. Not again.",
+        win: "First place. Did you see?",
+        lose: "Oh, I lost. Next time, okay?",
+        cheer: "You can do it. I'm watching.",
+        tag: "Found you. You're it.",
+        turn: "Your turn. Go on."
       },
       ja: {
-        pick: "ベスパー、いきます。", start: "はやく いこう。",
-        correct: "かんたん。", correct2: "みえた。",
-        miss: "しまった。", miss2: "もう いちど。",
-        win: "かった。うれしい。", lose: "まけちゃった。",
-        cheer: "ファイト。", tag: "みつけた。", turn: "つぎ、きみ。"
+        pick: "ベスパーよ。ついてきてね。",
+        start: "いくよ。よそみ しないでね。",
+        correct: "かんたんね。",
+        correct2: "それ、よめてたよ。",
+        miss: "あれ、にげられちゃった。",
+        miss2: "もう。つぎは はずさないよ。",
+        win: "わたしが いちばん。みてた？",
+        lose: "まけちゃった。つぎは かつからね。",
+        cheer: "がんばって。ちゃんと みてるから。",
+        tag: "みつけた。つぎは きみが おにね。",
+        turn: "はい、きみの ばん。"
       }
     }
   };
