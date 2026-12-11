@@ -4221,6 +4221,23 @@ html.hell-kana-page body {
   display: none;
 }
 
+/* "Kana Rain stopped: score 4." on the games menu after a round stopped alone: a small centred
+   chip, like the music button, in the score gold. */
+.hell-kg-stopped {
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 0.6rem;
+  padding: 0.25rem 0.85rem;
+  border: 1px solid rgba(255, 212, 90, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 212, 90, 0.08);
+  color: #ffd45a;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+}
+
 /* Pair Up: "Look!" sits just under the board, beside Stop: not over the cards it asks you to
    memorise, and not over the score line (it covered "Streak 0" when it sat on the top edge). */
 .hell-kg-board .hell-kg-note {
@@ -6299,13 +6316,16 @@ html.hell-kana-page body {
 }
 
 /* Kanji words for the games: Learned, All sets and a box per set, as chips that wrap. */
+/* The chips sit in even columns, read left to right in course order: Learned / All sets, a line,
+   the first five sets, a line, the rest. */
 .hell-kg-ksets {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(8.6rem, 100%), 1fr));
   gap: 0.35rem 0.45rem;
+  box-sizing: border-box;
+  width: 100%;
   max-width: 30rem;
-  margin: 0;
+  margin: 0 auto;
   padding: 0.5rem 0.6rem 0.6rem;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px;
@@ -6319,6 +6339,8 @@ html.hell-kana-page body {
 }
 
 .hell-kg-ksets .hell-kg-all {
+  justify-content: flex-start;
+  min-width: 0;
   padding: 0.2rem 0.55rem 0.2rem 0.4rem;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
@@ -6346,9 +6368,9 @@ html.hell-kana-page body {
 
 /* A light line across the chips between the first five sets and the rest. */
 .hell-kg-ksets-rule {
-  flex: 0 0 calc(100% - 2.4rem);
+  grid-column: 1 / -1;
   height: 0;
-  margin: 0.15rem 1.2rem;
+  margin: 0.1rem 0.6rem;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 

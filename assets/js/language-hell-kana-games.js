@@ -534,6 +534,10 @@
     box.appendChild(checkbox("hell-kg-cb-kall", t("kgKanjiAllSets"), every, false, function (v) {
       opts.kSets = v ? sets.map(function (ws, i) { return i; }) : [];
     }));
+    // The sets start on a row of their own, under Learned / All sets, in course order.
+    const top = el("span", "hell-kg-ksets-rule is-top");
+    top.setAttribute("aria-hidden", "true");
+    box.appendChild(top);
     sets.forEach(function (ws, i) {
       // A quiet line between the first five sets and the rest (no text; not focusable).
       if (i === KSET_BREAK) {
