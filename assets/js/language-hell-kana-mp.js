@@ -41,6 +41,9 @@
 
   function myChar() {
     const C = window.LANGUAGE_HELL_CHARS;
+    // The title card's mini games have no Play as: the hero, whatever was picked in town.
+    const G = window.LANGUAGE_HELL_KANA_GAMES;
+    if (G && G.isPlain && G.isPlain()) return "hero";
     return C ? C.current() : "hero";
   }
 

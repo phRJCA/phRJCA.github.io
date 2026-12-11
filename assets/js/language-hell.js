@@ -4674,6 +4674,8 @@
     if (gamesOnly || mode !== "title") return;
     unlockAudio();
     gamesOnly = true;
+    const KG = window.LANGUAGE_HELL_KANA_GAMES;
+    if (KG && KG.setPlain) KG.setPlain(true);
     hero = loadSave() || newHero(isJa() ? JA_HERO : "Hero");
     pendingTalk = null;
     showMap = false;
@@ -4693,6 +4695,8 @@
     // A room joined from the mini games is left with them: the title card shows no room.
     const MPm = window.LANGUAGE_HELL_KANA_MP;
     if (MPm && MPm.state && MPm.state() !== "off" && MPm.leave) MPm.leave();
+    const KG = window.LANGUAGE_HELL_KANA_GAMES;
+    if (KG && KG.setPlain) KG.setPlain(false);
     gamesOnly = false;
     hero = null;
     mode = "title";

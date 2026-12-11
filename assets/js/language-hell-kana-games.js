@@ -1220,6 +1220,7 @@
 
   function render() {
     if (!root) return;
+    root.classList.toggle("is-plain", plain);
     if (game) {
       if (game.hud) game.hud();
       return;
@@ -1547,8 +1548,11 @@
         return;
       }
     }
-    // Play with friends (Host / Join) comes first, so it is seen without scrolling.
-    if (MP() && MP().state() === "off") root.appendChild(friendsBox());
+    // Play with friends (Host / Join) comes first, so it is seen without scrolling. In the title
+    // card's mini games the games come first instead (they are what the player came for), and the
+    // friends box follows them.
+    const friends = MP() && MP().state() === "off" ? friendsBox() : null;
+    if (friends && !plain) root.appendChild(friends);
     const as = playAsRow(false);
     if (as) root.appendChild(as);
     const box = el("div", "hell-kg-menu");
@@ -1570,6 +1574,7 @@
       if (inRoom()) MP().pick(v, opts.set);
     }));
     root.appendChild(box);
+    if (friends && plain) root.appendChild(friends);
     if (!sheet) return;
     const pane = gameSheet(opts.game);
     if (opts.game === "party") {
@@ -1758,7 +1763,7 @@
     const C = CH();
     const box = el("div", "hell-kg-result-char");
     if (!C) return box;
-    const id = C.current();
+    const id = curChar();
     const ic = C.icon(id, { size: 56, pose: r.win ? "cheer" : "idle" });
     C.animate(ic, id, { pose: r.win ? "cheer" : "idle" });
     box.appendChild(ic);
@@ -4940,12 +4945,19 @@
 
   // --- Play as ---------------------------------------------------------------
   function CH() { return typeof window !== "undefined" ? window.LANGUAGE_HELL_CHARS || null : null; }
+  // Mini games from the title card (setPlain): no Play as there (the characters belong to the
+  // festival and the town); every figure and voice is the hero's.
+  let plain = false;
+  function curChar() {
+    const C = CH();
+    return plain || !C ? "hero" : C.current();
+  }
   // Voice lines in the language being learned: English in the games hall, Japanese in the school.
   function voiceLang() { return src && src.lang === "en" ? "en" : "ja"; }
   function sayAs(moment, o) {
     const C = CH();
     if (!C || (host && host.muted && host.muted())) return;
-    C.say(C.current(), moment, voiceLang(), o);
+    C.say(curChar(), moment, voiceLang(), o);
   }
   function charName(id) {
     const C = CH();
@@ -4970,7 +4982,7 @@
   // The "Play as" row: a radio per character (picture and name); compact in a game's window.
   function playAsRow(compact) {
     const C = CH();
-    if (!C) return null;
+    if (!C || plain) return null;
     const cur = C.current();
     const wrap = el("div", "hell-kg-playas" + (compact ? " is-compact" : ""));
     wrap.appendChild(el("span", "hell-kg-playas-label", t("kgPlayAs")));
@@ -5395,6 +5407,8 @@
     },
     escape: escape,
     freshDefaults: freshDefaults,
+    setPlain: function (on) { plain = !!on; },
+    isPlain: function () { return plain; },
     playing: function () { return !!game; },
     partyOn: function () { return !!party; },
     // For the node check.

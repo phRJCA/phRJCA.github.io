@@ -5799,13 +5799,17 @@ html.hell-kana-page body {
 }
 
 @media (min-width: 640px) {
-  #overlay-kana.is-full .hell-kg-pick {
+  /* The title card's mini games (is-plain) take the side-by-side layout in the window too:
+     Party beside the games, so more games are seen before any scrolling. */
+  #overlay-kana.is-full .hell-kg-pick,
+  .hell-kana-games.is-plain .hell-kg-pick {
     flex-direction: row;
     align-items: flex-start;
     gap: 1.1rem;
     max-width: 54rem;
   }
 
+  .hell-kana-games.is-plain .hell-kg-party-slot,
   #overlay-kana.is-full .hell-kg-party-slot {
     position: sticky;
     top: 0;
@@ -5816,14 +5820,17 @@ html.hell-kana-page body {
     border-right: 1px solid rgba(255, 255, 255, 0.14);
   }
 
+  .hell-kana-games.is-plain .hell-kg-party-slot > .hell-kg-card,
   #overlay-kana.is-full .hell-kg-party-slot > .hell-kg-card {
     width: 100%;
   }
 
+  .hell-kana-games.is-plain .hell-kg-party-slot::after,
   #overlay-kana.is-full .hell-kg-party-slot::after {
     content: none;
   }
 
+  .hell-kana-games.is-plain .hell-kg-cards,
   #overlay-kana.is-full .hell-kg-cards {
     flex: 1 1 auto;
     min-width: 0;
