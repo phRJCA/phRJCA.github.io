@@ -318,7 +318,7 @@ function p1() {
     MAJOR, 72, beat, (prog.length - 4) * bar, lead, { gain: 0.15, pan: -0.05, rng: r, expect: 4 * bar });
   play(mix, "echo", tuneA, MAJOR, 60, beat, 8 * bar + beat / 2, echo, { gain: 0.07, pan: 0.4, rng: r });
   play(mix, "echo", tuneB, MAJOR, 60, beat, 16 * bar + beat / 2, echo, { gain: 0.07, pan: 0.4, rng: r });
-  return { mix, rev: { room: 0.6, damp: 0.4, wet: 0.3 } };
+  return { mix, rot: 10.5 * bar, rev: { room: 0.6, damp: 0.4, wet: 0.3 } };
 }
 
 // 2. Lantern Hop: festival flavour, D yo pentatonic, 120 bpm
@@ -356,7 +356,7 @@ function p2() {
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "flute", "3:1 5:.5 3:.5 2:1 3:1 | 4:1.5 5:.5 4:1 2:1 | 6:.5 5:.5 3:.5 5:.5 6:1 8:1 | 7:1 6:.5 5:.5 4:.5 2:.5 4,:.5 5,:.5",
     YO, 74, beat, (prog.length - 4) * bar, flute, { gain: 0.1, pan: -0.1, send: 0.35, rng: r, expect: 4 * bar });
-  return { mix, rev: { room: 0.78, damp: 0.35, wet: 0.45 } };
+  return { mix, rot: 10.5 * bar, rev: { room: 0.78, damp: 0.35, wet: 0.45 } };
 }
 
 // 3. Plucky Pumpkins: quirky pizzicato, G harmonic minor, 104 bpm
@@ -449,7 +449,7 @@ function p5() {
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "kalimba", "3:.5 5:.5 8:.5 5:.5 3:.5 5:.5 8:1 | 8:.5 6:.5 4:.5 6:.5 8:1 6:1 | 7:.5 5:.5 2:.5 5:.5 7:1 5:1 | 5:.5 4:.5 3:.5 2:.5 1:.5 2:.5 3:.5 4:.5",
     MAJOR, 74, beat, (prog.length - 4) * bar, (f) => kalimba(f), { gain: 0.16, pan: -0.15, send: 0.3, rng: r, expect: 4 * bar });
-  return { mix, rev: { room: 0.72, damp: 0.4, wet: 0.35 } };
+  return { mix, rot: 10.5 * bar, rev: { room: 0.72, damp: 0.4, wet: 0.35 } };
 }
 
 // 6. Spooky Swing: spooky-cute jazz, A minor, 132 bpm swung
@@ -488,7 +488,7 @@ function p6() {
   play(mix, "celesta", "1:.5 2:.5 3:.5 5:.5 8:1 5:1 | 4:.5 6:.5 8:.5 6:.5 4:1 3:1 | 7,:.5 2:.5 5:.5 7:.5 6:1 5:1 | 4:.5 2:.5 7,:.5 2:.5 4:.5 5:.5 3:.5 4:.5",
     HMINOR, 81, beat, (prog.length - 4) * bar, (f) => celesta(f), { ...o, gain: 0.13, pan: 0.1, send: 0.35, expect: 4 * bar });
   play(mix, "clarinet", "3:4 | 4:4 | 7,:4 | 2:4", HMINOR, 69, beat, (prog.length - 4) * bar, clar, { ...o, gain: 0.06, pan: -0.2, send: 0.35, expect: 4 * bar });
-  return { mix, rev: { room: 0.8, damp: 0.45, wet: 0.4 } };
+  return { mix, rot: 26.5 * bar, rev: { room: 0.8, damp: 0.45, wet: 0.4 } };
 }
 
 // 7. Arcade Fizz: soft arcade synth-pop, E minor, 124 bpm
@@ -561,7 +561,7 @@ function p8() {
   play(mix, "musicbox", "1:1 2:1 3:1 5:2 3:1 | 8:1 7:1 6:1 5:1 4:1 3:1 | 2:1 7,:1 2:1 4:2 2:1 | 5:1 4:1 3:1 2:1 7,:1 2:1",
     HMINOR, 74, e8, (prog.length - 4) * bar, (f) => musicBox(f), { ...o, gain: 0.11, pan: 0.1, send: 0.35, expect: 4 * bar });
   play(mix, "bassoon-lead", "5:6 | 3:6 | 2:6 | 7,:6", HMINOR, 62, e8, (prog.length - 4) * bar, (f, d) => bassoon(f, d * 0.9), { ...o, gain: 0.06, pan: -0.25, send: 0.3, expect: 4 * bar });
-  return { mix, rev: { room: 0.82, damp: 0.45, wet: 0.45 } };
+  return { mix, rot: 18.5 * bar, rev: { room: 0.82, damp: 0.45, wet: 0.45 } };
 }
 
 // 9. Island Errand: calypso lite with steel pan, G major, 112 bpm
@@ -599,7 +599,7 @@ function p9() {
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "pan", "5:.5 3:.5 1:.5 3:.5 5:1 8:1 | 8:.5 6:.5 4:.5 6:.5 8:1 6:1 | 7:.5 5:.5 4:.5 2:.5 7,:1 2:1 | 4:.5 5:.5 4:.5 2:.5 7,:.5 5,:.5 1:.5 2:.5",
     MAJOR, 67, beat, (prog.length - 4) * bar, pan, { gain: 0.11, pan: -0.1, send: 0.3, rng: r, expect: 4 * bar });
-  return { mix, rev: { room: 0.7, damp: 0.4, wet: 0.35 } };
+  return { mix, rot: 10.5 * bar, rev: { room: 0.7, damp: 0.4, wet: 0.35 } };
 }
 
 // 10. Goblin Polka: accordion and tuba, F major, 2/4 at 112
@@ -636,7 +636,7 @@ function p10() {
   // bridge: the tune never stops; it runs on through the last 4 bars and straight into bar 1
   play(mix, "accordion", "5,:.5 7,:.5 2:.5 4:.5 | 5:.5 4:.5 2:.5 7,:.5 | 2:.5 4:.5 5:.5 7:.5 | 5:.5 2:.5 5,:.5 7,:.5",
     MAJOR, 65, beat, (prog.length - 4) * bar, lead, { gain: 0.18, pan: 0.05, send: 0.2, rng: r, expect: 4 * bar });
-  return { mix, rev: { room: 0.65, damp: 0.45, wet: 0.3 } };
+  return { mix, rot: 21.5 * bar, rev: { room: 0.65, damp: 0.45, wet: 0.3 } };
 }
 
 const PIECES = {
@@ -651,6 +651,16 @@ const PIECES = {
   9: [p9, "island", "Island Errand", "light calypso: steel pan, nylon strums, congas and shaker (G major, 112 bpm)"],
   10: [p10, "polka", "Goblin Polka", "toy-box polka: accordion, tuba oom-pah, brushed snare (F major, 112 bpm)"],
 };
+
+// The file starts mid-phrase (rot s into the piece), so its first moment carries straight on from its
+// last: the wrap falls inside a melody with every part playing, never at the top of the tune.
+// The render is circular (folded), so turning it is seamless.
+function rotate([L, R], rot) {
+  const n = L.length, k = ((Math.round(rot * SR) % n) + n) % n;
+  if (!k) return [L, R];
+  const turn = (x) => { const y = new Float32Array(n); y.set(x.subarray(k)); y.set(x.subarray(0, k), n - k); return y; };
+  return [turn(L), turn(R)];
+}
 
 // ---------- master: seamless loop filters ----------
 function biquadLoop(L, R, type, fc, q = 0.707) {
@@ -693,8 +703,8 @@ function main() {
   for (const k of which) {
     const t0 = Date.now();
     const [fn, slug, title, desc] = PIECES[k];
-    const { mix, rev } = fn();
-    const [L, R] = mix.render(rev);
+    const { mix, rev, rot } = fn();
+    const [L, R] = rotate(mix.render(rev), rot || 0);
     biquadLoop(L, R, "hp", 35);
     biquadLoop(L, R, "lp", 8500);
     let pk = 0;
@@ -714,7 +724,7 @@ function main() {
     if (Math.abs(after.I - TARGET) > 0.15) { gain += TARGET - after.I; encode(gain); after = measure(mp3); }
     const stems = Object.entries(mix.stem).map(([s, e]) => `${s} ${(10 * Math.log10(e / mix.loopN / (pk * pk) + 1e-12) + 20 * Math.log10(0.5)).toFixed(1)}`).join(", ");
     info[k] = { file: name, slug, title, desc, samples: L.length, seconds: +(L.length / SR).toFixed(3), lufs: after.I, peak: after.peak };
-    const sp = mix.seamParts(), tg = mix.tuneGap();
+    const sp = rot ? [] : mix.seamParts(), tg = mix.tuneGap();
     console.log(`${k} ${title}: ${(L.length / SR).toFixed(1)} s, ${after.I} LUFS, peak ${after.peak} dBFS, seam ${seam.toFixed(2)}x mean step, ${(Date.now() - t0) / 1000}s\n   longest tune gap ${tg.gap.toFixed(2)} s at ${tg.at.toFixed(1)} s\n   stems dB: ${stems}${sp.length ? "\n   SEAM: " + sp.join("; ") : ""}`);
   }
   if (game) { fs.rmSync(tmp, { recursive: true, force: true }); return; }
