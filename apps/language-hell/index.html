@@ -23,10 +23,9 @@ permalink: /apps/language-hell/
     {% include site-nav.html %}
 
     <main id="language-hell">
-      <p class="hero-badge" data-i18n="appBadge">Apps</p>
-      <h1><span data-i18n="navLanguageHell">Language Hell</span> <span class="hell-trial">[Trial]</span></h1>
-      <p class="lead app-lead" data-i18n="hellLead">Type English to fight your way through a cursed cathedral.</p>
-      <p class="lead app-lead" id="page-lead-ja" hidden></p>
+      <!-- The page heading sits in the site's top bar, beside the Apps menu (language-hell.css), so
+           the game gets the screen; the title card says what the game is. -->
+      <h1 class="hell-bar-title"><span data-i18n="navLanguageHell">Language Hell</span> <span class="hell-trial">[Trial]</span></h1>
 
       <section class="hell-stage" id="hell-stage" aria-label="Language Hell">
         <canvas id="hell-canvas" width="960" height="540"></canvas>
