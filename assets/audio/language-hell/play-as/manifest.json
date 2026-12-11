@@ -13,8 +13,8 @@
    "ja": "kokoro jf_alpha x0.95"
   },
   "vesper": {
-   "en": "kokoro bf_isabella x1.0",
-   "ja": "kokoro jf_nezumi x1.1"
+   "en": "kokoro bf_isabella x1.0, pitch x1.15",
+   "ja": "kokoro jf_nezumi x1.1, pitch x1.15"
   },
   "wick": {
    "en": "kokoro af_sky x1.08, pitch x1.3",

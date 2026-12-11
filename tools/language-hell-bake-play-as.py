@@ -42,24 +42,26 @@ VOICES = {
     # calm, kind young woman, quietly competitive: warm and clear (af_heart left breath after two lines)
     "brook": {
         "en": dict(voice=("kokoro", "af_sarah", 0.95), fx="highpass=f=90",
-                   # a 0.95 take ended in 0.2 s of breath (audio QA); 0.92 ends clean
-                   lines={"I won. Don't tell anyone I'm pleased.": dict(voice=("kokoro", "af_sarah", 0.92))}),
+                   lines={"Brook. Nice to meet you.": dict(voice=("kokoro", "af_sarah", 0.92))}),  # 0.95: "Brooks"
         "ja": dict(voice=("kokoro-ja", "jf_alpha", 0.95), fx="highpass=f=90"),
     },
     # loud, proud festival drummer: deep, energetic man. Plain voices: pitched down (WORLD or asetrate) both
     # left breath after the words. jm_kumo is Kokoro's only Japanese man (the hero's too): Bram is faster.
     "bram": {
-        "en": dict(voice=("kokoro", "am_fenrir", 1.02), fx="highpass=f=70,equalizer=f=160:width_type=h:width=120:g=2",
-                   lines={"Whoa, off beat!": dict(voice=("kokoro", "am_fenrir", 0.94))}),  # 1.02 heard "Will offbeat"
-        "ja": dict(voice=("kokoro-ja", "jm_kumo", 1.06), fx="highpass=f=70,equalizer=f=160:width_type=h:width=120:g=2"),
+        "en": dict(voice=("kokoro", "am_fenrir", 1.02), fx="highpass=f=70,equalizer=f=160:width_type=h:width=120:g=2"),
+        "ja": dict(voice=("kokoro-ja", "jm_kumo", 1.06), fx="highpass=f=70,equalizer=f=160:width_type=h:width=120:g=2",
+                   lines={"まだ いける。ふんばれ。": dict(voice=("kokoro-ja", "jm_kumo", 1.1)),  # 1.06: whispered れ
+                          "きに するな。つぎだ。": dict(voice=("kokoro-ja", "jm_kumo", 1.14))}),  # 1.06: breath after だ
     },
-    # shy, sharp, quick courier: soft-spoken but clear, short lines
+    # quick courier, playful and bright with a light smug charm: a bit higher and younger than the plain voices
+    # (user: "a bit cuter, but not too much"), WORLD pitch x1.15 (en ~240 Hz, ja ~260 Hz) with the formants
+    # nearly kept (x1.03), livelier melody. The raised takes measure cleaner than the plain ones (aperiodicity
+    # 0.31 / 0.22 vs 0.35 / 0.27). Unused higher voices (af_aoede, af_jessica) were lower; jf_gongitsune is the herbalist.
     "vesper": {
-        "en": dict(voice=("kokoro", "bf_isabella", 1.0), fx="highpass=f=110",
-                   lines={"Vesper. I'll be quick.": dict(voice=("kokoro", "bf_isabella", 0.94)),  # breath after at 1.0
-                          # a lone "Lost." at 1.0 grows a vowel after the t ("Lostie"); 1.05 ends on the t
-                          "Lost. Hm.": dict(voice=("kokoro", "bf_isabella", 1.05))}),
-        "ja": dict(voice=("kokoro-ja", "jf_nezumi", 1.1), fx="highpass=f=110"),  # soft (~225 Hz)
+        "en": dict(voice=("kokoro", "bf_isabella", 1.0), world=True, pitch=1.15, formant=1.03, inton=1.2,
+                   fx="highpass=f=110"),
+        "ja": dict(voice=("kokoro-ja", "jf_nezumi", 1.1), world=True, pitch=1.15, formant=1.03, inton=1.2,
+                   fx="highpass=f=110"),
     },
 }
 
@@ -69,6 +71,34 @@ VOICES = {
 # (Kokoro phrases them itself). pause_exact trims the TTS silence around each piece so the gap is the pause.
 PAUSE = {"wick": 0.25, "brook": 0.35, "bram": 0.28, "vesper": 0.3}
 JA_COMMA_PAUSE = 0.15
+
+
+# A one-word first sentence spoken alone can grow a vowel or change in Kokoro ("Lost." -> "Lostie",
+# "Steady." -> "Study"). These are spoken with a comma instead (the right words) and the
+# comma's short dip is then opened to the character's pause (open_gap), so the stop is still there.
+SAY = {"Steady. You can do this.": "Steady, you can do this.",
+       # Vesper's "I'm watching." ended in an extra vowel heard as "I'm watching you" at every speed
+       "You can do it. I'm watching.": "You can do it. I am watching."}
+
+
+def open_gap(z, words, sec):
+    """Widen the quietest stretch in the first half of the speech (the comma) to `sec` of silence."""
+    import numpy as np
+    a, b = words
+    h = int(0.01 * cv.SR)
+    seg = z[a:b]
+    db = 10 * np.log10((seg[:len(seg) // h * h].reshape(-1, h) ** 2).mean(1) + 1e-12)
+    lo = db < db.max() - 25
+    best, run, end = 0, 0, 0
+    for i in range(int(0.15 / 0.01), len(db) // 2 + 10):  # after the first word starts, before the half
+        run = run + 1 if i < len(lo) and lo[i] else 0
+        if run > best:
+            best, end = run, i
+    if not best:
+        raise SystemExit("no comma dip found")
+    mid = a + (end - best // 2) * h
+    pad = np.zeros(max(0, int(sec * cv.SR) - best * h), z.dtype)
+    return np.concatenate([z[:mid], pad, z[mid:]]), (a, b + len(pad))
 
 
 def lines():
@@ -93,7 +123,12 @@ def bake_one(recipe, text, path):
     name = "_play_as"
     cv.RECIPES[name] = [recipe]
     cv.HUMANS.add(name)  # no creature body; a WORLD voice body only when the recipe says world=True
-    z, words = cv.render(name, text, 0)
+    if text in SAY and SAY[text].count(",") > text.count(","):  # comma form: one take, then the gap opened
+        cv.RECIPES[name] = [dict(recipe, pause=0)]
+        z, words = cv.render(name, SAY[text], 0)
+        z, words = open_gap(z, words, recipe["pause"])
+    else:
+        z, words = cv.render(name, SAY.get(text, text), 0)
     cv.write_mp3(z, words, path, LEVEL)
     if os.path.getsize(path) < 1500:
         raise SystemExit("silent clip: " + path)
