@@ -630,6 +630,129 @@
     list.forEach(function (e) { read[e[0]] = e[1]; });
     return read;
   }
+
+  // --- Reading traps -------------------------------------------------------------------
+  // Each kanji's readings in the school's kanji words, to cut a word's reading kanji by kanji
+  // (月曜日 げつ・よう・び, 山田 やま・だ). A word that will not cut (一日 ついたち) has no trap tips.
+  const CHAR_READS = {
+    "一": ["いち"], "二": ["に"], "三": ["さん"], "四": ["よん", "し"], "五": ["ご"], "六": ["ろく"],
+    "七": ["なな", "しち"], "八": ["はち"], "九": ["きゅう", "く"], "十": ["じゅう"], "百": ["ひゃく"],
+    "千": ["せん"], "万": ["まん"], "円": ["えん"], "月": ["げつ", "がつ"], "曜": ["よう"],
+    "日": ["にち", "び", "に"], "火": ["か"], "水": ["すい"], "木": ["もく"], "金": ["きん"], "土": ["ど"],
+    "山": ["やま"], "川": ["かわ"], "田": ["た", "だ"], "中": ["なか", "ちゅう"], "学": ["がく", "がっ"],
+    "生": ["せい"], "先": ["せん"], "会": ["かい"], "社": ["しゃ"], "員": ["いん"], "医": ["い"],
+    "者": ["しゃ"], "本": ["ほん"], "国": ["ごく"], "人": ["ひと"], "今": ["いま"], "朝": ["あさ"],
+    "昼": ["ひる"], "晩": ["ばん"], "何": ["なん"], "時": ["じ"], "午": ["ご"], "前": ["ぜん"], "後": ["ご"],
+    "毎": ["まい"], "行": ["い"], "来": ["き", "らい"], "校": ["こう"], "週": ["しゅう"], "去": ["きょ"],
+    "年": ["ねん"], "駅": ["えき"], "電": ["でん"], "車": ["しゃ"], "自": ["じ"], "転": ["てん"]
+  };
+  // A reading cut kanji by kanji, or null.
+  function cutReading(word, reading) {
+    const cs = Array.from(word);
+    const go = function (i, rest) {
+      if (i === cs.length) return rest ? null : [];
+      const rs = CHAR_READS[cs[i]] || [];
+      for (let k = 0; k < rs.length; k += 1) {
+        if (rest.indexOf(rs[k]) !== 0) continue;
+        const tail = go(i + 1, rest.slice(rs[k].length));
+        if (tail) return [rs[k]].concat(tail);
+      }
+      return null;
+    };
+    return go(0, reading);
+  }
+  // Where each kanji reading is used: "来|らい" -> [来週, らいしゅう] (the school's own words).
+  let readUse = null;
+  function readUses() {
+    if (readUse) return readUse;
+    readUse = {};
+    const kana = K();
+    ((kana && kana.kanjiList && !src) ? kana.kanjiList() : []).forEach(function (e) {
+      (e[4] && e[4].length ? e[4] : [e[1]]).forEach(function (r) {
+        const cut = cutReading(e[0], r);
+        if (!cut) return;
+        Array.from(e[0]).forEach(function (c, i) {
+          const key = c + "|" + cut[i];
+          (readUse[key] = readUse[key] || []).push([e[0], r]);
+        });
+      });
+    });
+    return readUse;
+  }
+  // The other readings a kanji word could be misread with: one kanji read as it is in another of
+  // the school's words. [{ kana (the whole misread), c, r (that kanji's other reading), ex, exr }].
+  function readTraps(word) {
+    const kana = K();
+    const row = kana && kana.kanjiList && !src ? kana.kanjiList().filter(function (e) { return e[0] === word; })[0] : null;
+    if (!row) return [];
+    const own = row[4] && row[4].length ? row[4] : [row[1]];
+    const cut = cutReading(word, row[1]);
+    if (!cut) return [];
+    const uses = readUses();
+    const out = [];
+    Array.from(word).forEach(function (c, i) {
+      (CHAR_READS[c] || []).forEach(function (r) {
+        if (r === cut[i]) return;
+        const whole = cut.slice(0, i).join("") + r + cut.slice(i + 1).join("");
+        if (own.indexOf(whole) >= 0) return;
+        const ex = (uses[c + "|" + r] || []).filter(function (u) { return u[0] !== word; })[0];
+        if (ex) out.push({ kana: whole, c: c, r: r, ex: ex[0], exr: ex[1] });
+      });
+    });
+    return out;
+  }
+  function romaOf(kana) { return R() && R().toRomaji ? R().toRomaji(kana) : ""; }
+  // The red tip for a misread: "らい (rai) is 来's reading in 来週 (らいしゅう); here, 来 is き (ki)."
+  function readTrapText(word, tr) {
+    const kana = K();
+    const row = kana && kana.kanjiList ? kana.kanjiList().filter(function (e) { return e[0] === word; })[0] : null;
+    const wr = row ? row[1] : "";
+    // A reading ending in っ (がっ in 学校) shows the letter it doubles there: gak.
+    let rr = romaOf(tr.r);
+    if (/[っッ]$/.test(tr.r)) {
+      const at = tr.exr.indexOf(tr.r);
+      const next = at >= 0 ? romaOf(tr.exr.charAt(at + tr.r.length)) : "";
+      rr = romaOf(tr.r.slice(0, -1)) + (next ? next.charAt(0) : "");
+    }
+    return t(tr.ex === tr.c ? "kgReadTrapOwn" : "kgReadTrap", { r: tr.r, rr: rr, c: tr.c, ex: tr.ex, exr: tr.exr, w: word, wr: wr, wrr: romaOf(wr) });
+  }
+  // A pick of word for a reading it does not have, when that reading is one of its misreads.
+  // Also a reading that is another word's whose shared kanji reads differently there (来 picked
+  // for らいしゅう: 来週 reads 来 as らい).
+  function pickTrap(word, reading) {
+    const tr = readTraps(word).filter(function (x) { return x.kana === reading; })[0];
+    if (tr) return readTrapText(word, tr);
+    const kana = K();
+    if (!kana || !kana.kanjiList || src || !reading) return "";
+    const list = kana.kanjiList();
+    const mine = list.filter(function (e) { return e[0] === word; })[0];
+    const myCut = mine ? cutReading(word, mine[1]) : null;
+    if (!myCut) return "";
+    const cs = Array.from(word);
+    for (let i = 0; i < list.length; i += 1) {
+      const e = list[i];
+      if (e[0] === word || (e[4] && e[4].length ? e[4] : [e[1]]).indexOf(reading) < 0) continue;
+      const cut = cutReading(e[0], reading);
+      if (!cut) continue;
+      const es = Array.from(e[0]);
+      for (let j = 0; j < cs.length; j += 1) {
+        const k = es.indexOf(cs[j]);
+        if (k >= 0 && cut[k] !== myCut[j]) return readTrapText(word, { c: cs[j], r: cut[k], ex: e[0], exr: reading });
+      }
+    }
+    return "";
+  }
+  // A known beginner trap, shown in red under the line it belongs to (one at a time: it replaces
+  // the last). text "" clears it.
+  function showTrap(node, text) {
+    if (!node) return;
+    const old = node.querySelector(".hell-kg-trap");
+    if (old) old.parentNode.removeChild(old);
+    if (!text) return;
+    const s = el("span", "hell-kg-trap", text);
+    s.lang = ulang();
+    node.appendChild(s);
+  }
   // True or False, kanji: word u and a reading r; a wrong reading is a word's that shares a kanji or
   // looks like it where one can, never one of u's own readings.
   function truthQK(list, last, rnd) {
@@ -2116,11 +2239,35 @@
   // at. A first key counts too: "m" for ん explains that ん is typed n (tipNm).
   function slipTipFor(drops, typed, ch) {
     const rj = R();
-    if (!rj || !rj.slipTip || (game && game.reads)) return "";
+    if (!rj || !rj.slipTip) return "";
+    if (game && game.reads) return kanjiSlipTip(drops, typed, ch);
     for (let i = 0; i < drops.length; i += 1) {
       if (!judge(drops[i].u, typed)) continue;
       const tip = rj.slipTip(drops[i].u, typed || "", ch);
       if (tip) return tip;
+    }
+    return "";
+  }
+
+  // Kanji Rain: a word's reading typed with another reading of one of its kanji (きしゅう for
+  // 来週), or a romaji trap inside a reading (senen for せんえん). Returns the tip's text.
+  function kanjiSlipTip(drops, typed, ch) {
+    const rj = R();
+    const more = (typed || "") + (ch || "");
+    for (let i = 0; i < drops.length; i += 1) {
+      const tr = readTraps(drops[i].u).filter(function (x) {
+        const m = rj.matchPrefix(x.kana, more);
+        return m && m.ok;
+      })[0];
+      if (tr) return readTrapText(drops[i].u, tr);
+    }
+    for (let i = 0; i < drops.length; i += 1) {
+      const rs = game.reads[drops[i].u] || [];
+      for (let j = 0; j < rs.length; j += 1) {
+        if (!judgeReading([rs[j]], typed)) continue;
+        const tip = rj.slipTip(rs[j], typed || "", ch);
+        if (tip) return t(tip);
+      }
     }
     return "";
   }
@@ -2140,7 +2287,8 @@
     // Every kana this key could have been aimed at counts as slipped (no review credit).
     g.drops.forEach(function (d) { if (judge(d.u, typed)) g.slipped[d.u] = 1; });
     const tip = slipTipFor(g.drops, typed, ch);
-    els.tip.textContent = tip ? t(tip) : "";
+    els.tip.textContent = "";
+    showTrap(els.tip, tip ? (g.reads ? tip : t(tip)) : "");
     if (host && host.sfx) host.sfx("miss");
     els.input.classList.remove("is-shake");
     void els.input.offsetWidth;
@@ -2899,7 +3047,8 @@
       g.slipped[tk] = 1;
       g.landed[tk] = 1;
     }
-    els.tip.textContent = tip ? t(tip) : g.misses === 2 ? t("kgTilesReveal") : "";
+    els.tip.textContent = tip ? "" : g.misses === 2 ? t("kgTilesReveal") : "";
+    showTrap(els.tip, tip ? t(tip) : "");
     // A miss with nothing to show still tells a screen reader (a trailing space makes a repeat count as new).
     if (!els.tip.textContent) els.say.textContent = t("kgTilesMiss") + (els.say.textContent.slice(-1) === "\u00a0" ? "" : "\u00a0");
     if (host && host.sfx) host.sfx("miss");
@@ -3460,6 +3609,8 @@
       els.card.classList.add("is-wrong");
       els.note.textContent = t("kgTruthWas", { k: q.u, r: g.kanji ? g.read[q.u] : K().romajiOf(q.u) });
       els.say.textContent = els.note.textContent;
+      // ○ for another kanji's reading of this word (らいしゅう for 来... ): say where that one is used.
+      if (g.kanji && yes) showTrap(els.note, pickTrap(q.u, q.r));
       if (host && host.sfx) host.sfx("miss");
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
@@ -3859,6 +4010,7 @@
     b.classList.add("is-wrong");
     els.note.textContent = t("kgPopWas", { k: h.u, r: callOf(g, h.u), t: g.kanji ? callOf(g, g.target) : g.target });
     els.say.textContent = els.note.textContent;
+    if (g.kanji) showTrap(els.note, pickTrap(h.u, callOf(g, g.target)));
     if (host && host.sfx) host.sfx("miss");
     els.time.classList.remove("is-pen");
     void els.time.offsetWidth;
@@ -4543,7 +4695,7 @@
       key: q.w[0], limit: sentMs(g.streak),
       show: function (e, done) { drawSentence(e, q.ex.ja, q.w[0], done, q.choices); },
       sub: tr, say: t("kgSentAsk", { s: plain.replace(q.w[0], "＿"), r: q.ex.reading || q.w[1], m: tr }),
-      choices: q.choices, right: q.choices.indexOf(q.w[0]), credit: [q.w[0]],
+      choices: q.choices, right: q.choices.indexOf(q.w[0]), credit: [q.w[0]], reading: q.ex.reading || q.w[1],
       was: t("kgSentWas", { w: q.w[0], r: q.ex.reading || q.w[1], s: plain })
     };
   }
@@ -4645,6 +4797,8 @@
       if (btns[q.right]) btns[q.right].classList.add("is-right");
       els.note.textContent = q.was;
       els.say.textContent = q.was;
+      // Sentence Fill: a word picked for a reading that is one of its misreads.
+      if (q.reading && i >= 0) showTrap(els.note, pickTrap(q.choices[i], q.reading));
       if (host && host.sfx) host.sfx("miss");
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
@@ -5508,6 +5662,8 @@
     judge: judge,
     target: target,
     slipTipFor: slipTipFor,
+    pickTrap: pickTrap,
+    readTraps: readTraps,
     mult: mult,
     fallMs: fallMs,
     spawnMs: spawnMs,

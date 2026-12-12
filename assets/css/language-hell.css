@@ -3986,6 +3986,17 @@ html.hell-kana-page body {
   font-size: 0.8rem;
 }
 
+/* A known beginner trap (ん before a vowel typed n, a kanji read as it is in another word): a red
+   line under the game's tip or note, one at a time. */
+.hell-kg-trap {
+  display: block;
+  margin-top: 0.2rem;
+  color: #ff7b7b;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
 @keyframes hell-kg-caught {
   to { opacity: 0; transform: translate(-50%, -1rem) scale(1.4); }
 }
