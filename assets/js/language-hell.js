@@ -497,6 +497,7 @@
       g.gain.exponentialRampToValueAtTime(ambientVol(zone), t0 + 1.1);
     } catch (err) { /* ignore */ }
     src.start(0);
+    ambDucked = false;
     ambSrc = src;
     ambSrcGain = g;
     ambZone = zone;
@@ -536,6 +537,40 @@
     });
   }
 
+  // While a chosen track downloads: the old one dips to a third, and a soft two-note shimmer
+  // ticks every 0.7 s (quiet sines under the click sounds); both end when the new track fades in.
+  let ambDucked = false;
+  let musicCueTimer = 0;
+  let musicCueWanted = false; // only a ♪ choice ticks, not the music loading on entering the games
+  function duckAmb(on) {
+    if (on === ambDucked || !audioCtx || !ambSrcGain || !isMusicZone(ambZone)) {
+      if (!on) ambDucked = false;
+      return;
+    }
+    ambDucked = on;
+    const g = ambSrcGain, t0 = audioCtx.currentTime;
+    const v = on ? ambientVol(ambZone) * 0.33 : ambientVol(ambZone);
+    try {
+      g.gain.cancelScheduledValues(t0);
+      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value || 0.0001), t0);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, v), t0 + (on ? 0.5 : 0.4));
+    } catch (err) { /* ignore */ }
+  }
+  function musicCueTick() {
+    if (!musicLoading() || muted) {
+      clearInterval(musicCueTimer);
+      musicCueTimer = 0;
+      return;
+    }
+    osc(1318, 0.14, "sine", 0.018);
+    window.setTimeout(function () { if (musicLoading()) osc(1760, 0.18, "sine", 0.014); }, 90);
+  }
+  function startMusicCue() {
+    if (musicCueTimer || muted) return;
+    musicCueTimer = window.setInterval(musicCueTick, 700);
+    musicCueTick();
+  }
+
   // Load (not play) the track the next ♪ click brings, once the wanted one plays, so a click
   // crossfades at once instead of waiting on the download.
   function prefetchNextMusic() {
@@ -554,7 +589,10 @@
     }
     ambWant = zone;
     if (ambZone === zone && ambSrc) {
-      if (isMusicZone(zone)) prefetchNextMusic(); // a new choice that is this same track
+      if (isMusicZone(zone)) {
+        duckAmb(false); // clicked back to the track that is playing: up to full again
+        prefetchNextMusic(); // a new choice that is this same track
+      }
       return;
     }
     if (isMusicZone(zone)) {
@@ -571,7 +609,13 @@
         prefetchNextMusic();
       }
     });
-    if (isMusicZone(zone)) refreshMusicButtons();
+    if (isMusicZone(zone)) {
+      refreshMusicButtons();
+      if (musicLoading()) {
+        duckAmb(true);
+        if (musicCueWanted) startMusicCue();
+      }
+    }
   }
 
   function isMusicZone(zone) {
@@ -679,7 +723,9 @@
     musicChoice = v;
     musicPick = null;
     try { localStorage.setItem(MUSIC_KEY, v); } catch (err) { /* ignore */ }
+    musicCueWanted = true;
     if (musicKind) syncAmbient();
+    musicCueWanted = false;
     refreshMusicButtons();
   }
 
