@@ -72,6 +72,8 @@
   const PAIRS_MIN = 4;
   // Twin Trouble's kanji mode: kanji words known (or met) before it shows.
   const TWIN_KANJI_MIN = 4;
+  // Twin Trouble's kanji: the chosen words' own look-alike kanji, repeated as needed; two make a round.
+  const TWIN_LOOK_MIN = 2;
   const PAIRS_COLS = 4;
   // Points (balanced with bot players so a 30 s round of each game scores about the same).
   const MULT_EVERY = 5;
@@ -426,32 +428,23 @@
     });
     return out;
   }
-  // The pool: rows of every set (EVERY), or of the sets with a kanji from a word in the picked pool
-  // (learned or met, and the ticked kanji sets).
+  // The pool (the answers): every look-alike kanji (EVERY), or only the kanji of the chosen words
+  // (Learned and the ticked sets) that have look-alike rows. A small pool repeats its own kanji
+  // rather than asking for ones outside the choice.
   function twinKanjiPool(all) {
-    let sets = KANJI_TWIN_SETS;
-    if (all !== EVERY) {
-      const met = {};
-      kanjiPool(all).forEach(function (e) { Array.from(e[0]).forEach(function (c) { met[c] = 1; }); });
-      // The sets with a kanji met, and the sets that share a kanji with those (人 brings 人大, then
-      // 大犬太天夫).
-      const hit = sets.filter(function (set) { return Array.from(set).some(function (c) { return met[c]; }); });
-      const near = {};
-      hit.forEach(function (set) { Array.from(set).forEach(function (c) { near[c] = 1; }); });
-      sets = sets.filter(function (set) { return Array.from(set).some(function (c) { return near[c]; }); });
-    }
-    const out = [];
-    sets.forEach(function (set) {
-      Array.from(set).forEach(function (c) { if (out.indexOf(c) < 0) out.push(c); });
-    });
-    return out.map(function (c) { return KANJI_TWIN[c]; });
+    if (all === EVERY) return KANJI_TWIN_ROWS.slice();
+    const met = {};
+    kanjiPool(all).forEach(function (e) { Array.from(e[0]).forEach(function (c) { met[c] = 1; }); });
+    return KANJI_TWIN_ROWS.filter(function (r) { return met[r[0]] && kanjiTwinsOf(r[0]).length; });
   }
-  // The choices: u and n - 1 of its look-alikes (fewer when it has fewer), never the same reading.
+  // The choices: u and up to n - 1 of its look-alikes, never the same reading. Look-alikes in the pool
+  // (the chosen kanji) come first and alone; one from outside comes only when u has none inside.
   function twinKanjiChoices(u, list, n, rnd) {
     rnd = rnd || Math.random;
     const r = KANJI_TWIN[u] ? KANJI_TWIN[u][1] : "";
-    const near = shuffle(kanjiTwinsOf(u).filter(function (c) { return KANJI_TWIN[c] && KANJI_TWIN[c][1] !== r; }), rnd);
-    return shuffle([u].concat(near.slice(0, n - 1)), rnd);
+    const near = kanjiTwinsOf(u).filter(function (c) { return KANJI_TWIN[c] && KANJI_TWIN[c][1] !== r; });
+    const inside = near.filter(function (c) { return (list || []).some(function (e) { return e[0] === c; }); });
+    return shuffle([u].concat(shuffle(inside.length ? inside : near, rnd).slice(0, n - 1)), rnd);
   }
   // The next kanji: any in the pool but the last one.
   function twinKanjiNext(list, last, rnd) {
@@ -613,7 +606,7 @@
     if (id === "math") return 5;
     if (id === "odd") return 4;
     if (id === "sentence") return TILES_MIN;
-    return id === "pairs" ? PAIRS_MIN : id === "tiles" || id === "gap" || id === "flash" ? TILES_MIN : id === "bingo" ? bingoMin() : TWIN_KANJI_MIN;
+    return id === "pairs" ? PAIRS_MIN : id === "tiles" || id === "gap" || id === "flash" ? TILES_MIN : id === "bingo" ? bingoMin() : id === "twins" ? TWIN_LOOK_MIN : TWIN_KANJI_MIN;
   }
   function kanjiReady(id, all) {
     if (KANJI_GAMES.indexOf(id) < 0 || kanjiCount(id, all) < kanjiNeed(id)) return false;
@@ -2387,7 +2380,7 @@
     // A party plays the kana mode.
     const kanji = party ? party.kanji : opts.twins === "kanji";
     const list = kanji ? twinKanjiPool(opts.all) : pool(opts.script, opts.all);
-    if (list.length < (kanji ? TWIN_KANJI_MIN : MIN_POOL)) return;
+    if (list.length < (kanji ? TWIN_LOOK_MIN : MIN_POOL)) return;
     stop();
     result = null;
     const ear = !kanji && opts.ear && !party && !(host && host.muted && host.muted());
