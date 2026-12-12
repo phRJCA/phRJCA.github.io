@@ -384,6 +384,9 @@
   let musicKind = null; // "games" or "festival" while a mini game is open
   let musicPick = null; // the track for this visit ("mix" picks a new one each time)
   let musicLastMix = null;
+  let musicMixNext = null; // Mix it up's next track, picked (and loaded) before the click that wants it
+  let musicPrefetch = null; // the track the next ♪ click brings, loading in the background
+  const ambLoading = {}; // zone -> { p, ctl }: one fetch per file, shared by a prefetch and a switch
   try {
     const m = localStorage.getItem(MUSIC_KEY);
     if (m === "mix" || m === "off" || MUSIC_TRACKS.indexOf(m) >= 0) musicChoice = m;
@@ -501,7 +504,10 @@
 
   function loadAmbient(zone) {
     if (ambCache[zone]) return Promise.resolve(ambCache[zone]);
-    return fetch(AMBIENT_BASE + zone + ".mp3")
+    if (ambLoading[zone]) return ambLoading[zone].p;
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const job = { ctl: ctl, p: null };
+    job.p = fetch(AMBIENT_BASE + zone + ".mp3", ctl ? { signal: ctl.signal } : undefined)
       .then(function (res) { return res.ok ? res.arrayBuffer() : null; })
       .then(function (raw) {
         if (!raw || !ensureGraph()) return null;
@@ -511,7 +517,34 @@
         if (buf) ambCache[zone] = buf;
         return buf || null;
       })
-      .catch(function () { return null; });
+      .catch(function () { return null; })
+      .then(function (buf) {
+        if (ambLoading[zone] === job) delete ambLoading[zone];
+        return buf;
+      });
+    ambLoading[zone] = job;
+    return job.p;
+  }
+
+  // Clicking through the ♪ choices: a track clicked past stops downloading, so the one wanted
+  // gets the whole connection (a 1.3 MB track takes ~3 s at 4 Mbps).
+  function dropStaleMusicLoads() {
+    Object.keys(ambLoading).forEach(function (z) {
+      if (isMusicZone(z) && z !== ambWant && z !== musicPrefetch && ambLoading[z].ctl) {
+        try { ambLoading[z].ctl.abort(); } catch (err) { /* ignore */ }
+      }
+    });
+  }
+
+  // Load (not play) the track the next ♪ click brings, once the wanted one plays, so a click
+  // crossfades at once instead of waiting on the download.
+  function prefetchNextMusic() {
+    musicPrefetch = null;
+    if (!musicKind || muted || !audioCtx || ambZone !== ambWant) return;
+    const z = nextMusicZone();
+    if (!z || ambCache[z]) return;
+    musicPrefetch = z;
+    loadAmbient(z);
   }
 
   function setAmbient(zone) {
@@ -520,13 +553,25 @@
       return;
     }
     ambWant = zone;
-    if (ambZone === zone && ambSrc) return;
+    if (ambZone === zone && ambSrc) {
+      if (isMusicZone(zone)) prefetchNextMusic(); // a new choice that is this same track
+      return;
+    }
+    if (isMusicZone(zone)) {
+      if (musicPrefetch !== zone) musicPrefetch = null;
+      dropStaleMusicLoads();
+    }
     loadAmbient(zone).then(function (buf) {
       if (ambWant !== zone || muted) return;
       // no file for this zone: dungeon beds keep the last bed, but mini-game music never lingers
       if (!buf && isMusicZone(ambZone)) fadeOutAmbSrc(1.0);
       startAmbientBuf(zone, buf);
+      if (isMusicZone(zone)) {
+        refreshMusicButtons();
+        prefetchNextMusic();
+      }
     });
+    if (isMusicZone(zone)) refreshMusicButtons();
   }
 
   function isMusicZone(zone) {
@@ -538,12 +583,37 @@
     if (!musicKind || musicChoice === "off") return null;
     if (!musicPick) {
       if (musicChoice === "mix") {
-        const pool = MUSIC_TRACKS.filter(function (k) { return k !== musicLastMix; });
-        musicPick = pool[Math.floor(Math.random() * pool.length)];
+        const now = musicNowTrack();
+        musicPick = musicMixNext && musicMixNext !== now ? musicMixNext : pickMixTrack();
+        musicMixNext = null;
         musicLastMix = musicPick;
       } else musicPick = MUSIC_TRACKS.indexOf(musicChoice) >= 0 ? musicChoice : MUSIC_DEFAULT[musicKind];
     }
     return "minigame-" + musicPick;
+  }
+
+  // The track playing (or loading to play) now, if it is mini-game music.
+  function musicNowTrack() {
+    const z = isMusicZone(ambWant) ? ambWant : isMusicZone(ambZone) ? ambZone : null;
+    return z ? z.slice(9) : null;
+  }
+  // Mix it up never picks the track playing now, nor the last visit's.
+  function pickMixTrack() {
+    const now = musicNowTrack();
+    const pool = MUSIC_TRACKS.filter(function (k) { return k !== musicLastMix && k !== now; });
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  // The music zone the next ♪ click (Settings or the games' button) would play.
+  function nextMusicZone() {
+    if (!musicKind) return null;
+    const v = MUSIC_CHOICES[(MUSIC_CHOICES.indexOf(musicChoice) + 1) % MUSIC_CHOICES.length];
+    if (v === "off") return null;
+    if (v === "default") return "minigame-" + MUSIC_DEFAULT[musicKind];
+    if (v === "mix") {
+      if (!musicMixNext || musicMixNext === musicNowTrack()) musicMixNext = pickMixTrack();
+      return "minigame-" + musicMixNext;
+    }
+    return "minigame-" + v;
   }
 
   // Mini games call this on entering ("games" or "festival") and leaving (null); the music fades
@@ -553,6 +623,7 @@
     if (k === musicKind) return;
     musicKind = k;
     musicPick = null;
+    musicMixNext = null;
     syncAmbient();
     refreshMusicButtons();
   }
@@ -567,11 +638,15 @@
   // The ♪ button in the mini games themselves (games menu, festival): the same choices as the
   // Settings row, one click to the next. Default and Mix it up also name the track playing.
   const musicButtons = [];
+  // The chosen track is still downloading (the one before it plays on until it is ready).
+  function musicLoading() {
+    return !!musicKind && isMusicZone(ambWant) && ambZone !== ambWant && !!ambLoading[ambWant];
+  }
   function musicButtonText() {
     const v = musicChoice;
     let s = musicChoiceLabel(v);
     if ((v === "default" || v === "mix") && musicPick) s += " · " + musicChoiceLabel(musicPick);
-    return "♪ " + s;
+    return "♪ " + s + (musicLoading() ? " …" : "");
   }
   function refreshMusicButtons() {
     for (let i = musicButtons.length - 1; i >= 0; i -= 1) {
@@ -580,6 +655,8 @@
       if (b.isConnected) b.dataset.seen = "1";
       else if (b.dataset.seen && b.dataset.keep !== "1") { musicButtons.splice(i, 1); continue; }
       b.textContent = musicButtonText();
+      if (musicLoading()) b.setAttribute("aria-busy", "true");
+      else b.removeAttribute("aria-busy");
       b.title = t("musicLabel") + ": " + musicChoiceLabel(musicChoice);
       b.setAttribute("aria-label", b.title);
     }
