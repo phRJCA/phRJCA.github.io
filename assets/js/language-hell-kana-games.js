@@ -661,7 +661,7 @@
     };
     return go(0, reading);
   }
-  // Where each kanji reading is used: "来|らい" -> [来週, らいしゅう] (the school's own words).
+  // Where each kanji reading is used: "来|らい" -> [[来週, らいしゅう, 来週]] (the school's own words).
   let readUse = null;
   function readUses() {
     if (readUse) return readUse;
@@ -671,13 +671,29 @@
       (e[4] && e[4].length ? e[4] : [e[1]]).forEach(function (r) {
         const cut = cutReading(e[0], r);
         if (!cut) return;
+        // [shown word, its reading, the school's word]: 来ます is shown for 来.
+        const use = (verbForm(e, r) || [e[0], r]).concat([e[0]]);
         Array.from(e[0]).forEach(function (c, i) {
           const key = c + "|" + cut[i];
-          (readUse[key] = readUse[key] || []).push([e[0], r]);
+          (readUse[key] = readUse[key] || []).push(use);
         });
       });
     });
     return readUse;
+  }
+  // A verb stem (来 き, 行 い: its meaning names 来る) as the school's sentence says it, in the
+  // ます form: [来ます, きます]. Null for other words.
+  function verbForm(e, r) {
+    if (!new RegExp("\\(" + e[0] + "[ぁ-ん]+\\)").test(e[2] || "")) return null;
+    const exs = e[5] || [];
+    for (let i = 0; i < exs.length; i += 1) {
+      const m = String(exs[i].ja || "").match(new RegExp(e[0] + "\\[" + r + "\\]([ぁ-ん]+)"));
+      if (m) {
+        const okuri = m[1].replace(/ました$|ません$|ませんでした$/, "ます");
+        return [e[0] + okuri, r + okuri];
+      }
+    }
+    return null;
   }
   // The other readings a kanji word could be misread with: one kanji read as it is in another of
   // the school's words. [{ kana (the whole misread), c, r (that kanji's other reading) }].
@@ -695,7 +711,7 @@
         if (r === cut[i]) return;
         const whole = cut.slice(0, i).join("") + r + cut.slice(i + 1).join("");
         if (own.indexOf(whole) >= 0) return;
-        if ((uses[c + "|" + r] || []).some(function (u) { return u[0] !== word; })) out.push({ kana: whole, c: c, r: r });
+        if ((uses[c + "|" + r] || []).some(function (u) { return u[2] !== word; })) out.push({ kana: whole, c: c, r: r });
       });
     });
     return out;
@@ -707,8 +723,8 @@
   // "来 has more than one reading."
   function readTrapText(word, tr, avoid) {
     const skip = [word].concat(avoid || []);
-    const ex = (readUses()[tr.c + "|" + tr.r] || []).filter(function (u) { return skip.indexOf(u[0]) < 0; })[0];
-    if (!ex) return t("kgReadTrapPlain", { c: tr.c });
+    const ex = (readUses()[tr.c + "|" + tr.r] || []).filter(function (u) { return skip.indexOf(u[2]) < 0; })[0];
+    if (!ex) return t("kgReadTrapPlain", { c: tr.c, k: tr.c });
     // A reading ending in っ (がっ in 学校) shows the letter it doubles there: gak.
     let rr = romaOf(tr.r);
     if (/[っッ]$/.test(tr.r)) {
@@ -716,7 +732,7 @@
       const next = at >= 0 ? romaOf(ex[1].charAt(at + tr.r.length)) : "";
       rr = romaOf(tr.r.slice(0, -1)) + (next ? next.charAt(0) : "");
     }
-    return t(ex[0] === tr.c ? "kgReadTrapOwn" : "kgReadTrap", { r: tr.r, rr: rr, c: tr.c, ex: ex[0], exr: ex[1] });
+    return t(ex[0] === tr.c ? "kgReadTrapOwn" : "kgReadTrap", { r: tr.r, rr: rr, c: tr.c, k: tr.c, ex: ex[0], exr: ex[1] });
   }
   // A pick of word for a reading it does not have, when that reading is one of its misreads.
   // Also a reading that is another word's whose shared kanji reads differently there (来 picked
