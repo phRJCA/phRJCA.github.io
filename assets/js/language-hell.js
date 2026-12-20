@@ -6028,13 +6028,56 @@
     if (mode !== "play") return;
     mode = "pause";
     hold = false;
+    askLeave(false);
     showOverlay("pause");
   }
   function resumeGame() {
     if (mode !== "pause") return;
+    askLeave(false);
     mode = "play";
     showOverlay(null);
     refreshHud();
+  }
+  // Pause > Back to main menu: write the save, leave a room cleanly, then load the page afresh on
+  // the title card (no level, run, panel, module or music state can follow into the next save:
+  // a reload resets all of it). The town goes straight back; the dungeon or a room asks once.
+  function leaveAsked() {
+    const box = document.getElementById("pause-leave");
+    return !!box && !box.hidden;
+  }
+  function askLeave(on) {
+    const box = document.getElementById("pause-leave");
+    const acts = document.getElementById("pause-actions");
+    if (!box) return;
+    box.hidden = !on;
+    if (acts) acts.hidden = !!on;
+    if (on) {
+      document.getElementById("pause-leave-text").textContent = t("menuLeaveAsk");
+      const stay = document.getElementById("btn-leave-stay");
+      try { stay.focus({ preventScroll: false }); } catch (err) { /* ignore */ }
+    }
+  }
+  function backToMenu(confirmed) {
+    if (mode !== "pause") return;
+    const MPm = window.LANGUAGE_HELL_KANA_MP;
+    const kanaRoom = !!(MPm && MPm.state && MPm.state() !== "off");
+    const festRoom = !!(FEST && FEST.inRoom && FEST.inRoom());
+    if (!confirmed && (kanaRoom || festRoom || (hero && hero.dlvl > 0))) {
+      askLeave(true);
+      return;
+    }
+    save();
+    try {
+      if (kanaRoom && MPm.leave) MPm.leave();
+      if (festRoom && FEST.net && FEST.net.leave) FEST.net.leave();
+    } catch (err) { /* the reload drops the link anyway */ }
+    stopAmbient(0.2);
+    mode = "title";
+    try { sessionStorage.setItem("rjca-language-hell-menu", "1"); } catch (err) { /* ignore */ }
+    // Only the menu language stays in the address (a ?kana=1 or ?games=1 would open them again).
+    const q = new URLSearchParams(window.location.search);
+    const keep = q.get("lang") ? "?lang=" + encodeURIComponent(q.get("lang")) : "";
+    window.location.replace(window.location.pathname + keep);
   }
   let settingHelpSeq = 0;
   function settingButton(label, value, onClick, help) {
@@ -6415,6 +6458,12 @@
       e.preventDefault();
       if (closePanels()) return;
       if (mode === "pause") {
+        if (leaveAsked()) {
+          askLeave(false);
+          const mm = document.getElementById("btn-main-menu");
+          if (mm) mm.focus({ preventScroll: true });
+          return;
+        }
         resumeGame();
         return;
       }
@@ -11368,6 +11417,13 @@
     }
     const resumeEl = document.getElementById("btn-resume");
     if (resumeEl) resumeEl.textContent = t("resume");
+    const menuEl = document.getElementById("btn-main-menu");
+    if (menuEl) menuEl.textContent = t("menuBack");
+    const stayEl = document.getElementById("btn-leave-stay");
+    if (stayEl) stayEl.textContent = t("menuLeaveNo");
+    const goEl = document.getElementById("btn-leave-go");
+    if (goEl) goEl.textContent = t("menuLeaveYes");
+    if (leaveAsked()) document.getElementById("pause-leave-text").textContent = t("menuLeaveAsk");
     els.mapBtn.setAttribute("aria-pressed", showMap ? "true" : "false");
     els.zoomIn.title = t("zoomIn") + " (Z)";
     els.zoomOut.title = t("zoomOut") + " (Shift+Z)";
@@ -13304,6 +13360,13 @@
   }
   const resumeBtn = document.getElementById("btn-resume");
   if (resumeBtn) resumeBtn.addEventListener("click", resumeGame);
+  document.getElementById("btn-main-menu").addEventListener("click", function () { backToMenu(false); });
+  document.getElementById("btn-leave-go").addEventListener("click", function () { backToMenu(true); });
+  document.getElementById("btn-leave-stay").addEventListener("click", function () {
+    askLeave(false);
+    const mm = document.getElementById("btn-main-menu");
+    if (mm) mm.focus({ preventScroll: true });
+  });
   if (els.restart) els.restart.addEventListener("click", restartMap);
   // Speak mode: hold Ctrl (or the mic button), say the line, let go.
   window.addEventListener("keydown", function (e) {
@@ -13591,6 +13654,15 @@
   const saved = loadSave();
   // With a saved hero, Continue is the one filled button; New hero steps back to a plain one.
   refreshTitleSaves();
+  // Back from Pause > Back to main menu: the keyboard starts on Saves (switch or start a save).
+  try {
+    if (sessionStorage.getItem("rjca-language-hell-menu") === "1") {
+      sessionStorage.removeItem("rjca-language-hell-menu");
+      const sb = document.getElementById("btn-saves");
+      const first = sb && !sb.hidden ? sb : document.getElementById("btn-continue");
+      if (first && !first.hidden) window.setTimeout(function () { first.focus({ preventScroll: true }); }, 0);
+    }
+  } catch (err) { /* ignore */ }
   // How to play starts open for a new player and folded for one coming back.
   const howFold = document.getElementById("title-how-fold");
   if (howFold) howFold.open = !saved;

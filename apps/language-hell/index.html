@@ -244,8 +244,16 @@ permalink: /apps/language-hell/
             <p class="hell-keys" id="pause-keys"></p>
             <div class="hell-study hell-ui-lang" id="pause-ui-lang" role="group"></div>
             <div class="hell-settings"></div>
-            <div class="quiz-actions">
+            <div class="quiz-actions" id="pause-actions">
+              <button type="button" class="quiz-btn" id="btn-main-menu">Back to main menu</button>
               <button type="button" class="quiz-btn primary" id="btn-resume">Resume</button>
+            </div>
+            <div class="hell-pause-leave" id="pause-leave" role="alertdialog" aria-labelledby="pause-leave-text" hidden>
+              <p id="pause-leave-text"></p>
+              <div class="quiz-actions">
+                <button type="button" class="quiz-btn" id="btn-leave-stay">Stay</button>
+                <button type="button" class="quiz-btn primary" id="btn-leave-go">Leave</button>
+              </div>
             </div>
           </div>
         </div>
