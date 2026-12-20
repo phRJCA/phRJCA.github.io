@@ -2877,6 +2877,48 @@ html.hell-kana-page body {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+/* Speaker icon on a kana card or chart cell that has a baked clip (.has-clip, set by the school):
+   a tap already says it; the icon shows that it does. Drawn with a mask, so it takes the text colour. */
+.hell-kana-big,
+.hell-kana-cell {
+  position: relative;
+}
+
+.hell-kana-big.has-clip::after,
+.hell-kana-cell.has-clip::after {
+  content: "";
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  background: currentColor;
+  opacity: 0.55;
+  pointer-events: none;
+  -webkit-mask: var(--hell-speaker) center / contain no-repeat;
+  mask: var(--hell-speaker) center / contain no-repeat;
+  transition: opacity 0.15s;
+}
+
+.hell-kana-big.has-clip:hover::after,
+.hell-kana-big.has-clip:focus-visible::after,
+.hell-kana-cell.has-clip:hover::after,
+.hell-kana-cell.has-clip:focus-visible::after {
+  opacity: 0.85;
+}
+
+.hell-kana-cell.has-clip::after {
+  top: 3px;
+  right: 3px;
+  width: 0.6rem;
+  height: 0.6rem;
+  opacity: 0.35;
+}
+
+:root {
+  --hell-speaker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 9.5v5h4l5.5 4.5v-14L7 9.5z'/%3E%3Cpath d='M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
 .hell-kana-big.is-combo {
   font-size: 3rem;
 }
