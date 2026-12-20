@@ -1593,11 +1593,13 @@
     }
   }
 
-  // After a right answer: short pause, then the next prompt. The input keeps focus (so a
-  // phone keyboard stays up) and the next key skips the pause.
+  // After a right answer: short pause, then the next prompt. The input keeps focus and stays
+  // editable, so a phone keyboard stays up (Android closes it on a read-only box; iOS did not), and
+  // the next key skips the pause (onInput: Android keyboards send no usable keydown).
   let busyAt = 0;
+  let doneText = "";
   function waitNext(ms) {
-    els.input.readOnly = true;
+    doneText = els.input.value;
     clearTimeout(busy);
     busyAt = now() + ms;
     busy = setTimeout(function () {
@@ -1843,6 +1845,20 @@
 
   function onInput(e) {
     if (!foldIme(e)) return;
+    if (drill && !drill.test && drill.state === "right") {
+      // Typing ahead during the pause after a right answer: the letters past the answer start
+      // the next prompt (a hardware keyboard's keydown has done so already).
+      const v = els.input.value;
+      const extra = v.indexOf(doneText) === 0 ? v.slice(doneText.length) : v;
+      if (!/[a-z'-]/i.test(extra)) {
+        els.input.value = doneText;
+        return;
+      }
+      clearTimeout(busy);
+      newPrompt();
+      els.input.value = extra.replace(/^\s+/, "");
+      if (drill.state === "right") return;
+    }
     if (!drill || drill.test || drill.state === "right") return;
     if (!drill.cur) return;
     const v = els.input.value;
