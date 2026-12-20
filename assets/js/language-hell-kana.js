@@ -642,10 +642,18 @@
     return npc ? { x: npc.x, y: npc.y, label: t("kanaGuide") } : null;
   }
 
+  // A key no romaji answer has (a digit, ., !, ?, /, @...): a miss like a wrong letter. Before, the
+  // judges dropped them and waited, so "1" did nothing (the user: "it ignores"). ' and - stay
+  // (n', the long vowel), spaces are ignored as before, and kana are judged as kana (kanji readings).
+  function stray(typed) {
+    return /[^a-z'\-\s\u3041-\u3096\u30a1-\u30fc]/i.test(String(typed || ""));
+  }
+
   // Typed romaji against one kana: "ok" (complete), "part" (still a prefix) or "no".
   // Only the school's table: the shared matcher also takes particle readings (は = wa),
   // which would teach the wrong sound for a kana on its own.
   function judge(unit, typed) {
+    if (stray(typed)) return "no";
     const v = String(typed || "").toLowerCase().replace(/[^a-z'-]/g, "");
     if (!v) return "part";
     const acc = accepts(unit);
@@ -806,6 +814,7 @@
   // Typed romaji against a whole kana word: "ok", "part" or "no". The shared matcher
   // (language-hell-romaji.js) decides when it is loaded; the table below is only a fallback.
   function judgeWord(word, typed) {
+    if (stray(typed)) return "no";
     const v = String(typed || "").toLowerCase().replace(/[^a-z'-]/g, "");
     if (!v) return "part";
     const R = window.LANGUAGE_HELL_ROMAJI;
@@ -1904,7 +1913,7 @@
   // The shared matcher's tip for a slip in a word (ん before a vowel, っ, ー, small ゃ...), or "".
   function slipKey(reads, v) {
     const R = window.LANGUAGE_HELL_ROMAJI;
-    if (!R || !R.slipTip) return "";
+    if (!R || !R.slipTip || stray(v)) return "";  // a digit or symbol is no romaji slip: no tip
     const typed = String(v || "").toLowerCase().replace(/[^a-z'-]/g, "");
     let key = "";
     for (let i = 0; i < reads.length && !key && typed; i += 1) {
