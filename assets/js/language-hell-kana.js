@@ -1514,6 +1514,46 @@
     flashed = msg;
   }
 
+  // Which clips are baked (kana/manifest.json, kana-words/manifest.json), so a speaker icon shows
+  // only where a tap says something. null until both are read: no icons, the taps work as before.
+  let clips = null;
+  function loadClips() {
+    if (clips || typeof fetch !== "function") return;
+    const get = function (u) {
+      return fetch(u).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; });
+    };
+    Promise.all([get(SOUND_BASE + "manifest.json"), get(WORD_SOUND_BASE + "manifest.json")]).then(function (m) {
+      clips = { kana: m[0].sounds || {}, words: m[1].words || {} };
+      if (!isOpen()) return;
+      render();
+      if (view === "chart") renderChart();
+    });
+  }
+  function hasClip(url) {
+    if (!clips || !url) return false;
+    const slug = url.slice(url.lastIndexOf("/") + 1).replace(/\.mp3$/, "");
+    if (url.indexOf(SOUND_BASE) === 0) return Object.prototype.hasOwnProperty.call(clips.kana, slug);
+    if (url.indexOf(WORD_SOUND_BASE) === 0) return Object.prototype.hasOwnProperty.call(clips.words, slug);
+    return false;
+  }
+  // The big card's speaker icon (CSS, .has-clip): the card already says its kana when tapped; the
+  // icon shows that it does (the user asked for cards "clickable with a music icon"). None in a
+  // test (the card is the question) or with no baked clip.
+  function markHear() {
+    if (!els || !els.big) return;
+    let url = "";
+    if (drill && !drill.test && drill.cur) {
+      url = drill.listen ? listenUrl(drill.cur) : drill.words ? wordSoundUrl(drill.cur) : soundUrl(drill.cur);
+    }
+    els.big.classList.toggle("has-clip", view !== "chart" && view !== "games" && hasClip(url));
+  }
+  // A chart cell with a clip: its icon, and "hear it" for screen readers (the colours' state stays).
+  function cellHear(b, url) {
+    if (!hasClip(url)) return;
+    b.classList.add("has-clip");
+    b.appendChild(el("span", "hell-kana-sr", " · " + t("kanaHearTap")));
+  }
+
   // Resolves to the clip's length in seconds (0 when nothing played).
   function play(unit) {
     if (!unit) return Promise.resolve(0);
@@ -2114,6 +2154,7 @@
     const p = progress();
     els.title.textContent = t(gamesOnly ? "miniGames" : "kanaTitle");
     renderFull();
+    markHear();
     if (els.tabs[0]) els.tabs[0].parentNode.setAttribute("aria-label", t("kanaTitle"));
     els.count.textContent = t("kanaCount", { n: p.learned, m: p.total });
     renderGoal();
@@ -2664,6 +2705,7 @@
     r.lang = "ja";
     c.appendChild(r);
     srState(c, st0);
+    cellHear(c, wordSoundUrl(e[0]));
     c.title = meaningOfKanji(e);
     // Tap: hear the word and see its meaning (a phone has no hover title).
     c.addEventListener("click", function () {
@@ -2689,6 +2731,7 @@
     b.appendChild(k);
     b.appendChild(el("span", "hell-kana-cell-r", UNIT[u].romaji));
     srState(b, s);
+    cellHear(b, soundUrl(u));
     b.addEventListener("click", function () { hear(u); });
     return b;
   }
@@ -3018,6 +3061,10 @@
       }
     });
     els.big.addEventListener("click", function () { if (drill && !drill.test && drill.cur) hear(drill.cur); });
+    // A tap on the card (or its speaker icon) only says the kana: the answer box keeps its focus,
+    // so a phone's keyboard stays up and the letters typed so far stay where they are.
+    els.big.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    loadClips();
     if (els.ex) {
       const hearEx = function (e) {
         if (!drill || !drill.ex || !e.target.closest || !e.target.closest(".is-hear")) return;
