@@ -22,6 +22,7 @@ usage (from the site checkout; needs Metal, so run outside a sandbox):
   words        kana school word clips -> kana-words/<slug>.mp3 (KANA.WORDS, and KANA.KANJI when it exists);
                --only-new bakes only words with no clip yet. The kana voice (VOICEVOX), each reading checked
   examples     kanji example sentences (DATA_JA.kanji[].ex) -> kanji-ex/<slug>.mp3
+  kana-redo <slug ...>   re-bake only these kana clips (the rest and their manifest entries are kept)
   check-kana   whisper every kana clip and list the unclear ones
   check [who ...] [--per=2]   whisper the first few baked clips per voice and print line -> heard
 """
@@ -61,9 +62,13 @@ YOON = ("きゃ きゅ きょ しゃ しゅ しょ ちゃ ちゅ ちょ にゃ �
 KATA_EXTRA = "ファ フィ フェ フォ ティ ディ デュ ウィ ウェ シェ ジェ チェ ツァ ヴ"
 # How each kana is said alone. ん alone is a hum; を is said "o"; ぢ/づ sound like じ/ず.
 KANA_SAY = {"を": "お", "ぢ": "じ", "づ": "ず"}
-# Kana whose default VOICEVOX vowel trails into a whisper (audio QA 2026-12-05: き voiced 0.1 s at aperiodicity
-# 0.86 then 90 ms of whisper; つ 0.55): each vowel at least this long (s), which voices it (0.33 / 0.22).
-KANA_MIN_VOWEL = {"き": 0.28, "つ": 0.28}
+# A lone kana as one held mora (キ' with its vowel this long, s): the last take shape tried, for kana whose
+# long-vowel takes all whisper, break or re-attack. (Until 2026-12-20 き and つ forced every mora of キー / ツー
+# to 0.28 s instead, which VOICEVOX sang as two vowels: the user heard き as "ki-i-i"; つ was "tsu", a gap, "u".)
+KANA_HELD_VOWEL = 0.32
+# Kana whose vowel-as-its-own-mora take (ロオ') is tried before the long-vowel one (ロー): ろー's first passing
+# take ranked 25th for ろ in kana_rank.py (heard as ん / ご), ロオ' ranked 2nd-3rd with one gesture (2026-12-20).
+KANA_VOWEL_FIRST = {"ろ"}
 # Kokoro reads a lone kana as English ("Bye." for あ, "Yeah." for い), so the kana clips use macOS's
 # Japanese system voice Kyoko through `say`, slowed to 140 words a minute (the user's pick by ear,
 # kana-school r8), each vowel held ~0.35 s and faded (kana_hold.py; the user heard them as cut).
@@ -132,18 +137,26 @@ def voicevox_synth(style, vowel, text):
         queries.append(lambda: _voicevox().create_audio_query_from_kana(kata + "アイウエオ"["aiueo".index(v)] + "'", style))
     if not queries:
         raise SystemExit(f"voicevox misreads kana {text!r}: {q.kana}")
+    if text in KANA_VOWEL_FIRST:
+        queries.reverse()
+
+    def held():
+        q = _voicevox().create_audio_query_from_kana(kata + "'", style)
+        q.accent_phrases[0].moras[-1].vowel_length = max(q.accent_phrases[0].moras[-1].vowel_length, KANA_HELD_VOWEL)
+        return q
+    queries.append(held)
     best = None
     for make in queries:
         for pre, post in ((0.1, 0.1), (0.15, 0.2), (0.2, 0.15), (0.1, 0.25)):
             q = make()
             if [m for ap in q.accent_phrases for m in ap.moras][0].text != kata:
                 raise SystemExit(f"voicevox misreads kana {text!r}: {q.kana}")
-            for m in (m for ap in q.accent_phrases for m in ap.moras):
-                m.vowel_length = max(m.vowel_length, KANA_MIN_VOWEL.get(text, 0))
             q.pre_phoneme_length = pre
             q.post_phoneme_length = post
             x = _vv_wave(q, style)
             score, ok = _voiced_score(x, 0.3)
+            if not _one_gesture(x):  # "na", a gap, "a" or a vowel that swells again: never what we want
+                score, ok = score - 1.0, False
             if ok:
                 return x
             if best is None or score > best[0]:
@@ -158,6 +171,8 @@ def voicevox_synth(style, vowel, text):
         q.pre_phoneme_length, q.post_phoneme_length = 0.1, 0.15
         x = _vv_wave(q, style)
         score, ok = _voiced_score(x, 0.3)
+        if not _one_gesture(x):
+            score, ok = score - 1.0, False
         if ok:
             print("  voiced only with longer vowels:", text, round(score, 2), flush=True)
             return x
@@ -165,6 +180,24 @@ def voicevox_synth(style, vowel, text):
             best = (score, x)
     print("  check by ear (no take fully voiced):", text, round(best[0], 2), flush=True)
     return best[1]
+
+
+def _one_gesture(x):
+    """True when a kana take is said once: one burst of sound (no stretch of 50 ms or more over 35 dB below
+    its peak between the onset and the end) and, after its loudest moment, no swell back up by 3 dB or more.
+    Audio QA 2026-12-20: 14 of the long-vowel takes were said twice: "na", a gap, "a" (な ま が だ と ど ファ
+    みゃ にゃ りゃ つ デュ), ろ swelled back after a 6 dB dip, and き faded then swelled twice ("ki-i-i"). Consonants are left alone: a nasal hum or a stop before
+    the vowel comes before the peak."""
+    hop, win = int(0.01 * cv.SR), int(0.02 * cv.SR)
+    db = np.array([20 * np.log10(np.sqrt(np.mean(x[i:i + win] ** 2)) + 1e-9) for i in range(0, len(x) - win, hop)])
+    on = np.flatnonzero(db > db.max() - 35)
+    if len(on) and np.diff(on).max(initial=1) > 5:
+        return False
+    seg = db[on[0]:on[-1] + 1] if len(on) else db
+    low = seg[int(np.argmax(seg)):]
+    floor = np.minimum.accumulate(low)
+    # a faint breath after the vowel (ぱ: 27 dB down) is not a second vowel: only swells within 20 dB of the peak
+    return not bool(np.any((low - floor >= 3) & (low > seg.max() - 20)))
 
 
 def _voiced_score(x, vowel):
@@ -463,11 +496,15 @@ def mp3(z, words, path, level, kbps="48k"):  # speech-only mono at 22 kHz: 48 kb
         raise SystemExit("silent clip: " + path)
 
 
-def bake_kana(check):
+def bake_kana(check, redo=None):
+    """redo: only re-bake these slugs; every other clip and its manifest entry stays as it is."""
     items = kana_groups()
     sl = slugs([k for _, k in items])
     voice, speed = KANA_VOICE
     sounds, kana_map, seen = {}, {}, {}
+    old = json.load(open(os.path.join(KANA_DIR, "manifest.json"), encoding="utf8"))["sounds"] if redo else {}
+    if redo and redo - set(sl.values()):
+        raise SystemExit("no such kana: " + " ".join(sorted(redo - set(sl.values()))))
     for group, k in items:
         s = sl[k]
         hira = k if group != "katakana-extra" else None
@@ -475,7 +512,11 @@ def bake_kana(check):
         for ch in filter(None, (hira, kata)):
             kana_map[ch] = s
         if s in seen:  # ぢ = じ, づ = ず
-            sounds[s]["kana"] += [c for c in (hira, kata) if c]
+            sounds[s]["kana"] += [c for c in (hira, kata) if c and c not in sounds[s]["kana"]]
+            continue
+        if redo and s not in redo:
+            seen[s] = True
+            sounds[s] = dict(old[s], kana=list(old[s]["kana"]))
             continue
         say = KANA_SAY.get(k, k)
         if voice.startswith("voicevox:"):
@@ -672,6 +713,8 @@ def main():
     check = "--check" in sys.argv
     if args and args[0] == "check-kana":
         return check_kana(set(args[1:]))
+    if args and args[0] == "kana-redo":
+        return bake_kana(check, set(args[1:]))
     if args and args[0] == "check":
         per = int(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--per=")), 2))
         return check_baked(set(args[1:]), per)
