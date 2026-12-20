@@ -2793,6 +2793,12 @@
     newPrompt();
     render();
     focusInput();
+    // Opened from a click on the map: the rest of that click moves focus to the page body. Take
+    // it back once the click is done (only if nothing else has it), so typing works at once.
+    setTimeout(function () {
+      const a = document.activeElement;
+      if (isOpen() && (!a || a === document.body)) focusInput();
+    }, 0);
   }
 
   function fullWanted() {
@@ -3234,28 +3240,36 @@
     root.addEventListener("keyup", function (e) {
       if (e.key === "Control") speakUp();
     });
-    root.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        // Keep the game's own Escape (pause menu) from seeing it after we close.
-        e.stopPropagation();
-        // A game round (or its score screen) takes Escape first; the school stays open.
-        if (view === "games" && games() && games().escape()) return;
-        // Escape steps back one level, as in the games: a test, Listen or Trouble spots go back to
-        // the lessons (a test stopped this way is not failed: no wait); from the lessons it closes.
-        if (drill && (drill.test || drill.listen || drill.trouble)) {
-          drill.test = null;
-          drill.listen = null;
-          drill.trouble = null;
-          drill.banner = "";
-          clearTimeout(flashTimer);
-          if (els.sound) els.sound.hidden = true;
-          newPrompt();
-          return;
-        }
-        close();
-      }
+    // Escape from anywhere while the school is open: opened by a click on the scribe, the click
+    // ends by moving focus to the page body (the map canvas takes none), out of the school, so its
+    // own Escape never fired until the player clicked the answer box (the user's report).
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || !isOpen() || root.contains(e.target)) return;
+      escKey(e);
     });
+    root.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") escKey(e);
+    });
+    function escKey(e) {
+      e.preventDefault();
+      // Keep the game's own Escape (pause menu) from seeing it after we close.
+      e.stopPropagation();
+      // A game round (or its score screen) takes Escape first; the school stays open.
+      if (view === "games" && games() && games().escape()) return;
+      // Escape steps back one level, as in the games: a test, Listen or Trouble spots go back to
+      // the lessons (a test stopped this way is not failed: no wait); from the lessons it closes.
+      if (drill && (drill.test || drill.listen || drill.trouble)) {
+        drill.test = null;
+        drill.listen = null;
+        drill.trouble = null;
+        drill.banner = "";
+        clearTimeout(flashTimer);
+        if (els.sound) els.sound.hidden = true;
+        newPrompt();
+        return;
+      }
+      close();
+    }
     window.addEventListener("rjca:langchange", render);
     if (games() && els.games) games().attach(host, els.games);
   }
