@@ -82,6 +82,7 @@
     srFoes: document.getElementById("hell-sr-foes"),
     title: document.getElementById("overlay-title"),
     create: document.getElementById("overlay-create"),
+    saves: document.getElementById("overlay-saves"),
     char: document.getElementById("overlay-char"),
     inv: document.getElementById("overlay-inv"),
     book: document.getElementById("overlay-book"),
@@ -2225,12 +2226,82 @@
     return h;
   }
 
+  // Save slots. Slot "1" is the original single save's own key (SAVE), so an existing save is
+  // slot 1 as it stands: nothing to copy, and an older page still open reads and writes the same
+  // hero. Other slots are SAVE + ":" + n. Each save carries when it was last played (at) and the
+  // language being learned (study); SLOT_KEY remembers the slot played last (Continue loads it).
+  // The slots are found by their keys, so no list can fall out of step with them.
+  const SLOT_KEY = "rjca-language-hell-slot";
+  const SLOT_PREFIX = SAVE + ":";
+  let activeSlot = null; // the slot the hero in play saves to (null: none yet)
+  function slotKey(id) {
+    return id === "1" ? SAVE : SLOT_PREFIX + id;
+  }
+  function slotRaw(id) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(slotKey(id)) || "null");
+      return raw && typeof raw === "object" ? raw : null;
+    } catch (err) {
+      return null;
+    }
+  }
+  // Every save, last played first: [{ id, raw }].
+  function listSlots() {
+    const ids = [];
+    try {
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (k === SAVE) ids.push("1");
+        else if (k && k.indexOf(SLOT_PREFIX) === 0 && /^[1-9]\d{0,5}$/.test(k.slice(SLOT_PREFIX.length))) {
+          const id = k.slice(SLOT_PREFIX.length);
+          if (id !== "1") ids.push(id);
+        }
+      }
+    } catch (err) { /* no storage */ }
+    const out = [];
+    ids.forEach(function (id) {
+      const raw = slotRaw(id);
+      if (raw) out.push({ id: id, raw: raw });
+    });
+    out.sort(function (a, b) {
+      return (Number(b.raw.at) || 0) - (Number(a.raw.at) || 0) || Number(a.id) - Number(b.id);
+    });
+    return out;
+  }
+  // The slot Continue loads: the one played last, if it is still there, else the newest.
+  function currentSlot() {
+    if (activeSlot && slotRaw(activeSlot)) return activeSlot;
+    let id = null;
+    try { id = localStorage.getItem(SLOT_KEY); } catch (err) { /* ignore */ }
+    if (id && slotRaw(id)) return id;
+    const all = listSlots();
+    return all.length ? all[0].id : null;
+  }
+  function newSlotId() {
+    let n = 1;
+    while (slotRaw(String(n))) n += 1;
+    return String(n);
+  }
+  function useSlot(id) {
+    activeSlot = id;
+    try { localStorage.setItem(SLOT_KEY, id); } catch (err) { /* ignore */ }
+  }
+  function deleteSlot(id) {
+    try { localStorage.removeItem(slotKey(id)); } catch (err) { /* ignore */ }
+    if (activeSlot === id) activeSlot = null;
+    try {
+      if (localStorage.getItem(SLOT_KEY) === id) localStorage.removeItem(SLOT_KEY);
+    } catch (err) { /* ignore */ }
+  }
+
   function save() {
     // Mini games from the title card play with a copy of the saved hero (or a new visitor's
     // stand-in): nothing they do reaches the save.
     if (!hero || gamesOnly) return;
+    if (!activeSlot) useSlot(newSlotId());
     try {
-      localStorage.setItem(SAVE, JSON.stringify({
+      localStorage.setItem(slotKey(activeSlot), JSON.stringify({
+        at: Date.now(), study: study,
         name: hero.name,
         str: hero.str, mag: hero.mag, dex: hero.dex, vit: hero.vit,
         level: hero.level, xp: hero.xp, points: hero.points,
@@ -2247,10 +2318,12 @@
     } catch (err) { /* ignore */ }
   }
 
-  function loadSave() {
+  // The hero in a slot (by default the one Continue loads), or null.
+  function loadSave(id) {
     try {
-      const raw = JSON.parse(localStorage.getItem(SAVE) || "null");
-      if (!raw || typeof raw !== "object") return null;
+      const sid = id || currentSlot();
+      const raw = sid ? slotRaw(sid) : null;
+      if (!raw) return null;
       const h = newHero(raw.name);
       ["str", "mag", "dex", "vit", "level", "xp", "points", "life", "mana", "dlvl", "seed", "x", "y", "townX", "townY"].forEach(function (k) {
         if (typeof raw[k] === "number") h[k] = raw[k];
@@ -2422,14 +2495,14 @@
   function showOverlay(id) {
     // A confirm card's yes button lives in the talk card's button row: gone with the card.
     document.querySelectorAll(".hell-confirm-yes").forEach(function (el) { el.remove(); });
-    const modals = ["title", "create", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"];
+    const modals = ["title", "create", "saves", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "create", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"].forEach(function (k) {
+      ["title", "create", "saves", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
       // Death, trial-complete, floor-summary and talk cards: put focus on the main button so Enter
@@ -11504,16 +11577,9 @@
     if (touch) touch.textContent = t("touchNote");
     const nameHint = document.getElementById("name-hint");
     if (nameHint) nameHint.textContent = t("nameHint");
-    // Continue says, on its second line, which saved hero it loads.
-    const saveInfo = document.getElementById("title-save");
-    if (saveInfo) {
-      const sv = loadSave();
-      saveInfo.hidden = !sv;
-      if (sv) {
-        const place = sv.dlvl > 0 ? t("floor", { n: sv.dlvl, theme: themeName(sv.dlvl) }) : t("town");
-        saveInfo.textContent = t("saveLine", { name: sv.name, n: sv.level, place: place });
-      }
-    }
+    // Continue says, on its second line, which saved hero it loads; Saves counts them.
+    refreshTitleSaves();
+    if (els.saves && !els.saves.hidden) renderSaves();
     // Mini games: what they are depends on what is learned (kana school games, or the English hall's).
     const gName = document.getElementById("title-games-name");
     const gSub = document.getElementById("title-games-sub");
@@ -12829,18 +12895,223 @@
     } else dy = r.top - inset;
     if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: "smooth" });
   }
+  // The save picker: five saves a page, last played first. A row loads its save; the red bin asks
+  // before deleting (it can't be undone); New save makes a hero in a new slot. ◀ ▶ (and the Left
+  // and Right keys) turn the pages when there are more than five.
+  const SAVES_PER_PAGE = 5;
+  let savesPage = 0;
+  let savesDel = null; // the slot whose delete is being asked about
+  let createFromSaves = false; // New save's Back returns to the picker
+  const TRASH_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 7h16M9.5 7V4.8c0-.4.3-.8.8-.8h3.4c.5 0 .8.4.8.8V7M6.5 7l.9 12.2c.1.9.8 1.8 1.8 1.8h5.6c1 0 1.7-.9 1.8-1.8L17.5 7M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function playedAgo(at) {
+    if (!(at > 0) || typeof Intl === "undefined" || !Intl.RelativeTimeFormat) return "";
+    const loc = { jp: "ja", kr: "ko" }[lang()] || "en";
+    const sec = Math.max(0, (Date.now() - at) / 1000);
+    const rtf = new Intl.RelativeTimeFormat(loc, { numeric: "auto" });
+    if (sec < 60) return rtf.format(0, "second");
+    if (sec < 3600) return rtf.format(-Math.floor(sec / 60), "minute");
+    if (sec < 86400) return rtf.format(-Math.floor(sec / 3600), "hour");
+    if (sec < 86400 * 30) return rtf.format(-Math.floor(sec / 86400), "day");
+    try {
+      return new Date(at).toLocaleDateString(loc, { year: "numeric", month: "short", day: "numeric" });
+    } catch (err) {
+      return "";
+    }
+  }
+  function saveName(raw) {
+    return typeof raw.name === "string" && raw.name ? raw.name.slice(0, 16) : "Hero";
+  }
+  function saveSubLine(raw) {
+    const n = Math.max(0, raw.dlvl | 0);
+    const place = n > 0 ? t("floor", { n: n, theme: themeName(n) }) : t("town");
+    const parts = [t("saveSub", { n: Math.max(1, raw.level | 0), place: place })];
+    if (raw.study === "ja" || raw.study === "en") parts.push(t(raw.study === "ja" ? "studyJaShort" : "studyEnShort"));
+    const ago = playedAgo(Number(raw.at));
+    if (ago) parts.push(ago);
+    return parts.join(lang() === "jp" ? "・" : " · ");
+  }
+  // The title card's Continue (the save played last), its line, and the Saves button.
+  function refreshTitleSaves() {
+    const all = listSlots();
+    const has = all.length > 0;
+    const cont = document.getElementById("btn-continue");
+    if (cont) cont.hidden = !has;
+    const nb = document.getElementById("btn-new");
+    if (nb) nb.classList.toggle("primary", !has);
+    const sb = document.getElementById("btn-saves");
+    if (sb) {
+      sb.hidden = !has;
+      sb.textContent = t("savesBtn", { n: all.length });
+    }
+    const saveInfo = document.getElementById("title-save");
+    if (saveInfo) {
+      const sv = has ? loadSave() : null;
+      saveInfo.hidden = !sv;
+      if (sv) {
+        const place = sv.dlvl > 0 ? t("floor", { n: sv.dlvl, theme: themeName(sv.dlvl) }) : t("town");
+        saveInfo.textContent = t("saveLine", { name: sv.name, n: sv.level, place: place });
+      }
+    }
+  }
+  function renderSaves() {
+    const card = els.saves;
+    if (!card) return;
+    const all = listSlots();
+    const pages = Math.max(1, Math.ceil(all.length / SAVES_PER_PAGE));
+    savesPage = Math.max(0, Math.min(savesPage, pages - 1));
+    document.getElementById("saves-title").textContent = t("savesTitle");
+    document.getElementById("btn-saves-back").textContent = t("back");
+    document.getElementById("btn-saves-new").textContent = t("newSave");
+    document.getElementById("btn-saves-keep").textContent = t("saveDelNo");
+    document.getElementById("btn-saves-del").textContent = t("saveDelYes");
+    const cur = currentSlot();
+    const list = document.getElementById("saves-list");
+    list.innerHTML = "";
+    all.slice(savesPage * SAVES_PER_PAGE, (savesPage + 1) * SAVES_PER_PAGE).forEach(function (sl) {
+      const li = document.createElement("li");
+      li.className = "hell-save-row" + (sl.id === cur ? " is-current" : "");
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = "hell-save-load";
+      go.dataset.slot = sl.id;
+      const nm = document.createElement("span");
+      nm.className = "hell-save-name";
+      nm.textContent = saveName(sl.raw);
+      const sub = document.createElement("span");
+      sub.className = "hell-save-sub";
+      sub.textContent = saveSubLine(sl.raw);
+      go.appendChild(nm);
+      go.appendChild(sub);
+      go.addEventListener("click", function () { continueSlot(sl.id); });
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "hell-save-del";
+      del.dataset.slot = sl.id;
+      del.innerHTML = TRASH_SVG;
+      del.setAttribute("aria-label", t("saveDelete", { name: saveName(sl.raw) }));
+      del.title = t("saveDelete", { name: saveName(sl.raw) });
+      del.addEventListener("click", function () { askDeleteSave(sl.id); });
+      li.appendChild(go);
+      li.appendChild(del);
+      list.appendChild(li);
+    });
+    const pager = document.getElementById("saves-pager");
+    pager.hidden = all.length <= SAVES_PER_PAGE;
+    const pg = document.getElementById("saves-page");
+    pg.textContent = (savesPage + 1) + "/" + pages;
+    pg.setAttribute("aria-label", t("savePage", { n: savesPage + 1, m: pages }));
+    const prev = document.getElementById("btn-saves-prev");
+    const next = document.getElementById("btn-saves-next");
+    prev.disabled = savesPage === 0;
+    next.disabled = savesPage >= pages - 1;
+    prev.setAttribute("aria-label", t("pagePrev"));
+    next.setAttribute("aria-label", t("pageNext"));
+    prev.title = t("pagePrev");
+    next.title = t("pageNext");
+    const confirm = document.getElementById("saves-confirm");
+    confirm.hidden = !savesDel;
+    list.classList.toggle("is-asking", !!savesDel);
+    if (savesDel) {
+      const raw = slotRaw(savesDel);
+      document.getElementById("saves-confirm-text").textContent = t("saveDelAsk", { name: raw ? saveName(raw) : "" });
+    }
+  }
+  function focusSaves(sel, scroll) {
+    const el = els.saves && els.saves.querySelector(sel);
+    if (el) {
+      try { el.focus({ preventScroll: !scroll }); } catch (err) { /* ignore */ }
+    }
+  }
+  function openSaves(page) {
+    savesDel = null;
+    if (typeof page === "number") savesPage = page;
+    else {
+      // Open on the page with the save Continue loads.
+      const cur = currentSlot();
+      const i = listSlots().findIndex(function (x) { return x.id === cur; });
+      savesPage = i > 0 ? Math.floor(i / SAVES_PER_PAGE) : 0;
+    }
+    showOverlay("saves");
+    renderSaves();
+    focusSaves(".hell-save-row.is-current .hell-save-load, .hell-save-load");
+  }
+  function turnSavesPage(d) {
+    const pages = Math.max(1, Math.ceil(listSlots().length / SAVES_PER_PAGE));
+    const p = Math.max(0, Math.min(pages - 1, savesPage + d));
+    if (p === savesPage) return;
+    savesPage = p;
+    renderSaves();
+  }
+  function askDeleteSave(id) {
+    if (!slotRaw(id)) return;
+    savesDel = id;
+    renderSaves();
+    // The question sits under the list: on a short phone screen, bring it into view.
+    focusSaves("#btn-saves-keep", true);
+  }
+  function cancelDeleteSave() {
+    const id = savesDel;
+    savesDel = null;
+    renderSaves();
+    focusSaves('.hell-save-del[data-slot="' + id + '"]');
+  }
+  // Delete for good. The picker stays (deleting the save Continue would load included), unless
+  // no save is left: then the title card.
+  function confirmDeleteSave() {
+    const id = savesDel;
+    savesDel = null;
+    if (id) deleteSlot(id);
+    refreshTitleSaves();
+    if (!listSlots().length) {
+      showOverlay("title");
+      const nb = document.getElementById("btn-new");
+      if (nb) {
+        try { nb.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+      }
+      return;
+    }
+    renderSaves();
+    focusSaves(".hell-save-load");
+  }
+  document.getElementById("btn-saves").addEventListener("click", function () { openSaves(); });
+  document.getElementById("btn-saves-back").addEventListener("click", function () {
+    savesDel = null;
+    showOverlay("title");
+    refreshTitleSaves();
+    focusSaves("#btn-saves");
+    const sb = document.getElementById("btn-saves");
+    if (sb) {
+      try { sb.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+    }
+  });
+  document.getElementById("btn-saves-new").addEventListener("click", function () {
+    document.getElementById("btn-new").click();
+    createFromSaves = true;
+  });
+  document.getElementById("btn-saves-prev").addEventListener("click", function () { turnSavesPage(-1); });
+  document.getElementById("btn-saves-next").addEventListener("click", function () { turnSavesPage(1); });
+  document.getElementById("btn-saves-keep").addEventListener("click", cancelDeleteSave);
+  document.getElementById("btn-saves-del").addEventListener("click", confirmDeleteSave);
+  document.addEventListener("keydown", function (e) {
+    if (!els.saves || els.saves.hidden || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (savesDel) cancelDeleteSave();
+      else document.getElementById("btn-saves-back").click();
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !savesDel) {
+      e.preventDefault();
+      turnSavesPage(e.key === "ArrowLeft" ? -1 : 1);
+    }
+  });
   document.getElementById("btn-new").addEventListener("click", function () {
+    createFromSaves = false;
     unlockAudio();
     fitStage();
     showOverlay("create");
     statBlock(els.createStats, false);
-    // Starting over replaces the save: say so before it happens.
+    // A new hero gets a save slot of its own: the other saves stay (no "replaces" warning).
     const warn = document.getElementById("create-warn");
-    if (warn) {
-      const sv = loadSave();
-      warn.hidden = !sv;
-      if (sv) warn.textContent = t("replaceSave", { name: sv.name, n: sv.level });
-    }
+    if (warn) warn.hidden = true;
     // The default name follows the study: 勇者 when learning Japanese, Hero otherwise (only when the
     // field still holds a default, so a typed name stays).
     if (els.name.value === "Hero" || els.name.value === JA_HERO) els.name.value = isJa() ? JA_HERO : "Hero";
@@ -12856,10 +13127,13 @@
     document.getElementById("btn-create").click();
   });
   document.getElementById("btn-create-back").addEventListener("click", function () {
-    showOverlay("title");
+    if (createFromSaves) openSaves();
+    else showOverlay("title");
   });
   document.getElementById("btn-create").addEventListener("click", function () {
     unlockAudio();
+    createFromSaves = false;
+    useSlot(newSlotId());
     hero = newHero(els.name.value);
     run = newRun();
     enterLevel(0);
@@ -12867,9 +13141,17 @@
     fitStage();
   });
   document.getElementById("btn-continue").addEventListener("click", function () {
+    continueSlot(currentSlot());
+  });
+  // Play a save: it becomes the slot everything saves to, and its study (English or Japanese) is set.
+  function continueSlot(id) {
     unlockAudio();
-    hero = loadSave();
-    if (!hero) return;
+    const sv = id ? loadSave(id) : null;
+    if (!sv) return;
+    useSlot(id);
+    const raw = slotRaw(id);
+    if (raw && STUDIES.indexOf(raw.study) >= 0 && raw.study !== study) setStudy(raw.study);
+    hero = sv;
     if (hero.dlvl > 0) {
       const px = hero.x;
       const py = hero.y;
@@ -12888,7 +13170,7 @@
       }
     } else enterLevel(0, { x: hero.x, y: hero.y });
     fitStage();
-  });
+  }
   els.mute.addEventListener("click", function () {
     unlockAudio();
     setMute(!muted);
@@ -13307,9 +13589,8 @@
   }
 
   const saved = loadSave();
-  document.getElementById("btn-continue").hidden = !saved;
   // With a saved hero, Continue is the one filled button; New hero steps back to a plain one.
-  document.getElementById("btn-new").classList.toggle("primary", !saved);
+  refreshTitleSaves();
   // How to play starts open for a new player and folded for one coming back.
   const howFold = document.getElementById("title-how-fold");
   if (howFold) howFold.open = !saved;
@@ -13522,6 +13803,8 @@
     };
   }
   if (qLvl >= 1 && qLvl <= 2) {
+    // The saved hero keeps its own slot (a new one only for a stand-in).
+    if (saved) useSlot(currentSlot());
     hero = saved || newHero("Hero");
     hero.seed = qSeed ? (Number(qSeed) >>> 0) : hero.seed;
     enterLevel(qLvl, "up", hero.seed);

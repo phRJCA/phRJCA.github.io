@@ -6641,3 +6641,187 @@ html.hell-full-page .hell-update {
     padding: 0.28rem 0.6rem;
   }
 }
+
+/* Save slots: the title card's Saves button and the save picker (language-hell.js openSaves). */
+.hell-title-saves {
+  display: block;
+  margin: 0.5rem auto 0;
+  padding: 0.4rem 1rem;
+  min-height: 2.25rem;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text, #e7e5e4);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hell-title-saves:hover,
+.hell-title-saves:focus-visible {
+  border-color: rgba(212, 160, 23, 0.6);
+  background: rgba(212, 160, 23, 0.08);
+}
+.hell-title-saves[hidden] {
+  display: none;
+}
+.hell-saves-card {
+  width: min(30rem, 100%);
+}
+.hell-saves {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.hell-saves.is-asking {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.hell-save-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.hell-save-load {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text, #e7e5e4);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.hell-save-row.is-current .hell-save-load {
+  border-color: rgba(212, 160, 23, 0.6);
+  background: linear-gradient(135deg, rgba(212, 160, 23, 0.14), rgba(212, 160, 23, 0.03));
+}
+.hell-save-load:hover,
+.hell-save-load:focus-visible {
+  border-color: rgba(212, 160, 23, 0.8);
+}
+.hell-save-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hell-save-sub {
+  font-size: 0.8rem;
+  opacity: 0.78;
+  overflow-wrap: anywhere;
+}
+.hell-save-del {
+  flex: none;
+  width: 2.9rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  border-radius: 12px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #f87171;
+  cursor: pointer;
+}
+.hell-save-del:hover,
+.hell-save-del:focus-visible {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+.hell-saves-confirm {
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid rgba(239, 68, 68, 0.6);
+  border-radius: 12px;
+  background: rgba(60, 10, 10, 0.55);
+}
+.hell-saves-confirm[hidden] {
+  display: none;
+}
+.hell-saves-confirm p {
+  margin: 0;
+  font-weight: 600;
+}
+.hell-saves-confirm .quiz-actions {
+  margin-top: 0.65rem;
+}
+.quiz-btn.hell-saves-del-yes {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #fff;
+}
+.quiz-btn.hell-saves-del-yes:hover,
+.quiz-btn.hell-saves-del-yes:focus-visible {
+  background: #ef4444;
+}
+.hell-saves-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  margin: 0.7rem 0 0;
+}
+.hell-saves-pager[hidden] {
+  display: none;
+}
+.hell-saves-arrow {
+  width: 2.75rem;
+  height: 2.5rem;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text, #e7e5e4);
+  font: inherit;
+  cursor: pointer;
+}
+.hell-saves-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.hell-saves-page {
+  min-width: 3rem;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* A phone: tighter rows, so five saves, the pages and the buttons fit a 640 px screen. */
+@media (max-width: 420px) {
+  .hell-saves {
+    gap: 0.35rem;
+    margin-top: 0.6rem;
+  }
+  .hell-save-load {
+    padding: 0.4rem 0.6rem;
+  }
+  .hell-save-name {
+    font-size: 0.92rem;
+  }
+  .hell-save-sub {
+    font-size: 0.74rem;
+    line-height: 1.25;
+  }
+  .hell-save-del {
+    width: 2.6rem;
+  }
+  .hell-saves-pager {
+    margin-top: 0.5rem;
+  }
+  .hell-card.hell-saves-card {
+    padding: 0.85rem 0.8rem;
+  }
+  .hell-saves-card h2 {
+    font-size: 1.15rem;
+    margin: 0;
+  }
+  .hell-saves-card > .quiz-actions {
+    margin-top: 0.55rem;
+  }
+}

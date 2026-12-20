@@ -104,6 +104,7 @@ permalink: /apps/language-hell/
               <button type="button" class="quiz-btn primary hell-title-go" id="btn-continue" hidden><span class="hell-title-go-main" id="title-continue-label">Continue</span><span class="hell-title-go-sub" id="title-save" hidden></span></button>
               <button type="button" class="quiz-btn primary hell-title-go" id="btn-new">New hero</button>
             </div>
+            <button type="button" class="hell-title-saves" id="btn-saves" hidden>Saves</button>
             <button type="button" class="hell-title-games" id="btn-games">
               <span class="hell-title-games-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="3" width="18" height="18" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.6" fill="currentColor"/></svg></span>
               <span class="hell-title-games-text"><span class="hell-title-games-name" id="title-games-name">Mini games</span><span class="hell-title-games-sub" id="title-games-sub"></span></span>
@@ -142,6 +143,30 @@ permalink: /apps/language-hell/
             <div class="quiz-actions">
               <button type="button" class="quiz-btn" id="btn-create-back">Back</button>
               <button type="button" class="quiz-btn primary" id="btn-create">Enter town</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Save picker (language-hell.js openSaves): five saves a page, last played first. -->
+        <div class="hell-overlay" id="overlay-saves" hidden>
+          <div class="hell-card hell-saves-card" role="dialog" aria-modal="true" aria-labelledby="saves-title">
+            <h2 id="saves-title">Saves</h2>
+            <ul class="hell-saves" id="saves-list"></ul>
+            <div class="hell-saves-confirm" id="saves-confirm" role="alertdialog" aria-modal="true" aria-labelledby="saves-confirm-text" hidden>
+              <p id="saves-confirm-text"></p>
+              <div class="quiz-actions">
+                <button type="button" class="quiz-btn" id="btn-saves-keep">Cancel</button>
+                <button type="button" class="quiz-btn hell-saves-del-yes" id="btn-saves-del">Delete</button>
+              </div>
+            </div>
+            <div class="hell-saves-pager" id="saves-pager" hidden>
+              <button type="button" class="hell-saves-arrow" id="btn-saves-prev" aria-label="Previous page">◀</button>
+              <span class="hell-saves-page" id="saves-page" aria-live="polite"></span>
+              <button type="button" class="hell-saves-arrow" id="btn-saves-next" aria-label="Next page">▶</button>
+            </div>
+            <div class="quiz-actions">
+              <button type="button" class="quiz-btn" id="btn-saves-back">Back</button>
+              <button type="button" class="quiz-btn primary" id="btn-saves-new">New save</button>
             </div>
           </div>
         </div>
