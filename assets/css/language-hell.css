@@ -2877,15 +2877,13 @@ html.hell-kana-page body {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-/* Speaker icon on a kana card or chart cell that has a baked clip (.has-clip, set by the school):
-   a tap already says it; the icon shows that it does. Drawn with a mask, so it takes the text colour. */
-.hell-kana-big,
-.hell-kana-cell {
+/* Speaker icon on the lesson / review tile when its kana has a baked clip (.has-clip, set by the
+   school): a tap already says it; the icon shows that it does. A mask, so it takes the text colour. */
+.hell-kana-big {
   position: relative;
 }
 
-.hell-kana-big.has-clip::after,
-.hell-kana-cell.has-clip::after {
+.hell-kana-big.has-clip::after {
   content: "";
   position: absolute;
   top: 0.4rem;
@@ -2901,18 +2899,8 @@ html.hell-kana-page body {
 }
 
 .hell-kana-big.has-clip:hover::after,
-.hell-kana-big.has-clip:focus-visible::after,
-.hell-kana-cell.has-clip:hover::after,
-.hell-kana-cell.has-clip:focus-visible::after {
+.hell-kana-big.has-clip:focus-visible::after {
   opacity: 0.85;
-}
-
-.hell-kana-cell.has-clip::after {
-  top: 3px;
-  right: 3px;
-  width: 0.6rem;
-  height: 0.6rem;
-  opacity: 0.35;
 }
 
 :root {
