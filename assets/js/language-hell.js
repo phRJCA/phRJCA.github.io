@@ -384,6 +384,7 @@
   let musicKind = null; // "games" or "festival" while a mini game is open
   let musicPick = null; // the track for this visit ("mix" picks a new one each time)
   let musicLastMix = null;
+  let UPDATE = null; // the new-version banner (set up near the end)
   let musicMixNext = null; // Mix it up's next track, picked (and loaded) before the click that wants it
   let musicPrefetch = null; // the track the next ♪ click brings, loading in the background
   const ambLoading = {}; // zone -> { p, ctl }: one fetch per file, shared by a prefetch and a switch
@@ -11428,6 +11429,7 @@
 
   // Static labels; runs before a hero exists (title and create screens).
   function applyLabels() {
+    if (UPDATE) UPDATE.label();
     if (els.restart) {
       els.restart.textContent = t("restart");
       els.restart.title = t("restartTip");
@@ -13112,6 +13114,105 @@
     hero.mana = hero.maxMana;
     enterLevel(0, { x: hero.townX, y: hero.townY });
   });
+
+  // New version banner. A deploy doesn't reload an open page, and an old page can go on to
+  // lazy-load newer audio that doesn't match its code: version.json (built with the same stamp
+  // as the script tags' ?v=) is checked every 5 minutes and when the tab comes back. A different
+  // stamp shows "A new version is ready · Refresh ×", never in a round or a room (it waits for a
+  // menu, the town or the school), and never reloads by itself. Offline or no file: nothing.
+  UPDATE = (function () {
+    const meta = document.querySelector('meta[name="lh-build"]');
+    const loaded = meta ? String(meta.getAttribute("content") || "") : "";
+    const on = /^\d+$/.test(loaded) && typeof fetch === "function";
+    let live = null; // the newer stamp seen, if any
+    let dismissed = null; // the stamp whose banner was closed
+    let lastCheck = 0;
+    let holdTimer = 0;
+    let bar = null;
+    function holding() {
+      const KG = window.LANGUAGE_HELL_KANA_GAMES;
+      const MPm = window.LANGUAGE_HELL_KANA_MP;
+      if (MPm && MPm.state && MPm.state() !== "off") return true;
+      if (KG && ((KG.playing && KG.playing()) || (KG.partyOn && KG.partyOn()))) return true;
+      if (FEST && ((FEST.playing && FEST.playing()) || (FEST.inRoom && FEST.inRoom()))) return true;
+      if (mode === "play" || mode === "talk" || mode === "tutor") return !hero || gamesOnly || hero.dlvl !== 0;
+      return false; // title, pause, death, school, games hall and festival menus
+    }
+    function build() {
+      bar = document.createElement("div");
+      bar.className = "hell-update";
+      bar.setAttribute("role", "status");
+      const msg = document.createElement("span");
+      msg.className = "hell-update-msg";
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = "hell-update-go";
+      go.addEventListener("click", function () {
+        go.disabled = true;
+        try { save(); } catch (err) { /* reload anyway */ }
+        window.location.reload();
+      });
+      const x = document.createElement("button");
+      x.type = "button";
+      x.className = "hell-update-x";
+      x.textContent = "×";
+      x.addEventListener("click", function () {
+        dismissed = live;
+        show();
+      });
+      bar.appendChild(msg);
+      bar.appendChild(go);
+      bar.appendChild(x);
+      document.body.appendChild(bar);
+      label();
+    }
+    function label() {
+      if (!bar) return;
+      bar.querySelector(".hell-update-msg").textContent = t("updateReady");
+      bar.querySelector(".hell-update-go").textContent = t("updateRefresh");
+      const x = bar.querySelector(".hell-update-x");
+      x.title = t("updateDismiss");
+      x.setAttribute("aria-label", t("updateDismiss"));
+    }
+    function hide() {
+      if (bar) bar.hidden = true;
+    }
+    // Once a newer stamp is seen: up whenever nothing holds it, and down again for a round or a
+    // room started under it (looked at each second until dismissed).
+    function show() {
+      if (!live || live === dismissed) {
+        clearInterval(holdTimer);
+        holdTimer = 0;
+        hide();
+        return;
+      }
+      if (!holdTimer) holdTimer = window.setInterval(show, 1000);
+      if (holding()) return hide();
+      if (!bar) build();
+      bar.hidden = false;
+    }
+    function check() {
+      if (!on || document.hidden || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+      const now = Date.now();
+      if (now - lastCheck < 20000) return;
+      lastCheck = now;
+      fetch("/apps/language-hell/version.json", { cache: "no-store" })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (j) {
+          const v = j && j.v != null ? String(j.v) : "";
+          if (!/^\d+$/.test(v) || v === loaded) return;
+          if (v !== live) live = v;
+          show();
+        })
+        .catch(function () { /* offline, no file, bad JSON: say nothing */ });
+    }
+    if (on) {
+      window.setTimeout(check, 60 * 1000); // a page from a stale cache finds out within a minute
+      window.setInterval(check, 5 * 60 * 1000);
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+    }
+    return { check: check, label: label, loaded: loaded };
+  })();
 
   if (KANA) {
     KANA.init({

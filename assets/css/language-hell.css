@@ -6561,3 +6561,83 @@ html.hell-kana-page body {
 .hell-kg-pick-sentence ruby:has(.hell-kg-sent-slot) rt {
   ruby-align: center;
 }
+
+/* New version banner (language-hell.js UPDATE): a pill in the site's top bar row (the row of the
+   page title, 1rem down and 2.5rem tall), above the cards and the toast. On a phone it covers
+   the page title (only text), not the Apps menu or the game's buttons. Over a Fill tab or full
+   screen stage (z-index 1000) the game's buttons take the top row, so it sits low in the world,
+   above the belt and clear of the toast (7rem up on a phone). */
+.hell-update {
+  position: fixed;
+  top: calc(1rem + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1100;
+  min-height: 2.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  box-sizing: border-box;
+  padding: 0.3rem 0.3rem 0.3rem 0.8rem;
+  border-radius: 999px;
+  background: rgba(12, 10, 8, 0.95);
+  border: 1px solid rgba(212, 160, 23, 0.55);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  color: #fde68a;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.hell-update[hidden] {
+  display: none;
+}
+html.hell-full-page .hell-update {
+  top: auto;
+  bottom: calc(10rem + env(safe-area-inset-bottom));
+}
+.hell-update-msg {
+  min-width: 0;
+}
+.hell-update-go,
+.hell-update-x {
+  flex: none;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.hell-update-go {
+  padding: 0.3rem 0.8rem;
+  border: 1px solid #d4a017;
+  background: #d4a017;
+  color: #1a1206;
+}
+.hell-update-go:hover,
+.hell-update-go:focus-visible {
+  background: #f0c040;
+}
+.hell-update-x {
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fde68a;
+  font-size: 1.15rem;
+  line-height: 1;
+}
+.hell-update-x:hover,
+.hell-update-x:focus-visible {
+  background: rgba(253, 230, 138, 0.14);
+}
+@media (max-width: 380px) {
+  .hell-update {
+    font-size: 0.78rem;
+    gap: 0.3rem;
+    padding-left: 0.65rem;
+  }
+  .hell-update-go {
+    padding: 0.28rem 0.6rem;
+  }
+}

@@ -1,0 +1,5 @@
+---
+layout: null
+permalink: /apps/language-hell/version.json
+---
+{"v": "{{ site.time | date: '%s' }}"}

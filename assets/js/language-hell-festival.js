@@ -1880,6 +1880,9 @@
     open: show,
     close: close,
     isOpen: function () { return open; },
+    // A corner game round or a room: the new-version banner waits (language-hell.js).
+    playing: function () { return !!game; },
+    inRoom: function () { return NET.state() !== "off"; },
     // Corner games register here (language-hell-festival.js only, for now).
     ENGINES: ENGINES,
     API: API,

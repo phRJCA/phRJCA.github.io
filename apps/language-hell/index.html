@@ -8,14 +8,16 @@ permalink: /apps/language-hell/
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <!-- The build stamp: scripts and styles carry it, and version.json gives the live one (a new deploy shows a Refresh banner). -->
+  <meta name="lh-build" content="{{ site.time | date: '%s' }}">
   <title>Language Hell · RJCA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&family=Noto+Sans+JP:wght@400;600&family=Noto+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/css/main.css">
   <link rel="stylesheet" href="/assets/css/apps.css">
-  <link rel="stylesheet" href="/assets/css/language-hell.css">
-  <link rel="stylesheet" href="/assets/css/language-hell-festival.css">
+  <link rel="stylesheet" href="/assets/css/language-hell.css?v={{ site.time | date: '%s' }}">
+  <link rel="stylesheet" href="/assets/css/language-hell-festival.css?v={{ site.time | date: '%s' }}">
 </head>
 <body class="page-app page-hell" data-title-key="hellTitle">
   <div class="aurora" aria-hidden="true"></div>
@@ -365,21 +367,21 @@ permalink: /apps/language-hell/
   </div>
 
   <script src="/assets/js/main.js" defer></script>
-  <script src="/assets/js/language-hell-data.js" defer></script>
-  <script src="/assets/js/language-hell-gen.js" defer></script>
-  <script src="/assets/js/language-hell-i18n.js" defer></script>
-  <script src="/assets/js/language-hell-speak-en.js" defer></script>
-  <script src="/assets/js/language-hell-speak.js" defer></script>
-  <script src="/assets/js/language-hell-speak-ja.js" defer></script>
-  <script src="/assets/js/language-hell-romaji.js" defer></script>
-  <script src="/assets/js/language-hell-ja-data.js" defer></script>
-  <script src="/assets/js/language-hell-kana.js" defer></script>
-  <script src="/assets/js/language-hell-chars.js" defer></script>
-  <script src="/assets/js/language-hell-kana-games.js" defer></script>
-  <script src="/assets/js/language-hell-kana-mp.js" defer></script>
-  <script src="/assets/js/language-hell-party.js" defer></script>
-  <script src="/assets/js/language-hell-festival.js" defer></script>
-  <script src="/assets/js/language-hell-festival-games.js" defer></script>
-  <script src="/assets/js/language-hell.js" defer></script>
+  <script src="/assets/js/language-hell-data.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-gen.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-i18n.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-speak-en.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-speak.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-speak-ja.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-romaji.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-ja-data.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-kana.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-chars.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-kana-games.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-kana-mp.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-party.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-festival.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-festival-games.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell.js?v={{ site.time | date: '%s' }}" defer></script>
 </body>
 </html>
