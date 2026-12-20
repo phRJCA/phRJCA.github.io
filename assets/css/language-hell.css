@@ -2877,15 +2877,13 @@ html.hell-kana-page body {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-/* Speaker icon on a kana card or chart cell that has a baked clip (.has-clip, set by the school):
-   a tap already says it; the icon shows that it does. Drawn with a mask, so it takes the text colour. */
-.hell-kana-big,
-.hell-kana-cell {
+/* Speaker icon on the lesson / review tile when its kana has a baked clip (.has-clip, set by the
+   school): a tap already says it; the icon shows that it does. A mask, so it takes the text colour. */
+.hell-kana-big {
   position: relative;
 }
 
-.hell-kana-big.has-clip::after,
-.hell-kana-cell.has-clip::after {
+.hell-kana-big.has-clip::after {
   content: "";
   position: absolute;
   top: 0.4rem;
@@ -2901,18 +2899,8 @@ html.hell-kana-page body {
 }
 
 .hell-kana-big.has-clip:hover::after,
-.hell-kana-big.has-clip:focus-visible::after,
-.hell-kana-cell.has-clip:hover::after,
-.hell-kana-cell.has-clip:focus-visible::after {
+.hell-kana-big.has-clip:focus-visible::after {
   opacity: 0.85;
-}
-
-.hell-kana-cell.has-clip::after {
-  top: 3px;
-  right: 3px;
-  width: 0.6rem;
-  height: 0.6rem;
-  opacity: 0.35;
 }
 
 :root {
@@ -4706,6 +4694,165 @@ html.hell-kana-page body {
   .hell-kana-drill > .hell-kana-input {
     width: 100%;
     scroll-margin-bottom: 3.6rem;
+  }
+}
+
+/* The lesson block (row label, kana tile, hint, answer box, kana chips) grows with the window's
+   height, not only its width: on a laptop it stayed phone-sized in the top third of the school.
+   One unit, --kz (1rem was the old size), from the height left after the page's and the school's
+   own header, tabs and buttons (about 21rem in a window) and capped by the block's width (cqi), so
+   a long word still fits. The
+   tile's proportions per screen width (phone, small phone, a new kana's longer hint) are kept as
+   factors. Short landscape windows (500 px or less) keep their side-by-side layout below as is. */
+@media (min-height: 501px), (orientation: portrait) {
+  .hell-kana-drill {
+    container-type: inline-size;
+    --kz: clamp(0.8rem, min((100vh - 21rem) * 0.06, 5.5cqi), 1.5rem);
+    --kz-tile: 6.2;
+    --kz-glyph: 3.9;
+    --kz-combo: 3;
+    --kz-word: 2.6;
+    --kz-word-h: var(--kz-tile);
+    --kz-hint: 0.95;
+    gap: clamp(0.25rem, (100vh - 15rem) * 0.016, 0.9rem);
+    padding: clamp(0.6rem, (100vh - 15rem) * 0.025, 1.5rem) 0.6rem;
+  }
+
+  /* Where the school's body has a fixed height (full screen, or the laptop window below), the unit
+     follows that height itself (cqh): the vh guess above left a full-screen school at 1280x560
+     with its tile smaller than before. Only while the lesson block shows (a size container is the
+     containing block for anything positioned inside it; the games pane never is one). */
+  #overlay-kana.is-full .hell-kana-body:has(> .hell-kana-drill:not([hidden])),
+  #overlay-kana.is-screen .hell-kana-body:has(> .hell-kana-drill:not([hidden])) {
+    container-type: size;
+  }
+
+  #overlay-kana.is-full .hell-kana-drill,
+  #overlay-kana.is-screen .hell-kana-drill {
+    --kz: clamp(0.8rem, min(4.6cqh, 5.5cqi), 1.6rem);
+  }
+
+  .hell-kana-drill .hell-kana-lesson {
+    font-size: calc(var(--kz) * 0.8);
+  }
+
+  .hell-kana-drill .hell-kana-banner {
+    font-size: calc(var(--kz) * 0.82);
+  }
+
+  .hell-kana-drill .hell-kana-big {
+    min-width: calc(var(--kz) * var(--kz-tile));
+    max-width: 100%;
+    height: calc(var(--kz) * var(--kz-tile));
+    border-radius: calc(var(--kz) * 0.875);
+    font-size: calc(var(--kz) * var(--kz-glyph));
+  }
+
+  .hell-kana-drill .hell-kana-big.is-combo {
+    font-size: calc(var(--kz) * var(--kz-combo));
+  }
+
+  .hell-kana-drill .hell-kana-big.is-word {
+    height: calc(var(--kz) * var(--kz-word-h));
+    padding-left: var(--kz);
+    padding-right: var(--kz);
+    font-size: calc(var(--kz) * var(--kz-word));
+  }
+
+  .hell-kana-drill .hell-kana-big.is-test {
+    height: auto;
+    min-height: calc(var(--kz) * 4);
+    font-size: calc(var(--kz) * 1.6);
+  }
+
+  /* The icon follows the tile's size (a new kana's small tile at 320 px had it on the glyph). */
+  .hell-kana-drill .hell-kana-big.has-clip::after {
+    top: calc(var(--kz) * var(--kz-tile) * 0.065);
+    right: calc(var(--kz) * var(--kz-tile) * 0.065);
+    width: calc(var(--kz) * var(--kz-tile) * 0.185);
+    height: calc(var(--kz) * var(--kz-tile) * 0.185);
+  }
+
+  .hell-kana-drill .hell-kana-meaning {
+    font-size: calc(var(--kz) * 0.85);
+  }
+
+  .hell-kana-drill .hell-kana-hint {
+    font-size: calc(var(--kz) * var(--kz-hint));
+  }
+
+  .hell-kana-drill .hell-kana-input:not(.is-long) {
+    width: min(var(--kz) * 11, 100%);
+    padding: calc(var(--kz) * 0.5) calc(var(--kz) * 0.7);
+    font-size: calc(var(--kz) * 1.2);
+  }
+
+  .hell-kana-drill .hell-kana-mic {
+    width: calc(var(--kz) * 2.4);
+    height: calc(var(--kz) * 2.4);
+    font-size: calc(var(--kz) * 1.1);
+  }
+
+  .hell-kana-drill .hell-kana-dots {
+    gap: calc(var(--kz) * 0.25);
+  }
+
+  .hell-kana-drill .hell-kana-dot {
+    min-width: calc(var(--kz) * 1.7);
+    padding: calc(var(--kz) * 0.1) calc(var(--kz) * 0.25);
+    font-size: calc(var(--kz) * 0.9);
+  }
+}
+
+@media (max-width: 560px) and (min-height: 501px), (max-width: 560px) and (orientation: portrait) {
+  .hell-kana-drill {
+    --kz-tile: 5.4;
+    --kz-glyph: 3.4;
+    --kz-combo: 2.6;
+    --kz-word: 2;
+  }
+}
+
+@media (max-width: 380px) and (min-height: 501px), (max-width: 380px) and (orientation: portrait) {
+  .hell-kana-drill {
+    --kz-tile: 4.4;
+    --kz-glyph: 2.8;
+    --kz-combo: 2.1;
+    --kz-word: 1.6;
+    --kz-word-h: 3.4;
+    --kz-hint: 0.85;
+  }
+
+  /* A new kana's intro hint runs to four lines: a smaller tile and hint keep the box in view. */
+  .hell-kana-drill:has(.hell-kana-hint.is-new) {
+    --kz-tile: 3.3;
+    --kz-glyph: 2.1;
+    --kz-combo: 1.6;
+    --kz-hint: 0.78;
+  }
+}
+
+/* The laptop window has a fixed height too (min(100%, 46rem) above). */
+@media (min-width: 900px) and (min-height: 640px) {
+  .hell-kana-body:has(> .hell-kana-drill:not([hidden])) {
+    container-type: size;
+  }
+
+  .hell-kana-drill {
+    --kz: clamp(0.8rem, min(4.6cqh, 5.5cqi), 1.6rem);
+  }
+}
+
+/* Beside the row list (a laptop's window): the block takes the body's whole height, its parts
+   centred in it, instead of a short box at the top. */
+@media (min-width: 640px) and (min-height: 501px) {
+  .hell-kana-body:has(> .hell-kana-drill:not([hidden])) {
+    grid-template-rows: minmax(auto, 1fr);
+  }
+
+  .hell-kana-body > .hell-kana-drill {
+    align-self: stretch;
+    align-content: center;
   }
 }
 

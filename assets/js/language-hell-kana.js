@@ -1524,9 +1524,7 @@
     };
     Promise.all([get(SOUND_BASE + "manifest.json"), get(WORD_SOUND_BASE + "manifest.json")]).then(function (m) {
       clips = { kana: m[0].sounds || {}, words: m[1].words || {} };
-      if (!isOpen()) return;
-      render();
-      if (view === "chart") renderChart();
+      if (isOpen()) render();
     });
   }
   function hasClip(url) {
@@ -1536,9 +1534,9 @@
     if (url.indexOf(WORD_SOUND_BASE) === 0) return Object.prototype.hasOwnProperty.call(clips.words, slug);
     return false;
   }
-  // The big card's speaker icon (CSS, .has-clip): the card already says its kana when tapped; the
-  // icon shows that it does (the user asked for cards "clickable with a music icon"). None in a
-  // test (the card is the question) or with no baked clip.
+  // The big card's speaker icon (CSS, .has-clip): the lesson and review tile already says its kana
+  // when tapped; the icon shows that it does (the user asked for cards "clickable with a music
+  // icon"; the chart cells keep their tap and get none). None in a test or with no baked clip.
   function markHear() {
     if (!els || !els.big) return;
     let url = "";
@@ -1546,12 +1544,6 @@
       url = drill.listen ? listenUrl(drill.cur) : drill.words ? wordSoundUrl(drill.cur) : soundUrl(drill.cur);
     }
     els.big.classList.toggle("has-clip", view !== "chart" && view !== "games" && hasClip(url));
-  }
-  // A chart cell with a clip: its icon, and "hear it" for screen readers (the colours' state stays).
-  function cellHear(b, url) {
-    if (!hasClip(url)) return;
-    b.classList.add("has-clip");
-    b.appendChild(el("span", "hell-kana-sr", " · " + t("kanaHearTap")));
   }
 
   // Resolves to the clip's length in seconds (0 when nothing played).
@@ -2705,7 +2697,6 @@
     r.lang = "ja";
     c.appendChild(r);
     srState(c, st0);
-    cellHear(c, wordSoundUrl(e[0]));
     c.title = meaningOfKanji(e);
     // Tap: hear the word and see its meaning (a phone has no hover title).
     c.addEventListener("click", function () {
@@ -2731,7 +2722,6 @@
     b.appendChild(k);
     b.appendChild(el("span", "hell-kana-cell-r", UNIT[u].romaji));
     srState(b, s);
-    cellHear(b, soundUrl(u));
     b.addEventListener("click", function () { hear(u); });
     return b;
   }
@@ -2793,6 +2783,12 @@
     newPrompt();
     render();
     focusInput();
+    // Opened from a click on the map: the rest of that click moves focus to the page body. Take
+    // it back once the click is done (only if nothing else has it), so typing works at once.
+    setTimeout(function () {
+      const a = document.activeElement;
+      if (isOpen() && (!a || a === document.body)) focusInput();
+    }, 0);
   }
 
   function fullWanted() {
@@ -3234,28 +3230,36 @@
     root.addEventListener("keyup", function (e) {
       if (e.key === "Control") speakUp();
     });
-    root.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        // Keep the game's own Escape (pause menu) from seeing it after we close.
-        e.stopPropagation();
-        // A game round (or its score screen) takes Escape first; the school stays open.
-        if (view === "games" && games() && games().escape()) return;
-        // Escape steps back one level, as in the games: a test, Listen or Trouble spots go back to
-        // the lessons (a test stopped this way is not failed: no wait); from the lessons it closes.
-        if (drill && (drill.test || drill.listen || drill.trouble)) {
-          drill.test = null;
-          drill.listen = null;
-          drill.trouble = null;
-          drill.banner = "";
-          clearTimeout(flashTimer);
-          if (els.sound) els.sound.hidden = true;
-          newPrompt();
-          return;
-        }
-        close();
-      }
+    // Escape from anywhere while the school is open: opened by a click on the scribe, the click
+    // ends by moving focus to the page body (the map canvas takes none), out of the school, so its
+    // own Escape never fired until the player clicked the answer box (the user's report).
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || !isOpen() || root.contains(e.target)) return;
+      escKey(e);
     });
+    root.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") escKey(e);
+    });
+    function escKey(e) {
+      e.preventDefault();
+      // Keep the game's own Escape (pause menu) from seeing it after we close.
+      e.stopPropagation();
+      // A game round (or its score screen) takes Escape first; the school stays open.
+      if (view === "games" && games() && games().escape()) return;
+      // Escape steps back one level, as in the games: a test, Listen or Trouble spots go back to
+      // the lessons (a test stopped this way is not failed: no wait); from the lessons it closes.
+      if (drill && (drill.test || drill.listen || drill.trouble)) {
+        drill.test = null;
+        drill.listen = null;
+        drill.trouble = null;
+        drill.banner = "";
+        clearTimeout(flashTimer);
+        if (els.sound) els.sound.hidden = true;
+        newPrompt();
+        return;
+      }
+      close();
+    }
     window.addEventListener("rjca:langchange", render);
     if (games() && els.games) games().attach(host, els.games);
   }
