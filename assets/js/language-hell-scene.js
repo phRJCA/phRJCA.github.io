@@ -1468,6 +1468,366 @@
       ctx.restore();
     }
 
+    // --- Behind the title ---------------------------------------------------------------------
+    // The cathedral on its hill, the town below it and the lantern road, at night. The view itself
+    // is painted once for the size of the screen; only lights, mist, smoke, bats and fireflies move.
+    let view = null;
+    function paintView(W, H) {
+      const c = document.createElement("canvas");
+      c.width = W;
+      c.height = H;
+      const g = c.getContext("2d");
+      const rnd = rngOf(4242);
+      const tall = W < H * 1.15; // a phone held upright: the card covers the middle
+      const u = tall ? Math.min(W / 430, H / 844) : Math.min(W / 1440, H / 800);
+      const ground = tall ? H * 0.8 : H * 0.74;
+      const lights = []; // { x, y, r, rgb, a }
+      const sky = g.createLinearGradient(0, 0, 0, ground);
+      sky.addColorStop(0, "#090d24");
+      sky.addColorStop(0.5, "#1c2350");
+      sky.addColorStop(0.82, "#4a3a66");
+      sky.addColorStop(1, "#8a5562");
+      g.fillStyle = sky;
+      g.fillRect(0, 0, W, H);
+      const stars = [];
+      for (let i = 0; i < 170; i += 1) {
+        const x = rnd() * W;
+        const y = rnd() * rnd() * ground * 0.85;
+        const r = (0.5 + rnd() * rnd() * 1.3) * u;
+        g.fillStyle = "rgba(226,232,255," + (0.25 + rnd() * 0.55).toFixed(2) + ")";
+        g.beginPath();
+        g.arc(x, y, r, 0, 7);
+        g.fill();
+        if (i % 12 === 0) stars.push([x, y, r]);
+      }
+      // The moon.
+      const mx = tall ? W * 0.86 : W * 0.2;
+      const my = tall ? H * 0.055 : H * 0.13;
+      const mr = (tall ? 19 : 36) * u;
+      const halo = g.createRadialGradient(mx, my, mr * 0.8, mx, my, mr * 6);
+      halo.addColorStop(0, "rgba(190,205,255,0.34)");
+      halo.addColorStop(1, "rgba(150,170,255,0)");
+      g.fillStyle = halo;
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = "#f1ecd8";
+      g.beginPath();
+      g.arc(mx, my, mr, 0, 7);
+      g.fill();
+      g.fillStyle = "rgba(170,160,150,0.28)";
+      [[-0.3, -0.2, 0.24], [0.25, 0.15, 0.3], [-0.1, 0.5, 0.16], [0.4, -0.45, 0.13]].forEach(function (m) {
+        g.beginPath();
+        g.arc(mx + m[0] * mr, my + m[1] * mr, m[2] * mr, 0, 7);
+        g.fill();
+      });
+      const ridge = function (base, high, step, col, seed) {
+        const r2 = rngOf(seed);
+        g.beginPath();
+        g.moveTo(0, H);
+        let y = base;
+        for (let x = 0; x <= W + step; x += step) {
+          y = base - high * (0.35 + 0.65 * r2()) * (0.6 + 0.4 * Math.sin(x / W * 7 + seed));
+          g.lineTo(x, y);
+        }
+        g.lineTo(W, H);
+        g.closePath();
+        g.fillStyle = col;
+        g.fill();
+      };
+      ridge(ground - 20 * u, 150 * u, 90 * u, "#3a3560", 5);
+      ridge(ground - 4 * u, 80 * u, 70 * u, "#2a2a50", 9);
+
+      // The cathedral. Units: s px each, from the middle of its foot.
+      const cx = tall ? W * 0.5 : W * 0.165;
+      const s = tall ? Math.min(W / 260, H / 1060) : u * 1.75;
+      const foot = tall ? H * 0.205 : ground - 26 * u; // on a phone: over the card
+      const hill = function (x, y, w, h, col) {
+        g.beginPath();
+        g.moveTo(x - w, H);
+        g.bezierCurveTo(x - w * 0.6, y + h * 0.1, x - w * 0.4, y, x, y);
+        g.bezierCurveTo(x + w * 0.4, y, x + w * 0.6, y + h * 0.1, x + w, H);
+        g.closePath();
+        g.fillStyle = col;
+        g.fill();
+      };
+      hill(cx, foot - 6 * s, 330 * s, 90 * s, "#1c2140");
+      const T = function (x, y) { return [cx + x * s, foot - y * s]; };
+      const shape = function (pts, col) { poly(g, pts.map(function (p) { return T(p[0], p[1]); }), col); };
+      const stone = function (x0, x1, h, col, lit) {
+        shape([[x0, 0], [x1, 0], [x1, h], [x0, h]], col);
+        // Moonlight down one edge, courses of stone.
+        shape([[x1 - 2.4, 0], [x1, 0], [x1, h], [x1 - 2.4, h]], lit);
+        g.fillStyle = "rgba(0,0,0,0.16)";
+        for (let y = 7; y < h; y += 7) g.fillRect(T(x0, 0)[0], T(0, y)[1], (x1 - x0) * s, 0.7 * s);
+      };
+      const spire = function (x, w, y, h) {
+        shape([[x - w, y], [x + w, y], [x, y + h]], "#20264a");
+        shape([[x + w * 0.2, y], [x + w, y], [x, y + h]], "#39447a");
+        shape([[x - 0.7, y + h - 2], [x + 0.7, y + h - 2], [x + 0.7, y + h + 11], [x - 0.7, y + h + 11]], "#c9a94f");
+        shape([[x - 3.6, y + h + 5], [x + 3.6, y + h + 5], [x + 3.6, y + h + 6.6], [x - 3.6, y + h + 6.6]], "#c9a94f");
+      };
+      const lancet = function (x, y, w, h, cols, r) {
+        g.beginPath();
+        const a = T(x - w, y);
+        const b = T(x - w, y + h * 0.62);
+        const t = T(x, y + h);
+        const d = T(x + w, y + h * 0.62);
+        const e = T(x + w, y);
+        g.moveTo(a[0], a[1]);
+        g.lineTo(b[0], b[1]);
+        g.quadraticCurveTo(b[0], T(0, y + h * 0.86)[1], t[0], t[1]);
+        g.quadraticCurveTo(d[0], T(0, y + h * 0.86)[1], d[0], d[1]);
+        g.lineTo(e[0], e[1]);
+        g.closePath();
+        const gl = g.createLinearGradient(0, t[1], 0, a[1]);
+        cols.forEach(function (k, i) { gl.addColorStop(i / (cols.length - 1), k); });
+        g.fillStyle = gl;
+        g.fill();
+        g.fillStyle = "#1a1e38";
+        g.fillRect(T(x, 0)[0] - 0.4 * s, t[1], 0.8 * s, h * s);
+        g.fillRect(a[0], T(0, y + h * 0.4)[1], w * 2 * s, 0.8 * s);
+        const m = T(x, y + h * 0.45);
+        lights.push({ x: m[0], y: m[1], r: (r || 13) * s, rgb: "190,150,255", a: 0.3 });
+      };
+      // Side aisles with buttresses, the nave, two towers and the crossing spire.
+      stone(-74, 74, 34, "#262c50", "#46528a");
+      shape([[-80, 34], [80, 34], [62, 46], [-62, 46]], "#1c2142");
+      [-71, -54, 54, 71].forEach(function (x) {
+        stone(x - 2.4, x + 2.4, 40, "#2e3560", "#5562a0");
+        shape([[x - 2.8, 40], [x + 2.8, 40], [x, 49]], "#39447a");
+      });
+      stone(-46, 46, 74, "#2b3159", "#4d5a96");
+      shape([[-50, 74], [50, 74], [0, 104]], "#20264a");
+      shape([[8, 74], [50, 74], [0, 104]], "#2f3866");
+      stone(-9, 9, 112, "#2e3560", "#5562a0");
+      spire(0, 11, 112, 46);
+      [-36, 36].forEach(function (x) {
+        stone(x - 13, x + 13, 104, "#2e3560", "#5b69a8");
+        shape([[x - 15, 104], [x + 15, 104], [x + 15, 107], [x - 15, 107]], "#4a568e");
+        spire(x, 14, 107, 40);
+        lancet(x, 78, 4, 18, ["#6f8fe8", "#a46fd0"], 11);
+        lancet(x, 46, 4, 20, ["#e0a24e", "#b0507a", "#5a6fd0"], 13);
+      });
+      [-63, 63].forEach(function (x) { lancet(x, 9, 3.4, 17, ["#5aa0b8", "#8a62c8"], 10); });
+      // The rose window, and the door with its bad light.
+      const rose = T(0, 62);
+      g.fillStyle = "#454f86";
+      g.beginPath();
+      g.arc(rose[0], rose[1], 12.4 * s, 0, 7);
+      g.fill();
+      for (let i = 0; i < 12; i += 1) {
+        g.beginPath();
+        g.moveTo(rose[0], rose[1]);
+        g.arc(rose[0], rose[1], 10.8 * s, i * Math.PI / 6 + 0.05, (i + 1) * Math.PI / 6 - 0.05);
+        g.closePath();
+        g.fillStyle = ["#d8587a", "#e8b04e", "#6a86e8", "#a068d8"][i % 4];
+        g.fill();
+      }
+      g.fillStyle = "#ffe2a0";
+      g.beginPath();
+      g.arc(rose[0], rose[1], 3 * s, 0, 7);
+      g.fill();
+      lights.push({ x: rose[0], y: rose[1], r: 30 * s, rgb: "240,150,190", a: 0.42 });
+      shape([[-13, 0], [13, 0], [13, 24], [0, 38], [-13, 24]], "#454f86");
+      shape([[-9.5, 0], [9.5, 0], [9.5, 22], [0, 33], [-9.5, 22]], "#5a1712");
+      shape([[-7, 0], [7, 0], [7, 18], [0, 27], [-7, 18]], "#c2461e");
+      shape([[-4.4, 0], [4.4, 0], [4.4, 12], [0, 19], [-4.4, 12]], "#ffab4c");
+      const door = T(0, 9);
+      lights.push({ x: door[0], y: door[1], r: 40 * s, rgb: "255,110,50", a: 0.5 });
+
+      // The hill the town stands on.
+      g.beginPath();
+      g.moveTo(0, ground + 6 * u);
+      g.bezierCurveTo(W * 0.3, ground - 26 * u, W * 0.6, ground + 14 * u, W, ground - 16 * u);
+      g.lineTo(W, H);
+      g.lineTo(0, H);
+      g.closePath();
+      const near = g.createLinearGradient(0, ground - 20 * u, 0, H);
+      near.addColorStop(0, "#1b2b3c");
+      near.addColorStop(1, "#0a1118");
+      g.fillStyle = near;
+      g.fill();
+      const smokes = [];
+      const house = function (x, y, w, h, roof, wall, smokeToo) {
+        const k = u * (tall ? 0.9 : 1.25);
+        w *= k;
+        h *= k;
+        g.fillStyle = "rgba(0,0,0,0.35)";
+        g.beginPath();
+        g.ellipse(x, y, w * 0.62, 5 * k, 0, 0, 7);
+        g.fill();
+        g.fillStyle = wall;
+        g.fillRect(x - w / 2, y - h, w, h);
+        g.fillStyle = "rgba(0,0,0,0.2)";
+        for (let i = 1; i < 5; i += 1) g.fillRect(x - w / 2, y - h * i / 5, w, 0.8 * k);
+        if (smokeToo) {
+          g.fillStyle = "#1b1620";
+          g.fillRect(x + w * 0.22, y - h - 40 * k, 7 * k, 28 * k);
+          smokes.push([x + w * 0.22 + 3.5 * k, y - h - 42 * k, k]);
+        }
+        poly(g, [[x - w * 0.6, y - h + 2 * k], [x + w * 0.6, y - h + 2 * k], [x + w * 0.36, y - h - 26 * k], [x - w * 0.36, y - h - 26 * k]], roof);
+        poly(g, [[x + w * 0.42, y - h + 2 * k], [x + w * 0.6, y - h + 2 * k], [x + w * 0.36, y - h - 26 * k], [x + w * 0.29, y - h - 26 * k]], "rgba(150,170,255,0.18)");
+        const n = Math.max(1, Math.round(w / (34 * k)));
+        for (let i = 0; i < n; i += 1) {
+          const wx = x - w / 2 + w * (i + 0.5) / n;
+          g.fillStyle = "#241a14";
+          g.fillRect(wx - 6 * k, y - h * 0.72, 12 * k, 13 * k);
+          g.fillStyle = "#ffcf7c";
+          g.fillRect(wx - 4.6 * k, y - h * 0.72 + 1.4 * k, 9.2 * k, 10.2 * k);
+          g.fillStyle = "#4a3420";
+          g.fillRect(wx - 0.5 * k, y - h * 0.72, k, 13 * k);
+          g.fillRect(wx - 5 * k, y - h * 0.72 + 6 * k, 10 * k, k);
+          lights.push({ x: wx, y: y - h * 0.72 + 6 * k, r: 24 * k, rgb: "255,180,96", a: 0.4 });
+        }
+      };
+      const tree = function (x, y, k) {
+        g.fillStyle = "#101820";
+        g.fillRect(x - 2 * k, y - 22 * k, 4 * k, 22 * k);
+        [["#122430", 0, -34, 17], ["#172d38", -9, -28, 12], ["#1b3340", 8, -38, 11]].forEach(function (t) {
+          g.fillStyle = t[0];
+          g.beginPath();
+          g.ellipse(x + t[1] * k, y + t[2] * k, t[3] * k, t[3] * 0.86 * k, 0, 0, 7);
+          g.fill();
+        });
+      };
+      const at = function (f) { return f * W; };
+      if (tall) {
+        house(at(0.14), ground + 8 * u, 74, 34, "#4a2228", "#4a3a34", true);
+        house(at(0.88), ground - 2 * u, 84, 36, "#2a3350", "#46424c", false);
+      } else {
+        tree(at(0.655), ground + 4 * u, 1.3 * u);
+        house(at(0.71), ground + 4 * u, 92, 40, "#2a3350", "#4a4650", false);
+        house(at(0.95), ground - 6 * u, 90, 42, "#4a3424", "#46382e", true);
+        house(at(0.83), ground + 18 * u, 126, 48, "#5a2428", "#5a4032", true);
+        tree(at(0.9), ground + 14 * u, 1.5 * u);
+      }
+      // The lantern road, coming towards us.
+      const from = tall ? [W * 0.5, ground + 4 * u] : [W * 0.6, ground + 14 * u];
+      const to = tall ? [W * 0.5, H * 1.02] : [W * 0.5, H * 1.05];
+      const half = tall ? [12 * u, 120 * u] : [22 * u, 330 * u];
+      poly(g, [[from[0] - half[0], from[1]], [from[0] + half[0], from[1]], [to[0] + half[1], to[1]], [to[0] - half[1], to[1]]], "rgba(120,92,84,0.36)");
+      for (let i = 0; i < 90; i += 1) {
+        const t = rnd() * rnd();
+        const mid = from[0] + (to[0] - from[0]) * t;
+        const w = half[0] + (half[1] - half[0]) * t;
+        g.fillStyle = i % 2 ? "rgba(190,160,140,0.2)" : "rgba(20,14,20,0.3)";
+        g.beginPath();
+        g.ellipse(mid + (rnd() * 2 - 1) * w * 0.92, from[1] + (to[1] - from[1]) * t, (2 + 9 * t) * u, (0.9 + 3.6 * t) * u, 0, 0, 7);
+        g.fill();
+      }
+      const posts = [];
+      [0.05, 0.2, 0.42, 0.72].forEach(function (t, i) {
+        [-1, 1].forEach(function (side) {
+          const w = half[0] + (half[1] - half[0]) * t;
+          posts.push([from[0] + (to[0] - from[0]) * t + side * (w + 12 * u), from[1] + (to[1] - from[1]) * t, (0.55 + t * 1.75) * u * (tall ? 0.75 : 1.05), i]);
+        });
+      });
+      posts.forEach(function (p) {
+        const k = p[2];
+        g.fillStyle = "#1c1216";
+        g.fillRect(p[0] - 1.4 * k, p[1] - 44 * k, 2.8 * k, 44 * k);
+        const lg = g.createLinearGradient(0, p[1] - 58 * k, 0, p[1] - 38 * k);
+        lg.addColorStop(0, "#d23a28");
+        lg.addColorStop(0.5, "#ff8c4a");
+        lg.addColorStop(1, "#c8321f");
+        g.fillStyle = lg;
+        g.beginPath();
+        g.ellipse(p[0], p[1] - 48 * k, 7.4 * k, 10 * k, 0, 0, 7);
+        g.fill();
+        g.fillStyle = "#1c1216";
+        g.fillRect(p[0] - 4 * k, p[1] - 59.5 * k, 8 * k, 2.6 * k);
+        g.fillRect(p[0] - 4 * k, p[1] - 39.5 * k, 8 * k, 2.6 * k);
+        lights.push({ x: p[0], y: p[1] - 48 * k, r: 40 * k, rgb: "255,140,70", a: 0.55 });
+        lights.push({ x: p[0], y: p[1], r: 46 * k, rgb: "255,150,80", a: 0.26, flat: 0.34 });
+      });
+      // Grass in front.
+      g.lineCap = "round";
+      for (let i = 0; i < W / (3.2 * u); i += 1) {
+        const x = rnd() * W;
+        const h = (10 + rnd() * 26) * u;
+        g.strokeStyle = ["#0a141a", "#0e1c22", "#13262b"][i % 3];
+        g.lineWidth = (1.2 + rnd() * 1.6) * u;
+        g.beginPath();
+        g.moveTo(x, H + 2);
+        g.quadraticCurveTo(x, H - h * 0.6, x + (rnd() - 0.5) * 16 * u, H - h);
+        g.stroke();
+      }
+      return { c: c, W: W, H: H, u: u, ground: ground, stars: stars, lights: lights, smokes: smokes, tip: T(0, 130), s: s, door: door };
+    }
+    function mist() {
+      return sprite("mist", 256, 64, 128, 32, function (g) {
+        g.scale(1, 0.25);
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, 128);
+        gr.addColorStop(0, "rgba(170,180,225,0.34)");
+        gr.addColorStop(0.5, "rgba(160,170,220,0.13)");
+        gr.addColorStop(1, "rgba(160,170,220,0)");
+        g.fillStyle = gr;
+        g.fillRect(-128, -128, 256, 256);
+      }, 0.3);
+    }
+    // t: seconds; still: nothing moves.
+    function title(t, still) {
+      const W = canvas.width;
+      const H = canvas.height;
+      if (!Z) Z = 2;
+      if (!view || view.W !== W || view.H !== H) view = paintView(W, H);
+      const u = view.u;
+      v = { t: still ? 4 : t, still: still };
+      ctx.drawImage(view.c, 0, 0);
+      ctx.save();
+      const m = mist();
+      for (let n = 0; n < 6; n += 1) {
+        const w = (520 + n * 90) * u;
+        const x = ((hash(n, 21) * (W + w) + v.t * (5 + n * 2) * u) % (W + w)) - w / 2;
+        ctx.globalAlpha = 0.6;
+        ctx.drawImage(m.c, x - w / 2, view.ground + (n * 15 - 46) * u, w, w * 0.16);
+      }
+      ctx.globalAlpha = 1;
+      view.smokes.forEach(function (p) {
+        ctx.save();
+        ctx.translate(p[0], p[1]);
+        ctx.scale(p[2], p[2]);
+        smoke(0, 0);
+        ctx.restore();
+      });
+      // Three bats round the spire.
+      ctx.fillStyle = "#0c1024";
+      for (let n = 0; n < 3; n += 1) {
+        const a = v.t * (0.42 + n * 0.07) + n * 2.2;
+        const k = view.s * (1.5 - 0.4 * Math.sin(a));
+        const x = view.tip[0] + Math.cos(a) * (62 + n * 16) * view.s;
+        const y = view.tip[1] + (Math.sin(a) * 15 + n * 9 + Math.sin(v.t * 1.7 + n) * 4) * view.s;
+        const f = Math.sin(v.t * 11 + n * 2) * 2.6;
+        ctx.beginPath();
+        ctx.moveTo(x, y + 0.9 * k);
+        ctx.quadraticCurveTo(x - 2.4 * k, y - (1 + f * 0.5) * k, x - 5.4 * k, y - f * k * 0.7);
+        ctx.quadraticCurveTo(x - 2.8 * k, y + 0.6 * k, x, y - 0.7 * k);
+        ctx.quadraticCurveTo(x + 2.8 * k, y + 0.6 * k, x + 5.4 * k, y - f * k * 0.7);
+        ctx.quadraticCurveTo(x + 2.4 * k, y - (1 + f * 0.5) * k, x, y + 0.9 * k);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = "lighter";
+      view.stars.forEach(function (p, i) {
+        glow("220,230,255", p[0], p[1], p[2] * 4.5, 0.35 + 0.35 * Math.sin(v.t * 1.4 + i * 2.1));
+      });
+      view.lights.forEach(function (l, i) {
+        glow(l.rgb, l.x, l.y, l.r, l.a * (still ? 1 : 1 + 0.1 * Math.sin(v.t * 2.9 + i * 1.7) + 0.05 * Math.sin(v.t * 8.7 + i)), l.flat);
+      });
+      // Embers from the cathedral's door, fireflies over the grass.
+      for (let n = 0; n < 9; n += 1) {
+        const life = (v.t * (0.09 + hash(n, 31) * 0.06) + hash(n, 32)) % 1;
+        glow("255,150,80", view.door[0] + (Math.sin(life * 6 + n) * 9 + (hash(n, 33) - 0.5) * 22) * view.s, view.door[1] - life * 88 * view.s, 1.7 * view.s, Math.sin(life * Math.PI) * 0.9);
+      }
+      for (let n = 0; n < 14; n += 1) {
+        const x = (hash(n, 41) * W + Math.sin(v.t * 0.33 + n * 1.9) * 46 * u);
+        const y = view.ground + 20 * u + hash(n, 42) * (H - view.ground - 30 * u) + Math.sin(v.t * 0.45 + n * 2.7) * 17 * u;
+        const a = Math.max(0, Math.sin(v.t * 1.05 + n * 2.3));
+        if (!a) continue;
+        glow("214,255,130", x, y, 11 * u, a * 0.5);
+        glow("240,255,190", x, y, 3.2 * u, a);
+      }
+      ctx.restore();
+    }
+
     // --- A frame ------------------------------------------------------------------------------
     // view: { level, objects, lit, explored, hx, hy, camX, camY, zoom, t (s), dt, still, quality, radius }
     function begin(view) {
@@ -1831,7 +2191,7 @@
     }
 
     return {
-      begin: begin, each: each, ground: ground, tile: tile, air: air, townGround: townGround, townWall: townWall, townAir: townAir, smoke: smoke, shadow: shadow, glow: glow,
+      begin: begin, each: each, ground: ground, tile: tile, air: air, townGround: townGround, townWall: townWall, townAir: townAir, smoke: smoke, title: title, shadow: shadow, glow: glow,
       brightAt: brightAt,
       sprites: function () { return Object.keys(cache).length; }
     };

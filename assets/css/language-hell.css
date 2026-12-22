@@ -915,6 +915,19 @@ html.hell-kana-page body {
   display: none;
 }
 
+/* The title and the new hero card stand in front of the night view: no blur over it (it moves, and
+   a blur drawn anew for every frame is dear), only a little dark behind the card. */
+#overlay-title,
+#overlay-create {
+  background: radial-gradient(ellipse at center, rgba(4, 4, 12, 0.6) 20%, rgba(4, 4, 12, 0.12) 75%);
+  backdrop-filter: none;
+}
+
+#overlay-title > .hell-card,
+#overlay-create > .hell-card {
+  background: #14141d;
+}
+
 /* Modal cards (talk, pause, death...) sit above the HUD so orbs and buttons
    never cut through them. Side sheets stay under it so the belt stays usable. */
 .hell-overlay:not(.is-sheet) {

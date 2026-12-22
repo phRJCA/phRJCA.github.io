@@ -10539,7 +10539,11 @@
     worldTags = [];
     ctx.fillStyle = "#070605";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!level) return;
+    // Before a game (and behind the mini games opened from the title): the view of the cathedral.
+    if (!level || mode === "title" || mode === "create") {
+      SCENE.title(performance.now() / 1000, stillScene());
+      return;
+    }
     ctx.save();
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.scale(zoom, zoom);
