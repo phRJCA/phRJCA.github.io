@@ -925,6 +925,17 @@ if (DATA_JA && DATA_JA.talks) {
       GAMES.withSource(english, () => {
         for (const u of english.ALL) for (const n of [2, 3]) check(GAMES.twinChoices(u, english.ALL, n).length === n, `english twin trouble ${u}: fewer than ${n} choices`);
       });
+      // Its texts speak of phrases and words, never of kana or romaji.
+      for (const id of en) {
+        const cap = id[0].toUpperCase() + id.slice(1);
+        for (const k of [`kg${cap}Name`, `kg${cap}How`, `kg${cap}Pick`, `kg${cap}PickTouch`, `kgTip${cap}`]) {
+          for (const l of ["en", "jp", "kr"]) {
+            const s = ui[l][english.keys[k] || k];
+            if (english.keys[k]) check(!!s, `english hall ${id} ${l}: no text for ${english.keys[k]}`);
+            check(!/kana|romaji|かな|カナ|ローマ字|가나|로마자/i.test(s || ""), `english hall ${id} ${l}: ${k} speaks of kana`);
+          }
+        }
+      }
       check(en.includes("gap") && !en.includes("search"), `english hall: games ${en.join(",")}`);
     }
     // Word Search: the grid hides each word along touching cells; the path check is strict.
