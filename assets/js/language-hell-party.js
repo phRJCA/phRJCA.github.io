@@ -270,13 +270,37 @@
     if (host && host.onClose) host.onClose();
   }
 
+  // The hall's own game beside the party games: the Literal Genie (language-hell-traps.js), loaded
+  // when its card is tapped. It covers the hall's window and gives it back when it closes.
+  const TRAPS_THUMB = '<svg viewBox="0 0 120 80" focusable="false"><path d="M30 66q-7-6 3-12t-5-11q-14-3-15-15 0-13 17-13t17 13q-1 12-12 15 7 7-1 12-6 4-4 11Z" fill="#7a56a8"/><circle cx="30" cy="24" r="13" fill="#a582cf"/><circle cx="25" cy="24" r="2" fill="#1a1208"/><circle cx="35" cy="24" r="2" fill="#1a1208"/><path d="M24 29q6 6 12 0" fill="none" stroke="#1a1208" stroke-width="2" stroke-linecap="round"/><path d="M18 18q1-11 12-11t12 11q-12-5-24 0Z" fill="#23978b"/><g><path d="M58 66V34h12v32ZM98 66V34h12v32Z" fill="#fbe3b0"/><path d="M70 66V44h28v22Z" fill="#fffdf6"/><path d="M56 35l8-14 8 14ZM96 35l8-14 8 14Z" fill="#3d80c4"/><path d="M68 45l16-14 16 14Z" fill="#d4483a"/><path d="M79 66V56q5-6 10 0v10Z" fill="#8b5a33"/></g></svg>';
+  function openTraps() {
+    const L = window.LANGUAGE_HELL_LATE;
+    if (!L || !open) return;
+    L.load("traps", true).then(function () {
+      if (!open) return;
+      texts();
+      window.LANGUAGE_HELL_TRAPS.open(els.root.querySelector(".hell-card"), host, store, function () {
+        const g = GAMES();
+        if (open && g && !g.playing()) g.render();
+        const b = els.panel.querySelector('[data-kg-extra="traps"]');
+        if (b) b.focus({ preventScroll: true });
+      });
+    }).catch(function () { els.lead.textContent = (L.TEXT[lang()] || L.TEXT.en).fail; });
+  }
+  function extra() {
+    const d = store();
+    return [{ id: "traps", name: t("trName"), how: t("trHow"), thumb: TRAPS_THUMB, best: d && d.tr ? d.tr.best || 0 : 0, open: openTraps }];
+  }
+
   function show() {
     const g = GAMES();
     if (!els || !g || !g.use) return;
     if (!built) built = build(window.LANGUAGE_HELL_DATA, host && host.gloss ? host.gloss : null);
     open = true;
     texts();
-    g.use(els.panel, source(built, lang, store), host);
+    const s = source(built, lang, store);
+    s.extra = extra;
+    g.use(els.panel, s, host);
     g.show();
   }
 
