@@ -21,21 +21,26 @@
     [31, 32.6], [34, 35.4], [37.4, 38.4], [42.5, 41.5]
   ];
   const BROOK_W = 0.42;
+  const WATER = [92, 146, 164];
+  const BANK = [84, 92, 84];
 
+  // Few colours and close to each other: lit windows and lanterns are the only strong ones.
   const LOOK = {
     ja: {
-      grass: [[58, 104, 66], [84, 128, 70], [44, 86, 64]], path: [186, 166, 136], pathDark: [142, 122, 98],
-      stone: ["#b9b2a6", "#a69f96", "#c7bda9", "#9a958f"], seam: "#5d5144", cell: 3,
-      flowers: ["#f6f1ff", "#c9a4e6", "#f5a9c4"], petals: ["#ffc4d9", "#f59dbd", "#ffe3ee"],
+      grass: [[66, 112, 86], [90, 134, 92]], path: [160, 149, 140], joint: "#6f6664",
+      reed: ["#568a68", "#79ab78"], stone: "#7d828c",
+      flowers: ["#efe9fb", "#d3b4e2"], petals: ["#ffc4d9", "#f7b2ca", "#ffe3ee"],
       trees: ["sakura", "pine", "maple", "pine", "sakura"], wild: ["pine", "pine", "bamboo", "maple", "sakura", "pine"]
     },
     en: {
-      grass: [[66, 116, 58], [98, 138, 62], [46, 92, 56]], path: [184, 158, 118], pathDark: [136, 110, 80],
-      stone: ["#b3a68f", "#9d927f", "#c3b598", "#8f8778"], seam: "#584a38", cell: 4,
-      flowers: ["#fff6da", "#e4574a", "#7f8ff0"], petals: ["#e0a13c", "#c96a2c", "#f0cf6a"],
+      grass: [[78, 122, 72], [106, 144, 78]], path: [166, 149, 124], joint: "#71624f",
+      reed: ["#648f50", "#8ab260"], stone: "#8a867d",
+      flowers: ["#fbf1d4", "#e9c3a4"], petals: ["#d9a04a", "#c98244", "#ecd08a"],
       trees: ["oak", "birch", "fir", "oak", "apple"], wild: ["fir", "oak", "fir", "birch", "oak", "fir"]
     }
   };
+  // Three flower beds, where the way passes: by the cathedral road, by the square, by the lake.
+  const BEDS = [[12.2, 11.4, 0.75], [25.6, 14.6, 0.75], [31.6, 30.4, 0.9]];
 
   function create(k) {
     const ctx = k.ctx;
@@ -207,10 +212,11 @@
         const d = brook.p[i].x - brook.p[i].y;
         if (s > s0 && s < s1 && d > d0 && d < d1) near.push(i);
       }
-      // 1. Colours: meadow, trodden earth, water. One dot a unit, then stretched.
+      // 1. Colours: meadow, paving, lake. One dot for two units each way, then stretched soft.
+      const D = 2;
       const pad = 2;
-      const W = CW + pad * 2;
-      const H = CH + pad * 2;
+      const W = CW / D + pad * 2;
+      const H = CH / D + pad * 2;
       const b = document.createElement("canvas");
       b.width = W;
       b.height = H;
@@ -218,69 +224,35 @@
       const img = bg.createImageData(W, H);
       const px = img.data;
       const G = L.grass;
-      // For every square of 16 dots, the bits of the brook that matter there.
-      const segs = [];
-      if (near.length) {
-        for (let j = 0; j * 16 < H; j += 1) {
-          for (let i = 0; i * 16 < W; i += 1) {
-            const wx = X0 + i * 16 + 8 - pad;
-            const wy = Y0 + j * 16 + 8 - pad;
-            const x = wx / TW + wy / TH;
-            const y = wy / TH - wx / TW;
-            const own = near.filter(function (n) { return brookNear(x, y, [n]) < 1.25; });
-            segs[j * 20 + i] = own.length ? own : null;
-          }
-        }
-      }
+      const P = L.path;
       let o = 0;
       for (let j = 0; j < H; j += 1) {
         for (let i = 0; i < W; i += 1, o += 4) {
-          const wx = X0 + i - pad;
-          const wy = Y0 + j - pad;
+          const wx = X0 + (i - pad + 0.5) * D;
+          const wy = Y0 + (j - pad + 0.5) * D;
           const x = wx / TW + wy / TH;
           const y = wy / TH - wx / TW;
           const land = x > 0 && y > 0 ? 9 : Math.min(x, y) + 5.5 + noise(x * 0.8, y * 0.8, 9) * 1.5;
           if (land < 0) continue;
-          const n1 = noise(x * 0.22, y * 0.22, 1);
-          const n2 = noise(x * 0.9, y * 0.9, 2);
-          const n3 = noise(x * 3.1, y * 3.1, 3);
-          const n4 = noise(x * 9, y * 9, 4);
-          const m = n1 * 0.6 + n2 * 0.4;
-          const A = m < 0.5 ? G[2] : G[0];
-          const B = m < 0.5 ? G[0] : G[1];
-          const f = m < 0.5 ? m * 2 : m * 2 - 1;
-          const lit = 0.86 + n3 * 0.2 + n4 * 0.1;
-          let r = lerp(A[0], B[0], f) * lit;
-          let gg = lerp(A[1], B[1], f) * lit;
-          let bb = lerp(A[2], B[2], f) * lit;
+          const f = smooth(0.2, 0.8, noise(x * 0.16, y * 0.16, 1));
+          let r = lerp(G[0][0], G[1][0], f);
+          let gg = lerp(G[0][1], G[1][1], f);
+          let bb = lerp(G[0][2], G[1][2], f);
           // The forest floor beyond the fence.
-          const out = smooth(2.2, -1.5, Math.min(x, y));
-          if (out) { r = lerp(r, 34, out * 0.7); gg = lerp(gg, 56, out * 0.7); bb = lerp(bb, 48, out * 0.7); }
-          const wob = (n3 - 0.5) * 0.3 + (n4 - 0.5) * 0.12;
-          const deep = pathDeep(x, y) + wob;
-          const p = smooth(-0.16, 0.02, deep);
+          const out = smooth(2.2, -1.5, Math.min(x, y)) * 0.65;
+          if (out) { r = lerp(r, 34, out); gg = lerp(gg, 58, out); bb = lerp(bb, 52, out); }
+          const p = smooth(-0.03, 0.05, pathDeep(x, y) + (noise(x * 1.3, y * 1.3, 3) - 0.5) * 0.26);
           if (p) {
-            const e = L.path;
-            const q = L.pathDark;
-            const h = 0.35 + n2 * 0.4 + n4 * 0.25;
-            const rim = 1 - 0.3 * smooth(0.12, -0.14, deep);
-            r = lerp(r, lerp(q[0], e[0], h) * rim, p);
-            gg = lerp(gg, lerp(q[1], e[1], h) * rim, p);
-            bb = lerp(bb, lerp(q[2], e[2], h) * rim, p);
+            const h = 0.95 + f * 0.08;
+            r = lerp(r, P[0] * h, p); gg = lerp(gg, P[1] * h, p); bb = lerp(bb, P[2] * h, p);
           }
-          // Water: a wet bank, then shallows, then deep blue.
-          let depth = -1;
-          const some = near.length ? segs[(j >> 4) * 20 + (i >> 4)] : null;
-          if (some) depth = BROOK_W - brookNear(x, y, some) + wob * 0.3;
-          const lake = lakeAt(x, y) * 0.7 + wob * 0.4;
-          if (lake > depth) depth = lake;
-          if (depth > -0.22) {
-            const bank = smooth(-0.22, -0.03, depth);
-            r = lerp(r, 96, bank * 0.75); gg = lerp(gg, 86, bank * 0.75); bb = lerp(bb, 70, bank * 0.75);
-            const w = smooth(-0.02, 0.07, depth);
-            const dd = smooth(0.02, 0.5, depth);
-            const wave = 0.9 + n3 * 0.12 + n4 * 0.08;
-            r = lerp(r, lerp(118, 62, dd) * wave, w); gg = lerp(gg, lerp(172, 124, dd) * wave, w); bb = lerp(bb, lerp(168, 150, dd) * wave, w);
+          const lake = lakeAt(x, y);
+          if (lake > -0.4) {
+            const bank = smooth(-0.4, -0.05, lake) * 0.6;
+            r = lerp(r, BANK[0], bank); gg = lerp(gg, BANK[1], bank); bb = lerp(bb, BANK[2], bank);
+            const w = smooth(-0.04, 0.1, lake);
+            const dd = smooth(0, 2.4, lake);
+            r = lerp(r, lerp(WATER[0], 50, dd), w); gg = lerp(gg, lerp(WATER[1], 104, dd), w); bb = lerp(bb, lerp(WATER[2], 138, dd), w);
           }
           px[o] = r;
           px[o + 1] = gg;
@@ -291,8 +263,10 @@
       bg.putImageData(img, 0, 0);
       g.scale(pieceZ, pieceZ);
       g.imageSmoothingQuality = "high";
-      g.drawImage(b, -pad, -pad);
+      g.drawImage(b, -pad * D, -pad * D, W * D, H * D);
       g.translate(-X0, -Y0);
+      g.lineCap = "round";
+      g.lineJoin = "round";
       const each = function (fn) {
         for (let s = s0; s <= s1; s += 1) {
           for (let d = d0; d <= d1; d += 1) {
@@ -303,170 +277,151 @@
           }
         }
       };
-      // 2. Paving: stones that fit each other, fewer towards the edge.
-      const N = L.cell;
+      // 2. Paving: only the joints of large flat stones, fainter towards the edge.
+      const N = 2;
       const corner = function (i, j) {
         const row = ja ? 0 : (j & 1) * 0.5;
-        return at((i + row + (hash(i, j, 21) - 0.5) * 0.5) / N, (j + (hash(i, j, 22) - 0.5) * 0.5) / N);
+        return at((i + row + (hash(i, j, 21) - 0.5) * 0.36) / N, (j + (hash(i, j, 22) - 0.5) * 0.36) / N);
       };
-      const stones = {};
-      const add = function (key, fn) { (stones[key] = stones[key] || new Path2D()); fn(stones[key]); };
+      const joints = [new Path2D(), new Path2D()];
+      const joint = function (a, e, mx, my) {
+        const deep = pathDeep(mx, my);
+        if (deep < 0.12) return;
+        const path = joints[deep < 0.6 ? 0 : 1];
+        path.moveTo(a[0], a[1]);
+        path.lineTo(e[0], e[1]);
+      };
       each(function (x, y) {
         if (!paved(x, y)) return;
         for (let j = 0; j < N; j += 1) {
           for (let i = 0; i < N; i += 1) {
             const I = x * N + i;
             const J = y * N + j;
-            const mx = x + (i + 0.5) / N;
-            const my = y + (j + 0.5) / N;
-            const deep = pathDeep(mx, my);
-            const r = hash(I, J, 23);
-            if (r > 0.45 + deep * 1.9 || r > 0.97) continue;
-            if (near.length && brookNear(mx, my, near) < BROOK_W + 0.12) continue;
-            const q = [corner(I, J), corner(I + 1, J), corner(I + 1, J + 1), corner(I, J + 1)];
-            const mid = [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2];
-            // Rings of lighter stone round the well.
-            const ring = Math.hypot(mx - 20, my - 23);
-            const light = ring < 4 ? 0.5 + 0.5 * Math.sin(ring * 4.2) : 0.4;
-            const col = Math.floor(hash(I, J, 24) * 2 + light * 2.2) % 4;
-            const shape = function (dy, f) {
-              return function (path) {
-                const w = q.map(function (e) { return [mid[0] + (e[0] - mid[0]) * f, mid[1] + (e[1] - mid[1]) * f + dy]; });
-                for (let n = 0; n < 4; n += 1) {
-                  const a = w[n];
-                  const e = w[(n + 1) % 4];
-                  const z = w[(n + 2) % 4];
-                  if (!n) path.moveTo(a[0] * 0.2 + e[0] * 0.8, a[1] * 0.2 + e[1] * 0.8);
-                  path.quadraticCurveTo(e[0], e[1], e[0] * 0.8 + z[0] * 0.2, e[1] * 0.8 + z[1] * 0.2);
-                  path.lineTo(e[0] * 0.2 + z[0] * 0.8, e[1] * 0.2 + z[1] * 0.8);
-                }
-                path.closePath();
-              };
-            };
-            add("a", shape(0.9, 0.95));
-            add("b" + col, shape(0, 0.9));
-            add("c", shape(-0.5, 0.62));
+            const a = corner(I, J);
+            joint(a, corner(I + 1, J), x + (i + 0.5) / N, y + j / N);
+            joint(a, corner(I, J + 1), x + i / N, y + (j + 0.5) / N);
           }
         }
       });
-      if (stones.a) {
-        g.globalAlpha = 0.75;
-        g.fillStyle = L.seam;
-        g.fill(stones.a);
-        g.globalAlpha = 1;
-        for (let n = 0; n < 4; n += 1) if (stones["b" + n]) { g.fillStyle = L.stone[n]; g.fill(stones["b" + n]); }
-        g.fillStyle = "rgba(255,248,230,0.13)";
-        g.fill(stones.c);
+      g.strokeStyle = L.joint;
+      g.lineWidth = 0.9;
+      joints.forEach(function (path, n) {
+        g.globalAlpha = n ? 0.26 : 0.14;
+        g.stroke(path);
+      });
+      g.globalAlpha = 1;
+      // 3. The brook: its bank, then the water, drawn along its line.
+      if (near.length) {
+        [[0.24, BANK, 0.12], [0.2, BANK, 0.14], [0.16, BANK, 0.18], [0.12, BANK, 0.24], [0.08, BANK, 0.4], [0, WATER, 1], [-0.08, [72, 130, 160], 0.3], [-0.14, [72, 130, 160], 0.4], [-0.2, [72, 130, 160], 0.5]].forEach(function (w) {
+          g.save();
+          g.beginPath();
+          g.globalAlpha = w[2];
+          // A round pen in tiles is a flat one on the screen.
+          g.strokeStyle = "rgb(" + w[1].join() + ")";
+          strokeFlat(g, near, (BROOK_W + w[0]) * 2);
+          g.restore();
+        });
       }
-      // 3. Grass blades and flowers, growing over the edges.
-      const blades = {};
-      const blade = function (n, x0, y0, lean, tall) {
-        const p = blades[n] = blades[n] || new Path2D();
-        p.moveTo(x0, y0);
-        p.quadraticCurveTo(x0 + lean * 0.2, y0 - tall * 0.6, x0 + lean, y0 - tall);
-      };
-      const dots = [];
-      each(function (x, y) {
-        const rnd = rngOf(x * 97 + y * 1013 + 5000);
-        const drift = noise(x * 0.45, y * 0.45, 31);
-        for (let n = 0; n < 15; n += 1) {
-          const fx = x + rnd();
-          const fy = y + rnd();
-          const a = rnd();
-          const e = rnd();
-          if (Math.min(fx, fy) < -4.5 || lakeAt(fx, fy) > -0.35) continue;
-          const pd = pathDist(fx, fy);
-          if (pd < 0.05 && !(pathDeep(fx, fy) < 0.1 && a < 0.5)) continue;
-          if (near.length && brookNear(fx, fy, near) < BROOK_W + 0.06) continue;
-          const q = at(fx, fy);
-          const edge = pd < 0.3 ? 1.35 : 1;
-          const tuft = Math.floor(e * 4);
-          for (let m = -1; m <= 1; m += 1) blade(tuft, q[0] + m * 0.9, q[1], m * 1.5 + (a - 0.5) * 2.4, (2.2 + e * 3.4) * edge * (m ? 0.75 : 1));
-          if (drift > 0.56 && n < (drift - 0.5) * 26 && pd > 0.1) dots.push([q[0], q[1] - 2.6 - e * 2, 0.7 + a * 0.7, Math.floor(noise(x * 0.3, y * 0.3, 33) * 2.99)]);
-        }
-      });
-      g.lineCap = "round";
-      g.lineWidth = 0.75;
-      (ja ? ["#2f6146", "#3f7a4e", "#69a05e", "#8dbb6c"] : ["#33663a", "#468040", "#7aa64c", "#a3bf5c"]).forEach(function (col, n) {
-        if (!blades[n]) return;
-        g.strokeStyle = col;
-        g.stroke(blades[n]);
-      });
-      dots.forEach(function (d) {
-        g.fillStyle = L.flowers[d[3]];
-        g.beginPath();
-        g.arc(d[0] - d[2] * 0.6, d[1], d[2] * 0.7, 0, 7);
-        g.arc(d[0] + d[2] * 0.6, d[1], d[2] * 0.7, 0, 7);
-        g.arc(d[0], d[1] - d[2] * 0.6, d[2] * 0.7, 0, 7);
-        g.fill();
-      });
-      // 4. The brook's stones, reeds and bridges.
+      // 4. A few stones and reeds on its banks.
       near.forEach(function (i) {
+        const r = hash(i, 0, 41);
+        if (r > 0.3) return;
         const a = brook.p[i];
         const e = brook.p[i + 1];
         const l = Math.hypot(e.x - a.x, e.y - a.y) || 1;
-        const nx = -(e.y - a.y) / l;
-        const ny = (e.x - a.x) / l;
-        for (let n = 0; n < 4; n += 1) {
-          const r = hash(i, n, 41);
-          const side = n % 2 ? 1 : -1;
-          const t = hash(i, n, 42);
-          const off = side * (BROOK_W + 0.05 + r * 0.12);
-          const fx = lerp(a.x, e.x, t) + nx * off;
-          const fy = lerp(a.y, e.y, t) + ny * off;
-          if (lakeAt(fx, fy) > -0.2 || pathDist(fx, fy) < 0.05) continue;
-          const q = at(fx, fy);
-          if (r < 0.6) {
-            const R = 2 + r * 4.5;
-            g.fillStyle = "rgba(16,24,34,0.45)";
+        const off = (hash(i, 1, 41) < 0.5 ? 1 : -1) * (BROOK_W + 0.12);
+        const fx = a.x - (e.y - a.y) / l * off;
+        const fy = a.y + (e.x - a.x) / l * off;
+        if (lakeAt(fx, fy) > -0.2 || pathDist(fx, fy) < 0.3) return;
+        const q = at(fx, fy);
+        if (r < 0.09) {
+          [[0, 0, 5], [6, 2.4, 3]].forEach(function (m) {
+            g.fillStyle = "rgba(16,24,34,0.25)";
             g.beginPath();
-            g.ellipse(q[0] + 0.8, q[1] + 1.2, R * 1.1, R * 0.62, 0, 0, 7);
+            g.ellipse(q[0] + m[0], q[1] + m[1] + 1, m[2] * 1.1, m[2] * 0.6, 0, 0, 7);
             g.fill();
-            g.fillStyle = ["#7d7f86", "#8f8e8c", "#6c7078"][n % 3];
+            g.fillStyle = L.stone;
             g.beginPath();
-            g.ellipse(q[0], q[1] - R * 0.2, R, R * 0.66, 0, 0, 7);
+            g.ellipse(q[0] + m[0], q[1] + m[1] - 1, m[2], m[2] * 0.62, 0, 0, 7);
             g.fill();
-            g.fillStyle = "rgba(235,240,255,0.25)";
-            g.beginPath();
-            g.ellipse(q[0] - R * 0.2, q[1] - R * 0.46, R * 0.6, R * 0.28, 0, 0, 7);
-            g.fill();
-          } else {
-            g.lineWidth = 0.9;
-            for (let m = 0; m < 6; m += 1) {
-              g.strokeStyle = m % 2 ? "#4f7f52" : "#6f9a58";
-              g.beginPath();
-              g.moveTo(q[0] + m - 3, q[1] + 1);
-              g.quadraticCurveTo(q[0] + m - 3, q[1] - 5, q[0] + (m - 2.5) * 2.4, q[1] - 7 - hash(i, m, 43) * 6);
-              g.stroke();
-            }
-          }
-        }
+          });
+        } else clump(g, q[0], q[1], i, 1.2);
       });
       each(function (x, y) {
         if (!paved(x, y) || !near.length || brookNear(x + 0.5, y + 0.5, near) > 1.2) return;
         planks(g, x, y, near);
       });
-      // 5. Shadows of houses and trees: the moon stands behind the forest, on the left.
+      // A tuft here and there where the lawn meets the paving.
+      each(function (x, y) {
+        if (kindAt(x, y) !== KIND.grass || hash(x, y, 45) > 0.3) return;
+        const fx = x + 0.25 + hash(x, y, 46) * 0.5;
+        const fy = y + 0.25 + hash(x, y, 47) * 0.5;
+        const d = pathDist(fx, fy);
+        if (d < 0.2 || d > 0.7 || (near.length && brookNear(fx, fy, near) < BROOK_W + 0.2)) return;
+        const q = at(fx, fy);
+        clump(g, q[0], q[1], x * 41 + y, 1);
+      });
+      // 5. The flower beds.
+      BEDS.forEach(function (d, n) {
+        const m = at(d[0], d[1]);
+        if (m[0] < X0 - 90 || m[0] > X0 + CW + 90 || m[1] < Y0 - 60 || m[1] > Y0 + CH + 60) return;
+        for (let i = 0; i < 26; i += 1) {
+          const a = hash(n, i, 31) * 6.28;
+          const r = Math.sqrt(hash(n, i, 32)) * d[2];
+          const p = at(d[0] + Math.cos(a) * r, d[1] + Math.sin(a) * r);
+          if (i % 5 === 0) clump(g, p[0], p[1], n * 40 + i, 0.8);
+          g.fillStyle = L.flowers[i % 4 ? 0 : 1];
+          g.beginPath();
+          g.ellipse(p[0], p[1] - 3, 1.5, 1.2, 0, 0, 7);
+          g.fill();
+        }
+      });
+      // 6. Shadows of houses and trees: the moon stands behind the forest, on the left.
       shadows(g);
-      // 6. What the trees let fall.
+      // 7. What the blossoming trees let fall, close round the trunk.
       (level.trees || []).concat(GARDEN()).forEach(function (t, n) {
         const p = at(t[0] + 0.5, t[1] + 0.5);
-        if (p[0] < X0 - 90 || p[0] > X0 + CW + 90 || p[1] < Y0 - 60 || p[1] > Y0 + CH + 60) return;
+        if (p[0] < X0 - 60 || p[0] > X0 + CW + 60 || p[1] < Y0 - 40 || p[1] > Y0 + CH + 40) return;
         const name = t[2] || L.trees[n % L.trees.length];
-        if (["pine", "fir", "bamboo"].indexOf(name) >= 0) return;
-        const cols = name === "sakura" || name === "apple" ? ["#ffc4d9", "#f7a7c4", "#ffe3ee"] : ["#e0813c", "#c9502c", "#f0b44a"];
-        for (let i = 0; i < 90; i += 1) {
+        if (name !== "sakura" && name !== "apple") return;
+        g.fillStyle = L.petals[0];
+        for (let i = 0; i < 22; i += 1) {
           const a = hash(n, i, 51) * 6.28;
-          const r = Math.sqrt(hash(n, i, 52)) * 78;
-          g.fillStyle = cols[i % 3];
-          g.globalAlpha = 0.9 - r / 140;
+          const r = Math.sqrt(hash(n, i, 52)) * 46;
+          g.globalAlpha = 0.65 - r / 110;
           g.beginPath();
-          g.ellipse(p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r * 0.5, 1.3, 0.75, a, 0, 7);
+          g.ellipse(p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r * 0.5, 1.4, 0.8, a, 0, 7);
           g.fill();
         }
         g.globalAlpha = 1;
       });
       return c;
+    }
+    // The brook's line, some tiles wide.
+    function strokeFlat(g, list, wide) {
+      g.transform(TW / 2, TH / 2, -TW / 2, TH / 2, 0, 0);
+      g.lineWidth = wide;
+      let last = -9;
+      list.forEach(function (i) {
+        const a = brook.p[i];
+        const e = brook.p[i + 1];
+        if (lakeAt(a.x, a.y) > 0.1) return;
+        if (i !== last + 1) g.moveTo(a.x, a.y);
+        g.lineTo(e.x, e.y);
+        last = i;
+      });
+      g.stroke();
+    }
+    // One small tuft of grass.
+    function clump(g, x, y, n, q) {
+      g.lineWidth = 1.3 * q;
+      for (let m = 0; m < 5; m += 1) {
+        g.strokeStyle = L.reed[m % 2];
+        g.beginPath();
+        g.moveTo(x + (m - 2) * 0.9 * q, y);
+        g.quadraticCurveTo(x + (m - 2) * q, y - 5 * q, x + (m - 2) * 2.4 * q, y - (6 + hash(n, m, 43) * 4) * q);
+        g.stroke();
+      }
     }
     // A plank bridge where a road meets the brook: only the tiles over the water.
     function planks(g, x, y, near) {
@@ -508,16 +463,16 @@
     function shadows(g) {
       const cast = function (x0, y0, x1, y1, len) {
         // Falls to the lower right (towards +x).
-        for (let i = 0; i < 5; i += 1) {
-          const l = len * (0.72 + i * 0.09);
-          const e = (i - 2) * 0.05;
-          poly(g, [at(x0, y1), at(x1, y1 + e), at(x1 + l, y1 - l * 0.12 + e), at(x1 + l, y0 + l * 0.3 - e), at(x1, y0)], "rgba(14,20,48,0.075)");
+        for (let i = 0; i < 14; i += 1) {
+          const l = len * (0.6 + i * 0.035);
+          const e = (i - 7) * 0.02;
+          poly(g, [at(x0, y1), at(x1, y1 + e), at(x1 + l, y1 - l * 0.12 + e), at(x1 + l, y0 + l * 0.3 - e), at(x1, y0)], "rgba(14,20,48,0.026)");
         }
       };
       const soft = function (x0, y0, x1, y1) {
-        for (let i = 3; i > 0; i -= 1) {
-          const e = i * 0.1;
-          poly(g, [at(x0 - e, y0 - e), at(x1 + e, y0 - e), at(x1 + e, y1 + e), at(x0 - e, y1 + e)], "rgba(12,14,30,0.16)");
+        for (let i = 10; i > 0; i -= 1) {
+          const e = i * 0.035;
+          poly(g, [at(x0 - e, y0 - e), at(x1 + e, y0 - e), at(x1 + e, y1 + e), at(x0 - e, y1 + e)], "rgba(12,14,30,0.05)");
         }
       };
       level.buildings.forEach(function (b) {
@@ -527,12 +482,15 @@
       });
       (level.trees || []).forEach(function (t) {
         const p = at(t[0] + 0.75, t[1] + 0.45);
-        [[30, 12], [22, 9], [13, 6]].forEach(function (r) {
-          g.fillStyle = "rgba(12,18,42,0.15)";
-          g.beginPath();
-          g.ellipse(p[0], p[1], r[0], r[1], 0.1, 0, 7);
-          g.fill();
-        });
+        g.save();
+        g.translate(p[0], p[1]);
+        g.scale(1, 0.4);
+        const f = g.createRadialGradient(0, 0, 4, 0, 0, 34);
+        f.addColorStop(0, "rgba(12,18,42,0.42)");
+        f.addColorStop(1, "rgba(12,18,42,0)");
+        g.fillStyle = f;
+        g.fillRect(-34, -34, 68, 68);
+        g.restore();
       });
     }
     // Copies the pieces in view; new ones are painted a few at a time.
@@ -839,8 +797,8 @@
       };
       const far = x >= level.w - 2 || y >= level.h - 2;
       if (wet(x + 0.5, y + 0.5)) return;
-      const n = Math.floor(hash(x, y, 81) * 5);
-      if (far || hash(x, y, 82) > 0.45) k.put(bush(n), X(x + 0.5, y + 0.5), Y(x + 0.5, y + 0.5));
+      const n = Math.floor(hash(x, y, 81) * 3);
+      if (hash(x, y, 82) > (far ? 0.5 : 0.8)) k.put(bush(n), X(x + 0.5, y + 0.5), Y(x + 0.5, y + 0.5));
       const run = function (x0, y0, x1, y1) {
         ctx.save();
         ctx.translate(v.ox, v.oy);
@@ -874,14 +832,6 @@
         leaves(g, rnd, -8, -4, 10, 0.75, cols, 60);
         leaves(g, rnd, 8, -5, 11, 0.75, cols, 66);
         leaves(g, rnd, 0, -10, 10, 0.75, cols, 60);
-        if (n > 2) {
-          for (let i = 0; i < 14; i += 1) {
-            g.fillStyle = ja ? (n === 3 ? "#e0607a" : "#b9a6e0") : (n === 3 ? "#f3c9d2" : "#f2e7b0");
-            g.beginPath();
-            g.arc((rnd() - 0.5) * 32, -6 + (rnd() - 0.6) * 14, 1.7, 0, 7);
-            g.fill();
-          }
-        }
       });
     }
 
@@ -914,11 +864,11 @@
               const l = Math.max(a0, a);
               const r = Math.min(a1, a + ww);
               if (r > l) {
+                g.globalAlpha = 0.55;
                 g.fillStyle = shadeOf(mat.cols[Math.floor(rnd() * mat.cols.length)], side);
                 g.fillRect(l + 0.008, z + 0.4, r - l - 0.016, hh - 0.7);
-                g.fillStyle = "rgba(255,250,235,0.12)";
-                g.fillRect(l + 0.008, z + hh - 0.9, r - l - 0.016, 0.6);
-              }
+                g.globalAlpha = 1;
+                              }
               a += ww;
             }
             row += 1;
@@ -927,14 +877,14 @@
           for (let z = z0; z < z1; z += 4) {
             g.fillStyle = rnd() < 0.5 ? "rgba(0,0,0,0.1)" : "rgba(255,230,190,0.07)";
             g.fillRect(a0, z, w, 4);
-            g.fillStyle = "rgba(10,6,4,0.4)";
+            g.fillStyle = "rgba(10,6,4,0.2)";
             g.fillRect(a0, z, w, 0.6);
           }
         } else if (mat.kind === "upright") {
           for (let a = a0; a < a1 - 0.01; a += 0.125) {
             g.fillStyle = rnd() < 0.5 ? "rgba(0,0,0,0.12)" : "rgba(255,230,190,0.08)";
             g.fillRect(a, z0, 0.125, h);
-            g.fillStyle = "rgba(10,6,4,0.45)";
+            g.fillStyle = "rgba(10,6,4,0.22)";
             g.fillRect(a, z0, 0.018, h);
           }
         } else {
@@ -1095,19 +1045,19 @@
       const rnd = rngOf(o.seed || 5);
       if (o.kind === "thatch") {
         g.lineWidth = 0.9;
-        for (let i = 0; i < 520; i += 1) {
+        for (let i = 0; i < 200; i += 1) {
           const u = rnd();
           const t = rnd() * 0.93;
           const a = pt(u, t);
           const b = pt(u + (rnd() - 0.5) * 0.02, Math.min(1, t + 0.08 + rnd() * 0.08));
-          g.strokeStyle = ["rgba(60,44,22,0.5)", "rgba(236,206,140,0.4)", "rgba(120,92,50,0.5)"][i % 3];
+          g.strokeStyle = ["rgba(60,44,22,0.2)", "rgba(236,206,140,0.16)", "rgba(120,92,50,0.2)"][i % 3];
           g.beginPath();
           g.moveTo(a[0], a[1]);
           g.lineTo(b[0], b[1]);
           g.stroke();
         }
         [0.34, 0.68].forEach(function (t) {
-          poly(g, line(t, 0, 1).concat(line(t + 0.05, 1, 0)), "rgba(40,28,14,0.22)");
+          poly(g, line(t, 0, 1).concat(line(t + 0.05, 1, 0)), "rgba(40,28,14,0.12)");
         });
       } else {
         for (let r = 0; r < rows; r += 1) {
@@ -1118,11 +1068,11 @@
             const u0 = Math.max(0, (c + off - 0.5 * (off ? 1 : 0)) / cols);
             const u1 = Math.min(1, u0 + 1 / cols);
             const q = rnd();
-            if (q < 0.62) poly(g, [pt(u0, t0), pt(u1, t0), pt(u1, t1), pt(u0, t1)], q < 0.32 ? "rgba(10,10,26,0.17)" : "rgba(255,240,220,0.09)");
+            if (q < 0.16) poly(g, [pt(u0, t0), pt(u1, t0), pt(u1, t1), pt(u0, t1)], q < 0.08 ? "rgba(10,10,26,0.07)" : "rgba(255,240,220,0.05)");
             if (o.kind !== "tile") {
               const a = pt(u1, t0);
               const b = pt(u1, t1);
-              g.strokeStyle = "rgba(8,8,18,0.36)";
+              g.strokeStyle = "rgba(8,8,18,0.1)";
               g.lineWidth = 0.6;
               g.beginPath();
               g.moveTo(a[0], a[1]);
@@ -1131,19 +1081,17 @@
             }
           }
           const l = line(t1, 0, 1);
-          [["rgba(8,8,22,0.42)", 0.9, 0], ["rgba(226,232,255,0.2)", 0.5, 0.9]].forEach(function (s) {
-            g.strokeStyle = s[0];
-            g.lineWidth = s[1];
-            g.beginPath();
-            l.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1] + s[2]); else g.moveTo(p[0], p[1] + s[2]); });
-            g.stroke();
-          });
+          g.strokeStyle = "rgba(8,8,22,0.15)";
+          g.lineWidth = 0.9;
+          g.beginPath();
+          l.forEach(function (p, i) { if (i) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); });
+          g.stroke();
         }
         if (o.kind === "tile") {
           // Round tiles running down to the eave.
           for (let c = 0; c <= cols; c += 1) {
             const u = c / cols;
-            [["rgba(8,10,28,0.5)", 1.9, 0.6], [tone(o.col, o.dark ? -0.16 : 0.16), 1.1, 0]].forEach(function (s) {
+            [["rgba(8,10,28,0.14)", 1.9, 0.6], [tone(o.col, o.dark ? -0.27 : 0.07), 1.1, 0]].forEach(function (s) {
               g.strokeStyle = s[0];
               g.lineWidth = s[1];
               g.beginPath();
@@ -2145,7 +2093,7 @@
             k.put(paper(), 0, 0);
             ctx.restore();
           } else {
-            poly(ctx, [[p[0] - 3.4, p[1]], [p[0] + 3.4, p[1]], [p[0] + sway, p[1] + 8]], ["#e0b045", "#c23c44", "#3f7fa8", "#f0dfb8"][i % 4]);
+            poly(ctx, [[p[0] - 3.4, p[1]], [p[0] + 3.4, p[1]], [p[0] + sway, p[1] + 8]], ["#b9534e", "#e6d3ac"][i % 2]);
           }
         }
       });
@@ -2161,9 +2109,8 @@
       // Light running down the brook.
       ctx.save();
       ctx.lineCap = "round";
-      const soft = new Path2D();
-      const bright = new Path2D();
-      for (let i = 0; i < 150; i += 1) {
+      ctx.beginPath();
+      for (let i = 0; i < 46; i += 1) {
         const s = (hash(i, 1, 91) * brook.len + t * (0.5 + hash(i, 2, 91) * 0.4)) % brook.len;
         const p = brookAt(s);
         const l = Math.hypot(p.dx, p.dy) || 1;
@@ -2175,21 +2122,17 @@
         if (lakeAt(x, y) > 0 || (p.x > 11.6 && p.x < 13.2 && paved(Math.floor(x), Math.floor(y)))) continue;
         const len = 0.1 + hash(i, 4, 91) * 0.22;
         const e = [X(x + p.dx / l * len, y + p.dy / l * len), Y(x + p.dx / l * len, y + p.dy / l * len)];
-        const path = i % 3 ? soft : bright;
-        path.moveTo(q[0], q[1]);
-        path.lineTo(e[0], e[1]);
+        ctx.moveTo(q[0], q[1]);
+        ctx.lineTo(e[0], e[1]);
       }
-      ctx.strokeStyle = "rgba(150,196,230,0.4)";
+      ctx.strokeStyle = "rgba(196,224,240,0.4)";
       ctx.lineWidth = 1.1;
-      ctx.stroke(soft);
-      ctx.strokeStyle = "rgba(236,246,255,0.75)";
-      ctx.lineWidth = 0.9;
-      ctx.stroke(bright);
+      ctx.stroke();
       // The lake: short level lines that come and go; the moon's road among them.
       const w = new Path2D();
       const m = new Path2D();
-      const gx = 20;
-      const gy = 6;
+      const gx = 44;
+      const gy = 14;
       if (Math.max((v.x1 - v.ox) / TW + (v.y1 - v.oy) / TH, (v.y1 - v.oy) / TH - (v.x0 - v.ox) / TW) > 40) {
         for (let r = Math.floor((v.y0 - v.oy) / gy); r * gy + v.oy < v.y1; r += 1) {
           for (let c = Math.floor((v.x0 - v.ox) / gx) - 1; c * gx + v.ox < v.x1; c += 1) {
@@ -2200,13 +2143,13 @@
             if (Math.max(x, y) < 40.5 || lakeAt(x, y) < 0.25) continue;
             const a = Math.sin(t * 0.9 + hash(c, r, 97) * 6.28);
             if (a < 0.1) continue;
-            const len = 4 + a * 9;
+            const len = 6 + a * 14;
             const path = Math.abs(wx) < 60 + 40 * hash(c, r, 98) ? m : w;
             path.moveTo(wx + v.ox - len / 2, wy + v.oy);
             path.lineTo(wx + v.ox + len / 2, wy + v.oy);
           }
         }
-        ctx.strokeStyle = "rgba(170,206,232,0.5)";
+        ctx.strokeStyle = "rgba(170,206,232,0.32)";
         ctx.lineWidth = 1;
         ctx.stroke(w);
         ctx.strokeStyle = "rgba(255,246,214,0.85)";
@@ -2269,18 +2212,22 @@
       }
       ctx.globalAlpha = 1;
     }
-    // Petals or leaves on the wind, over the whole view.
+    // 1 on the square, 0 out by the fields: petals fly there, fireflies here.
+    function square() { return smooth(13, 7, Math.hypot(v.hx - 20, v.hy - 22)); }
+    // A few petals or leaves on the wind.
     function petals() {
+      const show = square() * 0.8;
+      if (!show) return;
       const W = v.x1 - v.x0 + 60;
       const H = v.y1 - v.y0 + 60;
       const t = v.still ? 5 : v.t;
-      const n = Math.round(Math.min(34, W * H / 6200) * (ja ? 1 : 0.55));
+      const n = Math.round(Math.min(10, W * H / 22000));
       for (let i = 0; i < n; i += 1) {
         const sp = 0.7 + hash(i, 1, 101) * 0.7;
         const x = v.x0 - 30 + (((hash(i, 2, 101) * W + t * 13 * sp + v.ox) % W) + W) % W;
         const y = v.y0 - 30 + (((hash(i, 3, 101) * H + t * 8 * sp + v.oy + Math.sin(t * 0.8 + i) * 9) % H) + H) % H;
         const a = t * (0.8 + sp) + i;
-        ctx.globalAlpha = 0.85;
+        ctx.globalAlpha = show;
         ctx.fillStyle = L.petals[i % 3];
         ctx.beginPath();
         ctx.ellipse(x, y, 2, 1.25 * Math.abs(Math.cos(a)) + 0.35, a * 0.6, 0, 7);
@@ -2338,7 +2285,7 @@
     return {
       begin: begin, warm: warm, rest: rest, backdrop: backdrop, ground: ground, water: water, forest: forest, border: border, tree: townTree, house: house,
       lantern: lantern,
-      lamp: lamp, torii: torii, cords: cords, cordLights: cordLights, wade: wade, petals: petals, mist: mist
+      lamp: lamp, torii: torii, cords: cords, cordLights: cordLights, wade: wade, petals: petals, square: square, mist: mist
     };
   }
 

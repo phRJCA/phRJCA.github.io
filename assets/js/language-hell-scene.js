@@ -1303,13 +1303,14 @@
         const f = v.still ? 1 : 1 + 0.07 * Math.sin(v.t * 3.3 + l.n * 2) + 0.04 * Math.sin(v.t * 9.1 + l.n);
         glow(l.rgb, sx(l.x, l.y), sy(l.x, l.y) + TH / 2 - l.up, l.r, l.a * f);
       });
-      if (v.quality) {
+      const out = 1 - village.square();
+      if (v.quality && out) {
         const RW = 420;
         const RH = 260;
         const hx = sx(v.hx, v.hy);
         const hy = sy(v.hx, v.hy);
         const t = v.still ? 3 : v.t;
-        for (let n = 0; n < 16; n += 1) {
+        for (let n = 0; n < 7; n += 1) {
           const wx = hash(n, 11) * RW + Math.sin(t * 0.32 + n * 1.9) * 22;
           const wy = hash(n, 13) * RH + Math.sin(t * 0.41 + n * 2.7) * 13;
           const x = hx + ((wx + v.ox - hx) % RW + RW * 1.5) % RW - RW / 2;
@@ -1318,7 +1319,7 @@
           const gx = (x - v.ox) / TW + (y + 6 - v.oy) / TH;
           const gy = (y + 6 - v.oy) / TH - (x - v.ox) / TW;
           if (kindAt(Math.floor(gx), Math.floor(gy)) !== KIND.grass) continue;
-          const a = Math.max(0, Math.sin(t * 1.1 + n * 2.3));
+          const a = Math.max(0, Math.sin(t * 1.1 + n * 2.3)) * out;
           if (!a) continue;
           glow("214,255,130", x, y, 5.5, a * 0.5);
           glow("240,255,190", x, y, 1.6, a);
