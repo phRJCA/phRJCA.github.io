@@ -3213,8 +3213,8 @@
   // beaten once, or SCENE_CLEAR of them), or at once up to a lesson with the Course setting.
   const SCENE_CLEAR = 8;
   const COURSE_KEY = "rjca-language-hell-course";
-  // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 5 -> 9-11).
-  const LESSON_SCENE = [0, 2, 4, 6, 8, 11];
+  // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 8 -> 16-17).
+  const LESSON_SCENE = [0, 2, 4, 6, 8, 11, 13, 15, 17];
   SCENES.ja.lesson = LESSON_SCENE;
   SCENES.en.lesson = [0]; // English: one step a scene
   for (let n = 2; n <= SCENES.en.max; n += 1) SCENES.en.lesson.push(n);
@@ -5135,7 +5135,8 @@
   }
 
   // The word school (Learn English), in the same mode.
-  function openWordSchool() {
+  function openWordSchool(known) {
+    if (guide) endGuide();
     pendingTalk = null;
     showMap = false;
     mode = "kana";
@@ -5143,7 +5144,7 @@
     toastTimer = 0;
     showOverlay("words");
     sfx.talkOpen();
-    WORDS.open();
+    WORDS.open(known);
   }
 
   // The games hall shares the school's "kana" mode: the game waits and its keys stay off.
@@ -6548,8 +6549,8 @@
     walk.textContent = t("guideWalkBtn", { place: guide.step === "go" ? guide.goal.label : t("guideLamp") });
     walk.hidden = ask;
     const know = document.getElementById("hell-guide-know");
-    know.hidden = !(guide.step === "go" && isJa() && KANA && KANA.guide(level));
-    know.textContent = t("guideKnow");
+    know.hidden = !(guide.step === "go" && (isJa() ? KANA && KANA.guide(level) : WORDS && WORDS.guide(level)));
+    know.textContent = t(isJa() ? "guideKnow" : "guideKnowEn");
     const skip = document.getElementById("hell-guide-skip");
     skip.setAttribute("aria-label", t("guideSkip"));
     skip.title = t("guideSkip");
@@ -6608,6 +6609,10 @@
   // Someone who reads hiragana already: the school, on its test, which opens the cathedral.
   document.getElementById("hell-guide-know").addEventListener("click", function () {
     unlockAudio();
+    if (!isJa()) {
+      openWordSchool(true);
+      return;
+    }
     openKanaSchool();
     const test = document.querySelector("#overlay-kana .hell-kana-test");
     if (test && !test.hidden && !test.disabled) test.click();

@@ -53,6 +53,13 @@
     "大事": "だいじ", "出て": "でて",
     // おや (oh) comes back as 親 (parent), same sound; 親切 keeps its own reading.
     "親切": "しんせつ", "親": "おや",
+    // Lessons 6-8 (scenes 12-17): stems, so 食べます, 食べません and 食べましょう all read.
+    "食べ": "たべ", "飲み": "のみ", "買い": "かい", "書き": "かき", "送り": "おくり", "見ま": "みま",
+    "上げ": "あげ", "貰い": "もらい", "何も": "なにも", "手紙": "てがみ", "手で": "てで", "箸": "はし", "橋": "はし",
+    "野菜": "やさい", "中国語": "ちゅうごくご", "肉": "にく", "昼ご飯": "ひるごはん", "ご飯": "ごはん", "映画": "えいが", "頭": "あたま",
+    "お茶": "おちゃ", "お菓子": "おかし", "花": "はな", "母": "はは", "お母さん": "おかあさん", "誕生日": "たんじょうび",
+    "部屋": "へや", "夜": "よる", "小さい": "ちいさい", "寒い": "さむい", "高い": "たかい", "古い": "ふるい",
+    "静か": "しずか", "綺麗": "きれい", "素敵": "すてき", "美味しい": "おいしい", "如何": "いかが",
     "気を付けて": "きをつけて", "気をつけて": "きをつけて", "気を付け": "きをつけ",
     "時": "じ", "分": "ふん", "円": "えん", "歳": "さい", "人": "ひと", "方": "かた", "大": "だい"
   };
@@ -81,9 +88,12 @@
   // Lines may carry their own readings: 日本[にほん]. Each one read is remembered, so a
   // recognizer that writes 日本 for that line is read the same way.
   const LEARNED = {};
+  // The learned and built-in kanji, longest first; made again when a new one is learned.
+  let readKeys = null;
   const RUBY_RE = /([\u3400-\u9fff々]+)\[([ぁ-ゖァ-ヺー]+)\]/g;
   function readRuby(s) {
     return String(s || "").replace(RUBY_RE, function (m, kanji, kana) {
+      if (!(kanji in LEARNED)) readKeys = null;
       LEARNED[kanji] = toHira(kana);
       return kana;
     });
@@ -103,10 +113,15 @@
   function readKanji(s) {
     learnAll();
     s = readRuby(s);
+    // Every reading is of a kanji or a number: kana alone has nothing to read.
+    if (!/[\d\u3400-\u9fff々]/.test(s)) return s;
     // Readings learned from the lines (大[おお]きな) and the built-in list, longest first together:
     // 大事 must win over a learned 大. A learned reading wins over a built-in one of the same length.
-    const keys = Object.keys(LEARNED).concat(READ_KEYS.filter(function (k) { return !(k in LEARNED); }));
-    keys.sort(function (a, b) { return b.length - a.length; }).forEach(function (k) {
+    if (!readKeys) {
+      readKeys = Object.keys(LEARNED).concat(READ_KEYS.filter(function (k) { return !(k in LEARNED); }))
+        .sort(function (a, b) { return b.length - a.length; });
+    }
+    readKeys.forEach(function (k) {
       if (s.indexOf(k) >= 0) s = s.split(k).join(k in LEARNED ? LEARNED[k] : READINGS[k]);
     });
     return s.replace(/\d+/g, function (n) { return DIGITS[+n] || n; });
@@ -189,7 +204,8 @@
     return score >= 0.85;
   }
   // Kanji words with two everyday readings: a recognizer prints 良い for both いい and よい.
-  const EITHER = { "良い": ["いい", "よい"] };
+  // 今日は is also きょうは (today), not only the greeting; 家 is いえ or うち.
+  const EITHER = { "良い": ["いい", "よい"], "今日は": ["きょうは"], "家": ["いえ", "うち"] };
   function score(heardText, goal) {
     const w = units(goal);
     let best = null;

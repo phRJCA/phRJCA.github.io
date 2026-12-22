@@ -23,7 +23,10 @@ const TRIAL_FLOORS = [1, 2];
 const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
-const sandbox = vm.createContext({ window });
+// A plain context where Node has one: the usual kind sends every Math, String or window the game
+// code looks up through an interceptor, about a third of the time the floors take.
+const sandbox = vm.createContext(vm.constants && vm.constants.DONT_CONTEXTIFY);
+sandbox.window = window;
 for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-chars.js", "language-hell-kana-games.js", "language-hell-party.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }
@@ -339,6 +342,35 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
   }
+  // Scenes run 1..n without a gap, and each floor has enough lines of every scene to open the
+  // next one there (SCENE_CLEAR lines beaten).
+  const gameSrc = fs.readFileSync(path.join(JS, "language-hell.js"), "utf8");
+  const clearN = Number((gameSrc.match(/const SCENE_CLEAR = (\d+);/) || [])[1]);
+  check(clearN > 0, "language-hell.js: SCENE_CLEAR not found");
+  const sceneLines = {};
+  for (const pack of Object.values(DATA_JA.talks)) {
+    for (const [fl, list] of Object.entries(pack)) {
+      for (const e of list || []) ((sceneLines[e.scene || 1] = sceneLines[e.scene || 1] || {})[fl] = sceneLines[e.scene || 1][fl] || new Set()).add(e.ja);
+    }
+  }
+  const lastScene = Math.max(...Object.keys(sceneLines).map(Number));
+  check(lastScene >= 17, `DATA_JA: the last scene is ${lastScene}, want the 17 scenes of lessons 1-8`);
+  for (let sc = 1; sc <= lastScene; sc += 1) {
+    for (const fl of TRIAL_FLOORS) {
+      const n = ((sceneLines[sc] || {})[fl] || new Set()).size;
+      check(n >= clearN, `DATA_JA scene ${sc}: ${n} lines on floor ${fl}, fewer than the ${clearN} that open the next scene`);
+    }
+  }
+  // Every scene has a name in the three languages, and the Course setting's last lesson opens the
+  // last scene.
+  const uiText = window.LANGUAGE_HELL_I18N.ui;
+  const lessonScene = JSON.parse((gameSrc.match(/const LESSON_SCENE = (\[[^\]]*\]);/) || [])[1] || "[]");
+  for (let sc = 1; sc <= lastScene; sc += 1) {
+    const missing = ["en", "jp", "kr"].filter((l) => !(uiText[l] || {})["scene" + sc]);
+    check(!missing.length, `i18n: scene${sc} has no name in ${missing.join(", ")}`);
+  }
+  const courseTop = lessonScene[lessonScene.length - 1];
+  check(courseTop === lastScene, `language-hell.js: LESSON_SCENE ends at scene ${courseTop}, the last scene is ${lastScene}`);
   if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
 }
@@ -1003,6 +1035,24 @@ if (DATA_JA && DATA_JA.talks) {
       check(GAMES.aimOf(drops, "m").u === "も" && GAMES.aimOf(drops, "ma").u === "ま" && GAMES.aimOf(drops, "") === null && GAMES.aimOf(drops, "s") === null, "fill: only the kana that would be caught");
       check(GAMES.aimOf([{ u: "な", y: 0.8 }, { u: "ん", y: 0.1 }], "n").u === "ん", "fill: n fills ん, which it would catch, not な");
     }
+    // The start cards' pictures: every game has one for each kind it is played in, a right answer, a miss
+    // and a still, and every step names a piece that is in the picture.
+    for (const id of GAMES.GAMES.concat("party")) {
+      const d = GAMES.DEMOS[id];
+      check(!!d, `demo ${id}: missing`);
+      if (!d) continue;
+      if (id !== "party") check(!!d.kanji === GAMES.KANJI_GAMES.includes(id), `demo ${id}: a kanji picture exactly when it has a kanji kind`);
+      for (const kanji of [false, true]) {
+        if (!(kanji ? d.kanji : d.kana || d.kanji)) continue;
+        const s = GAMES.demoFor(id, kanji);
+        const has = (n) => s.svg.includes(`data-d="${n}"`);
+        for (const [part, steps] of [["right", s.right.map((x) => x.slice(1))], ["miss", (s.miss || []).map((x) => x.slice(1))], ["still", s.still]]) {
+          for (const x of steps) check(has(x[1]) && (x[0] !== "hand" || !!s.at[x[1]]), `demo ${id} ${part}: no piece ${x[1]}`);
+          if (id !== "party") check(steps.some((x) => x[0] === (part === "miss" ? "no" : "ok")), `demo ${id} ${part}: no mark`);
+        }
+        check(!/undefined|NaN/.test(s.svg), `demo ${id}: broken picture`);
+      }
+    }
     // Brush Lantern: each stroke can be drawn (also with a small wobble), and not backwards, out of
     // order or in a straight line from end to end past its curves; the arrow keys draw it too.
     {
@@ -1240,12 +1290,12 @@ if (DATA_JA && DATA_JA.talks) {
   };
   const jaWarnings = [];
   // Polite form: every sentence ends in a polite ending or is a set phrase beginners learn whole.
-  const POLITE_END = /(です|ます|ました|ません|でした|ましょう|ください|ですか|ますか|ましたか|ませんか|でしたか|ですね|ますね|ですよ|どうぞ)$/;
+  const POLITE_END = /(です|ます|ました|ません|でした|ましょう|ください|ですか|ますか|ましたか|ませんか|でしたか|ですね|ますね|ですよ|ですが|どうぞ)$/;
   const SET_PHRASES = new Set(["こんにちは", "こんばんは", "どうも", "さようなら", "すみません", "はじめまして",
     "ごめんなさい", "おやすみなさい", "どういたしまして", "いらっしゃいませ", "ようこそ", "ごきげんよう", "のちほど",
     "おげんきで", "また あした", "また らいしゅう", "また かいしゃで", "バイバイ", "おや", "ありがとう", "はい", "ええ",
     "よい いちにちを", "よい たびを", "つぎの かた", "どうぞ", "おだいじに", "ようこそ", "たびびとさん", "せんせい",
-    "みなさん", "さあ", "しょうしょう おまちください", "いいえ", "ごめんください", "こちらこそ", "どうぞ よろしく", "しつれいですが", "じゃ"]);
+    "みなさん", "さあ", "しょうしょう おまちください", "いいえ", "ごめんください", "こちらこそ", "どうぞ よろしく", "しつれいですが", "じゃ", "いらっしゃい", "あ"]);
   const polite = (e, where) => {
     if (!e || typeof e.ja !== "string") return;
     const parts = ROMAJI.readingText(e.ja).split(/[、。！？]/).map((x) => x.trim()).filter(Boolean);
@@ -1388,7 +1438,7 @@ if (DATA_JA && DATA_JA.talks) {
 
 // --- Speak mode probe (ja-content): each line as a recognizer writes it ----------------
 // tools/language-hell-ja-written.json holds every talk/town line in ordinary kanji spelling. A missing
-// one fails; a written form the Speak matcher would not pass is a note for ja-speak (a reading to add).
+// one fails, and so does a written form the Speak matcher would not pass (a reading to add).
 if (DATA_JA && DATA_JA.talks) {
   const WRITTEN = JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "language-hell-ja-written.json"), "utf8")).lines;
   const jaLinesAll = new Set();
@@ -1410,7 +1460,7 @@ if (DATA_JA && DATA_JA.talks) {
         if (!r.pass) misses.push(`${heard} (read ${r.heard}, want ${r.want})`);
       }
     }
-    if (misses.length) console.log(`note speak-ja: ${misses.length} lines fail as a recognizer writes them: ` + misses.join("; "));
+    check(!misses.length, `speak-ja: ${misses.length} lines fail as a recognizer writes them (add readings to language-hell-speak-ja.js): ` + misses.join("; "));
   }
 }
 
