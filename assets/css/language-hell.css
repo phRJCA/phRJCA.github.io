@@ -5144,6 +5144,869 @@ html.hell-kana-page body {
   }
 }
 
+:root {
+  --hell-keys: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 20'%3E%3Crect x='1' y='1' width='26' height='18' rx='3' fill='none' stroke='%23000' stroke-width='2'/%3E%3Cpath d='M5 6h2M9.5 6h2M14 6h2M18.5 6h2M5 10h2M9.5 10h2M14 10h2M18.5 10h4M8 14.5h12' stroke='%23000' stroke-width='2.2'/%3E%3C/svg%3E");
+}
+
+.hell-kana-out,
+.hell-kana-test-short {
+  display: none;
+}
+
+/* Kana school on a phone (a narrow desktop window keeps the layout above): one slim header line, the
+   lesson first, controls a finger can hit. */
+@media (pointer: coarse) and (max-width: 560px), (pointer: coarse) and (max-height: 500px) {
+  #overlay-kana .hell-kana.hell-sheet {
+    padding: 0.3rem 0.7rem 0.4rem;
+  }
+
+  #overlay-kana .hell-kana-head {
+    flex-wrap: nowrap;
+    align-items: center;
+    min-height: 44px;
+    margin: 0;
+    padding-bottom: 3px;
+  }
+
+  #overlay-kana .hell-kana-head h2 {
+    flex: 0 1 auto;
+    margin: 0;
+    font-size: 1rem;
+    white-space: nowrap;
+  }
+
+  /* The progress bar is the header's lower edge; its count is read from it. */
+  #overlay-kana .hell-kana-bar {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    height: 3px;
+    margin: 0;
+  }
+
+  #overlay-kana .hell-kana-count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  #overlay-kana .hell-kana-goal {
+    order: 1;
+    margin: 0;
+  }
+
+  #overlay-kana .hell-kana-test {
+    order: 2;
+    min-height: 40px;
+    padding: 0 0.7rem;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 999px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+
+  #overlay-kana .hell-kana-test-long {
+    display: none;
+  }
+
+  #overlay-kana .hell-kana-test-short {
+    display: inline;
+  }
+
+  #overlay-kana .hell-kana-fullbtns {
+    order: 3;
+  }
+
+  #overlay-kana .hell-kana-test[hidden] ~ .hell-kana-fullbtns {
+    margin-left: auto;
+  }
+
+  #overlay-kana .hell-kana-full {
+    width: 40px;
+    height: 40px;
+  }
+
+  /* The school fills a phone's window by itself: that button only shows once it was turned off. */
+  #overlay-kana.is-full .hell-kana-full[aria-pressed="true"]:first-child {
+    display: none;
+  }
+
+  #overlay-kana .hell-kana-tabs {
+    gap: 0;
+    margin: 0 -0.55rem 0.4rem;
+  }
+
+  #overlay-kana .hell-kana-tabs button {
+    min-height: 44px;
+    padding: 0 0.1rem;
+    white-space: nowrap;
+  }
+
+  #overlay-kana .hell-kana-row {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  #overlay-kana .hell-kana-rows {
+    gap: 0.35rem;
+  }
+
+  #overlay-kana .hell-kana-body {
+    margin-bottom: 0;
+  }
+
+  #overlay-kana .quiz-actions {
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+  }
+
+  #overlay-kana .quiz-btn,
+  #overlay-kana .hell-kana-mic {
+    min-height: 44px;
+  }
+
+  #overlay-kana .hell-kana-mic {
+    min-width: 44px;
+  }
+
+  #overlay-kana .hell-kana-chart button,
+  #overlay-kana .hell-kana-more {
+    min-height: 40px;
+  }
+
+  #overlay-kana .hell-kana-answer.is-tap {
+    min-height: 44px;
+  }
+
+  #overlay-kana .hell-kana-answer.is-tap .hell-kana-typed {
+    padding: 0.6rem 1.3rem;
+    border: 0;
+    background: #ffc83d;
+    color: #1a1208;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.4;
+    animation: hell-kana-tap 1.8s ease-in-out infinite;
+  }
+
+  #overlay-kana .hell-kana-answer.is-tap .hell-kana-typed::before {
+    content: "";
+    display: inline-block;
+    width: 1.7em;
+    height: 1.2em;
+    margin-right: 0.5rem;
+    background: currentColor;
+    -webkit-mask: var(--hell-keys) center / contain no-repeat;
+    mask: var(--hell-keys) center / contain no-repeat;
+    vertical-align: -0.24em;
+  }
+
+  #overlay-kana.is-still .hell-kana-answer.is-tap .hell-kana-typed {
+    animation: none;
+  }
+}
+
+@keyframes hell-kana-tap {
+  50% { box-shadow: 0 0 0 7px rgba(255, 200, 61, 0.22); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #overlay-kana .hell-kana-answer.is-tap .hell-kana-typed {
+    animation: none;
+  }
+}
+
+/* 360 px wide and up: seven tabs on one line. */
+@media (pointer: coarse) and (min-width: 360px) and (max-width: 400px) {
+  #overlay-kana .hell-kana-tabs:has(> [data-kana-tab="review"]:not([hidden])) {
+    flex-wrap: nowrap;
+  }
+
+  #overlay-kana .hell-kana-tabs:has(> [data-kana-tab="review"]:not([hidden])) button {
+    flex-basis: auto;
+    font-size: 0.7rem;
+  }
+}
+
+/* The lesson on an upright phone: a big kana, its picture and button beside it. */
+@media (pointer: coarse) and (max-width: 560px) and (orientation: portrait) {
+  #overlay-kana .hell-kana-drill {
+    --kz-tile: 7.4;
+    --kz-glyph: 4.8;
+    --kz-combo: 3.7;
+    --kz-word: 1.9;
+    --kz-word-h: 4.2;
+    --kz-hint: 0.9;
+  }
+
+  /* A new kana too (a smaller tile was set for its long hint). */
+  #overlay-kana:not(.is-fit) .hell-kana-drill:has(.hell-kana-hint.is-new) .hell-kana-big {
+    min-width: calc(var(--kz) * var(--kz-tile));
+    height: calc(var(--kz) * var(--kz-tile));
+    font-size: calc(var(--kz) * var(--kz-glyph));
+  }
+
+  #overlay-kana:not(.is-fit) .hell-kana-drill:has(.hell-kana-hint.is-new) .hell-kana-big.is-combo {
+    font-size: calc(var(--kz) * var(--kz-combo));
+  }
+
+  #overlay-kana .hell-kana-drill .hell-kana-pic-still {
+    width: min(var(--kp) * 0.72, 50cqi - var(--kp) * 0.5 - 1.2rem);
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
+/* Sideways, keyboard down: a tile whose speaker clears the kana. */
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  #overlay-kana:not(.is-fit) .hell-kana-drill > .hell-kana-big:not(.is-word, .is-test, .is-combo) {
+    min-width: 6rem;
+    height: 6rem;
+    font-size: 3.6rem;
+  }
+}
+
+/* A phone with its keyboard up (language-hell-kana.js, layout): the school is exactly the part of the
+   screen above the keyboard (--vt, --vh), and only what the answer needs is on it. --g is the size of
+   the kana, as large as the rest allows. */
+#overlay-kana.is-fit {
+  position: fixed;
+  inset: var(--vt) 0 auto;
+  z-index: 60;
+  height: var(--vh);
+  padding: 0;
+  background: #0b0d11;
+  backdrop-filter: none;
+}
+
+#overlay-kana.is-fit > .hell-kana.hell-sheet {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+#overlay-kana.is-typing .hell-kana-tabs,
+#overlay-kana.is-typing .hell-kana-rows,
+#overlay-kana.is-fit .hell-kana-more-rail,
+#overlay-kana.is-fit .hell-kana-banner,
+#overlay-kana.is-typing .hell-kana-head > :not(.hell-kana-sound),
+#overlay-kana.is-typing .quiz-actions > :not(.hell-kana-check) {
+  display: none;
+}
+
+/* The head stays only for its floating note, over the top line between ✕ and Check. */
+#overlay-kana.is-typing .hell-kana-head {
+  position: absolute;
+  top: 0;
+  right: 5.4rem;
+  left: 3.2rem;
+  z-index: 4;
+  min-height: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+#overlay-kana.is-fit .hell-kana-out {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 1.15rem/1 "DM Sans", sans-serif;
+  cursor: pointer;
+}
+
+#overlay-kana.is-typing .quiz-actions {
+  position: absolute;
+  top: 0;
+  right: 0.4rem;
+  bottom: auto;
+  z-index: 5;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+
+#overlay-kana.is-fit .hell-kana-body {
+  display: block;
+  flex: 1 1 auto;
+  container-type: normal;
+  margin: 0;
+  overflow: hidden auto;
+}
+
+#overlay-kana.is-fit .hell-kana-drill {
+  --gap: 6px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--gap);
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 8px 6px;
+  border-radius: 0;
+}
+
+#overlay-kana.is-fit .hell-kana-drill > * {
+  flex: none;
+}
+
+/* The top line: the row's kana, or where a review, Listen or a test stands. */
+#overlay-kana.is-fit .hell-kana-dots,
+#overlay-kana.is-fit .hell-kana-lesson {
+  order: -1;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: 40px;
+  margin: 0 0 auto;
+  padding: 0 44px;
+  font-size: 0.85rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+#overlay-kana.is-fit .hell-kana-dots:empty,
+#overlay-kana.is-fit .hell-kana-drill:has(.hell-kana-dot) .hell-kana-lesson {
+  display: none;
+}
+
+#overlay-kana.is-fit:has(.hell-kana-check:not([hidden])) .hell-kana-lesson {
+  padding: 0 88px 0 44px;
+}
+
+#overlay-kana.is-fit .hell-kana-dot {
+  min-width: 1.9rem;
+  padding: 0.1rem 0.3rem;
+  font-size: 1rem;
+}
+
+/* More than five: pips, the current one long. */
+#overlay-kana.is-fit .hell-kana-dots:has(> :nth-child(6)) .hell-kana-dot:not(.is-more) {
+  width: 10px;
+  min-width: 0;
+  height: 10px;
+  padding: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  color: transparent;
+}
+
+#overlay-kana.is-fit .hell-kana-dots:has(> :nth-child(6)) .hell-kana-dot.is-learning {
+  background: rgba(253, 230, 138, 0.55);
+}
+
+#overlay-kana.is-fit .hell-kana-dots:has(> :nth-child(6)) .hell-kana-dot.is-known {
+  background: var(--accent);
+}
+
+#overlay-kana.is-fit .hell-kana-dots:has(> :nth-child(6)) .hell-kana-dot.is-cur {
+  width: 24px;
+}
+
+#overlay-kana.is-fit .hell-kana-drill > .hell-kana-big {
+  min-width: calc(var(--g) * 1.5);
+  max-width: 100%;
+  height: calc(var(--g) * 1.5);
+  min-height: 0;
+  padding: 0 calc(var(--g) * 0.22) 0.11em;
+  border-radius: calc(var(--g) * 0.22);
+  font-size: var(--g);
+  white-space: nowrap;
+}
+
+#overlay-kana.is-fit .hell-kana-drill > .hell-kana-big.is-test {
+  height: auto;
+  padding: 0.25em 0.5em;
+  white-space: normal;
+}
+
+#overlay-kana.is-fit .hell-kana-big.has-clip::after {
+  top: 8px;
+  right: 8px;
+  width: clamp(16px, var(--g) * 0.22, 24px);
+  height: clamp(16px, var(--g) * 0.22, 24px);
+}
+
+#overlay-kana.is-fit .hell-kana-big.is-wrong::before,
+#overlay-kana.is-fit .hell-kana-big.is-sent::before,
+#overlay-kana.is-fit .hell-kana-big:has(.is-slip)::before {
+  top: -0.3rem;
+  left: -0.3rem;
+}
+
+#overlay-kana.is-fit .hell-kana-answer {
+  min-height: 0;
+  scroll-margin: 0;
+}
+
+#overlay-kana.is-fit .hell-kana-drill .hell-kana-typed {
+  min-height: var(--typed, 1.35em);
+  font-size: 1.15rem;
+}
+
+#overlay-kana.is-fit .hell-kana-answer.is-long .hell-kana-typed {
+  font-size: 1rem;
+}
+
+#overlay-kana.is-fit .hell-kana-drill .hell-kana-hint {
+  min-height: 2.6em;
+  max-width: 34rem;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+#overlay-kana.is-fit .hell-kana-drill .hell-kana-meaning {
+  font-size: 0.95rem;
+  line-height: 1.25;
+}
+
+#overlay-kana.is-fit .hell-kana-drill .hell-kana-pic-line {
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+#overlay-kana.is-fit .hell-kana-ex {
+  margin: 0;
+  padding: 0.15rem 0.6rem;
+}
+
+#overlay-kana.is-fit .hell-kana-drill:has(> .hell-kana-pic-line:not([hidden])) .hell-kana-hint {
+  min-height: 1.3em;
+}
+
+/* Centres the block in what the top line leaves. */
+#overlay-kana.is-fit .hell-kana-drill::after {
+  content: "";
+  margin-top: auto;
+}
+
+#overlay-kana.is-fit [data-tight="1"] .hell-kana-pic-line,
+#overlay-kana.is-fit [data-tight="2"] .hell-kana-pic-line,
+#overlay-kana.is-fit :is([data-tight="3"], [data-tight="4"]) .hell-kana-pic-line,
+#overlay-kana.is-fit [data-tight="1"] .hell-kana-ex p:not(.hell-kana-ex-ja),
+#overlay-kana.is-fit [data-tight="2"] .hell-kana-ex p:not(.hell-kana-ex-ja),
+#overlay-kana.is-fit :is([data-tight="3"], [data-tight="4"]) .hell-kana-ex p:not(.hell-kana-ex-ja) {
+  display: none;
+}
+
+#overlay-kana.is-fit .hell-kana-drill[data-tight="2"],
+#overlay-kana.is-fit .hell-kana-drill:is([data-tight="3"], [data-tight="4"]) {
+  --gap: 3px;
+}
+
+#overlay-kana.is-fit [data-tight="2"] .hell-kana-hint,
+#overlay-kana.is-fit :is([data-tight="3"], [data-tight="4"]) .hell-kana-hint {
+  min-height: 0;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+/* The picture on the tile's left, its button on the right. */
+#overlay-kana.is-fit .hell-kana-pic {
+  --kp: calc(var(--g) * 1.5);
+  width: 0;
+  height: 0;
+  margin-bottom: calc(-1 * var(--gap));
+}
+
+/* (Not the sideways place: a window that shrinks for the keyboard is low, and still held upright.) */
+#overlay-kana.is-fit:not(.is-wide) .hell-kana-drill > .hell-kana-pic:not([hidden]) {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  display: block;
+}
+
+#overlay-kana.is-fit:not(.is-wide) .hell-kana-pic-still {
+  position: absolute;
+  top: calc(var(--kp) * 0.5);
+  right: calc(var(--kp) * 0.5 + 10px);
+  width: min(var(--kp) * 0.72, 50vw - var(--kp) * 0.5 - 20px);
+  height: auto;
+  aspect-ratio: 1;
+  translate: 0 -50%;
+}
+
+#overlay-kana.is-fit:not(.is-wide) .hell-kana-pic-btn {
+  position: absolute;
+  top: calc(var(--kp) * 0.5);
+  left: calc(var(--kp) * 0.5 + 10px);
+  translate: 0 -50%;
+  font-size: 0.85rem;
+}
+
+/* A phone held sideways has a strip of 150 px or so left: the tile on the left, the rest beside it. */
+#overlay-kana.is-fit.is-wide .hell-kana-drill {
+  align-items: flex-start;
+  padding: 2px 12px 4px calc(52px + var(--tile-w, 9rem) + 16px);
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-drill > * {
+  align-self: flex-start;
+  text-align: left;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-drill > .hell-kana-big {
+  position: absolute;
+  top: 50%;
+  left: 52px;
+  translate: 0 -50%;
+  text-align: center;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-drill > .hell-kana-big.is-test {
+  max-width: 46vw;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-dots,
+#overlay-kana.is-fit.is-wide .hell-kana-lesson {
+  justify-content: flex-start;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-drill[data-tight="2"] > .hell-kana-lesson,
+#overlay-kana.is-fit.is-wide .hell-kana-drill:is([data-tight="3"], [data-tight="4"]) > .hell-kana-lesson {
+  height: 20px;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-ex {
+  width: auto;
+}
+
+#overlay-kana.is-fit.is-wide:has(.hell-kana-check:not([hidden])) .hell-kana-drill > :is(.hell-kana-lesson, .hell-kana-answer) {
+  max-width: calc(100% - 90px);
+  padding: 0;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-hint {
+  min-height: 0;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-answer {
+  justify-content: flex-start;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-pic:not([hidden]) {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  bottom: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  height: auto;
+  margin: 0;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-pic > * {
+  position: static;
+  translate: none;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-pic-still {
+  width: 72px;
+  height: 72px;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-drill:has(> .hell-kana-pic:not([hidden])) > :is(.hell-kana-hint, .hell-kana-pic-line) {
+  padding-right: 132px;
+}
+
+/* The school's own keys on a phone: slim header and tabs, the lesson, the keys. The row list and the
+   buttons are a scroll down; their first line shows. */
+#overlay-kana.is-dock > .hell-kana.hell-sheet {
+  padding: 0;
+}
+
+#overlay-kana.is-dock .hell-kana-head {
+  flex: none;
+  padding: 0 0.6rem 3px 44px;
+}
+
+#overlay-kana.is-dock .hell-kana-bar {
+  right: 0.6rem;
+  left: 0.6rem;
+}
+
+#overlay-kana.is-dock .hell-kana-tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  margin: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#overlay-kana.is-dock .hell-kana-tabs > * {
+  flex: 1 0 auto;
+}
+
+/* Sideways on a very low screen the example sentence is the last thing to go. */
+#overlay-kana.is-fit .hell-kana-drill[data-tight="4"] #kana-ex {
+  display: none;
+}
+
+#overlay-kana.is-dock .hell-kana-out {
+  color: var(--text);
+}
+
+#overlay-kana.is-dock .hell-kana-body {
+  min-height: 0;
+  container-type: size;
+}
+
+#overlay-kana.is-dock .hell-kana-drill {
+  height: calc(100cqh - 24px);
+}
+
+#overlay-kana.is-dock .hell-kana-rows,
+#overlay-kana.is-dock .quiz-actions {
+  margin: 0;
+  padding: 0.3rem 0.7rem;
+}
+
+#overlay-kana.is-dock #btn-kana-close {
+  display: none;
+}
+
+@media (max-width: 400px) {
+  #overlay-kana.is-dock .hell-kana-head h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.hell-kana-swap {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 46px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 0.95rem/1 "Noto Sans JP", sans-serif;
+  cursor: pointer;
+}
+
+.hell-kana-swap[hidden] {
+  display: none;
+}
+
+.hell-kana-swap::after {
+  content: "";
+  width: 28px;
+  height: 20px;
+  background: currentColor;
+  -webkit-mask: var(--hell-keys) center / contain no-repeat;
+  mask: var(--hell-keys) center / contain no-repeat;
+}
+
+.hell-kana-swap[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+/* A kanji's reading may be typed in hiragana: only the phone's keyboard can. */
+.hell-kana-swap.is-kana::before {
+  content: "\3042";
+  content: "\3042" / "";
+}
+
+.hell-kana-swap.is-kana {
+  color: #fde68a;
+}
+
+#overlay-kana.can-swap .hell-kana-head {
+  padding-right: 48px;
+}
+
+#overlay-kana.can-swap:has(.hell-kana-swap.is-kana) .hell-kana-head {
+  padding-right: 72px;
+}
+
+#overlay-kana.can-swap .hell-kana.hell-sheet {
+  position: relative;
+}
+
+#overlay-kana.is-typing:has(.hell-kana-check:not([hidden])) .quiz-actions {
+  right: 48px;
+}
+
+#overlay-kana.is-typing:has(.hell-kana-check:not([hidden])):not(.is-wide) .hell-kana-lesson {
+  padding: 0 150px 0 44px;
+}
+
+#overlay-kana.is-typing.is-wide:has(.hell-kana-check:not([hidden])) .hell-kana-drill > .hell-kana-lesson {
+  min-height: 42px;
+  max-width: calc(100% - 158px);
+}
+
+#overlay-kana.is-typing.is-wide .hell-kana-pic:not([hidden]) {
+  right: 56px;
+}
+
+#overlay-kana.is-typing.is-wide .hell-kana-drill:has(.hell-kana-pic:not([hidden])) > .hell-kana-answer {
+  max-width: calc(100% - 190px);
+}
+
+.hell-kana .hell-kana-answer .hell-kana-input.is-off {
+  pointer-events: none;
+}
+
+.hell-kana.hell-sheet:focus {
+  outline: none;
+}
+
+/* The romaji keys (language-hell-keys.js): three rows of nine, 162 px high (142 px sideways). */
+.hell-pad {
+  --key-h: 48px;
+  --key-gap: 5px;
+  position: relative;
+  flex: none;
+  display: grid;
+  gap: var(--key-gap);
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px max(3px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(3px, env(safe-area-inset-left));
+  border-top: 1px solid rgba(253, 230, 138, 0.22);
+  background: #15131a;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hell-pad[hidden],
+.hell-pad-key[hidden] {
+  display: none;
+}
+
+.hell-pad.is-low {
+  --key-h: 44px;
+  --key-gap: 3px;
+  padding-top: 2px;
+  padding-bottom: calc(2px + env(safe-area-inset-bottom));
+}
+
+.hell-pad-row {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+  width: min(100%, 44rem);
+  margin: 0 auto;
+}
+
+.hell-pad-key {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--key-h);
+  margin: 0;
+  padding: 0 0 2px;
+  border: 1px solid rgba(253, 230, 138, 0.16);
+  border-bottom: 3px solid #0a090d;
+  border-radius: 8px;
+  background: linear-gradient(#37333f, #2b2833);
+  color: #f6efdc;
+  font: 600 1.35rem/1 "DM Sans", sans-serif;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.hell-pad-key.is-back {
+  grid-column: span 2;
+  background: #211f27;
+  color: #cfc7b4;
+}
+
+.hell-pad-key.is-back:not(:has(~ .is-enter[hidden])) {
+  grid-column: span 1;
+}
+
+.hell-pad-key.is-enter {
+  background: var(--accent);
+  color: #10141a;
+}
+
+.hell-pad-key.is-down {
+  border-color: #ffc83d;
+  background: #ffc83d;
+  color: #1a1208;
+}
+
+.hell-pad-key.is-next {
+  box-shadow: 0 0 0 2px #ffc83d;
+  color: #ffd76a;
+}
+
+.hell-pad-key.is-next.is-down {
+  color: #1a1208;
+}
+
+.hell-pad-key:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The pressed letter, above the finger. */
+.hell-pad-pop {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 54px;
+  border-radius: 10px;
+  background: #ffc83d;
+  color: #1a1208;
+  font: 700 1.9rem/1 "DM Sans", sans-serif;
+  translate: -50% calc(-100% - 5px);
+  pointer-events: none;
+}
+
+.hell-pad-pop[hidden] {
+  display: none;
+}
+
 /* Touch screens: every control in the kana games is at least 44 px tall (finger size); a mouse
    keeps the compact sizes above. The checkbox's whole line is the target. */
 @media (pointer: coarse) {

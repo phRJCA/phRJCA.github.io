@@ -1512,11 +1512,12 @@
   function showBanner() {
     const msg = drill.banner || "";
     const body = els.drill.parentNode;
-    const cramped = !!body && body.clientHeight < 300 && !!window.matchMedia && window.matchMedia("(max-width: 560px)").matches;
+    const cramped = fitting || !!body && body.clientHeight < 300 && !!window.matchMedia && window.matchMedia("(max-width: 560px)").matches;
     els.banner.textContent = msg;
     els.banner.hidden = !msg || cramped;
     // Long enough to read: about 15 characters a second, 3.2 to 8 s.
-    if (msg && cramped && msg !== flashed) flash(msg, Math.min(8000, Math.max(3200, msg.length * 65)));
+    // (The welcome only says what our keys show anyway: the first one is ringed.)
+    if (msg && cramped && msg !== flashed && !(fitting && msg === t("kanaWelcomeTouch"))) flash(msg, Math.min(8000, Math.max(3200, msg.length * 65)));
     flashed = msg;
   }
 
@@ -2014,6 +2015,9 @@
   function takeInput(e) {
     const got = readField(e);
     if (!got || !foldIme()) return;
+    judgeTyped(got);
+  }
+  function judgeTyped(got) {
     if (drill && !drill.test && drill.state === "right") {
       // Typing ahead during the pause after a right answer: the letters past the answer start
       // the next prompt (a hardware keyboard's keydown has done so already).
@@ -2226,7 +2230,12 @@
     els.big.classList.toggle("is-sent", sent);
     els.big.classList.toggle("is-full-on", !!run && slip < 0 && !sent && to >= run.length);
     // Words and lines: how many kana are in, for a screen reader (the field itself says the letters).
-    const say = run && run.length > 1 && slip < 0 && to >= 1 && drill.state !== "right" ? t("kanaFilled", { n: Math.floor(to + 1e-6), m: run.length }) : "";
+    if (pad) {
+      // A new kana of the very first row says its romaji: the next key is ringed as well.
+      const r = drill.intro && drill.row === 0 && !drill.test && !drill.words && !drill.kanji && !drill.listen && !drill.trouble && !drill.review && drill.cur && drill.state !== "right" ? romajiOf(drill.cur) || "" : "";
+      pad.next(r && r.indexOf(v) === 0 ? r.charAt(v.length) : "");
+    }
+    const say = (ownKeys() && v && drill.state !== "right" ? v + ". " : "") + (run && run.length > 1 && slip < 0 && to >= 1 && drill.state !== "right" ? t("kanaFilled", { n: Math.floor(to + 1e-6), m: run.length }) : "");
     if (els.filled.textContent !== say) els.filled.textContent = say;
   }
   // The letters under the tile with the caret where it is (a slip in a test line can be mended), or
@@ -2234,11 +2243,12 @@
   function renderTyped() {
     if (!els.typed) return;
     const v = ans;
-    const on = document.activeElement === els.input;
+    const own = ownKeys();
+    const on = document.activeElement === els.input || (own && !padDown);
     let at = v.length;
     try { if (els.input.value === v && els.input.selectionStart != null) at = els.input.selectionStart; } catch (err) { /* ignore */ }
     const off = els.input.hidden || els.input.disabled;
-    const tap = !off && !v && touch() && !keysUp() && !(drill && drill.state === "right" && !drill.test);
+    const tap = !off && !v && touch() && (own ? padDown : !keysUp()) && !(drill && drill.state === "right" && !drill.test);
     els.answer.hidden = els.input.hidden;
     els.answer.classList.toggle("is-tap", tap);
     els.typed.textContent = tap ? t("kanaTap") : v.slice(0, at);
@@ -2246,23 +2256,257 @@
     if (on) els.typed.appendChild(el("i", "hell-kana-caret"));
     if (at < v.length) els.typed.appendChild(document.createTextNode(v.slice(at)));
   }
-  // Is a phone's keyboard up? The window (or its visible part) is then well short of its full height.
+  // The height a player can see: under a phone's keyboard only the visual viewport gets shorter
+  // (Chrome, Samsung Internet, iPhone); a browser without it, or one that resizes the page, tells by
+  // the window. Zoomed in by hand it shrinks too, so the zoom is taken out again.
+  function seenH() {
+    const vv = window.visualViewport;
+    return vv ? vv.height * (vv.scale || 1) : window.innerHeight;
+  }
+  // Is a phone's keyboard up? Well short of the tallest seen at this width; or, where the page came
+  // up with the keyboard already there, of the screen itself.
   let fullH = 0;
   let fullW = 0;
   function keysUp() {
     if (document.activeElement !== els.input) return false;
-    const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const h = seenH();
     if (fullW !== window.innerWidth) {
       fullW = window.innerWidth;
       fullH = 0;
     }
     fullH = Math.max(fullH, h, window.innerHeight);
-    return h < fullH * 0.8;
+    const sc = window.screen || {};
+    const tall = sc.width && sc.height ? (window.innerWidth > 1.2 * Math.min(sc.width, sc.height) ? Math.min(sc.width, sc.height) : Math.max(sc.width, sc.height)) : 0;
+    return h < fullH * 0.8 || (touch() && h < tall * 0.6);
+  }
+
+  // --- The school's own romaji keys (language-hell-keys.js) ---------------------------
+  // On a touch screen they are there whenever there is something to type, and no text field has the
+  // focus: the phone's keyboard, its corrections and suggestions never come. A small button switches
+  // to the phone's own keyboard (a kanji's reading in hiragana needs it) and back; that is remembered.
+  const KEYS_KEY = "rjca-language-hell-kana-keys";
+  let pad = null;
+  let padFailed = false;
+  let padDown = false;  // sideways: put away to reach the tabs and rows
+  function loadPad() {
+    if (pad || !touch() || !/language-hell-kana\.js/.test(SELF)) return;
+    const s = document.createElement("script");
+    s.src = SELF.replace("language-hell-kana.js", "language-hell-keys.js");
+    s.onload = function () {
+      pad = window.LANGUAGE_HELL_KEYS.create({ parent: els.sheet, onKey: padKey });
+      if (isOpen()) render();
+    };
+    // Offline or refused: the phone's own keyboard it is.
+    s.onerror = function () {
+      padFailed = true;
+      s.remove();
+      if (isOpen()) render();
+    };
+    document.head.appendChild(s);
+  }
+  function ownKeys() {
+    if (padFailed || !touch()) return false;
+    let v = "";
+    try { v = window.localStorage.getItem(KEYS_KEY); } catch (err) { /* ignore */ }
+    return v !== "phone";
+  }
+  function asking() {
+    return isOpen() && !!drill && view !== "games" && view !== "chart" && !els.input.hidden && !els.input.disabled;
+  }
+  function swapKeys() {
+    const phone = ownKeys();
+    try { window.localStorage.setItem(KEYS_KEY, phone ? "phone" : "own"); } catch (err) { /* ignore */ }
+    padDown = false;
+    if (!phone) els.input.blur();
+    render();
+    focusInput();  // inside the tap: the phone opens its keyboard
+  }
+  // A key of ours, or of a real keyboard while no field is in use: the same way as a typed letter.
+  function padKey(k) {
+    if (!asking()) return;
+    if (k === "Enter") {
+      if (drill.test) checkTest();
+      else if (drill.state === "right") newPrompt();
+      return;
+    }
+    if (fitting) els.panel.scrollTop = 0;
+    if (!drill.test && drill.state === "right") {
+      if (k === "Backspace") return;
+      // Typing ahead: the next kana, and this key is its first.
+      newPrompt();
+      if (!asking() || drill.state === "right") return;
+    }
+    const old = ans;
+    gone = "";
+    if (k === "Backspace") {
+      setAns(ans.slice(0, -1));
+    } else {
+      if (els.input.maxLength > 0 && ans.length >= els.input.maxLength) return;
+      setAns(ans + k);
+      judgeTyped({ v: ans, old: old, many: false });
+    }
+    light();
+  }
+
+  // --- The lesson's layout on a phone ------------------------------------------------
+  // Two ways to have it on one screen, both sized by fit(): over our keys with the slim header and tabs
+  // (is-dock), or, where that leaves too little (a phone sideways, or its own keyboard up), only what
+  // the answer needs (is-typing): title, tabs, counters, row list and button row step aside. With a
+  // phone's own keyboard the school fills exactly the part above it (suggestion bar and all: the
+  // browser says how much is left).
+  let typing = false;
+  let fitting = false;
+  let keptScroll = 0;
+  let openScroll = 0;
+  let fieldOwn = null;
+  function layout() {
+    if (!els) return;
+    const ask = asking();
+    const own = ownKeys();
+    const h = seenH();
+    const w = window.innerWidth;
+    const low = h < 420;
+    const tight = h - (low ? 142 : 162) - 96 < 230;
+    if (!tight || !ask) padDown = false;
+    const keys = ask && own && !!pad && !padDown;
+    const phoneKeys = ask && !own && touch() && keysUp();
+    const compact = phoneKeys || (keys && tight);
+    const dock = keys && !compact && w <= 560;
+    const on = compact || dock;
+    const root = els.root;
+    const body = els.panel;
+    if (els.swap) {
+      els.swap.hidden = !ask || !touch() || (!pad && !padFailed) || padFailed;
+      els.swap.setAttribute("aria-pressed", own ? "false" : "true");
+      els.swap.setAttribute("aria-label", t(own ? "kanaKeysPhone" : "kanaKeysOwn"));
+      els.swap.title = els.swap.getAttribute("aria-label");
+      els.swap.classList.toggle("is-kana", own && kanaReadingOk());
+      root.classList.toggle("can-swap", !els.swap.hidden);
+    }
+    // With our keys the field only holds the letters: not to be tapped, focused or read out.
+    if (fieldOwn !== own) {
+      fieldOwn = own;
+      els.input.classList.toggle("is-off", own);
+      els.input.tabIndex = own ? -1 : 0;
+      if (own) {
+        els.input.setAttribute("aria-hidden", "true");
+        els.input.setAttribute("inputmode", "none");
+      } else {
+        els.input.removeAttribute("aria-hidden");
+        els.input.removeAttribute("inputmode");
+      }
+    }
+    if (pad) {
+      pad.show(keys);
+      pad.enter(!!(drill && drill.test));
+      pad.el.classList.toggle("is-low", low);
+    }
+    if (on) {
+      const vv = window.visualViewport;
+      root.style.setProperty("--vh", Math.floor(h) + "px");
+      root.style.setProperty("--vt", (vv && !(vv.scale > 1.01) ? Math.max(0, Math.round(vv.offsetTop)) : 0) + "px");
+    }
+    root.classList.toggle("is-wide", on && w > (h - (keys ? (low ? 142 : 162) : 0)) * 1.9);
+    if (on !== fitting || compact !== typing) {
+      // (A window that shrinks for the keyboard may already have lost its place.)
+      if (on && !fitting) keptScroll = body.scrollTop || (phoneKeys ? openScroll : 0);
+      const was = fitting;
+      fitting = on;
+      typing = compact;
+      root.classList.toggle("is-typing", compact);
+      root.classList.toggle("is-dock", dock);
+      root.classList.toggle("is-fit", on);
+      applyScreen();
+      // Practice, Listen and Close: under the row list while our keys have the foot of the screen.
+      const acts = els.close.parentNode;
+      if (dock && acts.parentNode !== body) body.appendChild(acts);
+      else if (!dock && acts.parentNode === body) body.parentNode.insertBefore(acts, body.nextSibling);
+      if (on) {
+        els.banner.hidden = true;
+        body.scrollTop = 0;
+      } else if (was) {
+        els.drill.removeAttribute("data-tight");
+        // The same place as before the keyboard came (with "Tap to type" back in it).
+        renderTyped();
+        body.scrollTop = keptScroll;
+      }
+    }
+    if (els.out) {
+      const menu = keys && compact && !drill.test && !drill.listen && !drill.trouble;
+      els.out.textContent = menu ? "☰" : "✕";
+      els.out.setAttribute("aria-label", menu ? t("kanaMenu") : drill && drill.test && !drill.test.end ? t("kanaTestStop") : drill && (drill.listen || drill.trouble) ? t("kanaListenStop") : t("close"));
+    }
+    if (on) fit();
+    // Many tabs on a narrow screen: the open one is in sight.
+    const tab = dock && Array.from(els.tabs).find(function (x) { return x.getAttribute("aria-selected") === "true"; });
+    if (tab) {
+      const bar = tab.parentNode;
+      const gap = tab.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+      bar.scrollLeft += gap - (bar.clientWidth - tab.offsetWidth) / 2;
+    }
+  }
+  // The largest tile that leaves room for the rest. What is only nice to have goes first (data-tight:
+  // 1 = the picture's sentence and the example's translation, 2 = smaller print), then the tile.
+  function fit() {
+    const d = els.drill;
+    const wide = els.root.classList.contains("is-wide");
+    const W = d.clientWidth - 16;
+    const text = els.big.textContent;
+    const test = els.big.classList.contains("is-test");
+    const one = text.length < 2 || text === "🔊";
+    const at = function (g) { d.style.setProperty("--g", g + "px"); };
+    // A long test line's letters may need two lines: that room is there from the start.
+    d.style.setProperty("--typed", test && text.length * 17 > (wide ? W * 0.45 : W) ? "2.7em" : "1.35em");
+    let cap = test ? 46 : one ? 150 : 96;
+    const box = els.big.querySelector(".hell-kana-run");
+    if (!test) {
+      at(50);
+      const w = box ? box.getBoundingClientRect().width / 50 : 1;
+      // One kana leaves its sides to the picture and its button; a word may take the whole width.
+      const room = wide ? W * 0.45 : one ? W * 0.5 : W - (text.length === 2 ? 60 : 4);
+      cap = Math.min(cap, Math.floor(room / Math.max(1.5, w + 0.5)));
+    }
+    const fits = function (g) {
+      at(g);
+      if (wide) d.style.setProperty("--tile-w", els.big.offsetWidth + "px");
+      const end = d.getBoundingClientRect().bottom - (wide ? 1 : 4);
+      return Array.prototype.every.call(d.children, function (x) { return !x.offsetHeight || x.getBoundingClientRect().bottom <= end; });
+    };
+    const want = Math.min(cap, test ? 28 : one ? 72 : 46);
+    let level = 0;
+    for (; level < 3; level += 1) {
+      d.setAttribute("data-tight", String(level));
+      if (fits(want)) break;
+    }
+    let lo = level < 3 ? want : Math.min(cap, 20);
+    let hi = level < 3 ? cap : want;
+    while (hi > lo) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (fits(mid)) lo = mid;
+      else hi = mid - 1;
+    }
+    // Beside the text the tile has the whole height, however long the text is.
+    if (wide && level === 3) lo = Math.min(cap, Math.floor((d.clientHeight - 8) / (test ? 3.4 : 1.5)));
+    if (wide) {
+      at(lo);
+      while (lo > 14 && els.big.offsetHeight > d.clientHeight - 2) at(lo -= 1);
+    }
+    if (!fits(lo) && level === 3) {
+      d.setAttribute("data-tight", "4");
+      fits(lo);
+    }
   }
   // A tap in the lesson: the field takes focus inside the tap, so a phone opens its keyboard. Put
   // away with Back, Android keeps the focus and opens it only on a new one.
   function tapType() {
     if (!drill || els.input.hidden || els.input.disabled) return;
+    if (ownKeys()) {
+      if (padDown) {
+        padDown = false;
+        render();
+      }
+      return;
+    }
     if (touch() && document.activeElement === els.input && !keysUp()) els.input.blur();
     focusInput();
   }
@@ -2358,7 +2602,8 @@
     els.input.hidden = !!tt.end;
     // A phone's keyboard may show no Enter: while the test asks, a Check button in the button row
     // (always in view; under the tall test line the box's own row is a scroll away at 320 px).
-    const check = !tt.end && touch();
+    const own = ownKeys();
+    const check = !tt.end && touch() && !own;
     if (els.check) {
       els.check.hidden = !check;
       els.check.textContent = t("kanaTestCheck");
@@ -2383,7 +2628,7 @@
       const item = tt.items[tt.i];
       setBig(item, kanji ? [item] : tokens(item));
       els.big.classList.add(kanji ? "is-word" : "is-test");
-      hint = tt.tries ? t("kanaTestRetry") : t((kanji ? "kanjiTestAsk" : "kanaTestAsk") + (check ? "Touch" : ""));
+      hint = tt.tries ? t("kanaTestRetry") : t((kanji ? "kanjiTestAsk" : "kanaTestAsk") + (check ? "Touch" : own ? "Keys" : ""));
     }
     els.hint.textContent = hint;
     els.hint.className = "hell-kana-hint" + (tt.end === "pass" ? " is-right" : tt.end || tt.tries ? " is-wrong" : "");
@@ -2397,8 +2642,13 @@
     const wait = testWait(kind);
     els.test.disabled = wait > 0;
     els.test.setAttribute("data-kind", kind);
-    els.test.textContent = wait > 0 ? t("kanaTestWait", { w: whenText(wait) }) :
+    const long = wait > 0 ? t("kanaTestWait", { w: whenText(wait) }) :
       kind.charAt(0) === "j" ? t("kanjiTestSet", { set: setName(+kind.slice(1)) }) : t(kind === "hira" ? "kanaTestHira" : "kanaTestKata");
+    // A phone's slim header has room for two words; a screen reader hears the whole offer.
+    els.test.textContent = "";
+    els.test.appendChild(el("span", "hell-kana-test-long", long));
+    els.test.appendChild(el("span", "hell-kana-test-short", wait > 0 ? t("kanaTestWaitShort", { w: whenText(wait) }) : t("kanaTestShort")));
+    els.test.setAttribute("aria-label", long);
   }
 
   function shake() {
@@ -2417,6 +2667,12 @@
     if (!els || view === "chart") return;
     // Phones: only focus on open when a hardware keyboard is likely, so the on-screen
     // keyboard doesn't cover the kana before the player has seen it.
+    if (ownKeys()) {
+      // No field to focus: the dialog keeps it, so a real keyboard's keys arrive.
+      if (!els.root.contains(document.activeElement)) els.sheet.focus({ preventScroll: true });
+      keepInputInView();
+      return;
+    }
     try { els.input.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
     keepInputInView();
   }
@@ -2424,6 +2680,10 @@
   // Small screens: the drill body scrolls. Keep the input (and the hint and kana above it)
   // in view so the player never types blind; the row buttons below stay a scroll away.
   function keepInputInView() {
+    if (fitting) {
+      els.panel.scrollTop = 0;  // all of it fits (see fit)
+      return;
+    }
     // The drill box scrolls; on short landscape screens the whole card does instead, with its
     // button row pinned over the card's bottom edge.
     let body = els.input.closest(".hell-kana-body");
@@ -2525,6 +2785,8 @@
     els.chart.hidden = !chart;
     if (els.games) els.games.hidden = !play;
     els.drill.hidden = chart || play;
+    if (pad) pad.names(t("kanaKeys"), { "<": t("kanaKeyBack"), ">": t("kanaTestCheck"), "-": "- (ー)", "'": "'" });
+    if (chart || play) layout();
     els.rows.hidden = chart || play || view === "words" || view === "kanji" || view === "review" || !!(drill && (drill.test || drill.listen || drill.trouble));
     if (play) {
       if (els.test) els.test.hidden = true;
@@ -2551,6 +2813,7 @@
     renderPic();
     renderTestOffer();
     light();
+    layout();
   }
 
   function renderRows() {
@@ -3201,7 +3464,7 @@
     const first = f >= 0 && due >= REVIEW_FIRST;
     // Very first visit: one line on how the school works (cleared by the first answer).
     const fresh = !ALL.some(function (u) { const s = peek(u); return s && s.s; });
-    drill = { row: Math.max(0, f), review: f < 0 || first, words: false, cur: null, banner: first ? t("kanaReviewFirst", { n: due }) : fresh ? t("kanaWelcome") : "", state: "ask" };
+    drill = { row: Math.max(0, f), review: f < 0 || first, words: false, cur: null, banner: first ? t("kanaReviewFirst", { n: due }) : fresh ? t(touch() ? "kanaWelcomeTouch" : "kanaWelcome") : "", state: "ask" };
     view = f < 0 || first ? "review" : ROWS[f].script;
     if (gamesOnly) {
       // No lesson banner over the games, and a new player's pool: every kana, All sets of kanji.
@@ -3251,7 +3514,7 @@
     if (!els) return;
     els.root.classList.toggle("is-screen", !!document.fullscreenElement);
     // The page under a school that fills the tab stops scrolling (no scrollbar beside it).
-    document.documentElement.classList.toggle("hell-kana-page", isFull());
+    document.documentElement.classList.toggle("hell-kana-page", isFull() || fitting);
   }
   const ICON_FILL = '<svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><rect x="1.5" y="3.5" width="13" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="4" y="6" width="8" height="4" rx="0.5" fill="currentColor"/></svg>';
   const ICON_FS = '<svg viewBox="0 0 16 16" width="17" height="17" aria-hidden="true"><path d="M1.5 5.5v-4h4M10.5 1.5h4v4M14.5 10.5v4h-4M5.5 14.5h-4v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
@@ -3287,6 +3550,7 @@
     }
     drill = null;
     if (host && host.onClose) host.onClose();
+    layout();
   }
 
   function init(h) {
@@ -3467,11 +3731,49 @@
     els.filled.className = "hell-kana-sr";
     els.filled.setAttribute("role", "status");
     ["focus", "blur", "keyup", "select"].forEach(function (k) { els.input.addEventListener(k, renderTyped); });
-    (window.visualViewport || window).addEventListener("resize", function () {
+    // The keyboard came, went or changed its height (suggestion bar, emoji), or the phone was turned.
+    const seen = function () {
       if (!isOpen() || !drill) return;
+      layout();
       renderTyped();
-      if (document.activeElement === els.input) keepInputInView();
+      // (A phone's keyboard just put away covers nothing: the page stays where it was.)
+      if (document.activeElement === els.input && (!touch() || keysUp())) keepInputInView();
+    };
+    window.addEventListener("resize", seen);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", seen);
+      window.visualViewport.addEventListener("scroll", function () { if (typing) seen(); });
+    }
+    // Out of the field: look a moment later, or a tap would move things from under the finger.
+    els.input.addEventListener("blur", function () { setTimeout(seen, 200); });
+    els.input.addEventListener("focus", seen);
+    els.panel.addEventListener("scroll", function () { if (!fitting && !keysUp()) openScroll = els.panel.scrollTop; }, { passive: true });
+    // The way out while typing: one step back, as Escape.
+    els.out = document.createElement("button");
+    els.out.type = "button";
+    els.out.className = "hell-kana-out";
+    els.out.textContent = "✕";
+    els.panel.parentNode.insertBefore(els.out, els.panel);
+    els.out.addEventListener("click", function () {
+      if (els.out.textContent === "☰") {
+        padDown = true;
+        render();
+        return;
+      }
+      stepBack();
     });
+    // Our keys or the phone's own keyboard.
+    els.swap = document.createElement("button");
+    els.swap.type = "button";
+    els.swap.className = "hell-kana-swap";
+    els.swap.hidden = true;
+    els.panel.parentNode.insertBefore(els.swap, els.panel);
+    els.swap.addEventListener("click", swapKeys);
+    els.sheet = els.panel.parentNode;
+    els.sheet.tabIndex = -1;
+    loadPad();
+    // While typing no tap takes the focus from the field: the keyboard stays from card to card.
+    root.addEventListener("mousedown", function (e) { if (typing && !ownKeys() && e.target !== els.input) e.preventDefault(); });
     els.mic = document.createElement("button");
     els.mic.type = "button";
     els.mic.className = "hell-kana-mic";
@@ -3539,7 +3841,13 @@
       if (!go && e.key !== "Backspace" && e.key.length !== 1) return;
       if (e.key === "\\" || e.key === "¥") return;  // the game's Fill tab key
       // Enter and Space press the button, tab or sentence that has focus.
-      if (go && at.closest("button, a, [role=button], [role=tab], [tabindex]")) return;
+      if (go && at !== els.sheet && at.closest("button, a, [role=button], [role=tab], [tabindex]:not([tabindex=\"-1\"])")) return;
+      if (ownKeys()) {
+        e.preventDefault();
+        if (e.key === "Backspace" || (e.key.length === 1 && (e.key !== " " || drill.test))) padKey(e.key);
+        else boxKey(e);
+        return;
+      }
       focusInput();
       const n = els.input.value.length;
       try { els.input.setSelectionRange(n, n); } catch (err) { /* ignore */ }
@@ -3751,6 +4059,9 @@
       e.stopPropagation();
       // A game round (or its score screen) takes Escape first; the school stays open.
       if (view === "games" && games() && games().escape()) return;
+      stepBack();
+    }
+    function stepBack() {
       // Escape steps back one level, as in the games: a test, Listen or Trouble spots go back to
       // the lessons (a test stopped this way is not failed: no wait); from the lessons it closes.
       if (drill && (drill.test || drill.listen || drill.trouble)) {
