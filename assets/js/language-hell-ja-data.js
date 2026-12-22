@@ -370,7 +370,12 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 14, ja: "これは にほんごで なんですか。", romaji: "kore wa nihongo de nan desu ka", en: "What is this in Japanese?", kr: "이건 일본어로 뭐예요?" },
         { scene: 14, ja: "はしですか。ありがとう ございます。", romaji: "hashi desu ka arigatou gozaimasu", en: "Chopsticks? Thank you.", kr: "젓가락이요? 감사합니다." },
         { scene: 14, ja: "わたしは いつも てで たべます。", romaji: "watashi wa itsumo te de tabemasu", en: "I always eat with my hands.", kr: "저는 항상 손으로 먹어요." },
-        { scene: 14, ja: "じゃ、きょうは はしで たべましょう。", romaji: "ja kyou wa hashi de tabemashou", en: "Then let's eat with chopsticks today.", kr: "그럼 오늘은 젓가락으로 먹어요." }
+        { scene: 14, ja: "じゃ、きょうは はしで たべましょう。", romaji: "ja kyou wa hashi de tabemashou", en: "Then let's eat with chopsticks today.", kr: "그럼 오늘은 젓가락으로 먹어요." },
+        // Lesson 8: a guest at the Ghoul's (the Ghoul is missing from half of the floor 2 maps)
+        { scene: 17, ja: "グールさんの うちで おちゃを のみました。", romaji: "gu-ru san no uchi de ocha wo nomimashita", en: "I had tea at the Ghoul's home.", kr: "구울 씨 집에서 차를 마셨어요." },
+        { scene: 17, ja: "とても しんせつな ひとです。", romaji: "totemo shinsetsu na hito desu", en: "The Ghoul is a very kind person.", kr: "아주 친절한 사람이에요." },
+        { scene: 17, ja: "あの うちは ふるいですが、きれいです。", romaji: "ano uchi wa furui desu ga kirei desu", en: "That home is old, but clean.", kr: "그 집은 오래됐지만 깨끗해요." },
+        { scene: 17, ja: "いっしょに いきませんか。", romaji: "issho ni ikimasen ka", en: "Shall we go there together?", kr: "같이 가지 않을래요?" }
       ],
       2: [
         { scene: 1, ja: "しつれいですが、どなたですか。", romaji: "shitsurei desu ga donata desu ka", en: "Excuse me, but who are you?", kr: "실례지만, 누구세요?" },
