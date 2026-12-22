@@ -3132,7 +3132,21 @@
     const top = sceneTop();
     if (top <= (hero.sceneTop || 1)) return;
     hero.sceneTop = top;
+    freshTalk();
     toast(t("sceneNew", { name: t("scene" + top) }));
+  }
+  // Lines are dealt when a floor is entered, so a scene opened there was announced and then not
+  // heard until the next trip. Monsters the hero has not met yet (never lit, nothing typed) are
+  // dealt again from what is open now, as many lines each as before; the boss says every open one.
+  function freshTalk() {
+    if (!level || !(level.dlvl > 0)) return;
+    monsters.forEach(function (m) {
+      if (m.awake || m.typed || m.lineIndex > 0 || m === target || m === picked) return;
+      const script = talkScript(m.type);
+      m.lines = m.type.boss ? script : withWeakLine(script, m.lines.length);
+      setLine(m, 0);
+      m.swapLeft = m.swap ? swapTime(m) : 0;
+    });
   }
 
   function talkKey(mon) {
