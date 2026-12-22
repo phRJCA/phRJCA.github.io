@@ -3460,8 +3460,10 @@
       let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
       let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
       if (sy < 0 || sx < 0 || sy >= level.h || sx >= level.w || !tileWalkable(sx, sy, true)) {
-        sx = level.start.x;
-        sy = level.start.y;
+        // Saved where the brook is water now: on its nearest bank.
+        const dry = level.kind[sy] && level.kind[sy][sx] === KIND.water ? bankNear(sx, sy, level.start.x, level.start.y, true) : null;
+        sx = dry ? dry.x : level.start.x;
+        sy = dry ? dry.y : level.start.y;
       }
       hero.moving = false;
       path = [];
@@ -5409,7 +5411,50 @@
     return out;
   }
 
+  // The dry tile beside this water. near: the closest one; else, of the banks round it, the one
+  // with the shortest way from (fx, fy), so a click on the brook does not lead over a far bridge.
+  function bankNear(tx, ty, fx, fy, near) {
+    const dist = GEN.bfs(level.kind, fx, fy, function (x, y) { return treeAt(x, y) || !!npcAt(x, y); });
+    for (let r = 1; r < level.w; r += 1) {
+      let best = null;
+      for (let y = ty - r; y <= ty + r; y += 1) {
+        for (let x = tx - r; x <= tx + r; x += 1) {
+          if (!dist[y] || !(dist[y][x] >= 0)) continue;
+          const far = Math.hypot(x - tx, y - ty);
+          const cost = near ? far : dist[y][x] + far / 10;
+          if (!best || cost < best.cost) best = { x: x, y: y, cost: cost };
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  // The brook's tile where its painted water covers this point of the ground (not on a bridge).
+  function brookUnder(x, y) {
+    const k = level.kind[Math.floor(y)] ? level.kind[Math.floor(y)][Math.floor(x)] : undefined;
+    if (k !== KIND.water && k !== KIND.grass) return null;
+    if (!level.brookLine) level.brookLine = GEN.brookLine(level.brook);
+    if (k === KIND.grass && !level.brookLine.some(function (q) { return Math.hypot(q.x - x, q.y - y) < GEN.BROOK_W; })) return null;
+    let best = null;
+    let near = 99;
+    level.brook.forEach(function (q) {
+      const d = Math.hypot(q.x + 0.5 - x, q.y + 0.5 - y);
+      if (d < near && level.kind[q.y] && level.kind[q.y][q.x] === KIND.water) {
+        near = d;
+        best = q;
+      }
+    });
+    return best;
+  }
+
   function pathFrom(fx, fy, tx, ty) {
+    if (level.dlvl === 0 && level.kind[ty] && level.kind[ty][tx] === KIND.water) {
+      const bank = bankNear(tx, ty, fx, fy);
+      if (!bank) return [];
+      tx = bank.x;
+      ty = bank.y;
+    }
     if (ty < 0 || tx < 0 || ty >= level.h || tx >= level.w) return [];
     const blocked = !tileWalkable(tx, ty, false);
     if (blocked && level.kind[ty][tx] !== KIND.building && level.kind[ty][tx] !== KIND.grate && level.kind[ty][tx] !== KIND.door && !unitBlocked(tx, ty)) return [];
@@ -5462,6 +5507,18 @@
       x: (sx - rect.left) * (canvas.width / rect.width),
       y: (sy - rect.top) * (canvas.height / rect.height)
     };
+  }
+
+  // The tile a click or a held button means. At the brook what is seen under the pointer decides:
+  // the painted water, or the bank beside it.
+  function tileUnder(sx, sy) {
+    const at = screenToIso(sx, sy);
+    const out = { x: Math.round(at.x), y: Math.round(at.y) };
+    if (!level.brook || npcAt(out.x, out.y)) return out;
+    const wet = brookUnder(at.x, at.y);
+    if (wet) return { x: wet.x, y: wet.y };
+    if (level.kind[out.y] && level.kind[out.y][out.x] === KIND.water) return { x: Math.floor(at.x), y: Math.floor(at.y) };
+    return out;
   }
 
   function clickWorld(sx, sy) {
@@ -5517,9 +5574,9 @@
     // behind it, so the tile under the pointer is often not theirs).
     const fig = npcAtFigure(p.x, p.y);
     if (fig && goToNpc(fig)) return;
-    const iso = screenToIso(sx, sy);
-    const tx = Math.round(iso.x);
-    const ty = Math.round(iso.y);
+    const spot = tileUnder(sx, sy);
+    const tx = spot.x;
+    const ty = spot.y;
     const n = npcAt(tx, ty);
     if (n && goToNpc(n)) return;
     pendingTalk = null;
@@ -10453,6 +10510,7 @@
     const k = level.kind[y][x];
     const litNow = lit[y] && lit[y][x];
     if (k === KIND.grass) return litNow ? "#3d7a44" : "#1a3a20";
+    if (k === KIND.water) return "#2f6690";
     if (k === KIND.floor) return litNow ? (level.dlvl === 0 ? "#b89a72" : "#6a6460") : "#3a3028";
     if (k === KIND.wall || k === KIND.building || k === KIND.pillar) return level.dlvl === 0 ? "#c4b49a" : "#8a8490";
     if (k === KIND.dirt) return level.dlvl === 0 ? "#163820" : "#140f0c";
@@ -11995,8 +12053,8 @@
       if (hold) {
         if (showMap) clickWorld(mouse.x, mouse.y);
         else {
-          const isoT = screenToIso(mouse.x, mouse.y);
-          path = pathTo(Math.round(isoT.x), Math.round(isoT.y));
+          const spot = tileUnder(mouse.x, mouse.y);
+          path = pathTo(spot.x, spot.y);
           hero.moving = path.length > 0;
         }
       }
