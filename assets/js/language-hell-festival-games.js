@@ -623,9 +623,17 @@
       oni.chase(game);
     },
     tick: function (game) {
-      if (A.now() >= game.st.endAt && !game.st.over) {
-        game.st.over = true;
+      const st = game.st;
+      if (A.now() >= st.endAt && !st.over) {
+        st.over = true;
         A.endGame();
+        return;
+      }
+      // The oni left the room: the mask goes to someone still playing.
+      const hs = A.heroes();
+      if (st.oni >= 0 && !hs[st.oni] && !st.over) {
+        const here = game.refs.filter(function (r) { return hs[r]; });
+        if (here.length) A.emit("tag", [-1, here[Math.floor(Math.random() * here.length)], oniNewId(st, st.id), ONI_SAFE_MS]);
       }
     },
     // The authority's check of a tag (a guest's act, a bot, or me).
@@ -1414,8 +1422,21 @@
   function bossCardsOf(st, ref) {
     const out = [];
     if (!st.boss) return out;
-    st.boss.refs.forEach(function (r, i) { if (r === ref && !st.boss.done[i]) out.push(i); });
+    st.boss.refs.forEach(function (r, i) { if (!st.boss.done[i] && bossRef(st, i) === ref) out.push(i); });
     return out;
+  }
+  // Who types card i: the hero it was dealt to, or, when that one has left the room, the next one
+  // in the deal who is still here (every page works it out alike).
+  function bossRef(st, i) {
+    const refs = st.boss.refs;
+    const hs = A.heroes();
+    if (hs[refs[i]]) return refs[i];
+    for (let k = 1; k <= refs.length; k += 1) {
+      const r = refs[(i + k) % refs.length];
+      if (hs[r]) return r;
+    }
+    const all = (A.game() ? A.game().refs : []).filter(function (r) { return hs[r]; });
+    return all.length ? all[i % all.length] : refs[i];
   }
   const siege = {
     // The big spirit driven off: a win (fireworks).
@@ -1467,7 +1488,12 @@
           st.bolts.push({ puff: true, tx: p.x, ty: p.y, at: now });
           delete st.mobs[a[0]];
           if (ref >= 0) game.scores[ref] = (game.scores[ref] || 0) + (m.kind === 1 ? 2 : 1);
-          if (m.kind === 2) st.won = true;
+          if (m.kind === 2) {
+            // Won: every page says so itself.
+            st.won = true;
+            st.boss = null;
+            A.say(gx("won"), 6000);
+          }
           if (m.kind === 2) game.refs.forEach(function (r) { game.scores[r] = (game.scores[r] || 0) + 5; });
           if (ref === A.myRef()) A.sfx("type");
         }
@@ -1491,6 +1517,7 @@
         if (m) st.bolts.push({ puff: true, red: true, tx: SHRINE.x, ty: SHRINE.y, at: now });
         delete st.mobs[a[1]];
         if (st.boss && st.boss.id === (a[1] | 0)) st.boss = null;
+        if (st.hp <= 0) A.say(gx("lost"), 6000);
         if (game.refs.indexOf(A.myRef()) >= 0) A.sfx("miss");
       }
     },
@@ -1509,16 +1536,13 @@
       });
       if (st.hp <= 0) {
         st.over = true;
-        A.say(gx("lost"), 6000);
         A.endGame();
         return;
       }
       // The big spirit, its words all typed.
       if (st.boss && st.boss.refs.every(function (_, i) { return st.boss.done[i]; })) {
         A.emit("kill", [st.boss.id, -1]);
-        st.boss = null;
         st.over = true;
-        A.say(gx("won"), 6000);
         st.endIn = 1500;
       }
       if (st.endIn != null) return;
@@ -1575,7 +1599,7 @@
       } else if (e === "word") {
         if (!st.boss || st.boss.id !== (a[0] | 0)) return;
         const c = a[1] | 0;
-        if (st.boss.refs[c] === ref && !st.boss.done[c]) A.emit("word", [st.boss.id, c, ref]);
+        if (st.boss.refs[c] != null && bossRef(st, c) === ref && !st.boss.done[c]) A.emit("word", [st.boss.id, c, ref]);
       }
     },
     type: function (game, text) {
@@ -1816,7 +1840,7 @@
       let x = Math.max(v.x + 2, Math.min(v.x + v.w - total - 2, X - total / 2));
       cards.forEach(function (c, i) {
         const done = st.boss.done[i];
-        const mine = st.boss.refs[i] === A.myRef();
+        const mine = bossRef(st, i) === A.myRef();
         ctx.fillStyle = done ? "rgba(80,80,80,0.6)" : mine ? "rgba(253,230,138,0.97)" : "rgba(250,244,230,0.92)";
         ctx.fillRect(x, top - h - 4, ws[i], h);
         ctx.fillStyle = done ? "#bbb" : "#1a1210";
