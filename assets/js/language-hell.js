@@ -3162,21 +3162,25 @@
     return shown.slice(0, i);
   }
 
-  function talkScript(type) {
+  function talkScript(type, want) {
     const talks = talksSrc();
     const talk = (type && type.talk) || (type && type.id);
     const pack = talks[talk] || {};
     const dlvl = (level && level.dlvl) || 1;
     const floor = pack[dlvl] && pack[dlvl].length ? dlvl : (pack[1] && pack[1].length ? 1 : 0);
     if (!floor) return [isJa() ? "こんにちは。" : "Hello."];
-    if (isJa() && JA_SCENE[talk] && JA_SCENE[talk][floor]) return sceneScript(pack[floor], JA_SCENE[talk][floor], type);
+    if (isJa() && JA_SCENE[talk] && JA_SCENE[talk][floor]) return sceneScript(pack[floor], JA_SCENE[talk][floor], type, want);
     return pack[floor];
   }
 
   // Japanese talk by scene: a monster says one unlocked scene's lines (in order: they pair up
   // into a small exchange), the newest scene half the time; the other unlocked lines follow for
   // the monsters that need more lines. A boss says every unlocked line, in order.
-  function sceneScript(lines, scenes, type) {
+  // want: how many lines this monster will say. The next one of its kind goes on in the scene where
+  // this one stopped, the first starts at a line not yet beaten: a monster says one to three lines,
+  // so with everyone starting at the top the rest of a scene was never heard, and never cleared.
+  let sceneNext = {};
+  function sceneScript(lines, scenes, type, want) {
     const top = sceneTop();
     const open = lines.filter(function (raw, i) { return scenes[i] <= top; });
     if (!open.length) return lines.slice();
@@ -3185,7 +3189,18 @@
     scenes.forEach(function (n) { if (n <= top && have.indexOf(n) < 0) have.push(n); });
     const newest = Math.max.apply(null, have);
     const pick = have.length === 1 || Math.random() < 0.5 ? newest : have[Math.floor(Math.random() * have.length)];
-    const first = lines.filter(function (raw, i) { return scenes[i] === pick; });
+    let first = lines.filter(function (raw, i) { return scenes[i] === pick; });
+    if (want > 0) {
+      const key = ((type && (type.talk || type.id)) || "") + ":" + pick;
+      const pb = (hero && hero.phrasebook) || {};
+      if (sceneNext[key] == null) {
+        const fresh = first.findIndex(function (raw) { return !(pb[raw] && pb[raw].n > 0); });
+        sceneNext[key] = fresh >= 0 ? fresh : Math.floor(Math.random() * first.length);
+      }
+      const at = sceneNext[key];
+      first = first.slice(at).concat(first.slice(0, at));
+      sceneNext[key] = (at + Math.min(want, first.length)) % first.length;
+    }
     return first.concat(shuffled(open.filter(function (raw) { return first.indexOf(raw) < 0; })));
   }
   function shuffled(list) {
@@ -3217,9 +3232,10 @@
   }
   function sceneTop() {
     if (!hero) return 1;
-    let top = 1;
+    // From the Course setting's scene on: a player who started there never cleared the ones before.
+    let top = Math.max(1, LESSON_SCENE[courseLesson] || 0);
     while (top < SCENE_MAX && sceneCleared(top)) top += 1;
-    return Math.min(SCENE_MAX, Math.max(top, LESSON_SCENE[courseLesson] || 0));
+    return Math.min(SCENE_MAX, top);
   }
   // After a beaten line: a toast when it opened a new scene.
   function noteScene() {
@@ -3237,7 +3253,7 @@
     if (!level || !(level.dlvl > 0)) return;
     monsters.forEach(function (m) {
       if (m.awake || m.typed || m.lineIndex > 0 || m === target || m === picked) return;
-      const script = talkScript(m.type);
+      const script = talkScript(m.type, m.lines.length);
       m.lines = m.type.boss ? script : withWeakLine(script, m.lines.length);
       setLine(m, 0);
       m.swapLeft = m.swap ? swapTime(m) : 0;
@@ -3291,15 +3307,15 @@
   }
 
   function spawnMonsters(list) {
+    sceneNext = {};
     if (hero && hero.bossDefeated) list = list.filter(function (m) { return !byId(m.type).boss; });
     monsters = list.map(function (m, i) {
       const type = byId(m.type);
       const roll = type.hpMin + Math.random() * (type.hpMax - type.hpMin + 1);
       const hp = Math.max(1, Math.floor(type.unique || type.boss ? roll : roll / 2)) * T.hpMul;
-      const script = talkScript(type);
-      const n = type.boss
-        ? script.length
-        : Math.max(1, Math.min(script.length, Math.ceil(hp / Math.max(1, avgHit(hero)))));
+      const want = Math.max(1, Math.ceil(hp / Math.max(1, avgHit(hero))));
+      const script = talkScript(type, want);
+      const n = type.boss ? script.length : Math.min(script.length, want);
       const lines = type.boss ? script.slice(0, n) : withWeakLine(script, n);
       return {
         id: i,
@@ -5104,7 +5120,7 @@
     fillTalk();
   }
 
-  function openKanaSchool() {
+  function openKanaSchool(o) {
     if (guide) endGuide();
     pendingTalk = null;
     showMap = false;
@@ -5115,7 +5131,7 @@
     toastTimer = 0;
     showOverlay("kana");
     sfx.talkOpen();
-    KANA.open();
+    KANA.open(o);
   }
 
   // The word school (Learn English), in the same mode.
@@ -5791,7 +5807,10 @@
   }
   function recordLine(mon) {
     const e = pbEntry(mon.raw, talkKey(mon));
-    if (!e.n) run.fresh.push(mon.raw);
+    if (!e.n) {
+      run.fresh.push(mon.raw);
+      if (KANA && KANA.goalTick) KANA.goalTick(); // a new line counts toward the daily goal
+    }
     e.n += 1;
     if (mon.lineT) e.ms += Math.round(performance.now() - mon.lineT);
     run.lines += 1;
@@ -7831,6 +7850,15 @@
     if (!document.fonts || document.fonts.status === "loaded") pillInkCache[font] = ink;
     return ink;
   }
+  // The first use of a label's fonts takes the browser a long moment: have it over with on the
+  // title, not on the first steps in town.
+  function warmLabels() {
+    ctx.save();
+    ["600 11px", "700 10px"].forEach(function (size) { pillInk(size + " DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif"); });
+    ctx.restore();
+  }
+  if (window.requestIdleCallback) window.requestIdleCallback(warmLabels, { timeout: 1500 });
+  else setTimeout(warmLabels, 600);
   const coarseMq = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
   function coarsePointer() {
     return !!(coarseMq && coarseMq.matches);
@@ -11906,7 +11934,8 @@
       const t0 = performance.now();
       frameDt = dt;
       render();
-      if (!still && level) measureLook(dt, performance.now() - t0);
+      // Painting new ground passes: it says nothing about how heavy the picture is.
+      if (!still && level) measureLook(dt, performance.now() - t0 - (level.dlvl === 0 ? SCENE.town.painted() : 0));
     }
     stillDrawn = stillKey;
     window.requestAnimationFrame(loop);
@@ -12366,24 +12395,50 @@
   // took[i] says whether the game took the field's i-th character (the dots of the baseline count
   // as taken: a Backspace past them deletes the last letter typed, as a key would). A letter the
   // game refused (a miss) is still in the field while a keyboard composes a word; when the keyboard
-  // then corrects that word, removing the refused letter must not delete a good one. Smart
-  // punctuation folds to what a key would type: ’ ‘ ʼ to ', – — to -.
+  // then corrects that word, removing the refused letter must not delete a good one. took[i] is 0
+  // for a letter of a line already done (see spendField): the keyboard may still correct that word
+  // (evening -> Evenings), and none of it may reach the next line. Smart punctuation folds to what
+  // a key would type: ’ ‘ ʼ to ', – — to -. A capital alone is no change.
+  // keep, then gone (corrected letters of a done line), then add, then tail is the field's new text.
   function fieldDiff(last, v, took) {
+    const fold = function (s) {
+      return s.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u2010-\u2015]/g, "-").replace(/[A-Z]/g, function (c) { return c.toLowerCase(); });
+    };
+    const a = fold(last);
+    const b = fold(v);
     let p = 0;
-    while (p < v.length && p < last.length && v.charAt(p) === last.charAt(p)) p += 1;
+    while (p < b.length && p < a.length && b.charAt(p) === a.charAt(p)) p += 1;
+    const spent = took.lastIndexOf(0) + 1;
+    let tail = 0;
+    if (p < spent) {
+      const most = Math.min(a.length - spent, b.length - p);
+      while (tail < most && a.charAt(a.length - 1 - tail) === b.charAt(b.length - 1 - tail)) tail += 1;
+    }
     let back = 0;
-    for (let i = p; i < last.length; i += 1) if (took[i] !== false) back += 1;
-    const add = v.slice(p).replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u2010-\u2015]/g, "-").split("");
-    return { keep: p, back: back, add: add };
+    for (let i = p; i < a.length - tail; i += 1) if (took[i] !== false && took[i] !== 0) back += 1;
+    return {
+      keep: p,
+      back: back,
+      gone: p < spent ? b.length - tail - p : 0,
+      add: p < spent ? [] : b.slice(p).split(""),
+      tail: tail
+    };
   }
-  // Length of the line being typed now (whichever it is): a key that leaves it unchanged was refused.
+  // Nothing of a line is typed any more: the letters the game took belong to a line that is over.
+  function spendField(took) {
+    const end = took.lastIndexOf(true);
+    return took.map(function (x, i) { return i <= end ? 0 : x; });
+  }
+  // The line being typed now (whichever it is): a key that leaves it unchanged was refused. Letters
+  // held while the hero is stunned count: a Backspace takes them back too.
   function typedNow() {
     if (pbPractice) return "p" + pbPractice.typed;
     if (mode === "tutor") return "t" + tutorTyped;
     if (guide && guide.step === "word") return "w" + guide.typed;
     if (casting) return "c" + chant;
-    return "g" + typed + "|" + (target && target.typed || "") + "|" + (objTarget && objTarget.typed || "");
+    return "g" + typed + "|" + (target && target.typed || "") + "|" + (objTarget && objTarget.typed || "") + "|" + stunQueue.join("");
   }
+  function nothingTyped() { return /^[a-z]\|*$/.test(typedNow()); }
   (function touchType() {
     const btn = els.typeBtn;
     const inp = els.typeIn;
@@ -12454,15 +12509,24 @@
     if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
     inp.addEventListener("input", function (e) {
       const v = inp.value;
+      if (nothingTyped()) took = spendField(took);
       const d = fieldDiff(last, v, took);
       for (let i = 0; i < d.back; i += 1) send("Backspace");
-      const now = took.slice(0, d.keep);
+      const end = took.slice(took.length - d.tail, took.length);
+      let now = took.slice(0, d.keep);
+      for (let i = 0; i < d.gone; i += 1) now.push(0);
       d.add.forEach(function (ch) {
+        // The space a keyboard adds after a word: no line starts with one.
+        if (ch === " " && nothingTyped()) {
+          now.push(false);
+          return;
+        }
         const before = typedNow();
         send(ch);
         now.push(typedNow() !== before);
+        if (nothingTyped()) now = spendField(now);
       });
-      took = now;
+      took = now.concat(end);
       last = v;
       if (!e.isComposing) reset();
     });
@@ -12763,6 +12827,63 @@
         mode = "play";
         showOverlay(null);
         refreshHud();
+      }
+    });
+  }
+
+  // The progress page (language-hell-progress.js): the town's goal ring and a pause-card button.
+  if (window.LANGUAGE_HELL_PROGRESS) {
+    window.LANGUAGE_HELL_PROGRESS.init({
+      stage: stage,
+      lang: lang,
+      study: function () { return study; },
+      hero: function () { return hero; },
+      playUrl: playUrl,
+      say: function (raw, talk) { speakLine(raw, talk || "warrior"); },
+      unlock: unlockAudio,
+      // The town's HUD only, and not over the first steps.
+      ring: function () { return mode === "play" && !!hero && hero.dlvl === 0 && !guide && !gamesOnly; },
+      // The game waits while the page is up, as for the schools.
+      enter: function () {
+        const was = mode;
+        if (was !== "play" && was !== "pause") return "";
+        pendingTalk = null;
+        showMap = false;
+        mode = "kana";
+        els.toast.hidden = true;
+        toastTimer = 0;
+        showOverlay(null);
+        return was;
+      },
+      leave: function (was) {
+        mode = was === "pause" ? "pause" : "play";
+        showOverlay(was === "pause" ? "pause" : null);
+        refreshHud();
+      },
+      go: function (where) {
+        if (where === "words") openWordSchool();
+        else openKanaSchool({ review: where === "kana-review" });
+      },
+      line: function (raw) {
+        const e = ((hero && hero.phrasebook) || {})[raw];
+        return { text: displayOf(raw, hero && hero.name), reading: romajiOf(raw), meaning: glossOf(raw), talk: e && e.talk, beaten: !!(e && e.n) };
+      },
+      beaten: function () {
+        const pb = (hero && hero.phrasebook) || {};
+        return Object.keys(pb).filter(function (raw) { return pb[raw].n > 0 && isKanaLine(raw) === (study === "ja"); });
+      },
+      scenes: function () {
+        const pb = (hero && hero.phrasebook) || {};
+        const top = sceneTop();
+        return Object.keys(SCENE_LINES).map(Number).sort(function (a, b) { return a - b; }).map(function (n) {
+          return {
+            n: n,
+            lines: SCENE_LINES[n],
+            done: SCENE_LINES[n].filter(function (raw) { return pb[raw] && pb[raw].n > 0; }).length,
+            open: n <= top,
+            cleared: sceneCleared(n)
+          };
+        });
       }
     });
   }

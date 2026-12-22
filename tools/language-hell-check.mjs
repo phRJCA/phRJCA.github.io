@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
 import { runWordChecks } from "./language-hell-words-check.mjs";
 import { runFestivalChecks } from "./language-hell-festival-check.mjs";
+import { runDealChecks } from "./language-hell-deal-check.mjs";
 import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -191,6 +192,20 @@ for (const npc of TOWN_NPCS) {
   check(!!src, "language-hell.js: fieldDiff (the phone Type field's diff) not found");
   if (src) {
     const fieldDiff = new Function(src + "; return fieldDiff;")();
+    // A line already done (its letters are 0 in took): the keyboard's later corrections of it send nothing.
+    const diff = (last, v, took) => { const d = fieldDiff(last, v, took); return [d.keep, d.back, d.gone, d.add.join(""), d.tail].join(); };
+    const done = (n, live) => Array(n).fill(0).concat(Array(live || 0).fill(true));
+    [
+      ["a capital and a full stop", "...evening", "...Evening. ", done(10), "10,0,0,. ,0"],
+      ["another word", "...evening", "...evenly ", done(10), "7,0,3,,0"],
+      ["another word, the next line begun", "...eveninghow", "...evenly how", done(10, 3), "7,0,3,,3"],
+      ["a space put between the lines", "...eveninghow", "...evening how", done(10, 3), "10,3,0, how,0"],
+      ["Backspace into a done line", "...evening", "...evenin", done(10), "9,0,0,,0"],
+      ["a capital in the line being typed", "...good", "...Good", Array(7).fill(true), "7,0,0,,0"]
+    ].forEach(([what, last, v, took, want]) => {
+      const got = diff(last, v, took);
+      check(got === want, "phone Type field: " + what + ": " + got + ", want " + want);
+    });
     const model = (line) => {
       const ja = /[\u3041-\u30ff]/.test(line);
       const goal = norm(line);
@@ -371,6 +386,8 @@ if (DATA_JA && DATA_JA.talks) {
   }
   const courseTop = lessonScene[lessonScene.length - 1];
   check(courseTop === lastScene, `language-hell.js: LESSON_SCENE ends at scene ${courseTop}, the last scene is ${lastScene}`);
+  // Playing Step by step, no player is ever stuck in a scene, however hard they hit.
+  runDealChecks(gameSrc, DATA, GEN, DATA_JA, check);
   if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
 }

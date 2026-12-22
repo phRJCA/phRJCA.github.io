@@ -1127,6 +1127,7 @@ void main() {
     o = o || {};
     if (S && S.box === box) {
       S.frameFn = o.frame || S.frameFn;
+      if (S.lost) revive(null);
       set(o);
       return true;
     }
@@ -1174,9 +1175,40 @@ void main() {
     }
     S.layer.classList.remove("has-gl");
   }
+  // The phone took the graphics away (another app needed them). The backdrop stands in until they come
+  // back: on the old canvas when the browser says so, else on a new one, when the player is back or at
+  // the next round.
   function onLost(e) {
     e.preventDefault();
+    const cv = S && S.canvas;
     drop();
+    if (!cv) return;
+    S.lost = cv;
+    cv.addEventListener("webglcontextrestored", onBack);
+  }
+  function onBack(e) {
+    if (S && S.lost === e.target) revive(e.target);
+  }
+  function revive(cv) {
+    S.lost.removeEventListener("webglcontextrestored", onBack);
+    const old = S.lost;
+    S.lost = null;
+    // Nothing made for the old context is of use, and what was in the air is gone.
+    S.glyphs = null;
+    S.cards = [];
+    S.sparkAt = S.sparkLive = S.last = S.w = 0;
+    S.dirty = true;
+    try {
+      start(cv);
+    } catch (err) {
+      if (root.console && root.console.warn) root.console.warn("Language Hell stage: " + (err && err.message));
+      drop();
+    }
+    // Not yet to be had: asked again later.
+    if (S && !S.gl) {
+      S.lost = old;
+      old.addEventListener("webglcontextrestored", onBack);
+    }
   }
 
   function close() {
@@ -1184,6 +1216,7 @@ void main() {
     lastStats = stats();
     drop();
     S.timers.forEach(clearTimeout);
+    if (S.lost) S.lost.removeEventListener("webglcontextrestored", onBack);
     if (S.ro) S.ro.disconnect();
     root.document.removeEventListener("visibilitychange", S.onVis);
     S.box.removeEventListener("pointermove", S.onMove);
@@ -1191,8 +1224,8 @@ void main() {
     S = null;
   }
 
-  function start() {
-    const cv = root.document.createElement("canvas");
+  function start(back) {
+    const cv = back || root.document.createElement("canvas");
     const gl = cv.getContext("webgl2", { alpha: false, antialias: true, depth: true, powerPreference: "low-power", failIfMajorPerformanceCaveat: true });
     if (!gl) return;
     S.canvas = cv;
@@ -1283,7 +1316,15 @@ void main() {
     S.refRb = gl.createRenderbuffer();
 
     S.layer.appendChild(cv);
-    S.onVis = function () { if (S && !root.document.hidden) kick(); };
+    kick();
+    if (S.onVis) return;
+    S.onVis = function () {
+      if (!S || root.document.hidden) return;
+      kick();
+      const mine = S;
+      // Back from another app: a moment for the browser to give the old context back by itself.
+      if (S.lost) S.timers.push(setTimeout(function () { if (S === mine && S.lost && !root.document.hidden) revive(null); }, 1200));
+    };
     root.document.addEventListener("visibilitychange", S.onVis);
     // The view leans a little after a mouse (never on touch, never in the still picture).
     S.onMove = function (e) {
@@ -1699,7 +1740,7 @@ void main() {
       camera(dt);
       picture();
       // The painted backdrop stays until there is a first picture.
-      if (!S.draws) S.layer.classList.add("has-gl");
+      S.layer.classList.add("has-gl");
       S.draws += 1;
     }
     const cost = root.performance.now() - t0;

@@ -676,6 +676,7 @@
       test.left = test.left.filter(function (x) { return x !== w; });
     } else if (q.mode === "new") st(w).s = 1;
     else grade(w, q.missed ? "miss" : q.slips ? "help" : "right");
+    if (!q.missed && window.LANGUAGE_HELL_KANA && window.LANGUAGE_HELL_KANA.goalTick) window.LANGUAGE_HELL_KANA.goalTick(); // the daily goal
     asked += 1;
     when[w] = asked;
     last = w;
