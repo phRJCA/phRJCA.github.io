@@ -327,6 +327,8 @@
     const like = function (c) { return kana.UNITS[c].script === kana.UNITS[u].script && c.length === u.length; };
     add(list.filter(like));
     add(kana.ALL.filter(like));
+    // The English hall: a phrase that shares no word and has a length of its own takes any phrases.
+    if (src) add(list);
     return shuffle(out, rnd);
   }
   function shuffle(a, rnd) {
@@ -479,6 +481,57 @@
   function roundMs(full) { return party ? PARTY_MS : full; }
   // The games a party can play with these options (each needs its own minimum pool).
   // kanji: the kanji-word party (Pair Up kanji + reading, Tile Scramble kanji words, Twin Trouble kanji words).
+  // A game's first question from what is in play, built as its round builds it; null when it cannot
+  // be made. Start is on only when there is one, and the node check asks for one in each hall.
+  function firstQ(id, script, all, kanji) {
+    const list = kanji ? [] : pool(script, all);
+    const full = list.length >= MIN_POOL;
+    if (kanji) {
+      if (!kanjiReady(id, all)) return null;
+      const rows = kanjiWords(all);
+      if (id === "rain" || id === "pop") return rows[0] || null;
+      if (id === "twins") return twinKanjiNext(twinKanjiPool(all), "");
+      if (id === "pairs") return pairsDeal(pairsPool("kanji", script, all), PAIRS_N);
+      if (id === "tiles") return tilesDeal(tilesPool(script, all, "kanji")[0][0], 0);
+      if (id === "truth") return truthQK(rows, "");
+      if (id === "bingo") return bingoCard(rows.map(function (e) { return e[0]; }), null, function (a, b) { return a === b; });
+      // Gap, Flash Read, Kanji Math, Odd One Out, Sentence Fill: kanjiReady has just built one.
+      return true;
+    }
+    if (id === "rain") return full ? list[0] : null;
+    if (id === "twins") {
+      const u = full ? twinPick(list, "") : null;
+      const c = u ? twinChoices(u, list, 2) : [];
+      return c.length === 2 ? c : null;
+    }
+    if (id === "pairs") {
+      const ps = pairsPool("romaji", script, all);
+      const cards = ps.length >= PAIRS_MIN ? pairsDeal(ps, PAIRS_N) : [];
+      return cards.length === PAIRS_N * 2 ? cards : null;
+    }
+    if (id === "sort") return full ? sortRule(list) : null;
+    if (id === "truth") return full ? truthQ(list, "") : null;
+    if (id === "bingo") return list.length >= bingoMin() ? bingoCard(list) : null;
+    if (id === "pop") return full && list.some(function (u) { return !sameSound(u, list[0]); }) ? list[0] : null;
+    if (id === "chain") {
+      const words = chainPool(script, all);
+      const links = chainLinks(words);
+      return links.length >= CHAIN_MIN ? chainChoices(links[0][0], words, 2, false) : null;
+    }
+    const words = id === "search" ? searchWords(script, all) : id === "flash" ? flashWords(script, all) : tilesPool(script, all, "kana");
+    if (words.length < TILES_MIN) return null;
+    if (id === "tiles") return tilesDeal(words[0][0], 0);
+    if (id === "gap") return gapQ(words, list, "", 2);
+    if (id === "search") return searchGrid(K().tokens(words[0][0]), list);
+    if (id === "flash") return flashQ(words, "", 2);
+    return null;
+  }
+  // The games a hall shows. The English hall leaves out what its phrases cannot make (Word Search
+  // hides kana in a grid), rather than show a Start that is always off.
+  function offered(kanji) {
+    if (kanji) return KANJI_GAMES.slice();
+    return GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0 && (!src || !!firstQ(id, "both", true)); });
+  }
   function partyGames(script, all, kanji) {
     const out = [];
     if (kanji) return KANJI_GAMES.filter(function (id) { return kanjiReady(id, all); });
@@ -1257,6 +1310,8 @@
   // u and n choices (u and look-alikes of its script). A choice that would spell another practice word
   // is left out, so only one choice is right. null when no word gives n choices.
   function gapQ(words, list, last, n, rnd) {
+    // The English hall: a sentence with one word missing.
+    if (src) return src.gapQ ? src.gapQ(words, last, n, rnd) : null;
     rnd = rnd || Math.random;
     const kana = K();
     const spelled = {};
@@ -1773,7 +1828,7 @@
     const kanji = opts.set === "kanji";
     syncSet();
     // In a room: only the games the room server can start.
-    const list = (kanji ? KANJI_GAMES : GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0; })).filter(function (id) { return !inRoom() || ROOM_GAMES.indexOf(id) >= 0; });
+    const list = inRoom() ? (kanji ? KANJI_GAMES : GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0; })).filter(function (id) { return ROOM_GAMES.indexOf(id) >= 0; }) : offered(kanji);
     if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
     // The others see the host's pick and its kind (the Kana / Kanji filter can change both).
     if (inRoom() && MP().isHost()) {
@@ -1820,7 +1875,9 @@
       chain ? chainLinks(chainPool(opts.script, opts.all)).length : pool(opts.script, opts.all).length;
     const min = pairs ? PAIRS_MIN : tiles || gap || opts.game === "search" || opts.game === "flash" ? TILES_MIN : chain ? CHAIN_MIN : opts.game === "bingo" ? bingoMin() : MIN_POOL;
     // Sort Rush also needs a rule with enough kana on both sides; Bingo a card of kana that read apart.
-    const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length) || (opts.game === "bingo" && !bingoCard(pool(opts.script, opts.all)));
+    const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length) || (opts.game === "bingo" && !bingoCard(pool(opts.script, opts.all))) ||
+      (gap && !gapQ(tilesPool(opts.script, opts.all, "kana"), pool(opts.script, opts.all), "", 2)) ||
+      (opts.game === "flash" && !flashQ(flashWords(opts.script, opts.all), "", 2));
     pane.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), chain ?
       (few ? t("kgChainFew", { n: min }) : t("kgChainPool", { n: n })) : sort && few ?
       t("kgSortFew") : pairs ?
@@ -2120,6 +2177,8 @@
 
   // A kana's romaji, or a kanji word's reading.
   function unitLabel(u) {
+    // The English hall: a phrase's or a whole sentence's meaning.
+    if (src) return K().romajiOf(u) || "";
     const kana = K();
     if (!kana) return "";
     if (kana.UNITS[u]) return kana.romajiOf(u);
@@ -4279,7 +4338,7 @@
       streak: el("span", "hell-kg-streak"),
       time: el("span", "hell-kg-time"),
       word: el("p", "hell-kg-chain-word"),
-      mean: el("p", "hell-kg-chain-mean"),
+      mean: el("p", "hell-kg-chain-mean is-clue"),
       bar: el("div", "hell-kg-qbar"),
       fill: el("span"),
       choices: el("div", "hell-kg-choices"),
@@ -4289,7 +4348,7 @@
     els.time.setAttribute("aria-hidden", "true");
     [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
     root.appendChild(hud);
-    els.word.lang = "ja";
+    els.word.lang = ulang();
     [els.word, els.mean].forEach(function (e) { e.setAttribute("aria-hidden", "true"); root.appendChild(e); });
     els.bar.setAttribute("aria-hidden", "true");
     els.bar.appendChild(els.fill);
@@ -4321,8 +4380,13 @@
     const toks = gapToks(g, g.q.w);
     els.word.innerHTML = "";
     toks.forEach(function (tk, i) {
+      if (src && i) els.word.appendChild(document.createTextNode(" "));
       if (i !== g.q.i) els.word.appendChild(document.createTextNode(tk));
-      else els.word.appendChild(el("mark", filled ? "hell-kg-tail" : "hell-kg-gap", filled ? tk : "?"));
+      else {
+        els.word.appendChild(el("mark", filled ? "hell-kg-tail" : "hell-kg-gap", filled ? g.q.u : "?"));
+        // An English word's comma or full stop stays in the sentence.
+        if (src) els.word.appendChild(document.createTextNode(tk.slice(g.q.u.length)));
+      }
     });
   }
 
@@ -4352,14 +4416,14 @@
       const num = el("span", "hell-kg-num", String(i + 1));
       num.setAttribute("aria-hidden", "true");
       const k = el("span", "hell-kg-kana", c);
-      k.lang = "ja";
+      k.lang = ulang();
       b.appendChild(num);
       b.appendChild(k);
       b.setAttribute("aria-label", tap ? c : (i + 1) + (jp ? "：" : ": ") + c);
       els.choices.appendChild(b);
     });
     const toks = gapToks(g, q.w);
-    const shown = toks.map(function (tk, i) { return i === q.i ? "＿" : tk; }).join("");
+    const shown = toks.map(function (tk, i) { return i === q.i ? (src ? "___" + tk.slice(q.u.length) : "＿") : tk; }).join(src ? " " : "");
     els.say.textContent = (g.kanji ? t("kgGapSayKanji", { w: shown, r: q.w[3], m: meaning(q.w) }) : t("kgGapSay", { w: shown, m: meaning(q.w) })) + " " +
       q.choices.map(function (c, i) { return tap ? c : (i + 1) + " " + c; }).join(jp ? "、" : ", ");
     gapHud();
@@ -4380,8 +4444,8 @@
       g.streak += 1;
       g.top = Math.max(g.top, g.streak);
       g.score += (g.kanji ? GAP_KANJI_PTS : GAP_PTS) * mult(g.streak);
-      // A kanji word is credited (and missed) as the whole word.
-      g.caught[g.kanji ? q.w[0] : q.u] = 1;
+      // A kanji word or an English sentence is credited (and missed) whole.
+      g.caught[g.kanji || src ? q.w[0] : q.u] = 1;
       btns[i].classList.add("is-right");
       lightAt(btns[i]);
       const url = kana.wordSoundUrl ? kana.wordSoundUrl(g.kanji ? q.w[3] : q.w[0]) : "";
@@ -4389,13 +4453,13 @@
       else if (host && host.sfx) host.sfx("right");
     } else {
       g.streak = 0;
-      g.landed[g.kanji ? q.w[0] : q.u] = 1;
+      g.landed[g.kanji || src ? q.w[0] : q.u] = 1;
       g.endAt -= TWIN_PENALTY;
       if (i >= 0) loseMiss(g, g.kanji ? GAP_KANJI_PTS : GAP_PTS);
       if (i >= 0) btns[i].classList.add("is-wrong");
       q.choices.forEach(function (c, j) {
         if (c === q.u) btns[j].classList.add("is-right");
-        if (!g.kanji) btns[j].appendChild(el("span", "hell-kg-romaji", kana.romajiOf(c)));
+        if (!g.kanji && !src) btns[j].appendChild(el("span", "hell-kg-romaji", kana.romajiOf(c)));
       });
       els.note.textContent = t("kgGapWas", { k: q.u, w: q.w[0], r: g.kanji ? q.w[3] : kana.wordRomaji(q.w[0]) });
       els.say.textContent = els.note.textContent;
@@ -6039,6 +6103,10 @@
     tilesCovered: tilesCovered,
     kanjiPool: kanjiPool,
     partyGames: partyGames,
+    firstQ: firstQ,
+    offered: offered,
+    // Runs fn with an English source in place, as in its hall.
+    withSource: function (s, fn) { const was = src; src = s; try { return fn(); } finally { src = was; } },
     partyTip: partyTip,
     chainHead: chainHead,
     chainTail: chainTail,
