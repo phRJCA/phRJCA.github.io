@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
 import { runWordChecks } from "./language-hell-words-check.mjs";
 import { runFestivalChecks } from "./language-hell-festival-check.mjs";
+import { runSavesChecks } from "./language-hell-saves-check.mjs";
 import { runDealChecks } from "./language-hell-deal-check.mjs";
 import { createRequire } from "node:module";
 
@@ -1742,6 +1743,13 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   });
   [["も", "m", 0.5], ["し", "s", 0.5], ["し", "sh", 2 / 3], ["あ", "a", 1], ["きゃ", "ky", 2 / 3], ["きって", "kit", 2], ["きって", "kitt", 2.5]].forEach(([w, v, want]) =>
     check(Math.abs(K.wordAt(w, v) - want) < 1e-9, `kana fill ${w} "${v}": ${K.wordAt(w, v)}, want ${want}`));
+}
+
+// --- Save slots and the course of old saves: language-hell-saves-check.mjs ---
+{
+  const f = runSavesChecks();
+  checks += f.checks;
+  failures.push(...f.bad);
 }
 
 // --- Festival rooms (what a host may send) and the typing box: language-hell-festival-check.mjs ---

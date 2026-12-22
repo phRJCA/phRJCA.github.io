@@ -7555,6 +7555,40 @@ html.hell-full-page .hell-update {
   border-color: #ef4444;
   color: #fca5a5;
 }
+/* To the other course: an arrow, its flag, and in words where there is room. */
+.hell-save-move {
+  flex: none;
+  min-width: 3.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text, #e7e5e4);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.hell-save-move .hell-flag {
+  flex: none;
+  width: 1.35rem;
+  border-radius: 3px;
+}
+.hell-save-move:hover,
+.hell-save-move:focus-visible {
+  border-color: rgba(212, 160, 23, 0.8);
+}
+@media (max-width: 560px) {
+  .hell-save-move {
+    padding: 0 0.35rem;
+  }
+  .hell-save-move span {
+    display: none;
+  }
+}
 .hell-saves-confirm {
   margin: 0.75rem 0 0;
   padding: 0.75rem 0.85rem;
@@ -7572,6 +7606,10 @@ html.hell-full-page .hell-update {
 .hell-saves-confirm .quiz-actions {
   margin-top: 0.65rem;
 }
+.hell-saves-confirm.is-move {
+  border-color: rgba(212, 160, 23, 0.6);
+  background: rgba(60, 44, 8, 0.55);
+}
 .quiz-btn.hell-saves-del-yes {
   border-color: #dc2626;
   background: #dc2626;
@@ -7580,6 +7618,11 @@ html.hell-full-page .hell-update {
 .quiz-btn.hell-saves-del-yes:hover,
 .quiz-btn.hell-saves-del-yes:focus-visible {
   background: #ef4444;
+}
+.hell-saves-confirm.is-move .hell-saves-del-yes {
+  border-color: #d4a017;
+  background: #d4a017;
+  color: #1c1503;
 }
 .hell-saves-pager {
   display: flex;
