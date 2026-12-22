@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+// Word school (assets/js/language-hell-words.js): every word has its picture and both meanings, typing
+// counts letters the way keyboards send them, a lesson can be finished, and the English town is walkable.
+// Run: node tools/language-hell-words-check.mjs   (language-hell-check.mjs runs it too)
+import fs from "node:fs";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+export function runWordChecks() {
+  const read = (f) => fs.readFileSync(new URL("../assets/js/" + f, import.meta.url), "utf8");
+  const window = {};
+  const box = vm.createContext({ window });
+  for (const f of ["language-hell-word-pics.js", "language-hell-gen.js", "language-hell-words.js"]) vm.runInContext(read(f), box, { filename: f });
+  const W = window.LANGUAGE_HELL_WORDS, P = window.LANGUAGE_HELL_WORD_PICS, GEN = window.LANGUAGE_HELL_GEN;
+  const bad = [];
+  let checks = 0;
+  const ok = (c, m) => { checks += 1; if (!c) bad.push("word school: " + m); };
+
+  // --- Content
+  const names = new Set(P.all.map((k) => P.get(k, "en").name));
+  const all = W.LESSONS.flatMap((l) => l.words);
+  ok(new Set(all).size === all.length, "a word is in two lessons");
+  ok(new Set(W.LESSONS.map((l) => l.id)).size === W.LESSONS.length, "two lessons share an id");
+  for (const l of W.LESSONS) {
+    ok(l.words.length === 6, `${l.id}: not six words`);
+    ok(l.name.en && /[぀-ヿ一-鿿]/.test(l.name.jp) && /[가-힣]/.test(l.name.kr), `${l.id}: name missing in a language`);
+    ok(new Set(l.rows.map((r) => r[1])).size === 6 && new Set(l.rows.map((r) => r[2])).size === 6, `${l.id}: two words share a meaning`);
+  }
+  for (const w of all) {
+    const x = W.WORD[w];
+    ok(names.has(x.pic), `${w}: no picture named "${x.pic}"`);
+    ok(/[぀-ヿ一-鿿]/.test(x.jp) && /[가-힣]/.test(x.kr), `${w}: Japanese or Korean meaning missing`);
+    ok(/^[a-z ]+$/.test(w) && W.letters(w).length <= 12, `${w}: letters and spaces only, 12 letters at most`);
+  }
+
+  // --- Typing: what a field holds after each event, and the letters that must count.
+  const run = (fields) => { let was = "", out = ""; for (const f of fields) { out += W.letters(W.added(was, f)); was = f; } return out; };
+  ok(run(["c", "ca", "cat"]) === "cat", "a plain keyboard");
+  ok(run(["C", "Ca", "Cat"]) === "cat", "a phone's capital first letter");
+  ok(run(["c", "ca", "cat", "cat ", "cat d"]) === "catd", "a space after the word");
+  ok(run(["c", "ca", "ca", "cat"]) === "cat", "the same text sent twice (a composition's end)");
+  ok(run(["c", "cx", "c", "ca", "cat"]) === "cxat", "Backspace is no letter");
+  ok(run(["ct", "cat"]) === "ct", "a correction inside the word is no key");
+  ok(run(["bee", "beer"]) === "beer" && run(["b", "be", "bee"]) === "bee", "a double letter");
+  ok(run(["teh", "the"]) === "teh", "an autocorrected word is no key");
+  const cur = { w: "ice cream", at: 0 };
+  ok([..."icecrea"].every((c) => W.key(cur, c) === "in") && W.key(cur, "x") === "no" && cur.at === 7 && W.key(cur, "m") === "done", "letters against a word with a space");
+
+  // --- A learner who types everything right finishes every lesson, and never meets a new word blank.
+  const hero = {};
+  W.init({ hero: () => hero });
+  W.LESSONS.forEach((l, i) => {
+    const o = { lesson: i, review: false, test: null, asked: 0, last: "", when: {} };
+    const shown = new Set();
+    let n = 0;
+    for (; n < 80; n += 1) {
+      const c = W.choose(o);
+      if (!c) break;
+      if (c.mode === "new") { shown.add(c.w); W.seen(c.w); } else {
+        ok(shown.has(c.w) || W.learned(c.w), `${l.id}: "${c.w}" asked blank before it was shown`);
+        W.grade(c.w, "right");
+      }
+      ok(c.w !== o.last, `${l.id}: "${c.w}" twice in a row`);
+      o.last = c.w; o.asked += 1; o.when[c.w] = o.asked;
+    }
+    ok(l.words.every(W.learned), `${l.id}: not finished after ${n} words`);
+    ok(n >= 18 && n <= 24, `${l.id}: ${n} words to finish it`);
+  });
+  ok(W.dueList().length === 0, "a word is due at once after it was learned");
+  // Misses never finish a lesson, and a miss on a learned word brings it back sooner but keeps it.
+  hero.kana.en.sch.p = {};
+  W.seen("cat");
+  for (let i = 0; i < 5; i += 1) W.grade("cat", "miss");
+  W.grade("cat", "help");
+  ok(!W.learned("cat"), "learned by missing");
+  W.pass("dog");
+  const far = hero.kana.en.sch.p.dog.d;
+  W.grade("dog", "miss");
+  ok(W.learned("dog") && hero.kana.en.sch.p.dog.d < far, "a missed learned word");
+  ok(JSON.stringify(hero).length < 200 * 10, "the save grew too big");
+
+  // --- The English town: school and games hall both reachable from the start.
+  const t = GEN.createTown({ school: true, hall: true });
+  const dist = GEN.bfs(t.kind, t.start.x, t.start.y);
+  for (const id of ["scribe", "jester", "smith", "healer", "inn", "chronicler", "herbalist"]) {
+    const n = t.npcs.filter((x) => x.id === id)[0];
+    ok(!!n && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => dist[n.y + b][n.x + a] >= 0), `town: ${id} cannot be reached`);
+  }
+  ok(dist[t.down.y][t.down.x] >= 0, "town: the cathedral cannot be reached");
+  ok(["schoolSign", "hallSign"].every((s) => t.buildings.filter((b) => b.label === s).length === 1), "town: one school and one hall");
+  ok(t.trees.every(([x, y]) => t.kind[y][x] !== GEN.KIND.floor), "town: a tree on a road");
+  return { bad, checks };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { bad, checks } = runWordChecks();
+  if (bad.length) { console.error(bad.join("\n") + `\n${bad.length} of ${checks} word school checks failed`); process.exit(1); }
+  console.log(`word school: ${checks} checks passed`);
+}

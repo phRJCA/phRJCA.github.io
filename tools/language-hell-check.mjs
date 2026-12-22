@@ -8,6 +8,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
+import { runWordChecks } from "./language-hell-words-check.mjs";
 import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1666,6 +1667,13 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   });
   [["も", "m", 0.5], ["し", "s", 0.5], ["し", "sh", 2 / 3], ["あ", "a", 1], ["きゃ", "ky", 2 / 3], ["きって", "kit", 2], ["きって", "kitt", 2.5]].forEach(([w, v, want]) =>
     check(Math.abs(K.wordAt(w, v) - want) < 1e-9, `kana fill ${w} "${v}": ${K.wordAt(w, v)}, want ${want}`));
+}
+
+// --- Word school (Learn English): language-hell-words-check.mjs ---
+{
+  const w = runWordChecks();
+  checks += w.checks;
+  failures.push(...w.bad);
 }
 
 if (failures.length) {
