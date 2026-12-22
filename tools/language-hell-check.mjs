@@ -1744,6 +1744,18 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
     check(Math.abs(K.wordAt(w, v) - want) < 1e-9, `kana fill ${w} "${v}": ${K.wordAt(w, v)}, want ${want}`));
 }
 
+// The school's own romaji keys: every kana, word, reading and test line can be typed on them, as it is shown.
+{
+  const src = fs.readFileSync(path.join(JS, "language-hell-keys.js"), "utf8");
+  vm.runInContext(src, sandbox, { filename: "language-hell-keys.js" });
+  const keys = window.LANGUAGE_HELL_KEYS.ROWS.join("");
+  const K = window.LANGUAGE_HELL_KANA;
+  check(new Set(keys).size === keys.length && window.LANGUAGE_HELL_KEYS.ROWS.every((r) => r.length === 9), "romaji keys: rows of nine, each key once");
+  K.ALL.map((u) => K.romajiOf(u)).concat(K.WORDS.map((w) => w[0]).concat(Object.values(K.TEST_SENT).flat(), K.kanjiList().flatMap((e) => e[4])).map((w) => K.wordRomaji(w))).forEach((r) => {
+    check(Array.from(r).every((c) => c === " " || keys.includes(c)), `romaji keys: "${r}" needs a key that is not there`);
+  });
+}
+
 // --- Festival rooms (what a host may send) and the typing box: language-hell-festival-check.mjs ---
 {
   const f = runFestivalChecks();
