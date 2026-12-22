@@ -21,7 +21,10 @@ const TRIAL_FLOORS = [1, 2];
 const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
-const sandbox = vm.createContext({ window });
+// A plain context where Node has one: the usual kind sends every Math, String or window the game
+// code looks up through an interceptor, about a third of the time the floors take.
+const sandbox = vm.createContext(vm.constants && vm.constants.DONT_CONTEXTIFY);
+sandbox.window = window;
 for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-chars.js", "language-hell-kana-games.js", "language-hell-party.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }

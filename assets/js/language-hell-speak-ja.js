@@ -81,9 +81,12 @@
   // Lines may carry their own readings: 日本[にほん]. Each one read is remembered, so a
   // recognizer that writes 日本 for that line is read the same way.
   const LEARNED = {};
+  // The learned and built-in kanji, longest first; made again when a new one is learned.
+  let readKeys = null;
   const RUBY_RE = /([\u3400-\u9fff々]+)\[([ぁ-ゖァ-ヺー]+)\]/g;
   function readRuby(s) {
     return String(s || "").replace(RUBY_RE, function (m, kanji, kana) {
+      if (!(kanji in LEARNED)) readKeys = null;
       LEARNED[kanji] = toHira(kana);
       return kana;
     });
@@ -103,10 +106,15 @@
   function readKanji(s) {
     learnAll();
     s = readRuby(s);
+    // Every reading is of a kanji or a number: kana alone has nothing to read.
+    if (!/[\d\u3400-\u9fff々]/.test(s)) return s;
     // Readings learned from the lines (大[おお]きな) and the built-in list, longest first together:
     // 大事 must win over a learned 大. A learned reading wins over a built-in one of the same length.
-    const keys = Object.keys(LEARNED).concat(READ_KEYS.filter(function (k) { return !(k in LEARNED); }));
-    keys.sort(function (a, b) { return b.length - a.length; }).forEach(function (k) {
+    if (!readKeys) {
+      readKeys = Object.keys(LEARNED).concat(READ_KEYS.filter(function (k) { return !(k in LEARNED); }))
+        .sort(function (a, b) { return b.length - a.length; });
+    }
+    readKeys.forEach(function (k) {
       if (s.indexOf(k) >= 0) s = s.split(k).join(k in LEARNED ? LEARNED[k] : READINGS[k]);
     });
     return s.replace(/\d+/g, function (n) { return DIGITS[+n] || n; });
