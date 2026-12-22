@@ -255,23 +255,27 @@ html.hell-kana-page body {
   transform: translateY(-2px);
 }
 
+/* The course's flag, in a box as tall as the card has room for. Both flags get the same width. */
 .hell-start-pic {
   display: grid;
   place-items: center;
   flex: none;
-  width: 8rem;
+  width: 10rem;
+  max-width: 100%;
   height: 8rem;
-  border-radius: 50%;
-  background: #e2553f;
-  font-family: "DM Sans", "Noto Sans JP", sans-serif;
-  font-size: 5rem;
-  font-weight: 700;
-  line-height: 1;
 }
 
-.hell-start.is-en .hell-start-pic {
-  background: #3672b8;
-  font-size: 3.5rem;
+/* A thin dark and light edge, so Japan's white reads on the purple card. */
+.hell-flag {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 0 2px rgba(255, 255, 255, 0.4);
+}
+
+.hell-start-pic .hell-flag {
+  width: calc(100% - 4px); /* room for the edge inside the card */
 }
 
 .hell-start-name {
@@ -327,6 +331,35 @@ html.hell-kana-page body {
 .hell-title-games-study button[aria-pressed="true"] {
   background: rgba(212, 160, 23, 0.28);
   color: #fde68a;
+}
+
+/* The chosen course's flag is full strength with a bar under it; the other one is faded. */
+.hell-title-games-study button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0 0.45rem;
+}
+
+.hell-title-games-study .hell-flag {
+  width: 1.9rem;
+  border-radius: 3px;
+  opacity: 0.45;
+}
+
+.hell-title-games-study button[aria-pressed="true"] .hell-flag {
+  opacity: 1;
+}
+
+.hell-title-games-study button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: 25%;
+  width: 50%;
+  height: 3px;
+  border-radius: 2px;
+  background: #fde68a;
 }
 
 .hell-title-games:hover {
@@ -391,13 +424,8 @@ html.hell-kana-page body {
   }
 
   .hell-start-pic {
-    width: 6.2rem;
+    width: 7.75rem;
     height: 6.2rem;
-    font-size: 3.7rem;
-  }
-
-  .hell-start.is-en .hell-start-pic {
-    font-size: 2.5rem;
   }
 }
 
@@ -409,13 +437,8 @@ html.hell-kana-page body {
   }
 
   .hell-start-pic {
-    width: 4.4rem;
+    width: 5.5rem;
     height: 4.4rem;
-    font-size: 2.6rem;
-  }
-
-  .hell-start.is-en .hell-start-pic {
-    font-size: 1.75rem;
   }
 }
 

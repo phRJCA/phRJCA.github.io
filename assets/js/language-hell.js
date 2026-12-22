@@ -10641,9 +10641,35 @@
     applyLabels();
   }
 
-  // Title card: two pictures, one per language to learn. Each goes on with its own course's hero
+  // Title card: two flags, one per language to learn. Each goes on with its own course's hero
   // (name, level and place under it), or starts the first one; other saves are behind Saves.
-  const START_PIC = { ja: "あ", en: "Abc" };
+  // The flags are drawn here (Windows shows no flag emoji): Japan, and the United States for the
+  // game's en-US voice. small: for the mini games' switch, where 50 stars would only be noise.
+  function flagSvg(id, small) {
+    const svg = function (box, body) {
+      return '<svg class="hell-flag" viewBox="0 0 ' + box + '" aria-hidden="true" focusable="false">' + body + "</svg>";
+    };
+    // 3:2, the disc 3/5 of the height, centred.
+    if (id === "ja") return svg("150 100", '<path fill="#fff" d="M0 0h150v100H0z"/><circle cx="75" cy="50" r="30" fill="#bc002d"/>');
+    // 19:10, 13 stripes; the canton is 7 stripes tall and 0.76 of the height wide.
+    let body = '<path fill="#fff" d="M0 0h247v130H0z"/><path fill="#b22234" d="';
+    for (let i = 0; i < 13; i += 2) body += "M0 " + i * 10 + "h247v10H0z";
+    body += '"/><path fill="#3c3b6e" d="M0 0h98.8v70H0z"/>';
+    let stars = "";
+    if (small) {
+      for (let y = 1; y <= 3; y += 1) {
+        for (let x = 1; x <= 4; x += 1) stars += '<circle cx="' + (x * 19.76).toFixed(2) + '" cy="' + y * 17.5 + '" r="4.5"/>';
+      }
+    } else {
+      // Nine rows, six and five stars in turn: 50.
+      for (let r = 1; r <= 9; r += 1) {
+        for (let k = r % 2 ? 1 : 2; k <= 11; k += 2) {
+          stars += '<path d="M' + (k * 8.233).toFixed(2) + " " + (r * 7 - 4) + 'l.9 2.76h2.9l-2.35 1.7.9 2.77-2.35-1.7-2.35 1.7.9-2.77-2.35-1.7h2.9z"/>';
+        }
+      }
+    }
+    return svg("247 130", body + '<g fill="#fff">' + stars + "</g>");
+  }
   function canStudy(id) {
     return id !== "ja" || !!(ROMAJI && DATA_JA);
   }
@@ -10667,8 +10693,8 @@
       b.type = "button";
       b.id = "btn-start-" + id;
       b.setAttribute("data-study", id);
-      const pic = el("span", "hell-start-pic", START_PIC[id]);
-      pic.lang = id;
+      const pic = el("span", "hell-start-pic");
+      pic.innerHTML = flagSvg(id);
       b.appendChild(pic);
       b.appendChild(el("span", "hell-start-name", name));
       if (raw) {
@@ -10721,7 +10747,7 @@
       const b = document.createElement("button");
       b.type = "button";
       b.setAttribute("data-study", id);
-      b.textContent = START_PIC[id];
+      b.innerHTML = flagSvg(id, true);
       b.setAttribute("aria-label", t(id === "ja" ? "studyJaShort" : "studyEnShort"));
       b.setAttribute("aria-pressed", study === id ? "true" : "false");
       b.addEventListener("click", function () { setStudy(id); });
