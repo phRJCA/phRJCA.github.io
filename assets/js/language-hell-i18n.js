@@ -336,6 +336,10 @@ window.LANGUAGE_HELL_I18N = {
       // Word school (language-hell-words.js)
       wsFirst: "Type the word you see.",
       wsTap: "Tap here to type",
+      wsPick: "Which one do you hear?",
+      wsHeard: "Type what you hear.",
+      wsListened: "{n} of {m} right",
+      wsHear: "Hear it again",
       wsShow: "Show me",
       wsTest: "I know these",
       wsNext: "Next",
@@ -1279,6 +1283,10 @@ window.LANGUAGE_HELL_I18N = {
       // Word school (language-hell-words.js)
       wsFirst: "見えている単語を打ちましょう。",
       wsTap: "ここをタップして入力",
+      wsPick: "聞こえたのはどれ？",
+      wsHeard: "聞こえた単語を打ちましょう。",
+      wsListened: "{m}問中{n}問正解",
+      wsHear: "もう一度聞く",
       wsShow: "答えを見る",
       wsTest: "もう知っている",
       wsNext: "次へ",
@@ -2222,6 +2230,10 @@ window.LANGUAGE_HELL_I18N = {
       // Word school (language-hell-words.js)
       wsFirst: "보이는 단어를 입력하세요.",
       wsTap: "여기를 탭해서 입력",
+      wsPick: "어느 것이 들려요?",
+      wsHeard: "들리는 단어를 입력하세요.",
+      wsListened: "{m}개 중 {n}개 정답",
+      wsHear: "다시 듣기",
       wsShow: "정답 보기",
       wsTest: "이미 알아요",
       wsNext: "다음",
