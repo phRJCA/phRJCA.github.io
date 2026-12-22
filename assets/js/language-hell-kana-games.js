@@ -1395,6 +1395,7 @@
       if (game.hud) game.hud();
       return;
     }
+    stageSync();
     root.innerHTML = "";
     removeSheet();
     tip = null;
@@ -2023,6 +2024,7 @@
     else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
     else startRain();
+    stageSync();
     toTop();
     startBeats();
   }
@@ -2145,7 +2147,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.lives.textContent = "♥".repeat(game.lives) + "♡".repeat(LIVES - game.lives);
     els.lives.setAttribute("aria-label", t("kgLives", { n: game.lives }));
     els.lives.setAttribute("role", "img");
@@ -2163,7 +2165,8 @@
     node.lang = ulang();
     node.style.left = ((lane + 0.5) * 100 / LANES) + "%";
     els.field.appendChild(node);
-    g.drops.push({ id: ++g.id, u: u, y: 0, speed: 1 / rainFallMs(g.streak, g.kanji, Math.random()), node: node });
+    // Its height once (the size follows the window): how far it falls before it lands.
+    g.drops.push({ id: ++g.id, u: u, h: node.offsetHeight, y: 0, speed: 1 / rainFallMs(g.streak, g.kanji, Math.random()), node: node });
     g.lastLane = lane;
     g.lastUnit = u;
     els.say.textContent = u;
@@ -2196,7 +2199,7 @@
         if (!game || g.ended) return;
         continue;
       }
-      d.node.style.transform = "translate(-50%, " + Math.round(d.y * (h - 40)) + "px)";
+      d.node.style.transform = "translate(-50%, " + Math.round(d.y * (h - (d.h || 40))) + "px)";
       d.node.classList.toggle("is-near", d.y > 0.75);
     }
     raf = requestAnimationFrame(tick);
@@ -2216,9 +2219,9 @@
     // Show what it was where it fell, then let it fade.
     d.node.classList.add("is-landed");
     d.node.textContent = d.u + " " + (g.kanji ? g.read[d.u] : K() ? K().romajiOf(d.u) : "");
-    d.node.style.transform = "translate(-50%, " + Math.max(0, (els.field.clientHeight || 200) - 40) + "px)";
+    d.node.style.transform = "translate(-50%, " + Math.max(0, (els.field.clientHeight || 200) - (d.h || 40)) + "px)";
     setTimeout(function () { if (d.node.parentNode) d.node.parentNode.removeChild(d.node); }, 1200);
-    if (host && host.sfx) host.sfx("miss");
+    missed(d.node, true);
     els.field.classList.remove("is-hit");
     void els.field.offsetWidth;
     els.field.classList.add("is-hit");
@@ -2238,6 +2241,7 @@
     g.streak += 1;
     g.top = Math.max(g.top, g.streak);
     g.score += (g.kanji ? RAIN_KANJI_PTS : RAIN_PTS) * mult(g.streak);
+    lightAt(d.node);
     d.node.classList.add("is-caught");
     setTimeout(function () { if (d.node.parentNode) d.node.parentNode.removeChild(d.node); }, 380);
     const url = !K() ? "" : g.kanji ? (K().wordSoundUrl ? K().wordSoundUrl(g.read[d.u]) : "") : K().soundUrl(d.u);
@@ -2303,7 +2307,7 @@
     const tip = slipTipFor(g.drops, typed, ch);
     els.tip.textContent = "";
     showTrap(els.tip, tip ? (g.reads ? tip : t(trapKey(tip))) : "");
-    if (host && host.sfx) host.sfx("miss");
+    missed();
     els.input.classList.remove("is-shake");
     void els.input.offsetWidth;
     els.input.classList.add("is-shake");
@@ -2429,7 +2433,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.choices.setAttribute("aria-label", hint("kgTwinsPick"));
     if (game.q) {
       els.ask.setAttribute("aria-label", game.ear ? hint("kgHearAgain") : twinAsk(game));
@@ -2518,6 +2522,7 @@
       g.score += (g.kanji ? TWIN_KANJI_PTS : TWIN_PTS) * mult(g.streak);
       g.caught[q.u] = 1;
       btns[i].classList.add("is-right");
+      lightAt(btns[i]);
       if (host && host.playUrl && !g.ear && !g.kanji && !(host.muted && host.muted())) host.playUrl(K().soundUrl(q.u));
       else if (host && host.sfx) host.sfx("right");
       g.timer = setTimeout(nextQ, 260);
@@ -2535,7 +2540,7 @@
         btns[j].appendChild(r);
       });
       els.say.textContent = t("kgTwinsWas", { k: q.u, r: twinReading(g, q.u) });
-      if (host && host.sfx) host.sfx("miss");
+      missed();
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
       els.time.classList.add("is-pen");
@@ -2749,6 +2754,7 @@
       g.score += (g.mode === "kanji" ? PAIR_KANJI_PTS : PAIR_PTS) * mult(g.streak);
       a.units.forEach(function (u) { g.caught[u] = 1; });
       els.say.textContent = t("kgPairsMatch", { a: a.face, b: b.face });
+      lightAt(els.grid.querySelector('[data-i="' + g.cards.indexOf(b) + '"]'));
       if (host && host.playUrl && K() && !(host.muted && host.muted())) host.playUrl(K().soundUrl(a.units[0]));
       else if (host && host.sfx) host.sfx("right");
       drawCards();
@@ -2774,7 +2780,7 @@
         b.units.forEach(function (u) { g.landed[u] = 1; });
       }
       els.say.textContent = t("kgPairsNo", { a: a.face, b: b.face });
-      if (host && host.sfx) host.sfx("miss");
+      missed();
       drawCards();
       g.timer = setTimeout(function () {
         if (game !== g || g.ended || g.up.length !== 2) return;
@@ -2790,7 +2796,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
   }
 
   function pairsTick(ts) {
@@ -3036,6 +3042,7 @@
       else g.toks.forEach(function (u) { if (K().UNITS[u]) g.caught[u] = 1; });
     }
     els.slots.classList.add("is-done");
+    lightAt(els.slots);
     els.say.textContent = t("kgTilesDone", { w: wordShown(g.w), r: K().wordRomaji(g.w[0]) });
     if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(K().wordSoundUrl(g.w[3] || g.w[0]));
     else if (host && host.sfx) host.sfx("right");
@@ -3065,7 +3072,7 @@
     showTrap(els.tip, tip ? t(trapKey(tip)) : "");
     // A miss with nothing to show still tells a screen reader (a trailing space makes a repeat count as new).
     if (!els.tip.textContent) els.say.textContent = t("kgTilesMiss") + (els.say.textContent.slice(-1) === "\u00a0" ? "" : "\u00a0");
-    if (host && host.sfx) host.sfx("miss");
+    missed();
     els.tiles.classList.remove("is-shake");
     void els.tiles.offsetWidth;
     els.tiles.classList.add("is-shake");
@@ -3096,7 +3103,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     if (game.w && !game.lock) els.clue.textContent = t("kgTilesMeaning", { m: meaning(game.w) });
   }
 
@@ -3171,7 +3178,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.choices.setAttribute("aria-label", hint("kgChainPick"));
   }
 
@@ -3236,6 +3243,7 @@
       g.score += CHAIN_PTS * mult(g.streak);
       kana.tokens(q.right).forEach(function (u) { if (kana.UNITS[u]) g.caught[u] = 1; });
       btns[i].classList.add("is-right");
+      lightAt(btns[i]);
       if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(kana.wordSoundUrl(q.right));
       else if (host && host.sfx) host.sfx("right");
     } else {
@@ -3252,7 +3260,7 @@
       const broke = pickW && chainHead(pickW) === q.tail && chainTail(pickW) === "ん";
       els.say.textContent = broke ? t("kgChainBreak", { w: pickW }) : t("kgChainWas", { w: q.right, r: kana.wordRomaji(q.right) });
       els.next.textContent = els.say.textContent;
-      if (host && host.sfx) host.sfx("miss");
+      missed();
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
       els.time.classList.add("is-pen");
@@ -3398,7 +3406,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.bins.setAttribute("aria-label", hint("kgSortPick"));
   }
 
@@ -3416,6 +3424,7 @@
       g.top = Math.max(g.top, g.streak);
       g.score += SORT_PTS * mult(g.streak);
       els.card.classList.add(side ? "is-go-right" : "is-go-left");
+      lightAt(bin);
       if (host && host.sfx) host.sfx("right");
     } else {
       // The wrong side or the bar ran out: show where it goes, take 2 seconds off.
@@ -3430,7 +3439,7 @@
       const where = sortLabel(q.side ? g.rule.lb : g.rule.la);
       els.note.textContent = t("kgSortWas", { k: q.u, r: K().romajiOf(q.u), s: where });
       els.say.textContent = els.note.textContent;
-      if (host && host.sfx) host.sfx("miss");
+      missed();
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
       els.time.classList.add("is-pen");
@@ -3573,7 +3582,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.choices.setAttribute("aria-label", hint("kgTruthPick"));
   }
 
@@ -3611,6 +3620,7 @@
       g.caught[q.u] = 1;
       right.classList.add("is-right");
       els.card.classList.add("is-right");
+      lightAt(right);
       if (host && host.sfx) host.sfx("right");
     } else {
       // The wrong mark or the bar ran out: say what the kana reads, take 2 seconds off.
@@ -3625,7 +3635,7 @@
       els.say.textContent = els.note.textContent;
       // ○ for another kanji's reading of this word (らいしゅう for 来... ): say where that one is used.
       if (g.kanji && yes) showTrap(els.note, pickTrap(q.u, q.r, [q.u]));
-      if (host && host.sfx) host.sfx("miss");
+      missed();
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
       els.time.classList.add("is-pen");
@@ -3767,7 +3777,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.grid.setAttribute("aria-label", hint("kgBingoPick") + " · " + callText(game));
   }
 
@@ -3809,6 +3819,7 @@
       g.caught[g.card[i]] = 1;
       g.marked[i] = true;
       cellLabels();
+      lightAt(els.cells[i]);
       const done = bingoDone(g.marked);
       const fresh = done.length - g.lines;
       g.lines = done.length;
@@ -3844,7 +3855,7 @@
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
       els.time.classList.add("is-pen");
-      if (host && host.sfx) host.sfx("miss");
+      missed();
     }
     const was = g.calls.map(function (j) { return g.card[j] + " (" + callOf(g, g.card[j]) + ")"; }).join(", ");
     els.say.textContent = t(i >= 0 ? "kgBingoWas" : "kgBingoLate", { w: was });
@@ -3978,7 +3989,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.field.setAttribute("aria-label", hint("kgPopPick") + " · " + t("kgPopNew", { r: callOf(game, game.target) }));
   }
 
@@ -4000,6 +4011,7 @@
       b.classList.remove("is-hit", "is-wrong");
       void b.offsetWidth;
       b.classList.add("is-hit");
+      lightAt(b);
       if (host && host.sfx) host.sfx("right");
       holeLabels();
       popHud();
@@ -4025,7 +4037,7 @@
     els.note.textContent = t("kgPopWas", { k: h.u, r: callOf(g, h.u), t: g.kanji ? callOf(g, g.target) : g.target });
     els.say.textContent = els.note.textContent;
     if (g.kanji) showTrap(els.note, pickTrap(h.u, callOf(g, g.target), [g.target]));
-    if (host && host.sfx) host.sfx("miss");
+    missed();
     els.time.classList.remove("is-pen");
     void els.time.offsetWidth;
     els.time.classList.add("is-pen");
@@ -4137,7 +4149,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.choices.setAttribute("aria-label", hint("kgGapPick"));
   }
 
@@ -4209,6 +4221,7 @@
       // A kanji word is credited (and missed) as the whole word.
       g.caught[g.kanji ? q.w[0] : q.u] = 1;
       btns[i].classList.add("is-right");
+      lightAt(btns[i]);
       const url = kana.wordSoundUrl ? kana.wordSoundUrl(g.kanji ? q.w[3] : q.w[0]) : "";
       if (url && host && host.playUrl && !(host.muted && host.muted())) host.playUrl(url);
       else if (host && host.sfx) host.sfx("right");
@@ -4224,7 +4237,7 @@
       });
       els.note.textContent = t("kgGapWas", { k: q.u, w: q.w[0], r: g.kanji ? q.w[3] : kana.wordRomaji(q.w[0]) });
       els.say.textContent = els.note.textContent;
-      if (host && host.sfx) host.sfx("miss");
+      missed();
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
       els.time.classList.add("is-pen");
@@ -4352,7 +4365,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     if (game.q) els.grid.setAttribute("aria-label", hint("kgSearchPick") + " · " + t("kgSearchAsk", { r: K().wordRomaji(game.q.w[0]), m: meaning(game.q.w) }));
   }
 
@@ -4406,6 +4419,7 @@
       g.score += (SEARCH_PTS + SEARCH_PER * q.toks.length) * mult(g.streak);
       q.toks.forEach(function (u) { g.caught[u] = 1; });
       g.path.forEach(function (c) { els.cells[c].classList.add("is-line"); });
+      lightAt(els.cells[i]);
       if (host && host.playUrl && !(host.muted && host.muted())) host.playUrl(K().wordSoundUrl(q.w[0]));
       else if (host && host.sfx) host.sfx("right");
       els.say.textContent = t("kgSearchFound", { w: q.w[0] });
@@ -4426,7 +4440,7 @@
     searchLabels();
     els.note.textContent = t("kgSearchWrong", { k: want, r: K().romajiOf(want) });
     els.say.textContent = els.note.textContent;
-    if (host && host.sfx) host.sfx("miss");
+    missed();
     els.time.classList.remove("is-pen");
     void els.time.offsetWidth;
     els.time.classList.add("is-pen");
@@ -4522,7 +4536,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.choices.setAttribute("aria-label", hint("kgFlashPick"));
   }
 
@@ -4572,6 +4586,7 @@
       if (g.kanji) g.caught[q.w[0]] = 1;
       else kana.tokens(q.w[0]).forEach(function (u) { if (kana.UNITS[u]) g.caught[u] = 1; });
       btns[i].classList.add("is-right");
+      lightAt(btns[i]);
       const url = kana.wordSoundUrl ? kana.wordSoundUrl(g.kanji ? q.w[3] : q.w[0]) : "";
       if (url && host && host.playUrl && !(host.muted && host.muted())) host.playUrl(url);
       else if (host && host.sfx) host.sfx("right");
@@ -4584,7 +4599,7 @@
       q.choices.forEach(function (c, j) { if (c === q.w) btns[j].classList.add("is-right"); });
       els.note.textContent = t("kgFlashWas", { w: q.w[0], r: g.kanji ? q.w[3] : kana.wordRomaji(q.w[0]), m: meaning(q.w) });
       els.say.textContent = els.note.textContent;
-      if (host && host.sfx) host.sfx("miss");
+      missed();
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
       els.time.classList.add("is-pen");
@@ -4746,7 +4761,7 @@
     if (!game || !els) return;
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
-    els.streak.classList.toggle("is-hot", mult(game.streak) > 1);
+    streakLook();
     els.choices.setAttribute("aria-label", hint("kgPickPick"));
   }
   function nextPick() {
@@ -4801,6 +4816,7 @@
       g.score += (g.kind === "math" ? MATH_PTS : g.kind === "odd" ? ODD_PTS : SENT_PTS) * mult(g.streak);
       q.credit.forEach(function (w) { g.caught[w] = 1; });
       btns[i].classList.add("is-right");
+      lightAt(btns[i]);
       if (host && host.sfx) host.sfx("right");
     } else {
       g.streak = 0;
@@ -4813,7 +4829,7 @@
       els.say.textContent = q.was;
       // Sentence Fill: a word picked for a reading that is one of its misreads.
       if (q.reading && i >= 0) showTrap(els.note, pickTrap(q.choices[i], q.reading, q.choices));
-      if (host && host.sfx) host.sfx("miss");
+      missed();
       els.time.classList.remove("is-pen");
       void els.time.offsetWidth;
       els.time.classList.add("is-pen");
@@ -4966,6 +4982,7 @@
     // A game with too few kana left would not start: skip it.
     if (!game) nextRound();
     else {
+      stageSync();
       addLive();
       toTop();
     }
@@ -5196,6 +5213,117 @@
     if (room) setTimeout(function () { drawBoard(boardEl, false); }, 0);
     return first;
   }
+
+  // --- The stage (language-hell-stage.js) -----------------------------------------
+  // A lantern festival on a night river behind every round, the cards between a party's rounds and
+  // the score screen. It opens with the first of them and is closed (its GPU context freed) on the
+  // way back to the menu. The window's tabs and buttons step aside meanwhile (.is-round), so the
+  // game has the whole window; Stop and Escape leave it.
+  let stageBox = null;
+  let actorEl = null;
+  let actorAge = 0;
+  function ST() { return typeof window !== "undefined" ? window.LANGUAGE_HELL_STAGE || null : null; }
+  function stageTheme() {
+    if (game) return game.kind || "rain";
+    if (party) return party.order[party.i] || "party";
+    if (countdown) return countdown.game;
+    return result ? result.game : "party";
+  }
+  function stageSync() {
+    const on = !!root && !root.hidden && !!(game || party || countdown || result);
+    if (!on) {
+      stageOff();
+      return;
+    }
+    const box = root.closest ? root.closest(".hell-kana") : null;
+    if (!box) return;
+    if (stageBox && stageBox !== box) stageOff();
+    stageBox = box;
+    box.classList.add("is-round");
+    root.classList.toggle("is-live", !!game);
+    // Where the character stands: an empty box the layout places, the scene draws in it.
+    if (!actorEl || !root.contains(actorEl)) {
+      actorEl = el("div", "hell-kg-actor");
+      actorEl.setAttribute("aria-hidden", "true");
+      root.appendChild(actorEl);
+    }
+    actorAge = 0;
+    fitKeyboard();
+    const s = ST();
+    if (!s) return;
+    s.open(box, { theme: stageTheme(), char: curChar(), frame: stageFrame });
+    s.drops([], 0);
+    stageFrame();
+  }
+  function stageOff() {
+    if (ST()) ST().close();
+    if (stageBox) {
+      stageBox.classList.remove("is-round");
+      stageBox.style.maxHeight = "";
+    }
+    if (root) root.classList.remove("is-live");
+    stageBox = null;
+    actorEl = null;
+  }
+  // Before every picture: the streak's lights, the falling kana, the character's place.
+  function stageFrame() {
+    const s = ST();
+    if (!s) return;
+    const g = game;
+    if (g && !g.ended) s.set({ mult: mult(g.streak) });
+    else if (!result) s.set({ mult: 1 });
+    if (g && g.drops && els && els.field) {
+      const f = els.field.getBoundingClientRect();
+      s.drops(g.drops.map(function (d) {
+        const h = d.h || 40;
+        return { x: f.left + parseFloat(d.node.style.left) / 100 * f.width, y: f.top + d.y * (f.height - h) + h / 2, w: h, near: d.y > 0.75 };
+      }), f.bottom - 4);
+    }
+    if (actorAge <= 0 && actorEl && actorEl.isConnected) {
+      actorAge = 20;
+      const a = actorEl.getBoundingClientRect();
+      s.actor({ x: a.left + a.width / 2, y: a.bottom, h: a.height });
+    }
+    actorAge -= 1;
+  }
+  // A right answer lets light go from its card; a miss makes the character stumble (and a kana that
+  // landed splashes into the river).
+  function lightAt(node) {
+    const s = ST();
+    if (!s || !s.isOpen() || !node) return;
+    const b = node.getBoundingClientRect();
+    s.hit(b.left + b.width / 2, b.top + b.height / 2);
+  }
+  function missed(node, splash) {
+    if (host && host.sfx) host.sfx("miss");
+    const s = ST();
+    if (!s || !s.isOpen()) return;
+    const b = node ? node.getBoundingClientRect() : null;
+    if (b) s.miss(b.left + b.width / 2, b.bottom, { splash: !!splash });
+    else s.miss();
+  }
+  // The streak's pill: gold from x2, how far to the next step along its foot, and x5's own look.
+  function streakLook() {
+    const n = game.streak;
+    const m = mult(n);
+    els.streak.classList.toggle("is-hot", m > 1);
+    els.streak.classList.toggle("is-max", m >= MULT_MAX);
+    els.streak.style.setProperty("--to-next", m >= MULT_MAX ? 1 : (n % MULT_EVERY) / MULT_EVERY);
+  }
+  // A phone's keyboard covers the page's foot without changing its height: the window ends above it.
+  function fitKeyboard() {
+    const v = typeof window !== "undefined" ? window.visualViewport : null;
+    if (!stageBox || !v) return;
+    const covered = window.innerHeight - v.height > 120 && v.scale < 1.05;
+    if (!covered) {
+      stageBox.style.maxHeight = "";
+      return;
+    }
+    const top = stageBox.getBoundingClientRect().top;
+    stageBox.style.maxHeight = Math.max(200, Math.round(v.offsetTop + v.height - Math.max(0, top))) + "px";
+    actorAge = 0;
+  }
+  if (typeof window !== "undefined" && window.visualViewport && window.visualViewport.addEventListener) window.visualViewport.addEventListener("resize", fitKeyboard);
 
   // --- Play as ---------------------------------------------------------------
   function CH() { return typeof window !== "undefined" ? window.LANGUAGE_HELL_CHARS || null : null; }
@@ -5558,6 +5686,7 @@
     if (party) clearTimeout(party.timer);
     party = null;
     stop();
+    stageOff();
     if (root) root.innerHTML = "";
     if (panel && source) {
       if (!panel.hasAttribute("data-kg-keys")) {
@@ -5662,6 +5791,7 @@
       party = null;
       stop();
       if (had && root) root.innerHTML = "";
+      stageOff();
     },
     escape: escape,
     freshDefaults: freshDefaults,

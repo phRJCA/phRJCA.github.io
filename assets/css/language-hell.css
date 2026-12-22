@@ -7056,3 +7056,400 @@ html.hell-full-page .hell-update {
     font-size: 0.82rem;
   }
 }
+
+/* The mini games' stage (language-hell-stage.js): a lantern festival on a night river behind the
+   whole window while a round, a party or a score screen is up (.is-round). The window fills its
+   frame; its title, tabs and buttons step aside; the game floats on the scene. */
+.hell-overlay:has(> .hell-kana.is-round) {
+  padding: 0;
+  backdrop-filter: none;
+}
+
+.hell-card.hell-sheet.hell-kana.is-round {
+  position: relative;
+  isolation: isolate;
+  align-self: start;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: 100%;
+  padding: 0.7rem 0.9rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #0b1020;
+}
+
+.hell-kana.is-round .hell-kana-tabs,
+.hell-kana.is-round .hell-kana-count,
+.hell-kana.is-round .hell-kana-bar,
+.hell-kana.is-round .hell-kana-goal,
+.hell-kana.is-round .hell-kana-test,
+.hell-kana.is-round .hell-kana-listen,
+.hell-kana.is-round .hell-kana-more-rail,
+.hell-kana.is-round > .quiz-actions {
+  display: none !important;
+}
+
+/* The title stays for screen readers; the Fill tab and Full screen buttons float at the corner. */
+.hell-kana.is-round .hell-kana-head {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.9rem;
+  z-index: 3;
+  margin: 0;
+}
+
+.hell-kana.is-round .hell-kana-head h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hell-kana.is-round .hell-kana-full:not([aria-pressed="true"]) {
+  background: rgba(9, 12, 28, 0.72);
+}
+
+.hell-kana.is-round .hell-kana-body {
+  display: flex;
+  align-items: stretch;
+  overflow: visible;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  container-type: normal;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.hell-kana.is-round .hell-kana-games {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(0.3rem, 1.6vh, 0.8rem);
+  min-width: 0;
+}
+
+/* A round in play measures everything by its own window (cqh, cqw), as the lesson block does. */
+.hell-kana.is-round .hell-kana-games.is-live {
+  container: kg / size;
+  min-height: 9rem;
+}
+
+.hell-kg-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* The still backdrop when there is no WebGL: moon, hills, river, and lights that come on by step. */
+  background:
+    radial-gradient(circle at 36% 13%, #fbf0d2 0 1.5rem, rgba(190, 205, 255, 0.22) 1.6rem, transparent 9rem),
+    radial-gradient(60% 26% at 12% 54%, #131c3a 0 98%, transparent),
+    radial-gradient(56% 34% at 92% 56%, #10182f 0 98%, transparent),
+    linear-gradient(#0c1330, #27305c 52%, #17223f 53%, #0a1022);
+}
+
+.hell-kg-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle, #ffb457 0 0.45rem, rgba(255, 120, 50, 0.4) 0.6rem, transparent 1.7rem) 0 23% / 11% 4rem repeat-x,
+    radial-gradient(70% 34% at 50% 58%, rgba(255, 132, 62, 0.42), transparent);
+  opacity: 0;
+  transition: opacity 0.9s;
+}
+
+.hell-kg-stage[data-mult="2"]::after { opacity: 0.4; }
+.hell-kg-stage[data-mult="3"]::after { opacity: 0.6; }
+.hell-kg-stage[data-mult="4"]::after { opacity: 0.8; }
+.hell-kg-stage[data-mult="5"]::after { opacity: 1; }
+
+.hell-kg-stage.has-gl {
+  background: #0b1020;
+}
+
+.hell-kg-stage.has-gl::after {
+  content: none;
+}
+
+.hell-stage .hell-kana > .hell-kg-stage > canvas {
+  visibility: hidden;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  background: none;
+  cursor: default;
+}
+
+.hell-stage .hell-kana > .hell-kg-stage.has-gl > canvas {
+  visibility: visible;
+}
+
+/* The character's place in the scene. */
+.hell-kg-actor {
+  position: absolute;
+  right: clamp(0.6rem, 5%, 4rem);
+  bottom: 0.4rem;
+  width: 4rem;
+  height: clamp(3.4rem, 19vh, 9rem);
+  pointer-events: none;
+}
+
+/* The score line: dark glass pills, so they read over any light. */
+.is-round .hell-kg-hud {
+  flex: none;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  min-height: 2.1rem;
+  font-size: clamp(0.85rem, 2.6cqh, 1.15rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.is-round:has(.hell-kana-fullbtns) .hell-kana-games > :first-child {
+  margin-right: 5.2rem;
+}
+
+.is-round .hell-kg-hud > span {
+  position: relative;
+  padding: 0.2em 0.75em;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(9, 12, 28, 0.76);
+  color: #fdf6e6;
+}
+
+.is-round .hell-kg-hud > .hell-kg-lives,
+.is-round .hell-kg-hud > .hell-kg-time.is-low {
+  color: #ff8f8f;
+}
+
+.is-round .hell-kg-hud > .hell-kg-streak::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ff9a3c, #ffd45a);
+  transform: scaleX(var(--to-next, 0));
+  transform-origin: left;
+  transition: transform 0.25s ease-out;
+}
+
+.is-round .hell-kg-hud > .hell-kg-streak.is-hot {
+  border-color: rgba(255, 196, 90, 0.6);
+  color: #ffd45a;
+}
+
+.is-round .hell-kg-hud > .hell-kg-streak.is-max {
+  border-color: #ffd45a;
+  background: linear-gradient(90deg, #6b2410, #94420f);
+  color: #fff1c4;
+  box-shadow: 0 0 1.1rem rgba(255, 160, 60, 0.6);
+}
+
+/* Lines that stand on the scene itself: dark glass behind the words, nothing when empty. */
+.is-round .hell-kg-tip:not(:empty),
+.is-round .hell-kg-sort-note:not(:empty) {
+  align-self: center;
+  max-width: 100%;
+  padding: 0.3rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(9, 12, 28, 0.84);
+  color: #fdf6e6;
+}
+
+.is-round .hell-kg-tip,
+.is-round .hell-kg-sort-note {
+  flex: none;
+  text-align: center;
+}
+
+.is-round .hell-kg-trap:first-child {
+  margin-top: 0;
+}
+
+.is-round .quiz-btn:not(.primary) {
+  background: rgba(9, 12, 28, 0.8);
+}
+
+.is-round .hell-kg-ask,
+.is-round .hell-kg-truth,
+.is-round .hell-kg-call,
+.is-round .hell-kg-clue,
+.is-round .hell-kg-kanji,
+.is-round .hell-kg-chain-word,
+.is-round .hell-kg-chain-mean:not(:empty),
+.is-round .hell-kg-chain-next:not(:empty) {
+  flex: none;
+  align-self: center;
+  max-width: 100%;
+  padding: 0.12em 0.6em 0.18em;
+  border-radius: 14px;
+  background: rgba(9, 12, 28, 0.86);
+}
+
+.is-round .hell-kg-chain-mean {
+  color: #efe6d2;
+}
+
+.is-round .hell-kg-call-or,
+.is-round .hell-kg-truth-eq {
+  color: #cfc6b2;
+}
+
+.is-round .hell-kg-sort-card,
+.is-round .hell-kg-bingo {
+  align-self: center;
+}
+
+.is-round .hell-kg-bin {
+  background: rgba(9, 12, 28, 0.86);
+}
+
+.is-round .hell-kg-pop .hell-kg-bcell:not(.is-up):not(.is-hit):not(.is-wrong) {
+  background: rgba(9, 12, 28, 0.6);
+}
+
+/* The cards between rounds, the countdown and the score screen: one panel of dark glass. */
+.is-round .hell-kg-menu {
+  position: relative;
+  align-self: center;
+  width: min(34rem, 100%);
+  max-height: 100%;
+  padding: 1rem 1.2rem;
+  overflow: auto;
+  border: 1px solid rgba(255, 214, 150, 0.22);
+  border-radius: 18px;
+  background: rgba(9, 12, 28, 0.82);
+  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.4);
+}
+
+/* Kana Rain: the field is the river itself; each kana is a paper lantern coming down to it. */
+.is-round .hell-kg-field {
+  flex: 1 1 auto;
+  align-self: center;
+  width: min(100%, 64rem);
+  height: auto;
+  min-height: 5rem;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.is-round .hell-kg-field::after {
+  height: 2px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, rgba(255, 190, 120, 0.75) 20% 80%, transparent);
+  opacity: 0.8;
+}
+
+.is-round .hell-kg-field.is-hit {
+  animation: none;
+}
+
+.is-round .hell-kg-field.is-hit::after {
+  animation: hell-kg-line-hit 0.6s ease-out;
+}
+
+@keyframes hell-kg-line-hit {
+  0% { background-color: #ff6b6b; height: 5px; }
+}
+
+.is-round .hell-kg-drop {
+  --d: clamp(2.6rem, min(14cqh, 15cqw), 5.6rem);
+  min-width: var(--d);
+  height: var(--d);
+  padding: 0 calc(var(--d) * 0.14);
+  border-radius: calc(var(--d) * 0.24);
+  background: radial-gradient(ellipse at 50% 45%, #fffaf0 30%, #ffe6b8 78%, #ffcf8a);
+  box-shadow: 0 0 calc(var(--d) * 0.3) rgba(255, 176, 84, 0.65);
+  color: #1a1208;
+  font-size: calc(var(--d) * 0.66);
+}
+
+.is-round .hell-kg-drop.is-combo {
+  font-size: calc(var(--d) * 0.5);
+}
+
+.is-round .hell-kg-drop.is-word {
+  font-size: calc(var(--d) * 0.42);
+}
+
+/* The lantern's dark rims. */
+.is-round .hell-kg-drop::before,
+.is-round .hell-kg-drop::after {
+  content: "";
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  top: calc(var(--d) * -0.075);
+  height: calc(var(--d) * 0.1);
+  border-radius: 3px;
+  background: #3a1a10;
+}
+
+.is-round .hell-kg-drop::after {
+  top: auto;
+  bottom: calc(var(--d) * -0.075);
+}
+
+.is-round .hell-kg-drop.is-near {
+  background: radial-gradient(ellipse at 50% 45%, #fffaf0 30%, #ffd9c2 78%, #ff9f80);
+  box-shadow: 0 0 0 3px #ff6b6b, 0 0 calc(var(--d) * 0.35) rgba(255, 90, 60, 0.75);
+}
+
+.is-round .hell-kg-drop.is-aim {
+  box-shadow: 0 0 0 4px #57e6bd, 0 0 calc(var(--d) * 0.4) rgba(255, 190, 100, 0.8);
+}
+
+.is-round .hell-kg-drop.is-caught {
+  background: #fff6d8;
+}
+
+.is-round .hell-kg-drop.is-landed {
+  background: #ffb3a6;
+  box-shadow: none;
+  font-size: calc(var(--d) * 0.4);
+}
+
+.is-round .hell-kg-play,
+.is-round .hell-kg-actions {
+  flex: none;
+  align-self: center;
+  z-index: 1;
+}
+
+.is-round .hell-kg-play {
+  width: min(30rem, 100%);
+}
+
+.is-round .hell-kg-play .hell-kg-input {
+  border-color: rgba(255, 214, 150, 0.55);
+  background: rgba(9, 12, 28, 0.86);
+  font-size: clamp(1.1rem, 4cqh, 1.7rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-stage::after,
+  .is-round .hell-kg-hud > .hell-kg-streak::after {
+    transition: none;
+  }
+
+  .is-round .hell-kg-field.is-hit::after {
+    animation-duration: 0.01s;
+  }
+}
