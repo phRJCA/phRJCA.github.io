@@ -319,6 +319,126 @@
     return out;
   }
 
+  // --- The typing box ------------------------------------------------------------------------
+  // A phone keyboard with word suggestions composes a word in the box, and emptying the box meanwhile
+  // breaks into that word: many keyboards then put the old letters back with the next one. So, as in
+  // the kana school (readField in language-hell-kana.js), the text the games judge is kept apart from
+  // the box: while the keyboard composes, the box is left alone and only what came after the used part
+  // (base) counts; once it stops, the box is made equal to the text again.
+  // env: { touch(): a phone or tablet, now(): ms }.
+  function makeTyper(input, env) {
+    const RAW_MAX = 24; // a word this long is cut off when the text is cleared (the box has a limit)
+    const OTHER = /[^\x00-\x7f]/; // kana, kanji...
+    let text = "";
+    let held = "";  // the text's letters that stand in the used part of the box
+    let base = 0;   // how much of the box is used
+    let last = "";  // the box as last read
+    let composing = false;
+    let gone = "";  // what was just taken out of the box: a keyboard may still hold it
+    let goneAt = 0;
+    let guess = null; // the text before several letters came at once behind it, else null
+    // Full-width letters and typographic marks as a plain key types them, one for one.
+    function plain(v) {
+      const f = String(v || "").replace(/[\uff21-\uff3a\uff41-\uff5a]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
+        .replace(/[\uff0d\u2010-\u2015]/g, "-").replace(/[\u3000\u00a0]/g, " ").replace(/[\u2018\u2019\u02bc\uff07]/g, "'");
+      return env.touch() ? f.replace(/[A-Z]/g, function (c) { return c.toLowerCase(); }) : f;
+    }
+    function write(v) {
+      const raw = input.value;
+      composing = false;
+      if (raw !== v) {
+        if (env.touch()) {
+          gone = plain(raw);
+          goneAt = env.now();
+        }
+        input.value = v;
+      }
+      held = "";
+      base = 0;
+      last = plain(v);
+    }
+    // The text is now v ("" after a word).
+    function set(v) {
+      const raw = input.value;
+      text = v;
+      if (composing && (v || raw.length < RAW_MAX)) {
+        held = v;
+        base = raw.length;
+        last = plain(raw);
+        return;
+      }
+      write(v);
+    }
+    // Reads the box after a change (e: its input event, null when the keyboard is done with its word).
+    // True when the text changed.
+    function read(e) {
+      const type = (e && e.inputType) || "";
+      composing = !!(e && e.isComposing);
+      const f = plain(input.value);
+      const old = text;
+      guess = null;
+      if (f === last) return false;
+      if (gone) {
+        if (f.length > gone.length && f.indexOf(gone) === 0) {
+          // The word before is back, with the new letter behind it: only that letter counts.
+          base = gone.length;
+          held = old;
+          last = gone;
+        } else if (f === gone && (f.length > 1 || env.now() - goneAt < 60)) {
+          base = f.length;
+          held = old;
+          last = f;
+          return false;
+        }
+      }
+      gone = "";
+      let p = 0;
+      while (p < f.length && p < last.length && f.charAt(p) === last.charAt(p)) p += 1;
+      let q = 0;
+      while (q < f.length - p && q < last.length - p && f.charAt(f.length - 1 - q) === last.charAt(last.length - 1 - q)) q += 1;
+      const cut = last.slice(p, last.length - q);
+      const add = f.slice(p, f.length - q);
+      const byKeyboard = env.touch() || composing || !e || /^(insertReplacementText|insertCompositionText|insertFromComposition)$/.test(type);
+      if (cut && add && byKeyboard && !OTHER.test(cut + add)) {
+        // Letters already typed were changed into others: a correction or a suggestion, not a key.
+        held = old;
+        base = f.length;
+      } else if (cut && !add) {
+        // Backspace, also past the letters this text has in the box.
+        const n = Math.min(base, p + cut.length) - Math.min(base, p);
+        base -= n;
+        held = held.slice(0, Math.max(0, held.length - n));
+      } else if (add && !cut && p < base) {
+        base += add.length;
+      }
+      last = f;
+      text = held + f.slice(base);
+      // No word here has a space (a suggestion or a double tap brings one along; two write ". ").
+      if (!OTHER.test(text)) text = (env.touch() ? text.replace(/[.,!?]\s+/g, "") : text).replace(/\s+/g, "");
+      if (env.touch() && old && add.length > 1) guess = old;
+      return text !== old;
+    }
+    return {
+      read: read,
+      // A whole word put behind the typed letters is the keyboard's guess (a tapped suggestion):
+      // when it fits nothing, the letters typed before it stay. fits(text): could it still be a word?
+      unguess: function (fits) {
+        if (guess == null || fits(text)) return false;
+        set(guess);
+        return true;
+      },
+      set: set,
+      text: function () { return text; },
+      // The keyboard is done with its word: the box holds the text again, and nothing else.
+      settle: function () { if (!composing && input.value !== text) write(text); },
+      // Nothing to type any more: empty, whatever the keyboard is doing.
+      reset: function () {
+        text = "";
+        write("");
+      }
+    };
+  }
+
   // --- Room link (the relay in workers/language-hell-rooms, festival rooms) --------------
   const NET = (function () {
     const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -562,6 +682,7 @@
   let camSnap = true;
   let camMoving = true;
   let roomOpen = false;
+  let typer = null;
   let now = 0;
 
   // Am I the one who decides (alone, or the room's host)?
@@ -775,12 +896,26 @@
     if (authority()) onAct(myRef, e, a);
     else NET.send({ t: "act", e: e, a: a });
   }
+  // What the room's host sends is a list of numbers and nothing more is known about it: another
+  // version of the page may have other lists, and a changed page can send anything. Whole numbers
+  // only here; each event then checks what its own numbers may be (whole, and in range).
+  const LIST_MAX = 48;
+  function numbers(a) {
+    return a.slice(0, LIST_MAX).map(function (v) { return typeof v === "number" && isFinite(v) ? Math.max(-1e6, Math.min(1e6, Math.trunc(v))) : 0; });
+  }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v | 0)); }
+  function onField(x, y) { return x >= 0 && y >= 0 && x < FW && y < FH; }
+  // Heroes by number: players 0..7, spirits from BOT_REF; each once.
+  function cleanRefs(list) {
+    return list.filter(function (r, i) { return r >= 0 && r < BOT_REF + BOT_LOOK.length && list.indexOf(r) === i; });
+  }
   function onEv(e, a, local) {
+    if (!local) a = numbers(a);
     if (e === "bot") {
       if (local) return;
       for (let i = 0; i + 3 < a.length; i += 4) {
         const ref = a[i];
-        if (ref < BOT_REF || ref >= BOT_REF + 4) continue;
+        if (ref < BOT_REF || ref >= BOT_REF + 4 || !onField(a[i + 1], a[i + 2])) continue;
         if (!heroes[ref]) heroes[ref] = makeHero(ref, "", a[i + 1], a[i + 2]);
         const h = heroes[ref];
         if (h.x !== a[i + 1] || h.y !== a[i + 2]) {
@@ -809,7 +944,7 @@
       results = null;
       renderResults();
       SCENE.quiet();
-      game = { id: id, seed: a[2], refs: a.slice(3), scores: {}, t: 0, eng: ENGINES[id], st: {}, names: {} };
+      game = { id: id, seed: a[2], refs: cleanRefs(a.slice(3)), scores: {}, t: 0, eng: ENGINES[id], st: {}, names: {} };
       game.refs.forEach(function (r) {
         game.scores[r] = 0;
         // Names as they were at the start (a hero who leaves mid-game still has one in the results).
@@ -843,7 +978,7 @@
       for (let i = 0; i + 1 < a.length; i += 2) {
         // A (-1, ref) pair says who stopped the game early.
         if (a[i] < 0) by = a[i + 1];
-        else list.push({ ref: a[i], n: a[i + 1] });
+        else if (game.refs.indexOf(a[i]) >= 0 && !list.some(function (r) { return r.ref === a[i]; })) list.push({ ref: a[i], n: Math.max(0, a[i + 1]) });
       }
       finish(list, by);
       return;
@@ -882,13 +1017,20 @@
     const coop = !!game.eng.coop;
     // A co-op corner says itself whether it was won.
     const won = game.eng.won ? !!game.eng.won(game) : null;
+    // The most a round can give: more than that is no score, and never a best.
+    const most = game.eng.most || 0;
+    list.forEach(function (r) {
+      r.odd = r.n > most;
+      r.n = Math.min(r.n, most);
+    });
     if (game.eng.stop) game.eng.stop(game);
     game = null;
     list.sort(function (a, b) { return b.n - a.n; });
     const mine = list.filter(function (r) { return r.ref === myRef; })[0];
     const s = store();
     let best = 0;
-    if (s && mine) {
+    if (s && mine) best = s.b[id] | 0;
+    if (s && mine && !mine.odd) {
       best = Math.max(s.b[id] | 0, mine.n);
       if (best !== (s.b[id] | 0)) {
         s.b[id] = best;
@@ -987,7 +1129,7 @@
     const p = NET.room().players.filter(function (x) { return x.id === m.id; })[0];
     if (!p) return;
     const ref = p.slot | 0;
-    if (ref === myRef) return;
+    if (ref === myRef || !onField(m.x, m.y)) return;
     if (!heroes[ref]) heroes[ref] = makeHero(ref, p.name, m.x, m.y);
     const h = heroes[ref];
     h.x = m.x;
@@ -2425,7 +2567,10 @@
     if (!open) return;
     const gap = PERF.last ? ts - PERF.last : 0;
     PERF.last = ts;
+    // Asked for first: an error in one picture must not be the last picture.
+    raf = window.requestAnimationFrame(frame);
     step(ts);
+    if (!open) return;
     // Nothing to see (scrolled away, or a hidden tab): the game runs on, nothing is drawn.
     // Nobody walking and no game: the lanterns and spirits are fine at half the frames.
     skipped = !skipped && gap < 24 && !busyScene();
@@ -2434,7 +2579,6 @@
       draw();
       measure(gap, performance.now() - t0);
     }
-    raf = window.requestAnimationFrame(frame);
   }
   let skipped = false;
   let onScreen = true;
@@ -2533,7 +2677,8 @@
     els.input.placeholder = tx("romaji");
     els.input.setAttribute("aria-label", tx("romaji"));
     if (!typing) {
-      els.input.value = "";
+      typer.reset();
+      els.input.classList.remove("is-miss", "is-ready");
       showTip("");
     }
     else if (open) {
@@ -2802,13 +2947,25 @@
     if (typeof IntersectionObserver !== "undefined") {
       new IntersectionObserver(function (list) { onScreen = list[list.length - 1].isIntersecting; }).observe(els.canvas);
     }
-    els.input.addEventListener("input", function () {
-      if (game && game.eng.type) game.eng.type(game, els.input.value);
+    typer = makeTyper(els.input, {
+      touch: function () { return !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches; },
+      now: function () { return performance.now(); }
     });
+    const onInput = function (e) {
+      if (typer.read(e) && game && game.eng.type) {
+        const g = game;
+        if (!typer.unguess(function (v) { return !g.eng.fits || g.eng.fits(g, v); })) g.eng.type(g, typer.text());
+      }
+      // An input method may still have a word to say right after it ends one: the box waits for that.
+      if (e) typer.settle();
+      else setTimeout(typer.settle, 0);
+    };
+    els.input.addEventListener("input", onInput);
+    els.input.addEventListener("compositionend", function () { onInput(null); });
     els.input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && game && game.eng.enter) {
         e.preventDefault();
-        game.eng.enter(game, els.input.value);
+        game.eng.enter(game);
       }
     });
     els.root.addEventListener("keydown", function (e) {
@@ -2847,7 +3004,7 @@
       act: function (id, e, a) {
         if (!NET.isHost()) return;
         const ref = refOfId(id);
-        if (ref >= 0) onAct(ref, e, a);
+        if (ref >= 0) onAct(ref, e, numbers(a));
       }
     });
     window.addEventListener("rjca:langchange", function () {
@@ -2925,7 +3082,10 @@
     px: function (n) { return n / scale; },
     view: function () { return { x: cam.x * T, y: cam.y * T, w: cam.w * T, h: cam.h * T }; }, drawGlow: drawGlow,
     manualAt: function () { return held ? now : manualAt; },
+    // The typing box (its looks), and the text typed in it: games read and change only the latter.
     input: function () { return els && els.input; }, tip: showTip,
+    typed: function () { return typer ? typer.text() : ""; }, setTyped: function (v) { if (typer) typer.set(v || ""); },
+    clamp: clamp,
     t: function (key, vars) { return host && host.t ? host.t(key, vars) : key; }, renderInput: renderInput, mode: function () { return mode; },
     sfx: function (k) { if (host && host.sfx && !(host.muted && host.muted())) host.sfx(k); },
     TX: TX
@@ -2954,6 +3114,7 @@
     matAt: matAt,
     cleanCode: NET.cleanCode,
     validCode: NET.validCode,
+    makeTyper: makeTyper,
     // Play-tests point the grounds at a local relay (wrangler dev).
     configureRooms: NET.configure,
     net: NET
