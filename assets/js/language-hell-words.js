@@ -2,9 +2,10 @@
 // A picture asks, the player types the English word, and its letters light up one by one. A new word
 // shows its letters first (type along); after that the letters are blank. Small themed lessons, spaced
 // review, and "I know these" to skip a lesson word by word. Pictures: language-hell-word-pics.js,
-// looked up by their English name and loaded when the school first opens. Three tabs: Words (the lessons),
-// Listen (hear a known word: pick its picture, type it) and Sounds (language-hell-sounds.js: which of two
-// words that differ in one hard sound was said; best score of ten in sch.snd[sound]).
+// looked up by their English name and loaded when the school first opens. Four tabs: Words (the lessons),
+// Listen (hear a known word: pick its picture, type it), Sounds (language-hell-sounds.js: which of two
+// words that differ in one hard sound was said; best score of ten in sch.snd[sound]) and Sentences
+// (language-hell-sentences.js: put word tiles in order; best score of six in sch.snt[pattern]).
 // Progress lives in hero.kana.en.sch = { l: lesson, p: { word: { b: box, d: due ms, k: learned, s: seen } } }.
 // The data and logic run without a page (tools/language-hell-words-check.mjs); init() wires the overlay.
 (function () {
@@ -82,6 +83,9 @@
   let listen = null;   // a listening round: { list: [words], n: asked, right: n, sound: a round of the Sounds tab }
   let snd = -1;        // the Sounds tab: which sound; -1 in the other tabs
   const PASS = 9;      // a sound is learned with this many of ten
+  let snt = -1;        // the Sentences tab: which pattern; -1 in the other tabs
+  let round = null;    // its round: { list: [sentences], n: asked, right: n }
+  let cur = null;      // its sentence: { s, tiles, at: [tile of each place or -1], lock: [place is right], buf: typed letters, ... }
   let asked = 0;
   let fresh = 0;       // words learned since the school was opened
   let last = "";
@@ -263,6 +267,7 @@
     return n;
   }
   function sounds() { return window.LANGUAGE_HELL_SOUNDS || null; }
+  function sentences() { return window.LANGUAGE_HELL_SENTENCES || null; }
   function pics() { return window.LANGUAGE_HELL_WORD_PICS || null; }
   function loadPics() {
     const late = window.LANGUAGE_HELL_LATE; // language-hell-late.js
@@ -294,7 +299,7 @@
     root.hidden = true;
     root.innerHTML =
       '<div class="hell-card hell-sheet hell-words" role="dialog" aria-modal="true" aria-labelledby="words-title">' +
-        '<div class="hell-words-head"><h2 id="words-title"></h2><div class="hell-words-tabs" role="group"><button type="button" class="hell-words-tab-words"></button><button type="button" class="hell-words-listen" hidden></button><button type="button" class="hell-words-tab-sounds" hidden></button></div><p class="hell-words-count"></p>' +
+        '<div class="hell-words-head"><h2 id="words-title"></h2><div class="hell-words-tabs" role="group"><button type="button" class="hell-words-tab-words"></button><button type="button" class="hell-words-listen" hidden></button><button type="button" class="hell-words-tab-sounds" hidden></button><button type="button" class="hell-words-tab-sents" hidden></button></div><p class="hell-words-count"></p>' +
           '<button type="button" class="hell-words-x"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>' +
         '<div class="hell-words-row"><div class="hell-words-lessons" role="group"></div>' +
           '<button type="button" class="hell-words-go is-back" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
@@ -304,6 +309,8 @@
           '<div class="hell-words-picbox"><div class="hell-words-pic"></div><button type="button" class="hell-words-hear" hidden>' + SPEAKER + '</button></div>' +
           '<div class="hell-words-picks" role="group" hidden></div>' +
           '<div class="hell-words-sounds" hidden><p class="hell-words-tip"></p><div class="hell-words-pairs"></div></div>' +
+          '<div class="hell-words-build" tabindex="-1" role="group" hidden><div class="hell-words-line"></div>' +
+            '<div class="hell-words-under"><div class="hell-words-pool"></div><p class="hell-words-told"></p></div></div>' +
           '<p class="hell-words-mean"></p>' +
           '<div class="hell-words-answer"><div class="hell-words-letters" aria-hidden="true"></div>' +
             '<input class="hell-words-in" type="text" lang="en" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next"></div>' +
@@ -320,7 +327,7 @@
   function init(h) {
     host = h;
     els.root = document.getElementById("overlay-words");
-    ["count", "row", "lessons", "main", "pic", "mean", "letters", "in", "say", "set", "show", "test", "next", "x", "acts", "listen", "big", "hear", "picks", "tab-words", "tab-sounds", "sounds", "tip", "pairs"].forEach(function (k) { els[k] = find(k); });
+    ["count", "row", "lessons", "main", "pic", "mean", "letters", "in", "say", "set", "show", "test", "next", "x", "acts", "listen", "big", "hear", "picks", "tab-words", "tab-sounds", "sounds", "tip", "pairs", "tab-sents", "build", "line", "pool", "told"].forEach(function (k) { els[k] = find(k); });
     els.title = document.getElementById("words-title");
     els.in.addEventListener("input", onInput);
     els.in.addEventListener("compositionstart", function () { composing = true; });
@@ -334,7 +341,7 @@
       focus();
     });
     els["tab-words"].addEventListener("click", function () {
-      if (listen || snd >= 0) stopListen();
+      if (listen || snd >= 0 || snt >= 0) stopListen();
       focus();
     });
     els["tab-sounds"].addEventListener("click", function () {
@@ -343,6 +350,14 @@
       let i = 0;
       while (i < G.length - 1 && best(G[i].id) >= PASS) i += 1;
       showSounds(snd >= 0 ? snd : i);
+      focus();
+    });
+    els["tab-sents"].addEventListener("click", function () {
+      if (snt >= 0 && !round) return;
+      const P = sentences().PATTERNS;
+      let i = 0;
+      while (i < P.length - 1 && bestSent(P[i].id) >= sentences().PASS) i += 1;
+      showSents(snt >= 0 ? snt : i);
       focus();
     });
     [els.big, els.hear].forEach(function (b) {
@@ -356,7 +371,7 @@
         focus();
       });
     });
-    els.show.addEventListener("click", function () { reveal(); focus(); });
+    els.show.addEventListener("click", function () { if (cur) showNext(); else reveal(); focus(); });
     els.test.addEventListener("click", function () { startTest(); focus(); });
     els.next.addEventListener("click", function () { goOn(); focus(); });
     // Wherever the focus is while the school is open: Escape leaves, a letter goes to the word.
@@ -367,6 +382,8 @@
         // The game's own Escape (its pause screen) must not see it after we close.
         e.stopPropagation();
         close();
+      } else if (snt >= 0) {
+        if (cur) sentKey(e);
       } else if (q && listen && e.key === " " && !/^(BUTTON)$/.test(e.target.tagName) && q.w.indexOf(" ") < 0) {
         e.preventDefault();
         hear();
@@ -394,6 +411,7 @@
     els.root.style.setProperty("--words-h", Math.round(h) + "px");
     els.root.style.setProperty("--words-top", Math.round(v ? v.offsetTop : 0) + "px");
     document.documentElement.classList.toggle("hell-words-page", phone);
+    if (cur) renderBuild();
     rowEnds();
   }
 
@@ -407,7 +425,7 @@
   function isOpen() { return !!(els && els.root && !els.root.hidden); }
   // The field, or on the "done" card (no field there) its button, so Enter goes on.
   function focus() {
-    try { (!q ? els.next : q.opts ? els.big : els.in).focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+    try { (cur && !cur.right ? els.build : !q ? els.next : q.opts ? els.big : els.in).focus({ preventScroll: true }); } catch (err) { /* ignore */ }
   }
 
   // known: from the guide's "I know easy words": straight to "I know these" for the first lesson.
@@ -421,6 +439,7 @@
     test = null;
     listen = null;
     snd = -1;
+    leaveSents();
     const f = firstOpen();
     lesson = d && d.l >= 0 && d.l < LESSONS.length && !lessonDone(d.l) ? d.l : Math.max(0, f);
     // Words waiting for review come first; with every lesson done there is only review.
@@ -440,6 +459,7 @@
     hush();
     q = null;
     listen = null;
+    leaveSents();
     els.root.hidden = true;
     document.documentElement.classList.remove("hell-words-page");
     if (host && host.onClose) host.onClose(fresh ? t("wsRecap", { n: fresh }) : "");
@@ -508,6 +528,7 @@
     listen = null;
     test = null;
     review = false;
+    leaveSents();
     snd = i;
     render();
   }
@@ -525,10 +546,318 @@
     if (host.save) host.save();
   }
 
+  // --- The Sentences tab: a pattern's tip and examples, then a round of its six sentences ----------
+  function bestSent(id) {
+    const h = host && host.hero ? host.hero() : null;
+    const s = h && h.kana && h.kana.en && h.kana.en.sch && h.kana.en.sch.snt;
+    return s && s[id] > 0 ? Math.min(6, s[id] | 0) : 0;
+  }
+  function leaveSents() {
+    if (cur) clearTimeout(cur.timer);
+    snt = -1;
+    round = null;
+    cur = null;
+  }
+  function showSents(i) {
+    clearTimeout(timer);
+    hush();
+    leaveSents();
+    q = null;
+    listen = null;
+    test = null;
+    review = false;
+    snd = -1;
+    snt = i;
+    render();
+  }
+  function startSents() {
+    round = { list: sentences().round(sentences().PATTERNS[snt]), n: -1, right: 0 };
+    nextSent();
+  }
+  function nextSent() {
+    round.n += 1;
+    const s = round.list[round.n];
+    if (s) {
+      cur = { s: s, tiles: sentences().deal(s), at: s.tiles.map(function () { return -1; }), lock: [], wrong: [], miss: 0, buf: "", hint: -1, timer: 0, doneAt: 0 };
+    } else {
+      cur = null;
+      endSents();
+    }
+    render();
+    focus();
+  }
+  function endSents() {
+    const d = store();
+    const id = sentences().PATTERNS[snt].id;
+    if (!d || bestSent(id) >= round.right) return;
+    if (!d.snt || typeof d.snt !== "object") d.snt = {};
+    d.snt[id] = round.right;
+    if (host.save) host.save();
+  }
+  function freeTiles() { return cur.tiles.map(function (w, i) { return i; }).filter(function (i) { return cur.at.indexOf(i) < 0; }); }
+  // The tiles that were wrong go back to the table; the right ones stay.
+  function clearWrong() {
+    if (!cur || !cur.wrong.length) return;
+    clearTimeout(cur.timer);
+    cur.wrong.forEach(function (i) { cur.at[i] = -1; });
+    cur.wrong = [];
+    if (cur.miss > 1) findNext();
+  }
+  // The tile that belongs in the first empty place gets a frame.
+  function findNext() {
+    const line = cur.at.map(function (i) { return cur.tiles[i]; });
+    const order = sentences().judge(cur.s, line).order;
+    const gap = cur.at.indexOf(-1);
+    cur.hint = freeTiles().filter(function (i) { return cur.tiles[i] === order[gap]; })[0];
+    if (cur.hint === undefined) cur.hint = -1;
+    say(cur.hint < 0 ? "" : "wsBuildNext");
+  }
+  function showNext() {
+    if (!cur || cur.right) return;
+    clearWrong();
+    cur.missed = true;
+    // Whatever stands in a wrong place goes back first, so the place shown can be filled.
+    const hits = sentences().judge(cur.s, cur.at.map(function (i) { return cur.tiles[i]; })).hits;
+    cur.at = cur.at.map(function (i, k) { return hits[k] ? i : -1; });
+    cur.lock = hits;
+    cur.buf = "";
+    findNext();
+    renderBuild();
+  }
+  function put(i) {
+    if (!cur || cur.right || cur.at.indexOf(i) >= 0) return;
+    clearWrong();
+    const gap = cur.at.indexOf(-1);
+    if (gap < 0) return;
+    cur.at[gap] = i;
+    cur.buf = "";
+    cur.hint = -1;
+    say("");
+    if (host.sfx) host.sfx("type");
+    const w = cur.tiles[i];
+    if ((WORD[w] || sounds() && sounds().WORD[w]) && host.playUrl && !(host.muted && host.muted())) host.playUrl(clipUrl(w));
+    // The last place filled: it is looked at by itself.
+    if (cur.at.indexOf(-1) < 0) checkSent();
+    renderBuild();
+  }
+  function takeBack(k) {
+    if (!cur || cur.right) return;
+    if (cur.wrong.length) clearWrong();
+    else if (k >= 0 && !cur.lock[k]) {
+      cur.at[k] = -1;
+      cur.hint = -1;
+      say("");
+    }
+    renderBuild();
+  }
+  function checkSent() {
+    const mine = cur;
+    const got = sentences().judge(cur.s, cur.at.map(function (i) { return cur.tiles[i]; }));
+    if (got.ok) {
+      cur.right = true;
+      cur.doneAt = now();
+      if (!cur.missed) {
+        round.right += 1;
+        if (window.LANGUAGE_HELL_KANA && window.LANGUAGE_HELL_KANA.goalTick) window.LANGUAGE_HELL_KANA.goalTick(); // the daily goal
+      }
+      if (host.save) host.save();
+      render();
+      focus();
+      return;
+    }
+    if (host.sfx) host.sfx("miss");
+    cur.missed = true;
+    cur.miss += 1;
+    cur.lock = got.hits;
+    cur.wrong = got.hits.map(function (ok, k) { return ok ? -1 : k; }).filter(function (k) { return k >= 0; });
+    say("wsBuildFix");
+    cur.timer = setTimeout(function () {
+      if (cur !== mine || !isOpen()) return;
+      clearWrong();
+      renderBuild();
+    }, 2200);
+  }
+  // Typing works anywhere on the page, with no field: a phone's keyboard never comes up.
+  function sentKey(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = /^[a-z']$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code || "") ? e.code.slice(3).toLowerCase() : e.key;
+    const end = k === "Enter" || k === " ";
+    if (cur.right) {
+      if (!end) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // Not the Enter or space that ended the last word.
+      if (k === "Enter" && !e.repeat && now() - cur.doneAt > 600) nextSent();
+      return;
+    }
+    const btn = e.target && e.target.tagName === "BUTTON";
+    if (k === "Backspace") {
+      e.preventDefault();
+      if (cur.wrong.length) takeBack(-1);
+      else if (cur.buf) { cur.buf = cur.buf.slice(0, -1); renderBuild(); }
+      else {
+        let last = cur.at.length - 1;
+        while (last >= 0 && (cur.at[last] < 0 || cur.lock[last])) last -= 1;
+        takeBack(last);
+      }
+      return;
+    }
+    if (!end && !/^[a-z]$/.test(k)) return;
+    if (end && !cur.buf) {
+      if (btn && !cur.typed) return; // a button's own key
+      cur.typed = false;
+      e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    clearWrong();
+    const free = freeTiles();
+    const r = sentences().type(free.map(function (i) { return cur.tiles[i]; }), cur.buf, end ? "" : k);
+    cur.typed = false;
+    if (r.put) {
+      // Of two same tiles the framed one goes first.
+      const same = free.filter(function (i) { return cur.tiles[i] === r.put; });
+      put(same.indexOf(cur.hint) >= 0 ? cur.hint : same[0]);
+      if (!cur || cur.right || cur.wrong.length) return;
+      cur.typed = !end;
+    }
+    if (r.no && host.sfx) host.sfx("miss");
+    cur.buf = r.buf;
+    renderBuild();
+  }
+  function sentMeaning(s) { return lang() === "jp" ? s.jp : lang() === "kr" ? s.kr : ""; }
+
+  function renderSents() {
+    const S = sentences();
+    const P = S.PATTERNS[snt];
+    els.pic.parentNode.hidden = !round;
+    els.show.hidden = !cur || cur.right;
+    els.next.hidden = !!cur && !cur.right;
+    els.show.textContent = t("wsBuildShow");
+    els.mean.textContent = "";
+    if (!round) {
+      renderTip(P.tip[lang()] || P.tip.en);
+      els.next.textContent = t("wsStart");
+      const key = "s" + P.id + lang();
+      if (els.pairs.getAttribute("data-of") === key) return;
+      els.pairs.setAttribute("data-of", key);
+      els.pairs.textContent = "";
+      P.list.slice(0, 3).forEach(function (s) {
+        const card = el("div", "hell-words-example");
+        card.innerHTML = "<i>" + S.scene(s, drawing) + '</i><span><b lang="en"></b><small></small></span>';
+        card.querySelector("b").textContent = s.en;
+        card.querySelector("small").textContent = sentMeaning(s);
+        els.pairs.appendChild(card);
+      });
+      return;
+    }
+    els.next.textContent = t("wsNext");
+    if (!cur) {
+      els.pic.innerHTML = STAR;
+      els.mean.textContent = t("wsListened", { n: round.right, m: round.list.length });
+      return;
+    }
+    els.pic.innerHTML = S.scene(cur.s, drawing, sentMeaning(cur.s));
+    renderBuild();
+    if (round.n === 0 && !cur.right && !cur.missed && freeTiles().length === cur.tiles.length) say("wsBuild");
+  }
+  function renderLine(at) {
+    els.line.textContent = "";
+    at.forEach(function (i, k) {
+      const w = i < 0 ? "" : cur.tiles[i];
+      const x = el(w ? "button" : "span", "hell-words-tile" + (w ? "" : " is-empty"), k === 0 && w ? w.charAt(0).toUpperCase() + w.slice(1) : w);
+      if (w) {
+        x.type = "button";
+        x.lang = "en";
+        x.classList.toggle("is-lit", !!cur.right || !!cur.lock[k]);
+        x.classList.toggle("is-wrong", cur.wrong.indexOf(k) >= 0);
+        x.disabled = !!cur.right || !!cur.lock[k];
+        x.addEventListener("click", function () { takeBack(k); });
+      } else if (k === at.indexOf(-1)) x.classList.add("is-next");
+      if (k < at.length - 1) els.line.appendChild(x);
+      else {
+        // The full stop or question mark stays with the last word.
+        const last = el("span", "hell-words-last");
+        last.appendChild(x);
+        last.appendChild(el("b", "", cur.s.end));
+        els.line.appendChild(last);
+      }
+    });
+  }
+  // The line of places and the tiles under it. A tile on the line leaves its room on the table empty.
+  function renderBuild() {
+    if (!cur) return;
+    els.build.setAttribute("aria-label", t("wsBuildLine"));
+    els.build.classList.toggle("is-right", !!cur.right);
+    els.pic.classList.toggle("is-right", !!cur.right);
+    // As high as the finished sentence from the start: a second row must not push the tiles away from a finger.
+    if (cur.wide !== els.line.clientWidth) {
+      cur.wide = els.line.clientWidth;
+      els.line.style.minHeight = "";
+      renderLine(cur.s.tiles.map(function (w) { return cur.tiles.indexOf(w); }));
+      els.line.style.minHeight = els.line.offsetHeight + "px";
+    }
+    renderLine(cur.at);
+    els.pool.textContent = "";
+    cur.tiles.forEach(function (w, i) {
+      const x = el("button", "hell-words-tile", cur.buf && sentences().plain(w).indexOf(cur.buf) === 0 ? null : w);
+      const used = cur.at.indexOf(i) >= 0;
+      x.type = "button";
+      x.lang = "en";
+      x.disabled = used || !!cur.right;
+      x.classList.toggle("is-used", used);
+      x.classList.toggle("is-hint", i === cur.hint);
+      if (!x.textContent) {
+        // The letters typed so far light up.
+        let n = 0;
+        let cut = 0;
+        while (n < cur.buf.length) { if (/[a-z]/i.test(w.charAt(cut))) n += 1; cut += 1; }
+        x.appendChild(el("u", "", w.slice(0, cut)));
+        x.appendChild(document.createTextNode(w.slice(cut)));
+      }
+      x.addEventListener("click", function () { put(i); });
+      els.pool.appendChild(x);
+    });
+    els.told.textContent = cur.right ? sentMeaning(cur.s) : "";
+  }
+  // The row of patterns, in place of the lessons.
+  function renderSentRow() {
+    const box = els.lessons;
+    const S = sentences();
+    if (box.getAttribute("data-kind") !== "sents") {
+      box.setAttribute("data-kind", "sents");
+      box.removeAttribute("data-on");
+      box.textContent = "";
+      S.PATTERNS.forEach(function (p, i) {
+        const x = el("button", "hell-words-lesson is-sent");
+        x.type = "button";
+        x.appendChild(el("span", "hell-words-ico")).innerHTML = S.scene(p.list[0], drawing);
+        x.appendChild(el("span", "hell-words-name", p.name)).lang = "en";
+        x.addEventListener("click", function () { showSents(i); focus(); });
+        box.appendChild(x);
+      });
+    }
+    S.PATTERNS.forEach(function (p, i) {
+      const x = box.children[i];
+      x.classList.toggle("is-on", i === snt);
+      x.classList.toggle("is-done", bestSent(p.id) >= S.PASS);
+      x.style.setProperty("--done", Math.round(bestSent(p.id) * 100 / 6) + "%");
+      x.setAttribute("aria-pressed", i === snt ? "true" : "false");
+      if (i === snt && !cur && box.getAttribute("data-on") !== String(i)) {
+        box.setAttribute("data-on", i);
+        box.scrollLeft = Math.max(0, x.offsetLeft - box.clientWidth / 2 + x.offsetWidth / 2);
+      }
+    });
+    rowEnds();
+  }
+
   function known() { return ALL.filter(learned); }
   function startListen() {
     if (!audible()) return;
     snd = -1;
+    leaveSents();
     review = false;
     test = null;
     listen = { list: listenList(known()), n: 0, right: 0 };
@@ -538,6 +867,7 @@
     hush();
     listen = null;
     snd = -1;
+    leaveSents();
     const f = firstOpen();
     lesson = lessonDone(lesson) && f >= 0 ? f : lesson;
     last = "";
@@ -570,6 +900,7 @@
   function pickLesson(i) {
     listen = null;
     snd = -1;
+    leaveSents();
     lesson = i;
     review = false;
     test = null;
@@ -584,6 +915,12 @@
   // From the "done" card: the next unfinished lesson, or back round for practice.
   function goOn() {
     if (q) return;
+    if (snt >= 0) {
+      if (!round) startSents();
+      else if (cur) nextSent();
+      else showSents(round.right >= sentences().PASS ? (snt + 1) % sentences().PATTERNS.length : snt);
+      return;
+    }
     if (snd >= 0) {
       if (!listen) startSounds();
       else showSounds(listen.right >= PASS ? (snd + 1) % sounds().GROUPS.length : snd);
@@ -726,6 +1063,7 @@
     renderLessons();
     els.root.classList.toggle("is-end", !q);
     els.root.classList.toggle("is-sounds", snd >= 0 && !listen);
+    els.root.classList.toggle("is-sents", snt >= 0);
     els.pic.classList.toggle("is-right", !!(q && q.right));
     els.in.disabled = false;
     renderListen();
@@ -735,7 +1073,8 @@
     els.test.hidden = !knows;
     els.test.textContent = t("wsTest");
     els.next.hidden = !!q;
-    if (q) {
+    if (snt >= 0) renderSents();
+    else if (q) {
       const hide = q.mode === "heard" && !q.right && !q.shown;
       els.pic.innerHTML = hide ? "" : drawing(q.w);
       els.mean.textContent = hide || (q.opts && !q.right) ? "" : meaning(q.w);
@@ -772,8 +1111,12 @@
     els["tab-words"].textContent = t("wsTabWords");
     els["tab-sounds"].textContent = t("wsTabSounds");
     els["tab-sounds"].hidden = !sounds();
+    els["tab-sents"].textContent = t("wsTabSentences");
+    els["tab-sents"].hidden = !sentences();
+    els["tab-sents"].setAttribute("aria-pressed", snt >= 0 ? "true" : "false");
+    els.build.hidden = !cur;
     els.listen.setAttribute("aria-pressed", listen && !listen.sound ? "true" : "false");
-    els["tab-words"].setAttribute("aria-pressed", !listen && snd < 0 ? "true" : "false");
+    els["tab-words"].setAttribute("aria-pressed", !listen && snd < 0 && snt < 0 ? "true" : "false");
     els["tab-sounds"].setAttribute("aria-pressed", snd >= 0 ? "true" : "false");
     els.big.hidden = !(q && listen);
     els.big.setAttribute("aria-label", t("wsHear"));
@@ -806,15 +1149,18 @@
     });
   }
 
+  // One piece per sentence: a line breaks between them first.
+  function renderTip(text) {
+    els.tip.textContent = "";
+    text.match(/[^.。]+[.。]?/g).forEach(function (x) { els.tip.appendChild(el("span", "", x.trim())); els.tip.appendChild(document.createTextNode(" ")); });
+  }
   // A sound's page: how to make the two sounds, and its pairs, each word a button that says it.
   function renderSounds() {
     const on = snd >= 0 && !listen;
-    els.sounds.hidden = !on;
+    els.sounds.hidden = !on && !(snt >= 0 && !round);
     if (!on) return;
     const G = sounds().GROUPS[snd];
-    // One piece per sentence: a line breaks between them first.
-    els.tip.textContent = "";
-    (G.tip[lang()] || G.tip.en).match(/[^.。]+[.。]?/g).forEach(function (x) { els.tip.appendChild(el("span", "", x.trim())); els.tip.appendChild(document.createTextNode(" ")); });
+    renderTip(G.tip[lang()] || G.tip.en);
     const key = G.id + lang() + !!pics();
     if (els.pairs.getAttribute("data-of") === key) return;
     els.pairs.setAttribute("data-of", key);
@@ -858,10 +1204,12 @@
 
   function renderLessons() {
     const box = els.lessons;
-    els.row.hidden = !!listen && !listen.sound;
+    els.row.hidden = !!cur || !!listen && !listen.sound;
+    if (snt >= 0) { renderSentRow(); return; }
     if (snd >= 0) { renderSoundRow(); return; }
     if (box.getAttribute("data-kind") !== "lessons") {
       box.setAttribute("data-kind", "lessons");
+      box.removeAttribute("data-on");
       box.textContent = "";
       LESSONS.forEach(function (l, i) {
         const b = el("button", "hell-words-lesson");
@@ -892,7 +1240,12 @@
   // The lesson's six pictures: lit when learned.
   function renderSet() {
     els.set.textContent = "";
-    els.set.classList.toggle("is-dots", !!listen);
+    els.set.classList.toggle("is-dots", !!listen || !!round);
+    if (round && cur) {
+      const done = round.n + (cur.right ? 1 : 0);
+      round.list.forEach(function (s, i) { els.set.appendChild(el("i", i < done ? "is-known" : i === done ? "is-cur" : "")); });
+      return;
+    }
     if (listen && q) {
       listen.list.forEach(function (w, i) { els.set.appendChild(el("i", i < listen.n ? "is-known" : i === listen.n ? "is-cur" : "")); });
       return;

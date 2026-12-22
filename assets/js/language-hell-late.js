@@ -11,8 +11,8 @@
   const PARTS = {
     games: { files: ["stage", "kana-games", "kana-mp"], makes: ["STAGE", "KANA_GAMES", "KANA_MP"] },
     festival: { needs: "games", files: ["festival", "festival-games"], makes: ["FESTIVAL"] },
-    // The word school's drawings and its Sounds: no stand-in, the school does without until they are in.
-    words: { files: ["word-pics", "sounds"], makes: ["WORD_PICS", "SOUNDS"], plain: true }
+    // The word school's drawings, its Sounds and its Sentences: no stand-in, the school does without until they are in.
+    words: { files: ["word-pics", "sounds", "sentences"], makes: ["WORD_PICS", "SOUNDS", "SENTENCES"], plain: true }
   };
   const SLOW_MS = 12000; // after this long the notice offers another try
   const TEXT = {
