@@ -337,6 +337,39 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
   }
+  // Scenes run 1..n without a gap, and each floor has enough lines of every scene to open the
+  // next one there (SCENE_CLEAR lines beaten).
+  const gameSrc = fs.readFileSync(path.join(JS, "language-hell.js"), "utf8");
+  const clearN = Number((gameSrc.match(/const SCENE_CLEAR = (\d+);/) || [])[1]);
+  check(clearN > 0, "language-hell.js: SCENE_CLEAR not found");
+  const sceneLines = {};
+  for (const pack of Object.values(DATA_JA.talks)) {
+    for (const [fl, list] of Object.entries(pack)) {
+      for (const e of list || []) ((sceneLines[e.scene || 1] = sceneLines[e.scene || 1] || {})[fl] = sceneLines[e.scene || 1][fl] || new Set()).add(e.ja);
+    }
+  }
+  const lastScene = Math.max(...Object.keys(sceneLines).map(Number));
+  check(lastScene >= 17, `DATA_JA: the last scene is ${lastScene}, want the 17 scenes of lessons 1-8`);
+  for (let sc = 1; sc <= lastScene; sc += 1) {
+    for (const fl of TRIAL_FLOORS) {
+      const n = ((sceneLines[sc] || {})[fl] || new Set()).size;
+      check(n >= clearN, `DATA_JA scene ${sc}: ${n} lines on floor ${fl}, fewer than the ${clearN} that open the next scene`);
+    }
+  }
+  // Every scene has a name in the three languages, and the Course setting's last lesson opens the
+  // last scene. The scenes of lessons 6-8 landed before both (another branch): a note until then.
+  const uiText = window.LANGUAGE_HELL_I18N.ui;
+  const lessonScene = JSON.parse((gameSrc.match(/const LESSON_SCENE = (\[[^\]]*\]);/) || [])[1] || "[]");
+  const unnamed = [];
+  for (let sc = 1; sc <= lastScene; sc += 1) {
+    const missing = ["en", "jp", "kr"].filter((l) => !(uiText[l] || {})["scene" + sc]);
+    if (missing.length === 3 && sc > 11) unnamed.push(sc);
+    else check(!missing.length, `i18n: scene${sc} has no name in ${missing.join(", ")}`);
+  }
+  if (unnamed.length) console.log(`note scenes: no i18n name yet for scene ${unnamed.join(", ")} (the "New talk opened" toast would show the key)`);
+  const courseTop = lessonScene[lessonScene.length - 1];
+  if (lessonScene.length <= 6 && lastScene > courseTop) console.log(`note scenes: Course goes up to lesson ${lessonScene.length - 1} (scene ${courseTop}); LESSON_SCENE does not reach scene ${lastScene} yet`);
+  else check(courseTop === lastScene, `language-hell.js: LESSON_SCENE ends at scene ${courseTop}, the last scene is ${lastScene}`);
   if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
 }
@@ -1238,12 +1271,12 @@ if (DATA_JA && DATA_JA.talks) {
   };
   const jaWarnings = [];
   // Polite form: every sentence ends in a polite ending or is a set phrase beginners learn whole.
-  const POLITE_END = /(です|ます|ました|ません|でした|ましょう|ください|ですか|ますか|ましたか|ませんか|でしたか|ですね|ますね|ですよ|どうぞ)$/;
+  const POLITE_END = /(です|ます|ました|ません|でした|ましょう|ください|ですか|ますか|ましたか|ませんか|でしたか|ですね|ますね|ですよ|ですが|どうぞ)$/;
   const SET_PHRASES = new Set(["こんにちは", "こんばんは", "どうも", "さようなら", "すみません", "はじめまして",
     "ごめんなさい", "おやすみなさい", "どういたしまして", "いらっしゃいませ", "ようこそ", "ごきげんよう", "のちほど",
     "おげんきで", "また あした", "また らいしゅう", "また かいしゃで", "バイバイ", "おや", "ありがとう", "はい", "ええ",
     "よい いちにちを", "よい たびを", "つぎの かた", "どうぞ", "おだいじに", "ようこそ", "たびびとさん", "せんせい",
-    "みなさん", "さあ", "しょうしょう おまちください", "いいえ", "ごめんください", "こちらこそ", "どうぞ よろしく", "しつれいですが", "じゃ"]);
+    "みなさん", "さあ", "しょうしょう おまちください", "いいえ", "ごめんください", "こちらこそ", "どうぞ よろしく", "しつれいですが", "じゃ", "いらっしゃい", "あ"]);
   const polite = (e, where) => {
     if (!e || typeof e.ja !== "string") return;
     const parts = ROMAJI.readingText(e.ja).split(/[、。！？]/).map((x) => x.trim()).filter(Boolean);
