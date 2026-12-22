@@ -4,6 +4,7 @@
 // Run: node tools/language-hell-words-check.mjs   (language-hell-check.mjs runs it too)
 import fs from "node:fs";
 import vm from "node:vm";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 export function runWordChecks() {
@@ -121,6 +122,33 @@ export function runWordChecks() {
   ok(dist[t.down.y][t.down.x] >= 0, "town: the cathedral cannot be reached");
   ok(["schoolSign", "hallSign"].every((s) => t.buildings.filter((b) => b.label === s).length === 1), "town: one school and one hall");
   ok(t.trees.every(([x, y]) => t.kind[y][x] !== GEN.KIND.floor), "town: a tree on a road");
+  // Walked as the game walks it: trees, posts, the sign and the people stand in the way.
+  const stands = new Set([...t.trees, ...t.flagPosts, [t.sign.x, t.sign.y], ...t.npcs.map((n) => [n.x, n.y])].map(([x, y]) => x + "," + y));
+  const walk = GEN.bfs(t.kind, t.start.x, t.start.y, (x, y) => stands.has(x + "," + y) || t.kind[y][x] === GEN.KIND.door);
+  const beside = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => (walk[y + b] || [])[x + a] >= 0);
+  for (const n of t.npcs) ok(beside(n.x, n.y), `town: ${n.id} cannot be walked to past what stands about`);
+  ok(beside(t.sign.x, t.sign.y), "town: the sign cannot be reached");
+  ok(t.npcs.some((n) => n.id === t.sign.to), "town: the sign points to nobody");
+  ok([...t.flagPosts, [t.sign.x, t.sign.y]].every(([x, y]) => t.kind[y][x] === GEN.KIND.grass), "town: a post or the sign on a road");
+  // The hall keeps well away from the brook (its line is read from the map's code).
+  const line = read("language-hell-gen.js").match(/const BROOK = (\[[\s\S]*?\]);/);
+  ok(!!line, "town: no BROOK in language-hell-gen.js");
+  if (line) {
+    const brook = JSON.parse(line[1]);
+    const hall = t.buildings.find((b) => b.label === "hallSign");
+    let near = Infinity;
+    for (let i = 0; i + 1 < brook.length; i += 1) for (let j = 0; j <= 20; j += 1) {
+      const x = brook[i][0] + (brook[i + 1][0] - brook[i][0]) * j / 20;
+      const y = brook[i][1] + (brook[i + 1][1] - brook[i][1]) * j / 20;
+      near = Math.min(near, Math.hypot(Math.max(hall.x - x, 0, x - hall.x - hall.w), Math.max(hall.y - y, 0, y - hall.y - hall.h)));
+    }
+    ok(near >= 6, `town: the games hall is ${near.toFixed(1)} tiles from the brook (want 6)`);
+  }
+  // The Japanese town's map. If it is changed on purpose, put the new sum here.
+  const j = GEN.createTown({ school: true, fest: true });
+  ok(!j.flagPosts && !j.sign.to && !j.npcs.some((n) => n.id === "jester"), "japanese town: something of the games hall is in it");
+  const sum = createHash("sha1").update(JSON.stringify([j.kind, j.start, j.npcs, j.buildings, j.trees, j.lanterns, j.torii, j.sign])).digest("hex").slice(0, 12);
+  ok(sum === "b9d95be145a1", `japanese town: its map changed (${sum})`);
   return { bad, checks };
 }
 

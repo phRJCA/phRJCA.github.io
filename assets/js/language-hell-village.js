@@ -2060,6 +2060,95 @@
       k.put(paper(), 0, 0);
       ctx.restore();
     }
+    // The road to the English town's games hall: posts with a juggler's ball on top, and flags like
+    // the square's from a post to the next one.
+    const BALLS = ["#e8b84a", "#5a9fc8", "#cf5a56", "#6fbf94"];
+    function flagPost(n) {
+      const p = level.flagPosts[n];
+      const x = X(p[0] + 0.5, p[1] + 0.5);
+      const y = Y(p[0] + 0.5, p[1] + 0.5);
+      const to = p[2] ? level.flagPosts[n + 1] : null;
+      const x2 = to ? X(to[0] + 0.5, to[1] + 0.5) : x;
+      const y2 = to ? Y(to[0] + 0.5, to[1] + 0.5) : y;
+      if (x2 < v.x0 - 20 || x > v.x1 + 20 || y2 < v.y0 - 10 || y > v.y1 + 60) return;
+      k.put(k.sprite("flagpost" + n, 28, 62, 14, 54, function (g) {
+        g.fillStyle = "rgba(10,14,34,0.4)";
+        g.beginPath();
+        g.ellipse(1, 1, 8, 3.6, 0, 0, 7);
+        g.fill();
+        g.fillStyle = "#4a3020";
+        g.fillRect(-1.8, -40, 3.6, 41);
+        g.fillStyle = "#7a5436";
+        g.fillRect(-1.8, -40, 1.8, 41);
+        g.fillStyle = "#d8ac4c";
+        g.fillRect(-2.8, -41, 5.6, 2);
+        g.fillStyle = BALLS[n % 4];
+        g.beginPath();
+        g.arc(0, -45.4, 4.8, 0, 7);
+        g.fill();
+        g.fillStyle = "rgba(255,255,255,0.5)";
+        g.beginPath();
+        g.arc(-1.5, -47, 1.4, 0, 7);
+        g.fill();
+      }), x, y);
+      if (!to) return;
+      const sway = v.still ? 0 : Math.sin(v.t * 1.1 + n) * 1.2;
+      const pt = function (t) { return [lerp(x, x2, t) + sway * 4 * t * (1 - t), lerp(y, y2, t) - 38 + 48 * t * (1 - t)]; };
+      ctx.strokeStyle = "#1c1418";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      for (let i = 0; i <= 12; i += 1) { const q = pt(i / 12); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+      ctx.stroke();
+      const m = Math.max(3, Math.round((x2 - x) / 11));
+      for (let i = 1; i < m; i += 1) {
+        const q = pt(i / m);
+        poly(ctx, [[q[0] - 3.4, q[1]], [q[0] + 3.4, q[1]], [q[0] + sway, q[1] + 8]], ["#b9534e", "#e6d3ac"][i % 2]);
+      }
+    }
+    // Its sign on the square: a board cut to an arrow along the road, with the jester's cap.
+    function capSign(sg) {
+      k.put(k.sprite("capSign", 84, 76, 42, 62, function (g) {
+        g.fillStyle = "rgba(10,14,34,0.4)";
+        g.beginPath();
+        g.ellipse(1, 1, 9, 4, 0, 0, 7);
+        g.fill();
+        g.fillStyle = "#4a3020";
+        g.fillRect(-2, -38, 4, 39);
+        g.fillStyle = "#7a5436";
+        g.fillRect(-2, -38, 2, 39);
+        // Most of the board is on the square's side of its post: it is whole on a phone too.
+        g.translate(-7, -2);
+        g.scale(0.8, 0.8);
+        // The board leans with the road: right and down.
+        g.transform(1, 0.5, 0, 1, 0, 0);
+        const board = [[-21, -48], [15, -48], [29, -35], [15, -22], [-21, -22]];
+        poly(g, board.map(function (q) { return [q[0] + 1.5, q[1] + 1.5]; }), "#2c1d14");
+        poly(g, board, "#d8ac4c");
+        poly(g, [[-19, -46], [14, -46], [26, -35], [14, -24], [-19, -24]], "#f0dfb8");
+        // The cap stands upright on it: three points, each with a bell.
+        g.transform(1, -0.5, 0, 1, 0, 0);
+        const half = function (d, col) {
+          g.fillStyle = col;
+          g.beginPath();
+          g.moveTo(0, -29);
+          g.lineTo(d * 7.5, -29);
+          g.quadraticCurveTo(d * 9, -36, d * 12.5, -34);
+          g.quadraticCurveTo(d * 10, -43, d * 4.5, -40);
+          g.quadraticCurveTo(d * 3, -43, 0, -47);
+          g.fill();
+        };
+        half(-1, "#a8323a");
+        half(1, "#2f5a7a");
+        g.fillStyle = "#8a6430";
+        g.fillRect(-7.8, -30, 15.6, 2.8);
+        [[-12.5, -33], [12.5, -33], [0, -47]].forEach(function (q) {
+          g.fillStyle = "#e0a52c";
+          g.beginPath();
+          g.arc(q[0], q[1], 2.1, 0, 7);
+          g.fill();
+        });
+      }), X(sg.x + 0.5, sg.y + 0.5), Y(sg.x + 0.5, sg.y + 0.5));
+    }
     function torii(tr) {
       const s = k.sprite("torii", 150, 130, 100, 92, function (g) {
         const a = at(0.5, 0);
@@ -2313,7 +2402,7 @@
 
     return {
       begin: begin, warm: warm, rest: rest, backdrop: backdrop, ground: ground, painted: function () { return paintMs; }, water: water, forest: forest, border: border, tree: townTree, house: house,
-      lantern: lantern,
+      lantern: lantern, flagPost: flagPost, capSign: capSign,
       lamp: lamp, torii: torii, cords: cords, cordLights: cordLights, petals: petals, square: square, mist: mist
     };
   }
