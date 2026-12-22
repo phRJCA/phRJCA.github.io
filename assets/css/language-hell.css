@@ -8036,3 +8036,59 @@ button.hell-kg-miss:focus-visible {
     bottom: 7rem;
   }
 }
+
+/* The menu's game cards: a night picture with cream tiles like the real games', and your best. */
+.hell-kg-thumb {
+  background: linear-gradient(#1a2348, #2d2a55 62%, #1c2a4a 63%, #131b36);
+}
+
+.hell-kg-card > .hell-kg-card-pick {
+  align-content: start;
+  height: 100%;
+}
+
+.hell-kg-card-best {
+  color: #ffd45a;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.hell-kg-svg text { fill: #fff6e2; }
+.hell-kg-svg .t-roma { fill: #d6dcf5; }
+.hell-kg-svg .t-typed,
+.hell-kg-svg .t-hot { fill: var(--accent); }
+.hell-kg-svg .t-ok { fill: #7be0a6; }
+.hell-kg-svg .t-bad { fill: #ff8f8f; }
+.hell-kg-svg .t-line { stroke: #ffb768; stroke-width: 2; }
+.hell-kg-svg .t-card { fill: #f6ecd4; stroke: #c9b78c; }
+.hell-kg-svg .t-slot { fill: rgba(8, 12, 30, 0.5); stroke: rgba(255, 255, 255, 0.5); }
+.hell-kg-svg .t-card + text { fill: #1a1208; }
+
+@keyframes t-win { 0%, 45% { fill: #f6ecd4; } 55%, 90% { fill: #8fe3ae; stroke: #3fbf5f; } }
+@keyframes t-mark { 0%, 20% { fill: #f6ecd4; } 30%, 90% { fill: #8fe3ae; stroke: #3fbf5f; } }
+
+/* Only the card you point at (or have chosen) moves: fifteen pictures moving at once kept the
+   machine busier than the 3D stage does. The others hold a telling moment of theirs. */
+.hell-kg-card:not(:hover, :focus-within, .is-on) .hell-kg-svg * {
+  animation-play-state: paused;
+}
+
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-fall { animation-delay: -0.75s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-fall.t-d1 { animation-delay: -1.75s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-fall.t-d2 { animation-delay: -1.2s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-pop,
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-swap-a,
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-swap-b { animation-delay: -1s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-tile-a { animation-delay: -1.5s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-tile-b { animation-delay: -0.5s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-mark,
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-win { animation-delay: -1.9s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-bingo { animation-delay: -2.7s; }
+
+/* Scrolled down, the site's bar title floats at the top left, over the score line: gone while a
+   round is open (still there for a screen reader). */
+body:has(.is-round) .hell-bar-title {
+  opacity: 0;
+  pointer-events: none;
+}

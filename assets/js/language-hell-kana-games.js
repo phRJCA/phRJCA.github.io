@@ -1546,6 +1546,10 @@
       pic.innerHTML = thumbFor(id);
       pick.appendChild(pic);
       pick.appendChild(el("span", "hell-kg-card-name", gameName(id)));
+      // The best score of what the filter shows (Kana or Kanji), as the game's window has it.
+      const kj = opts.set === "kanji" && !src;
+      const top1 = best(id === "party" ? partyId(kj) : bestId(id, kj));
+      if (top1) pick.appendChild(el("span", "hell-kg-card-best", t("kgBest", { n: top1 })));
       pick.addEventListener("keydown", function (e) {
         const n = list.length;
         const j = e.key === "ArrowRight" || e.key === "ArrowDown" ? (i + 1) % n : e.key === "ArrowLeft" || e.key === "ArrowUp" ? (i + n - 1) % n : -1;
@@ -1611,18 +1615,18 @@
     let g = "";
     if (id === "rain") {
       g = '<line x1="8" y1="70" x2="112" y2="70" class="t-line"/>' +
-        '<g class="t-fall t-d0">' + T(28, 0, "あ", "t-kana", 18) + "</g>" +
-        '<g class="t-fall t-d1">' + T(60, 0, "か", "t-kana", 18) + "</g>" +
-        '<g class="t-fall t-d2">' + T(92, 0, "さ", "t-kana", 18) + "</g>" +
+        '<g class="t-fall t-d0">' + R(16, -17, 24, 23, "t-card") + T(28, 1, "あ", "t-kana", 18) + "</g>" +
+        '<g class="t-fall t-d1">' + R(48, -17, 24, 23, "t-card") + T(60, 1, "か", "t-kana", 18) + "</g>" +
+        '<g class="t-fall t-d2">' + R(80, -17, 24, 23, "t-card") + T(92, 1, "さ", "t-kana", 18) + "</g>" +
         T(60, 78, "ka", "t-typed t-blink", 9);
     } else if (id === "twins") {
       g = T(60, 20, "nu", "t-roma", 13) +
         R(22, 32, 32, 36, "t-card") + T(38, 57, "め", "t-kana", 20) +
         R(66, 32, 32, 36, "t-card t-win") + T(82, 57, "ぬ", "t-kana", 20);
     } else if (id === "pairs") {
-      const c = [[14, "か"], [42, "ka"], [70, "ね"], [98, "ne"]];
+      const c = [[6, "か"], [34, "ka"], [62, "ね"], [90, "ne"]];
       c.forEach(function (o, i) {
-        g += '<g class="t-flip t-d' + i + '" style="transform-origin:' + (o[0] + 12) + 'px 40px">' + R(o[0] - 2, 20, 26, 40, "t-card") + T(o[0] + 11, 46, o[1], o[1].length > 1 ? "t-roma" : "t-kana", o[1].length > 1 ? 11 : 16) + "</g>";
+        g += '<g class="t-flip t-d' + i + '" style="transform-origin:' + (o[0] + 12) + 'px 40px">' + R(o[0] - 1, 20, 26, 40, "t-card") + T(o[0] + 12, 46, o[1], o[1].length > 1 ? "t-roma" : "t-kana", o[1].length > 1 ? 11 : 16) + "</g>";
       });
     } else if (id === "tiles") {
       g = T(60, 16, "cat", "t-roma", 10) +
@@ -1630,9 +1634,9 @@
         '<g class="t-tile-a">' + R(34, 52, 24, 24, "t-card") + T(46, 69, "ね", "t-kana", 15) + "</g>" +
         '<g class="t-tile-b">' + R(62, 52, 24, 24, "t-card") + T(74, 69, "こ", "t-kana", 15) + "</g>";
     } else if (id === "chain") {
-      g = '<g class="t-pop t-d0">' + T(22, 46, "ねこ", "t-kana", 14) + "</g>" +
-        '<g class="t-pop t-d1">' + T(41, 45, "→", "t-roma", 10) + T(60, 46, "こえ", "t-kana", 14) + "</g>" +
-        '<g class="t-pop t-d2">' + T(79, 45, "→", "t-roma", 10) + T(98, 46, "えき", "t-kana", 14) + "</g>";
+      g = '<g class="t-pop t-d0">' + R(4, 28, 34, 25, "t-card") + T(21, 45, "ねこ", "t-kana", 13) + "</g>" +
+        '<g class="t-pop t-d1">' + R(43, 28, 34, 25, "t-card") + T(60, 45, "こえ", "t-kana", 13) + T(40.5, 66, "→", "t-roma", 12) + "</g>" +
+        '<g class="t-pop t-d2">' + R(82, 28, 34, 25, "t-card") + T(99, 45, "えき", "t-kana", 13) + T(79.5, 66, "→", "t-roma", 12) + "</g>";
     } else if (id === "sort") {
       g = R(6, 14, 28, 52, "t-slot") + T(20, 46, "あ", "t-kana", 14) +
         R(86, 14, 28, 52, "t-slot") + T(100, 46, "ア", "t-kana", 14) +
