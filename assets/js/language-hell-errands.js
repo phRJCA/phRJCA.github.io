@@ -159,7 +159,7 @@
       id: "letters", from: "healer", hold: ["red letter", "blue letter"], each: { "red letter": "inn", "blue letter": "jester" },
       ask: ["The red letter is for the innkeeper. The blue letter is for the jester.", "赤い 手紙は 宿屋の主人に。青い 手紙は 道化師に。", "빨간 편지는 여관주인에게, 파란 편지는 광대에게 전해 주세요."],
       no: {
-        "red letter": ["'Dear innkeeper, make a big dinner.' This is not my letter!", "「宿屋の主人へ。ごちそうを たくさん 作って。」これ、私のじゃ ない！", "'여관주인에게. 저녁을 많이 만들어 주세요.' 이건 제 편지가 아니에요!"],
+        "red letter": ["'Dear innkeeper, make a big dinner.' This is not my letter!", "「宿屋の主人へ。ごちそうを たくさん 作って。」これ、ぼくのじゃ ない！", "'여관주인에게. 저녁을 많이 만들어 주세요.' 이건 제 편지가 아니에요!"],
         "blue letter": ["'Dear jester, bring your balloons.' This is not my letter!", "「道化師へ。風船を 持ってきて。」これ、私のじゃ ない！", "'광대에게. 풍선을 가져오세요.' 이건 제 편지가 아니에요!"]
       },
       part: {
