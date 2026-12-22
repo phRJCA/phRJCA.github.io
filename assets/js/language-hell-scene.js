@@ -1197,7 +1197,7 @@
       const small = [w(0.5, 2, 17), w(1.5, 2, 17), w(2.5, 2, 17), [3.05, 1.45, 12, WARM, 3.2, 0.62, 26, 0.4]];
       return {
         ja: Object.assign({ innSign: inn, schoolSign: small.concat([[1.5, 1, 50, [255, 232, 196], 2.2, 0.8]]) }, both),
-        en: Object.assign({ innSign: inn, hallSign: small.concat([[1.5, 1, 40, [255, 214, 150], 2.6, 0.6, 30, 0.2]]), hallProp: [[0.5, 0.8, 8, WARM, 2, 0.4]] }, both)
+        en: Object.assign({ innSign: inn, schoolSign: small.concat([[1.5, 1, 50, [255, 232, 196], 2.2, 0.8]]), hallSign: small.concat([[1.5, 1, 40, [255, 214, 150], 2.6, 0.6, 30, 0.2]]), hallProp: [[0.5, 0.8, 8, WARM, 2, 0.4]] }, both)
       };
     })();
     function makeTown() {

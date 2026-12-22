@@ -94,6 +94,7 @@
     kana: document.getElementById("overlay-kana"),
     party: document.getElementById("overlay-party"),
     fest: document.getElementById("overlay-fest"),
+    words: document.getElementById("overlay-words"),
     summary: document.getElementById("overlay-summary"),
     talkName: document.getElementById("talk-name"),
     talkBody: document.getElementById("talk-body"),
@@ -266,6 +267,7 @@
   const KANA = window.LANGUAGE_HELL_KANA || null;
   // The English town's games hall (language-hell-party.js).
   const PARTY = window.LANGUAGE_HELL_PARTY || null;
+  const WORDS = window.LANGUAGE_HELL_WORDS || null; // the word school (Learn English)
   // Learn Japanese: the Lantern Festival grounds west of the plaza (language-hell-festival.js).
   const FEST = window.LANGUAGE_HELL_FESTIVAL || null;
   const GLOSS = I18N.gloss;
@@ -2570,14 +2572,14 @@
   function showOverlay(id) {
     // A confirm card's yes button lives in the talk card's button row: gone with the card.
     document.querySelectorAll(".hell-confirm-yes").forEach(function (el) { el.remove(); });
-    const modals = ["title", "saves", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"];
+    const modals = ["title", "saves", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest", "words"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "saves", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"].forEach(function (k) {
+      ["title", "saves", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest", "words"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
       // Death, trial-complete, floor-summary and talk cards: put focus on the main button so Enter
@@ -3182,8 +3184,8 @@
   // beaten once, or SCENE_CLEAR of them), or at once up to a lesson with the Course setting.
   const SCENE_CLEAR = 8;
   const COURSE_KEY = "rjca-language-hell-course";
-  // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 5 -> 9-11).
-  const LESSON_SCENE = [0, 2, 4, 6, 8, 11];
+  // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 8 -> 16-17).
+  const LESSON_SCENE = [0, 2, 4, 6, 8, 11, 13, 15, 17];
   let courseLesson = 0;
   try {
     const cl = parseInt(localStorage.getItem(COURSE_KEY), 10);
@@ -3419,7 +3421,7 @@
       dungeonMem = {};
       drops = [];
       // Learn English: the games hall (the kana school's party games) where the school stands in Japanese.
-      level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, { hall: !!PARTY && !isJa(), fest: !!FEST && isJa() }));
+      level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, WORDS && !isJa() ? { school: true } : null, { hall: !!PARTY && !isJa(), fest: !!FEST && isJa() }));
       hero.dlvl = 0;
       let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
       let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
@@ -3446,7 +3448,7 @@
       refreshHud();
       syncAmbient();
       // Kana school: one gentle reminder per town visit when reviews are due (town only, never in a fight).
-      const nudge = KANA && KANA.townNudge ? KANA.townNudge() : "";
+      const nudge = WORDS && !isJa() ? WORDS.nudge() : KANA && KANA.townNudge ? KANA.townNudge() : "";
       if (nudge) {
         setTimeout(function () {
           if (level && level.dlvl === 0 && mode === "play") toast(nudge);
@@ -5052,6 +5054,10 @@
 
   function talkTo(npc) {
     if (!npc) return;
+    if (WORDS && !isJa() && npc.id === WORDS.NPC) {
+      openWordSchool();
+      return;
+    }
     if (KANA && npc.id === KANA.NPC) {
       openKanaSchool();
       return;
@@ -5092,6 +5098,18 @@
     showOverlay("kana");
     sfx.talkOpen();
     KANA.open();
+  }
+
+  // The word school (Learn English), in the same mode.
+  function openWordSchool() {
+    pendingTalk = null;
+    showMap = false;
+    mode = "kana";
+    els.toast.hidden = true;
+    toastTimer = 0;
+    showOverlay("words");
+    sfx.talkOpen();
+    WORDS.open();
   }
 
   // The games hall shares the school's "kana" mode: the game waits and its keys stay off.
@@ -6396,9 +6414,10 @@
   function guideWord() {
     return GUIDE_WORD[isJa() ? "ja" : "en"];
   }
-  // The first place to go: the kana school until its hiragana are known, else the cathedral.
+  // The first place to go: the kana school until its hiragana are known (Learn English: the word
+  // school until one lesson is learned), else the cathedral.
   function guideGoal() {
-    const school = KANA ? KANA.guide(level) : null;
+    const school = WORDS && !isJa() ? WORDS.guide(level) : KANA ? KANA.guide(level) : null;
     return school || (level.down ? { x: level.down.x, y: level.down.y, label: t("cathedral") } : null);
   }
   function startGuide() {
@@ -7796,7 +7815,7 @@
     const s = screenOf(n.x, n.y);
     const nameFont = "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     const hintFont = "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
-    const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
+    const badge = WORDS && !isJa() && n.id === WORDS.NPC ? WORDS.badge() : KANA && n.id === KANA.NPC ? KANA.badge() : "";
     const name = t(n.id + "Name") + badge;
     let near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
     // A phone has nothing to click: "Tap to talk" there.
@@ -10027,7 +10046,7 @@
       e = level.guideEntry;
       label = t("cathedral");
       // Learn Japanese: new players are pointed to the kana school first.
-      const school = KANA ? KANA.guide(level) : null;
+      const school = WORDS && !isJa() ? WORDS.guide(level) : KANA ? KANA.guide(level) : null;
       if (school) {
         e = school;
         label = school.label;
@@ -12710,6 +12729,22 @@
         mode = "play";
         showOverlay(null);
         refreshHud();
+      }
+    });
+  }
+
+  if (WORDS) {
+    WORDS.init({
+      t: t,
+      lang: lang,
+      hero: function () { return hero; },
+      save: save,
+      sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
+      onClose: function (recap) {
+        mode = "play";
+        showOverlay(null);
+        refreshHud();
+        if (recap) toast(recap);
       }
     });
   }

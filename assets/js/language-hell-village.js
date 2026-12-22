@@ -1440,8 +1440,9 @@
         g.font = "700 16px \"Noto Sans JP\", sans-serif";
         g.textAlign = "center";
         g.textBaseline = "alphabetic";
-        const ink = g.measureText("あ");
-        g.fillText("あ", p[0], p[1] - 16.5 + (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2);
+        const letter = ja ? "あ" : "Aa";
+        const ink = g.measureText(letter);
+        g.fillText(letter, p[0], p[1] - 16.5 + (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2);
       },
       hallSign: function (g, b, open) {
         const w = b.w;

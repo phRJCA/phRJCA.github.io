@@ -705,13 +705,17 @@
     }
   }
 
-  // opts.school: add the kana school hut and its scribe (Learn Japanese only).
-  // opts.hall: the games hall and its jester in the same place (Learn English).
+  // opts.school: add the school hut and its scribe (kana school, or the word school of Learn English).
+  // opts.hall: the games hall and its jester in the same place (Learn English); with opts.school too,
+  // the school keeps that place and the hall stands west of the herbalist, over the brook.
   // opts.fest: the lantern road west to the festival keeper (Learn Japanese; festTown below).
   function createTown(opts) {
     const school = !!(opts && opts.school);
     const fest = !!(opts && opts.fest);
-    const hall = !school && !!(opts && opts.hall);
+    const hall = !!(opts && opts.hall);
+    // The hall's hut, its top left tile.
+    const hx = school ? 8 : 24;
+    const hy = school ? 22 : 25;
     const w = 40;
     const h = 40;
     const kind = grid(w, KIND.dirt);
@@ -759,10 +763,13 @@
     }
     // Games hall (Learn English) — the same hut and yard, with a prize barrel that blocks its tile.
     if (hall) {
-      rect(kind, 23, 24, 5, 4, KIND.floor);
-      rect(kind, 24, 25, 3, 2, KIND.building);
-      mark(26, 26, KIND.door);
-      mark(27, 24, KIND.pillar);
+      if (school) {
+        rect(kind, 8, 24, 6, 2, KIND.floor);
+        rect(kind, 8, 21, 4, 3, KIND.floor);
+      } else rect(kind, 23, 24, 5, 4, KIND.floor);
+      rect(kind, hx, hy, 3, 2, KIND.building);
+      mark(hx + 2, hy + 1, KIND.door);
+      mark(hx + 3, hy - 1, KIND.pillar);
     }
 
     // Healer — east of plaza, 3 tiles higher, on a 2-wide spur.
@@ -800,10 +807,11 @@
     if (school) {
       npcs.push({ id: "scribe", x: 27, y: 26, color: "#3a5a8a" });
       buildings.push({ x: 24, y: 25, w: 3, h: 2, label: "schoolSign" });
-    } else if (hall) {
-      npcs.push({ id: "jester", x: 27, y: 26, color: "#a8323a" });
-      buildings.push({ x: 24, y: 25, w: 3, h: 2, label: "hallSign" });
-      buildings.push({ x: 27, y: 24, w: 1, h: 1, label: "hallProp", nosign: true });
+    }
+    if (hall) {
+      npcs.push({ id: "jester", x: hx + 3, y: hy + 1, color: "#a8323a" });
+      buildings.push({ x: hx, y: hy, w: 3, h: 2, label: "hallSign" });
+      buildings.push({ x: hx + 3, y: hy - 1, w: 1, h: 1, label: "hallProp", nosign: true });
     }
     const extra = fest ? festTown(kind, npcs, trees) : null;
     return {

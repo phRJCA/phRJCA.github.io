@@ -53,14 +53,16 @@
   // A wrong answer the player picked (not one the bar ran out on) also costs half the answer's
   // points, never below 0, so tapping at random doesn't pay.
   const MISS_SHARE = 0.5;
-  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence"];
+  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence", "echo", "brush", "stones"];
   // Kanji-only games (Kanji Math, Odd One Out, Sentence Fill): under the Kanji filter only, no kana mode.
   const KANJI_ONLY = ["math", "odd", "sentence"];
   // The games a room can start: the room server (workers/language-hell-rooms) checks the name, so
   // its GAMES must list each of these. Redeploy the worker before a site with new names goes live.
   // The games with a kanji mode (the Kanji filter shows these): kanji words in place of kana.
-  const KANJI_GAMES = ["rain", "twins", "pairs", "tiles", "truth", "bingo", "pop", "gap", "flash", "math", "odd", "sentence"];
+  const KANJI_GAMES = ["rain", "twins", "pairs", "tiles", "truth", "bingo", "pop", "gap", "flash", "math", "odd", "sentence", "echo", "stones"];
   const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence"];
+  // Not in rooms yet: the room server does not know their names.
+  const NEW_GAMES = ["echo", "brush", "stones"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
@@ -131,6 +133,22 @@
   const ODD_PTS = 15;
   const SENT_MS = 45000;
   const SENT_PTS = 19;
+  // Echo Lanterns (listening): 45 s; a word takes longer to hear and read than a kana.
+  const ECHO_MS = 45000;
+  const ECHO_PTS = 14;
+  const ECHO_WORD_PTS = 18;
+  const ECHO_KANJI_PTS = 20;
+  const ECHO_WORD_EXTRA = 900;
+  // Brush Lantern (writing): points for a kana and for each of its strokes.
+  const BRUSH_MS = 45000;
+  const BRUSH_PTS = 10;
+  const BRUSH_PER = 6;
+  // Stepping Stones (spelling): points a hop, and for a word spelled without a slip.
+  const STONE_MS = 45000;
+  const STONE_PTS = 9;
+  const STONE_WORD = 12;
+  const STONE_KANJI_PTS = 10;
+  const STONE_KANJI_WORD = 14;
   const RAIN_KANJI_SLOW = 1.7;
   // Kanji Rain: each word falls up to 1 s faster or slower than that, so they don't move in step.
   const RAIN_KANJI_JITTER = 1000;
@@ -194,7 +212,18 @@
     if (src && src.keys && src.keys[key]) key = src.keys[key];
     return host && host.t ? host.t(key, vars) : key;
   }
-  function now() { return typeof performance !== "undefined" ? performance.now() : Date.now(); }
+  // The rounds' clock. It stands still while the first question of a first round waits for its answer.
+  let clockOff = 0;
+  let clockAt = 0;
+  function realNow() { return typeof performance !== "undefined" ? performance.now() : Date.now(); }
+  function now() { return (clockAt || realNow()) - clockOff; }
+  function holdClock(on) {
+    if (on && !clockAt) clockAt = realNow();
+    else if (!on && clockAt) {
+      clockOff += realNow() - clockAt;
+      clockAt = 0;
+    }
+  }
 
   // --- Pool and scoring (no page needed) -------------------------------------
   // The kana a round draws from: learned ones (all of the script with all=true), one script or both.
@@ -372,13 +401,19 @@
   function kanjiShare(a, b) {
     return a !== b && a.split("").some(function (c) { return b.indexOf(c) >= 0; });
   }
+  // Each kanji of the sets with the others it shares a set with.
+  const LOOKS_LIKE = new Map();
+  KANJI_LOOKS.forEach(function (set) {
+    set.split("").forEach(function (x) { LOOKS_LIKE.set(x, (LOOKS_LIKE.get(x) || "") + set.split(x).join("")); });
+  });
   function kanjiLookAlike(a, b) {
     if (a === b) return false;
-    return KANJI_LOOKS.some(function (set) {
-      return a.split("").some(function (x) {
-        return set.indexOf(x) >= 0 && b.split("").some(function (y) { return y !== x && set.indexOf(y) >= 0; });
-      });
-    });
+    for (let i = 0; i < a.length; i += 1) {
+      const near = LOOKS_LIKE.get(a.charAt(i));
+      if (!near) continue;
+      for (let j = 0; j < b.length; j += 1) if (near.indexOf(b.charAt(j)) >= 0) return true;
+    }
+    return false;
   }
   // Twin Trouble, kanji: single kanji that really look alike (土 / 士, 末 / 未, 日 / 目 / 田), as kana
   // Twin Trouble does with シ / ツ. Each set holds a kanji the course teaches or shares one with a set
@@ -486,6 +521,13 @@
   function firstQ(id, script, all, kanji) {
     const list = kanji ? [] : pool(script, all);
     const full = list.length >= MIN_POOL;
+    if (id === "echo") return echoQ(echoSet(script, all, kanji), "", 3);
+    if (id === "stones") {
+      const ws = src ? [] : tilesPool(script, all, kanji ? "kanji" : "kana");
+      return ws.length >= TILES_MIN ? stoneChoices(K().tokens(ws[0][0]), 0, 3) : null;
+    }
+    // Hiragana only: a katakana-only party leaves it out.
+    if (id === "brush") return script !== "kata" && brushPool(all).length >= MIN_POOL ? brushPaths(brushPool(all)[0]) : null;
     if (kanji) {
       if (!kanjiReady(id, all)) return null;
       const rows = kanjiWords(all);
@@ -534,7 +576,8 @@
   }
   function partyGames(script, all, kanji) {
     const out = [];
-    if (kanji) return KANJI_GAMES.filter(function (id) { return kanjiReady(id, all); });
+    // No sound, no listening game.
+    if (kanji) return KANJI_GAMES.filter(function (id) { return kanjiReady(id, all) && (id !== "echo" || canHear()); });
     if (pool(script, all).length >= MIN_POOL) out.push("rain", "twins");
     if (pairsPool("romaji", script, all).length >= PAIRS_MIN) out.push("pairs");
     if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("tiles");
@@ -546,6 +589,9 @@
     if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("gap");
     if (searchWords(script, all).length >= TILES_MIN) out.push("search");
     if (flashWords(script, all).length >= TILES_MIN) out.push("flash");
+    if (canHear() && firstQ("echo", script, all)) out.push("echo");
+    if (firstQ("brush", script, all)) out.push("brush");
+    if (firstQ("stones", script, all)) out.push("stones");
     return out;
   }
   function partyMedal(total, rounds) {
@@ -590,8 +636,12 @@
   const KSET_BREAK = 5;
   function kanjiPicker() {
     const sets = kanjiSetList();
+    // Folded away under one line that says what is picked.
+    const fold = el("details", "hell-kg-kfold");
+    fold.open = setsOpen;
+    fold.addEventListener("toggle", function () { if (fold.isConnected) setsOpen = fold.open; });
     const box = el("fieldset", "hell-kg-ksets");
-    box.appendChild(el("legend", "", t("kgKanjiFrom")));
+    box.setAttribute("aria-label", t("kgKanjiFrom"));
     const on = opts.kSets || [];
     box.appendChild(checkbox("hell-kg-cb-klearned", t("kgKanjiLearned"), opts.kLearned, false, function (v) { opts.kLearned = v; }));
     const every = sets.length > 0 && sets.every(function (ws, i) { return on.indexOf(i) >= 0; });
@@ -599,6 +649,11 @@
       opts.kSets = v ? sets.map(function (ws, i) { return i; }) : [];
     }));
     // The sets start on a row of their own, under Learned / All sets, in course order.
+    const picked = every ? t("kgKanjiAllSets") : (opts.kLearned ? [t("kgKanjiLearned")] : []).concat(on.length ? ["+" + on.length] : []).join(" ") || "–";
+    const sum = el("summary", "hell-kg-ksum", t("kgKanjiFrom") + (hostLang() === "jp" ? "：" : ": "));
+    sum.appendChild(el("b", "", picked));
+    fold.appendChild(sum);
+    fold.appendChild(box);
     const top = el("span", "hell-kg-ksets-rule is-top");
     top.setAttribute("aria-hidden", "true");
     box.appendChild(top);
@@ -616,7 +671,7 @@
         opts.kSets = next.sort(function (a, b) { return a - b; });
       }));
     });
-    return box;
+    return fold;
   }
   // --- Kanji modes ---------------------------------------------------------------
   // The Kanji filter is on (in a party: the party's kind).
@@ -648,10 +703,11 @@
   function kanjiCount(id, all) {
     if (id === "twins") return twinKanjiPool(all).length;
     if (id === "pairs") return pairsPool("kanji", "", all).length;
-    if (id === "tiles") return tilesPool("", all, "kanji").length;
+    if (id === "tiles" || id === "stones") return tilesPool("", all, "kanji").length;
     if (id === "gap") return kanjiGapWords(all).length;
     if (id === "flash") return kanjiFlashWords(all).length;
     if (id === "math") return mathNums(all).length;
+    if (id === "echo") return echoSet("", all, true).kanji.length;
     if (id === "odd") return kanjiPool(all).filter(function (e) { return kindOf(e[0]); }).length;
     return kanjiWords(all).length;
   }
@@ -659,10 +715,11 @@
     if (id === "math") return 5;
     if (id === "odd") return 4;
     if (id === "sentence") return TILES_MIN;
-    return id === "pairs" ? PAIRS_MIN : id === "tiles" || id === "gap" || id === "flash" ? TILES_MIN : id === "bingo" ? bingoMin() : id === "twins" ? TWIN_LOOK_MIN : TWIN_KANJI_MIN;
+    return id === "pairs" ? PAIRS_MIN : id === "tiles" || id === "stones" || id === "gap" || id === "flash" ? TILES_MIN : id === "bingo" ? bingoMin() : id === "twins" ? TWIN_LOOK_MIN : TWIN_KANJI_MIN;
   }
   function kanjiReady(id, all) {
     if (KANJI_GAMES.indexOf(id) < 0 || kanjiCount(id, all) < kanjiNeed(id)) return false;
+    if (id === "echo") return !!echoQ(echoSet("", all, true), "", 3);
     if (id === "gap") return !!gapQK(kanjiGapWords(all), "", 2);
     if (id === "flash") return !!flashQ(kanjiFlashWords(all), "", 2);
     if (id === "math") return !!mathQ(mathNums(all), "", 3);
@@ -1103,7 +1160,88 @@
     }
     return n;
   }
+  // Letters typed since the last finished kana, a right start of the next one. The second n of a
+  // finished ん ("nn") starts nothing.
+  function tilesStarted(toks, start, typed) {
+    if (!typed) return false;
+    const n = tilesCovered(toks, start, typed);
+    if (n < 0 || start + n >= toks.length) return false;
+    if (n === 0) return true;
+    if (tilesCovered(toks, start, typed.slice(0, -1)) < n) return false;
+    return !(toks[start + n - 1] === "ん" && /n[n']$/.test(typed) && tilesCovered(toks, start, typed.slice(0, -2)) < n);
+  }
 
+  // How much of each of toks the letters typed (from its start) fill, 0 to 1 each: "m" is half of も,
+  // "kit" of きって is all of き and っ. A sound counts against the shortest spelling that still fits:
+  // "s" is half of si, "sh" two thirds of shi. English: a word by its letters.
+  function typedParts(toks, typed) {
+    const none = toks.map(function () { return 0; });
+    const kana = K(), rj = R();
+    if (!typed || !kana || !rj || !rj.matchPrefix) return none;
+    const m = rj.matchPrefix(toks.join(src ? " " : ""), typed);
+    if (!m || !m.ok) return none;
+    if (m.complete) return toks.map(function () { return 1; });
+    if (src) {
+      let left = typed.replace(/[^a-z]/gi, "").length;
+      return toks.map(function (w) {
+        const all = w.replace(/[^a-z]/gi, "").length;
+        const p = all ? Math.min(1, left / all) : 0;
+        left = Math.max(0, left - all);
+        return p;
+      });
+    }
+    let n = tilesCovered(toks, 0, typed);
+    let rest = tilesStarted(toks, 0, typed) ? m.pendingRomaji || "" : "";
+    const out = toks.map(function (u, i) { return i < n ? 1 : 0; });
+    // っ goes with the kana after it: its own letter fills it, the rest goes on.
+    if (/^[っッ]$/.test(toks[n] || "") && rest && !/^[xl]/.test(rest)) {
+      out[n] = 1;
+      n += 1;
+      rest = rest.slice(1);
+    }
+    if (rest && n < toks.length) {
+      const fit = kana.accepts(toks[n]).filter(function (a) { return a.indexOf(rest) === 0; }).map(function (a) { return a.length; });
+      out[n] = fit.length ? rest.length / Math.min.apply(null, fit) : rest.length / (rest.length + 1);
+    }
+    return out;
+  }
+  // A falling kana, kanji word or phrase: the pieces that fill one after the other, and how far. A
+  // kanji word fills as one, by the reading being typed.
+  function dropPieces(u) { return src ? u.split(/\s+/).filter(Boolean) : [u]; }
+  function dropParts(u, typed, reads) {
+    if (!reads) return typedParts(dropPieces(u), typed);
+    for (let i = 0; i < reads.length; i += 1) {
+      if (!typed || !judgeReading([reads[i]], typed)) continue;
+      const p = typedParts(K().tokens(reads[i]), typed);
+      return [p.reduce(function (a, b) { return a + b; }, 0) / p.length];
+    }
+    return [0];
+  }
+  // The one the letters go to: what they would catch, else the lowest they could still become.
+  function aimOf(drops, typed) {
+    if (!typed) return null;
+    const hit = target(drops, typed).hit;
+    if (hit) return hit;
+    return drops.reduce(function (a, d) { return judge(d.u, typed) === "part" && (!a || d.y > a.y) ? d : a; }, null);
+  }
+  // Text that can fill with light (the kana school's look: --p on each piece).
+  function fillText(pieces, parts) {
+    const run = el("span", "hell-kana-run");
+    pieces.forEach(function (s, i) {
+      if (i && src) run.appendChild(document.createTextNode(" "));
+      const one = el("span", "hell-kana-u", s);
+      one.setAttribute("data-u", s);
+      run.appendChild(one);
+    });
+    setFill(run, parts);
+    return run;
+  }
+  function setFill(run, parts) {
+    run.querySelectorAll(".hell-kana-u").forEach(function (one, i) {
+      const p = Math.round(100 * (parts && parts[i] || 0)) + "%";
+      if (one.style.getPropertyValue("--p") !== p) one.style.setProperty("--p", p);
+    });
+  }
 
   // --- Word Chain (しりとり) helpers ----------------------------------------------
   // Small kana end a word as their big ones (いしゃ -> や); a long-vowel mark is skipped (コーヒー -> ひ).
@@ -1416,6 +1554,302 @@
   function flashShowMs(streak) { return Math.max(600, 2000 - 60 * streak); }
   function flashMs(streak) { return Math.max(2600, 5500 - 100 * streak); }
 
+  // --- Echo Lanterns helpers -------------------------------------------------------
+  // Baked clips only: the manifests say which exist (kana.js reads them). clipTest: the node check's.
+  let clipTest = null;
+  function baked(url) {
+    if (!url || src) return false;
+    if (clipTest) return clipTest(url);
+    const kana = window.LANGUAGE_HELL_KANA;
+    return !!(kana && kana.hasClip && kana.hasClip(url));
+  }
+  function canHear() { return !(host && host.muted && host.muted()); }
+  const BARE = new Map();
+  function bareKana(u) {
+    let b = BARE.get(u);
+    if (b === undefined) BARE.set(u, b = String(u).normalize("NFD").replace(/[゙゚]/g, ""));
+    return b;
+  }
+  // Kana that start alike to a new ear, besides the pairs that differ by ゛ or ゜.
+  const EAR_SETS = ["しひ", "らだ", "ぬむ", "にみ", "ねめ", "のも", "なま", "ふう", "はわ", "りに", "れえ"];
+  // Why b is easy to hear as a: "voice" (か/が), "hiss" (し/ち, つ/す), "start" (ら/だ), "look" (looks alike only), "".
+  function earWhy(a, b) {
+    if (a !== b && bareKana(a) === bareKana(b)) return "voice";
+    const h = function (c) { return c.length === 1 && /[ァ-ヶ]/.test(c) ? String.fromCharCode(c.charCodeAt(0) - 0x60) : c; };
+    const x = h(a), y = h(b);
+    if ("しちじつすず".indexOf(x) >= 0 && "しちじつすず".indexOf(y) >= 0) return "hiss";
+    if (EAR_SETS.some(function (s) { return s.indexOf(x) >= 0 && s.indexOf(y) >= 0; })) return "start";
+    if (a.length === 2 && b.length === 2) {
+      if (a.charAt(1) === b.charAt(1) && earWhy(a.charAt(0), b.charAt(0))) return earWhy(a.charAt(0), b.charAt(0));
+      if (a.charAt(0) === b.charAt(0)) return "yoon";
+    }
+    return looks(a).indexOf(b) >= 0 ? "look" : "";
+  }
+  // What a word could be misheard as: [{ t, why, u }], each a different sound. u: the kana changed.
+  function mishear(word) {
+    const kana = K();
+    const toks = kana.tokens(word);
+    const kata = /[ァ-ヶ]/.test(word);
+    const seen = {};
+    seen[kana.wordRomaji(word)] = 1;
+    const out = [];
+    const add = function (i, put, why, u) {
+      const s = toks.slice(0, i).concat(put, toks.slice(i + 1)).join("");
+      const r = kana.tokens(s).length ? kana.wordRomaji(s) : "";
+      if (!r || seen[r]) return;
+      seen[r] = 1;
+      out.push({ t: s, why: why, u: u && kana.UNITS[u] ? u : "" });
+    };
+    const rom = function (i) { return toks[i] && kana.UNITS[toks[i]] ? kana.romajiOf(toks[i]) : ""; };
+    toks.forEach(function (tk, i) {
+      const before = rom(i - 1), after = toks[i + 1] || "", r = rom(i);
+      if (tk === "っ" || tk === "ッ") { add(i, [], "tsu", toks[i + 1]); return; }
+      const longer = tk === "ー" || (tk === "う" && /[ou]$/.test(before)) || (tk === "い" && /e$/.test(before)) || (tk === "お" && /o$/.test(before));
+      if (longer) { add(i, [], "long", toks[i - 1]); return; }
+      if (!r) return;
+      if (i > 0 && before && /^[kstpc]/.test(r) && before !== "n") add(i, [kata ? "ッ" : "っ", tk], "tsu", tk);
+      // A short o or u made long (never before a vowel, where it would only blur).
+      if (/[^aiueo][ou]$/.test(r) && !/^[あいうえおアイウエオー]/.test(after)) add(i, [tk, kata ? "ー" : "う"], "long", tk);
+      kana.ALL.forEach(function (c) {
+        if (kana.UNITS[c].script !== kana.UNITS[tk].script || sameSound(c, tk)) return;
+        const why = earWhy(tk, c);
+        if (/voice|hiss|start/.test(why)) add(i, [c], why, tk);
+      });
+    });
+    return out;
+  }
+  // What a round can ask: kana with a clip, words with a clip, or kanji words with one.
+  function echoSet(script, all, kanji) {
+    const kana = K();
+    if (!kana || src) return { units: [], words: [], kanji: [] };
+    if (kanji) return { units: [], words: [], kanji: kanjiWords(all).filter(function (e) { return baked(kana.wordSoundUrl(e[0])); }) };
+    return {
+      units: pool(script, all).filter(function (u) { return baked(kana.soundUrl(u)); }),
+      words: tilesPool(script, all, "kana").filter(function (w) { return baked(kana.wordSoundUrl(w[0])) && mishear(w[0]).length >= 2; }),
+      kanji: []
+    };
+  }
+  // A question: { right, url, read, units, word, choices: [{ t, why, u }] }, n lanterns that all sound
+  // different. Words come up a little under half the time once three can be asked.
+  function echoQ(set, last, n, rnd) {
+    rnd = rnd || Math.random;
+    const kana = K();
+    if (!kana) return null;
+    const one = function (list, of) {
+      const fresh = list.filter(function (x) { return of(x) !== last; });
+      return (fresh.length ? fresh : list)[Math.floor(rnd() * (fresh.length || list.length))];
+    };
+    if (set.kanji.length >= Math.max(TWIN_KANJI_MIN, n)) {
+      const e = one(set.kanji, function (x) { return x[0]; });
+      const own = e[4] && e[4].length ? e[4] : [e[1]];
+      const rest = shuffle(set.kanji.filter(function (x) {
+        return x[0] !== e[0] && !(x[4] && x[4].length ? x[4] : [x[1]]).some(function (r) { return own.indexOf(r) >= 0; });
+      }), rnd);
+      const near = rest.filter(function (x) { return kanjiShare(e[0], x[0]) || kanjiLookAlike(e[0], x[0]); });
+      const wrong = near.concat(rest.filter(function (x) { return near.indexOf(x) < 0; })).slice(0, n - 1);
+      if (wrong.length < n - 1) return null;
+      return {
+        right: e[0], url: kana.wordSoundUrl(e[0]), read: e[1], reading: e[1], units: [e[0]], word: true, kanji: true,
+        choices: shuffle([e].concat(wrong).map(function (x) { return { t: x[0], why: "", u: "" }; }), rnd)
+      };
+    }
+    const words = set.words.length >= TILES_MIN;
+    if (set.units.length < MIN_POOL && !words) return null;
+    if (words && (set.units.length < MIN_POOL || rnd() < 0.45)) {
+      const w = one(set.words, function (x) { return x[0]; });
+      const wrong = shuffle(mishear(w[0]), rnd);
+      // Length and small っ first: the two a new ear loses most often.
+      wrong.sort(function (a, b) { return (/long|tsu/.test(b.why) ? 1 : 0) - (/long|tsu/.test(a.why) ? 1 : 0); });
+      return {
+        right: w[0], url: kana.wordSoundUrl(w[0]), read: kana.wordRomaji(w[0]), word: true,
+        units: kana.tokens(w[0]).filter(function (u) { return !!kana.UNITS[u]; }),
+        choices: shuffle([{ t: w[0], why: "", u: "" }].concat(wrong.slice(0, n - 1)), rnd)
+      };
+    }
+    const u = one(set.units, function (x) { return x; });
+    const out = [u];
+    const add = function (list) {
+      shuffle(list, rnd).forEach(function (c) {
+        if (out.length < n && !out.some(function (o) { return sameSound(o, c); })) out.push(c);
+      });
+    };
+    const mates = kana.ALL.filter(function (c) { return kana.UNITS[c].script === kana.UNITS[u].script && c.length === u.length && c !== u; });
+    add(mates.filter(function (c) { return /voice|hiss|start/.test(earWhy(u, c)); }));
+    // One that only looks alike keeps the eye honest; then the same row, then any.
+    add(mates.filter(function (c) { return earWhy(u, c) === "look" || earWhy(u, c) === "yoon"; }));
+    add(mates.filter(function (c) { return kana.UNITS[c].row === kana.UNITS[u].row; }));
+    add(mates);
+    if (out.length < n) return null;
+    return {
+      right: u, url: kana.soundUrl(u), read: kana.romajiOf(u), units: [u], word: false,
+      choices: shuffle(out, rnd).map(function (c) { return { t: c, why: c === u ? "" : earWhy(u, c), u: c === u ? "" : u }; })
+    };
+  }
+  function echoCount(streak) { return streak >= 8 ? 4 : 3; }
+  function echoMs(streak) { return Math.max(2600, 6000 - 110 * streak); }
+
+  // --- Brush Lantern helpers -------------------------------------------------------
+  // Each hiragana's strokes in writing order, each from where the brush goes down to where it lifts:
+  // points on the centre line (0-100 both ways; a point given twice is a sharp corner), strokes split
+  // by "/". Lines after language-hell-kana-pics.js, put in the school order by hand. ふ is left out:
+  // which way its left dot is drawn could not be settled.
+  const STROKES = {
+    あ: "14 23 33 24 56 24 81 20/43 8 40 25 39 50 41 70 45 87/68 32 62 48 52 64 38 78 24 82 15 74 19 58 35 45 57 41 74 43 86 56 85 72 74 83 56 89", い: "18 17 19 45 23 68 30 81 36 84 43 80 52 61/70 21 79 36 85 54 88 73",
+    う: "29 14 50 17 73 19/17 44 34 39 54 37 69 42 76 55 71 71 57 81 32 89", え: "30 13 50 16 71 18/18 40 40 39 70 35 70 35 43 63 16 90 16 90 36 70 36 70 45 64 53 64 59 73 64 84 75 87 91 85",
+    お: "11 30 35 30 61 25/37 7 37 40 37 75 36 84 31 87 20 84 14 73 20 60 35 54 58 50 75 53 83 66 78 79 66 85 52 87/70 23 82 29 93 37", か: "7 36 30 35 52 33 60 35 63 44 62 62 59 78 53 85 44 86 34 85/39 8 33 40 24 68 13 90/75 22 84 37 92 58",
+    き: "17 23 45 24 79 18/16 44 50 44 85 39/51 8 56 25 64 45 76 66 76 66 64 64 52 63/27 60 23 71 28 81 40 87 74 86", く: "68 11 44 33 28 46 26 50 28 54 45 67 69 91",
+    け: "21 10 16 40 16 65 21 89/39 35 65 35 92 33/71 9 72 40 71 60 64 78 50 91", こ: "22 22 50 23 78 22/24 57 21 70 26 81 42 86 84 82",
+    さ: "15 28 45 30 86 24/55 8 63 30 79 60 79 60 66 59 52 57/27 55 23 68 30 81 46 88 76 85", し: "29 9 28 45 28 72 35 84 49 88 66 83 87 66",
+    す: "9 26 50 25 93 25/58 8 58 40 61 50 59 62 49 68 39 66 34 56 37 46 48 42 57 46 62 55 60 70 50 82 31 90", せ: "5 41 48 38 93 34/69 10 69 40 67 57 63 61 56 61 50 60/30 13 30 50 31 74 38 84 52 85 82 83",
+    そ: "25 17 73 14 73 14 33 47 33 47 10 52 10 52 45 48 88 46 88 46 70 48 70 48 50 53 39 65 42 79 55 87 75 87", た: "10 28 35 29 61 25/40 8 35 38 26 65 16 90/54 44 72 43 90 44/52 63 50 74 57 83 70 86 91 84",
+    ち: "11 26 40 27 78 22/38 8 32 38 23 68 23 68 24 67 24 67 33 54 48 49 66 49 78 57 79 71 68 83 50 88 32 86", つ: "9 40 36 29 62 26 79 33 86 50 78 69 60 79 35 82",
+    て: "8 26 45 22 88 19 88 19 66 22 66 22 50 31 41 50 43 68 54 80 78 86", と: "27 11 40 41/80 24 48 41 28 56 25 71 33 82 50 86 85 83",
+    な: "9 28 33 29 57 24/40 8 31 42 13 72/67 25 80 30 91 39/65 38 65 62 66 78 60 87 50 89 38 85 37 74 46 66 60 66 74 70 88 82", に: "22 11 17 40 16 62 20 90/45 25 66 26 87 25/46 60 46 72 52 80 64 83 90 81",
+    ぬ: "17 19 26 45 38 66/55 9 51 35 40 62 28 79 18 83 12 73 15 55 30 38 50 28 70 28 82 37 84 54 78 73 70 83 62 86 53 81 54 70 64 66 78 69 95 83", ね: "34 8 32 45 31 92/7 31 36 28 36 28 22 55 8 76 8 76 28 50 28 50 40 37 55 28 68 27 79 36 82 55 78 75 70 84 60 86 50 80 51 70 62 64 76 67 94 81",
+    の: "52 24 46 50 37 70 27 80 17 76 12 60 17 42 32 26 52 20 72 25 85 42 84 62 74 78 51 87", は: "21 11 16 45 16 68 19 92/39 33 65 34 91 30/69 10 70 45 71 68 70 79 62 87 50 87 41 80 43 69 55 65 72 67 92 81",
+    ひ: "10 23 28 21 49 17 49 17 31 36 20 56 20 74 31 86 46 89 62 83 73 66 73 45 68 14 68 14 70 16 70 16 76 38 91 59", へ: "10 64 25 46 37 31 42 29 48 33 65 54 91 81",
+    ほ: "21 11 16 45 15 68 19 92/42 20 65 20 89 18/41 44 65 43 91 42/68 20 69 45 70 68 69 79 62 86 50 87 41 80 43 69 55 65 72 68 90 82", ま: "18 23 50 24 84 21/18 44 50 46 85 43/53 7 53 40 54 65 54 79 47 87 35 89 24 84 23 73 32 66 48 66 64 69 84 84",
+    み: "22 19 42 18 60 15 60 15 45 50 34 72 24 80 14 77 12 65 20 53 36 48 54 48 72 54 93 67/81 35 78 55 70 73 51 90", む: "9 26 33 26 57 23/33 8 33 40 36 54 34 65 27 72 18 69 14 58 18 46 27 43 34 46 34 46 31 68 31 68 31 80 38 87 55 88 72 85 78 77 78 60/70 21 81 29 90 40",
+    め: "21 16 30 42 42 62 50 76/63 10 57 35 44 63 30 79 20 81 13 70 16 52 31 36 52 28 70 29 84 41 86 60 75 78 53 88", も: "40 8 36 35 34 62 36 78 45 87 60 88 75 80 83 66 81 54 75 46/11 26 35 30 62 29/9 52 35 55 61 54",
+    や: "7 49 35 36 60 28 78 28 88 40 83 53 70 59 53 56/43 9 58 21/19 17 33 48 43 72 50 92", ゆ: "20 16 17 38 17 58 20 77 20 77 18 57 18 57 28 38 44 28 62 25 79 31 87 49 80 67 64 73 48 70 36 57/55 8 58 35 57 62 52 78 38 92",
+    よ: "56 33 84 31/50 8 50 40 51 65 50 78 43 87 31 88 19 84 17 73 26 64 42 63 60 66 83 83", ら: "32 13 52 18 71 21/27 26 25 45 22 68 22 68 23 66 23 66 33 53 48 47 64 47 77 56 80 69 72 82 53 88 31 87",
+    り: "29 8 26 30 25 50 26 65/59 18 70 25 75 45 72 68 60 82 37 89", る: "23 18 50 17 72 15 72 15 40 43 14 65 14 65 14 65 33 51 52 45 70 50 81 65 76 80 62 87 47 88 35 85 33 74 43 67 54 70 60 82",
+    れ: "34 8 32 45 31 92/7 31 36 28 36 28 22 55 8 76 8 76 28 51 28 51 45 34 63 27 74 33 76 48 73 68 74 80 82 84 96 76", ろ: "22 19 50 18 73 15 73 15 40 43 13 67 13 67 13 67 32 52 52 46 70 49 80 62 78 76 66 85 50 88 32 87",
+    わ: "34 8 32 45 31 92/7 31 36 28 36 28 22 55 8 76 8 76 28 50 28 50 44 37 62 31 78 35 87 50 85 66 75 78 54 84", を: "11 24 45 24 74 21/42 8 33 32 13 61 13 61 27 50 27 50 36 41 47 43 54 54 56 74/87 39 62 51 42 61 33 73 36 84 50 88 81 86",
+    ん: "50 11 30 48 12 90 12 90 22 72 22 72 32 56 45 50 55 54 56 70 59 82 67 87 78 81 91 60"
+  };
+  const BRUSH_ALL = Object.keys(STROKES);
+  const BRUSH_STEP = 2;
+  const brushMade = {};
+  // A kana's strokes as close, even points along the smooth line (about 2 apart).
+  function brushPaths(u) {
+    if (brushMade[u]) return brushMade[u];
+    if (!STROKES[u]) return null;
+    brushMade[u] = STROKES[u].split("/").map(function (s) {
+      const v = s.split(" ").map(Number);
+      const q = [];
+      for (let i = 0; i < v.length; i += 2) q.push([v[i], v[i + 1]]);
+      const fine = [q[0]];
+      for (let i = 0; i < q.length - 1; i += 1) {
+        const b = q[i], c = q[i + 1];
+        if (b[0] === c[0] && b[1] === c[1]) continue;
+        const a = q[Math.max(0, i - 1)], d = q[Math.min(q.length - 1, i + 2)];
+        const m1 = [(c[0] - a[0]) / 2, (c[1] - a[1]) / 2], m2 = [(d[0] - b[0]) / 2, (d[1] - b[1]) / 2];
+        for (let k = 1; k <= 16; k += 1) {
+          const t1 = k / 16, t2 = t1 * t1, t3 = t2 * t1;
+          fine.push([0, 1].map(function (j) {
+            return (2 * t3 - 3 * t2 + 1) * b[j] + (t3 - 2 * t2 + t1) * m1[j] + (3 * t2 - 2 * t3) * c[j] + (t3 - t2) * m2[j];
+          }));
+        }
+      }
+      const out = [fine[0]];
+      let gone = 0;
+      for (let i = 1; i < fine.length; i += 1) {
+        gone += far(fine[i], fine[i - 1]);
+        if (gone >= BRUSH_STEP) {
+          out.push(fine[i]);
+          gone = 0;
+        }
+      }
+      const last = fine[fine.length - 1];
+      if (far(out[out.length - 1], last) > 0.6) out.push(last);
+      return out;
+    });
+    return brushMade[u];
+  }
+  function far(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  // Where a stroke may begin: "go" at its start (or where it was left off, at), "back" at its other
+  // end, "order" at another stroke still to come, "" anywhere else (no harm done). near: how close counts.
+  function brushDown(paths, si, at, p, near) {
+    const path = paths[si];
+    const d = far(p, path[at || 0]);
+    if (d <= near) return "go";
+    if (at) return "";
+    if (far(p, path[path.length - 1]) <= near) return "back";
+    for (let k = si + 1; k < paths.length; k += 1) if (far(p, paths[k][0]) <= near * 0.8) return "order";
+    return "";
+  }
+  // How far the ink gets when the brush moves from a to p: the new place along the path, or -1 when
+  // the brush has clearly left it. Only what lies just ahead can be reached, so the way round matters
+  // and a loop cannot be skipped.
+  function brushMove(path, at, a, p, tol) {
+    const n = Math.max(1, Math.ceil(far(a, p) / 3));
+    for (let i = 1; i <= n; i += 1) {
+      const q = [a[0] + (p[0] - a[0]) * i / n, a[1] + (p[1] - a[1]) * i / n];
+      // The closest place ahead, the nearer along the line the better: where a stroke turns back on
+      // itself (ん, ゆ) the ink must not run on to the way back before the brush has turned.
+      let next = at, near = Infinity, cost = Infinity;
+      for (let j = Math.max(0, at - 10); j < Math.min(path.length, at + 9); j += 1) {
+        const d = far(q, path[j]);
+        near = Math.min(near, d);
+        if (j < at || d > tol) continue;
+        const c = d + (j - at) * 0.4;
+        if (c < cost) {
+          cost = c;
+          next = j;
+        }
+      }
+      if (near > tol * 1.7) return -1;
+      at = next;
+    }
+    return at;
+  }
+  function brushDone(path, at) { return at >= path.length - 3; }
+  // Lifted just short of the end: close enough.
+  function brushLift(path, at) { return path.length - 1 - at <= Math.max(5, path.length * 0.15); }
+  // For the arrow keys: a stroke cut where it turns, [{ to, x, y }] with each part's direction. An
+  // arrow fits when it points more or less that way (a slant takes either of its two).
+  function brushTurns(path) {
+    const out = [];
+    const way = function (a, b) { return Math.atan2(path[b][1] - path[a][1], path[b][0] - path[a][0]); };
+    let from = 0;
+    for (let i = 4; i < path.length; i += 1) {
+      const whole = way(from, i - 2), here = way(Math.max(from, i - 3), i);
+      const turn = Math.abs(Math.atan2(Math.sin(here - whole), Math.cos(here - whole)));
+      if (turn > 0.95 && i - from > 5 && path.length - i > 4) {
+        out.push([from, i - 1]);
+        from = i - 1;
+      }
+    }
+    out.push([from, path.length - 1]);
+    return out.map(function (s) {
+      const w = way(s[0], s[1]);
+      return { to: s[1], x: Math.cos(w), y: Math.sin(w) };
+    });
+  }
+  const ARROWS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+  function brushKeyFits(turn, key) { const a = ARROWS[key]; return !!a && a[0] * turn.x + a[1] * turn.y > 0.38; }
+  // The hiragana a round asks for: the pool's single ones with strokes here.
+  function brushPool(all) { return src || !K() ? [] : pool("hira", all).filter(function (u) { return !!STROKES[u]; }); }
+  function brushPts(strokes) { return BRUSH_PTS + BRUSH_PER * strokes; }
+
+  // --- Stepping Stones helpers -----------------------------------------------------
+  // The stones for one kana of a word: the right one (toks[i]) and n - 1 others that do not sound the
+  // same: look-alikes, sound-alikes and the word's other kana first. A long mark or a small っ stands
+  // beside kana, and つ is always there to be told from っ.
+  function stoneChoices(toks, i, n, rnd) {
+    rnd = rnd || Math.random;
+    const kana = K();
+    const u = toks[i];
+    const kata = toks.some(function (x) { return /[ァ-ヶ]/.test(x); });
+    const script = kata ? "kata" : "hira";
+    const out = [u];
+    const add = function (list) {
+      list.forEach(function (c) {
+        if (out.length < n && kana.UNITS[c] && kana.UNITS[c].script === script && !out.some(function (o) { return o === c || sameSound(o, c); })) out.push(c);
+      });
+    };
+    if (u === "っ") add(["つ"]);
+    if (u === "ッ") add(["ツ"]);
+    const near = kana.UNITS[u] ? shuffle(looks(u).concat(kana.ALL.filter(function (c) { return c.length === u.length && /voice|hiss|start/.test(earWhy(u, c)); })), rnd) : [];
+    add(near.slice(0, 2));
+    add(shuffle(toks, rnd));
+    add(near);
+    add(shuffle(kana.ALL.filter(function (c) { return c.length === 1; }), rnd));
+    return out.length === n ? shuffle(out, rnd) : null;
+  }
+  function stoneMs(streak) { return Math.max(2600, 6200 - 110 * streak); }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -1498,11 +1932,13 @@
     return howKeyKana(id);
   }
   function howKeyKana(id) {
-    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", math: "kgMathHow", odd: "kgOddHow", sentence: "kgSentHow", party: "kgPartyHow" }[id] || "kgRainHow";
+    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", math: "kgMathHow", odd: "kgOddHow", sentence: "kgSentHow", echo: "kgEchoHow", brush: "kgBrushHow", stones: "kgStonesHow", party: "kgPartyHow" }[id] || "kgRainHow";
   }
   let tip = null;
   // The game's own window (rules, options, Start) over the picker, open after a game is tapped.
   let sheet = false;
+  let rulesOpen = false; // its full rules
+  let setsOpen = false;  // its list of kanji sets
   function closeTip() {
     if (!tip) return;
     tip.el.remove();
@@ -1577,6 +2013,9 @@
     wrap.setAttribute("aria-label", t("kgPick"));
     const solo = el("div", "hell-kg-party-slot");
     const grid = el("div", "hell-kg-cards");
+    // Rows of five or four, whichever leaves the fuller last row.
+    const over = function (c) { return (games.length % c || c) / c; };
+    grid.style.setProperty("--cols", over(5) >= over(4) ? 5 : 4);
     wrap.appendChild(solo);
     wrap.appendChild(grid);
     if (top) {
@@ -1633,6 +2072,7 @@
     truth: [["し", "山"], ["ツ", "出"], ["shi", "やま"]],
     bingo: [["あ", "一"], ["き", "二"], ["す", "三"], ["て", "四"], ["の", "五"], ["ひ", "六"], ["む", "七"], ["よ", "八"], ["る", "九"]],
     pop: [["ka", "やま"], ["か", "山"], ["が", "出"]],
+    echo: [["し", "山"], ["ち", "川"], ["ひ", "出"]],
     gap: [["cat", "かいしゃ"], ["ね", "会"], ["ろ", "私"], ["こ", "社"]],
     flash: [["さかな", "先生"], ["fish", "teacher"], ["sky", "doctor"]],
     party: [["あ", "山"], ["ka", "やま"], ["ネ", "川"]]
@@ -1752,6 +2192,25 @@
       g = T(42, 22, "やま", "t-roma", 8) + R(30, 26, 24, 22, "t-slot") +
         '<g class="t-tile-a">' + T(42, 43, "山", "t-kana t-hot", 15) + "</g>" + T(80, 43, "へ いく", "t-kana", 11) +
         T(60, 66, "to the mountains", "t-roma", 7);
+    } else if (id === "echo") {
+      // A sound goes out; the lantern that says it lights.
+      g = '<circle cx="60" cy="17" r="7" class="t-medal"/>' +
+        '<g class="t-pop t-d0"><circle cx="60" cy="17" r="12" class="t-ring"/></g><g class="t-pop t-d1"><circle cx="60" cy="17" r="17" class="t-ring"/></g>' +
+        '<path d="M4 33Q60 43 116 33" class="t-ring"/>' +
+        [["し", 25, 40], ["ち", 60, 42], ["ひ", 95, 40]].map(function (o, i) {
+          return '<rect x="' + (o[1] - 6) + '" y="' + (o[2] - 4) + '" width="12" height="4" class="t-rim"/><rect x="' + (o[1] - 13) + '" y="' + o[2] + '" width="26" height="28" rx="9" class="t-card' + (i === 1 ? " t-win" : "") + '"/>' + T(o[1], o[2] + 20, o[0], "t-kana", 16);
+        }).join("");
+    } else if (id === "brush") {
+      // く is drawn on a paper lantern, a dot at the brush.
+      g = '<rect x="50" y="7" width="20" height="5" class="t-rim"/><rect x="30" y="11" width="60" height="58" rx="14" class="t-card"/><rect x="50" y="68" width="20" height="5" class="t-rim"/>' +
+        '<path d="M74 21L48 40L75 60" class="t-ghost"/><path d="M74 21L48 40L75 60" class="t-ink"/><circle cx="74" cy="21" r="4.5" class="t-dot"/>';
+    } else if (id === "stones") {
+      // A hop from stone to stone, spelling ねこ.
+      const stone = function (x, y, w) { return '<ellipse cx="' + x + '" cy="' + y + '" rx="' + w + '" ry="' + w * 0.3 + '" class="t-stone"/>'; };
+      g = '<path d="M2 34q10 -4 20 0t20 0 20 0 20 0 20 0 20 0M2 54q10 -4 20 0t20 0 20 0 20 0 20 0 20 0" class="t-wave"/>' +
+        stone(26, 36, 13) + stone(60, 33, 13) + stone(94, 36, 13) + stone(60, 67, 18) +
+        [["ぬ", 26, 11], ["ね", 60, 8], ["わ", 94, 11]].map(function (o, i) { return R(o[1] - 11, o[2], 22, 22, "t-card" + (i === 1 ? " t-win" : "")) + T(o[1], o[2] + 16, o[0], "t-kana", 14); }).join("") +
+        '<g class="t-hop"><circle cx="60" cy="50" r="5" class="t-medal"/><path d="M53 65q7 -14 14 0z" class="t-medal"/></g>';
     } else if (id === "gap") {
       // ね_ (cat): the missing こ slides into its place.
       g = T(60, 14, "cat", "t-roma", 10) +
@@ -1766,6 +2225,275 @@
     }
     return '<svg viewBox="0 0 120 80" class="hell-kg-svg hell-kg-svg-' + id + '" focusable="false">' + g + "</svg>";
   }
+  // --- Picture demos ----------------------------------------------------------------
+  // How a game is played, shown instead of told: its own pieces on a small night scene, one right
+  // answer, then one miss, over and over. Still (reduced motion): one picture with both marked.
+  // A demo is { svg, at, right, miss, still }; a step is [ms to wait, what, piece, ...]:
+  // hand (go to a piece), tap, ok / no (the mark), show (the right one lights), on (a class),
+  // go (move by x, y), txt (new text), fill (0 to 1), hide, see.
+  // What presses a card: a finger, or a mouse's arrow. The tip is at 9, 2 (finger) or 3, 2 (arrow) of 24.
+  const FINGER = "M9 1.5a2 2 0 0 1 2 2V10l6.6 1.5a2.4 2.4 0 0 1 1.9 2.7l-.9 5.4A3.4 3.4 0 0 1 15.2 22.5H10a3.6 3.6 0 0 1-2.9-1.5L2.7 15a1.7 1.7 0 0 1 2.6-2.100L7 14.5v-11a2 2 0 0 1 2-2z";
+  const ARROW = "M3 2v16l4.6-3.6 3 6.6 3.4-1.5-2.9-6.4 5.9-.5z";
+  const DEMO_WORDS = {
+    cat: ["cat", "猫", "고양이"], fish: ["fish", "魚", "물고기"], sky: ["sky", "空", "하늘"],
+    teacher: ["teacher", "先生", "선생님"], doctor: ["doctor", "医者", "의사"], hill: ["to the mountain", "山へ行く", "산으로 간다"],
+    thanks: ["ありがとう", "ありがとう", "고마워요"], fine: ["だいじょうぶ", "だいじょうぶ", "괜찮아요"], no: ["いいえ", "いいえ", "아니요"],
+    hi: ["やあ", "やあ", "안녕"], please: ["お入りください", "お入りください", "들어오세요"], how: ["お元気ですか？", "お元気ですか？", "어떻게 지내요?"]
+  };
+  // What each demo is about, for kana, kanji words and English phrases. The node check reads this too.
+  const DEMOS = {
+    rain: { kana: ["か", "ka", "さ"], kanji: ["山", "yama", "川"], en: ["Hi.", "hi", "Yes."] },
+    twins: { kana: ["nu", "ぬ", "め"], kanji: ["ひと", "人", "入"], en: ["$no", "No.", "Go."] },
+    pairs: { kana: ["か", "ka", "ね", "sa"], kata: ["か", "カ", "ね", "サ"], kanji: ["山", "やま", "川", "ひ"], en: ["Hi.", "$hi", "Yes.", "$no"] },
+    tiles: { kana: ["$cat", ["ね", "こ"]], kanji: ["山", ["や", "ま"]], en: ["$please", ["Come", "in."]] },
+    chain: { kana: ["ね", "こ", "こえ", "えき"], en: ["ca", "t", "tea", "sun"] },
+    sort: { kana: ["あ", "ア", "か", "カ"], en: ["?", ".", "Who?", "Hi."] },
+    truth: { kana: ["し", "shi", "ツ"], kanji: ["山", "やま", "川"], en: ["Hi.", "$hi", "No."] },
+    bingo: { kana: ["あきすてのひむよる", "no", "me"], kanji: ["一二三四五六七八九", "ご", "に"], en: [["Hi.", "No.", "Go.", "Up.", "Yes.", "Sit.", "Run.", "Me.", "So."], "はい", "いいえ"] },
+    pop: { kana: ["ka", "か", "が"], kanji: ["やま", "山", "出"], en: ["$hi", "Hi.", "He."] },
+    gap: { kana: ["$cat", "ね", "こ", "ろ"], kanji: ["かいしゃ", "会", "社", "私"], en: ["$how", "How are", "you", "tea"] },
+    search: { kana: ["neko", "ぬねるわめれこたそのにあうろてか", 1, 6, 2] },
+    flash: { kana: ["さかな", "$fish", "$sky"], kanji: ["先生", "$teacher", "$doctor"], en: ["Thanks.", "$thanks", "$fine"] },
+    math: { kanji: ["三 ＋ 四 ＝", "七", "六", "八"] },
+    odd: { kanji: ["月曜日", "火曜日", "日本", "水曜日"] },
+    sentence: { kanji: ["やま", "山", "川", "へ 行く", "$hill"] },
+    echo: { kana: ["chi", "ち", "し", "ひ"], kanji: ["yama", "山", "川", "出"] },
+    brush: { kana: ["ku", "く"] },
+    stones: { kana: ["$cat", "ね", "こ", "ぬ", "わ"], kanji: ["猫", "ね", "こ", "ぬ", "わ"] },
+    party: { kana: ["か", "ぬ", "○"], kanji: ["山", "人", "○"], en: ["Hi.", "No.", "○"] }
+  };
+  function demoData(id, kanji) {
+    const d = DEMOS[id] || DEMOS.rain;
+    return (src && d.en) || (kanji && d.kanji) || (id === "pairs" && opts.mode === "kata" && d.kata) || d.kana || d.kanji;
+  }
+  function demoFor(id, kanji) {
+    const c = demoData(id, kanji);
+    const say = function (s) {
+      const w = String(s).charAt(0) === "$" ? DEMO_WORDS[s.slice(1)] : null;
+      return w ? w[{ jp: 1, kr: 2 }[hostLang()] || 0] : s;
+    };
+    const at = {};
+    const nums = !touch();
+    const wide = function (s) { return Array.from(s).reduce(function (n, x) { return n + (x.charCodeAt(0) > 0x2e7f ? 1 : 0.63); }, 0); };
+    // A text no wider than w.
+    const text = function (x, y, s, size, cls, w) {
+      const z = w ? Math.min(size, w / Math.max(0.6, wide(s))) : size;
+      return '<text x="' + x + '" y="' + r1(y + z * 0.36) + '" font-size="' + r1(z) + '" class="' + (cls || "") + '">' + s + "</text>";
+    };
+    const box = function (w, h, cls, r) { return '<rect x="' + -w / 2 + '" y="' + -h / 2 + '" width="' + w + '" height="' + h + '" rx="' + (r || 6) + '" class="' + cls + '"/>'; };
+    // One moving piece, drawn around its own middle.
+    const piece = function (name, x, y, inner, cls) {
+      at[name] = [x, y];
+      return '<g transform="translate(' + x + " " + y + ')"><g class="d-p ' + (cls || "") + '" data-d="' + name + '">' + inner + "</g></g>";
+    };
+    const key = function (w, h, n) { return nums && n ? '<g class="d-key" transform="translate(' + (-w / 2 + 3) + " " + (-h / 2 + 3) + ')"><circle r="7"/>' + text(0, 0, String(n), 9.5) + "</g>" : ""; };
+    const tile = function (name, x, y, w, h, s, n, cls) {
+      return piece(name, x, y, box(w, h, "d-card") + '<g class="d-face">' + text(0, 0, s, Math.min(h * 0.62, 26), "d-ink", w - 8) + "</g>" + key(w, h, n), cls);
+    };
+    const lantern = function (name, x, y, s, n, cls) {
+      return piece(name, x, y, '<rect x="-8" y="-25" width="16" height="5" class="t-rim"/><rect x="-8" y="20" width="16" height="5" class="t-rim"/>' +
+        box(42, 42, "d-card d-lamp", 13) + '<clipPath id="kg-d-' + name + '"><rect class="d-fill-cut" x="-18" y="-18" width="36" height="36"/></clipPath>' +
+        '<g class="d-fill" clip-path="url(#kg-d-' + name + ')"><rect x="-18" y="-15" width="36" height="30" rx="3"/></g>' +
+        text(0, 0, s, 24, "d-ink", 36) + key(42, 42, n), cls);
+    };
+    const ask = function (s, y, size) { return piece("ask", 120, y || 20, box(Math.max(40, wide(s) * (size || 20) + 18), (size || 20) + 11, "d-ask", 9) + text(0, 0, s, size || 20, "d-bright", 210)); };
+    const slot = function (name, x, y, w, h, s) { return piece(name, x, y, box(w, h, "t-slot") + text(0, 0, s || "", Math.min(24, h * 0.6), "d-bright", w - 6)); };
+    const picks = function (list, y, h, draw) {
+      const w = Math.min(70, 210 / list.length - 10);
+      return list.map(function (s, i) { return (draw || tile)("c" + i, 120 + (i - (list.length - 1) / 2) * (w + 12), y, w, h, s, i + 1); }).join("");
+    };
+    // The plain question: tap the right one; then the same question with a wrong one.
+    const pick = function (svg, yes, no, extra) {
+      extra = extra || {};
+      return { svg: svg, right: (extra.pre || []).concat([[700, "hand", yes], [650, "tap", yes], [160, "ok", yes]], extra.done || []),
+        miss: (extra.pre || []).concat([[700, "hand", no], [650, "tap", no], [160, "no", no], [350, "show", yes]]),
+        still: (extra.stillPre || []).concat([["ok", yes], ["no", no], ["hand", yes]], extra.done ? extra.done.map(function (s) { return s.slice(1); }) : []) };
+    };
+    let d;
+    if (id === "twins") {
+      d = pick(ask(say(c[0]), 26, 22) + picks([c[2], c[1]], 86, 58), "c1", "c0");
+    } else if (id === "gap") {
+      const lead = wide(c[1]) * 26, w = Math.max(32, wide(c[2]) * 24 + 10), x0 = 120 - (lead + w + 8) / 2;
+      d = pick(piece("mean", 120, 13, text(0, 0, say(c[0]), 14, "d-soft", 220)) + piece("lead", x0 + lead / 2, 46, text(0, 0, c[1], 26, "d-bright")) +
+        slot("gap", x0 + lead + 8 + w / 2, 46, w, 34) + picks([c[3], c[2]], 100, 44), "c1", "c0", { done: [[250, "txt", "gap", c[2]]] });
+    } else if (id === "flash") {
+      d = pick(ask(c[0], 28, 24) + picks([say(c[2]), say(c[1])], 92, 40), "c1", "c0", { pre: [[1100, "txt", "ask", "?"]] });
+    } else if (id === "math") {
+      d = pick(piece("sum", 100, 34, text(0, 0, c[0], 25, "d-bright")) + slot("gap", 190, 34, 34, 34, "?") + picks([c[2], c[1], c[3]], 94, 48), "c1", "c2", { done: [[250, "txt", "gap", c[1]]] });
+    } else if (id === "odd") {
+      d = pick(c.map(function (s, i) { return tile("c" + i, 68 + (i % 2) * 104, 38 + Math.floor(i / 2) * 58, 92, 46, s, i + 1); }).join(""), "c2", "c1");
+    } else if (id === "sentence") {
+      d = pick(piece("ruby", 76, 13, text(0, 0, c[0], 12, "d-soft")) + slot("gap", 76, 40, 36, 34) + piece("rest", 146, 40, text(0, 0, c[3], 22, "d-bright")) +
+        piece("mean", 120, 69, text(0, 0, say(c[4]), 11, "d-soft", 220)) + picks([c[2], c[1]], 104, 40), "c1", "c0", { done: [[250, "txt", "gap", c[1]]] });
+    } else if (id === "echo") {
+      d = pick(piece("ear", 120, 24, '<circle r="15" class="d-hear"/><path d="M-7 -3h4l5 -5v16l-5 -5h-4z" class="d-horn"/><path d="M5 -4q4 4 0 8" class="d-wave"/>') +
+        piece("w1", 120, 24, '<circle r="21" class="t-ring"/>', "d-sound") + piece("w2", 120, 24, '<circle r="28" class="t-ring"/>', "d-sound is-late") +
+        piece("said", 172, 24, text(0, 0, "♪ " + c[0], 15, "d-soft")) + picks([c[2], c[1], c[3]], 94, 0, function (n, x, y, w, h, s, i) { return lantern(n, x, y, s, i); }), "c1", "c0");
+    } else if (id === "truth") {
+      const face = function (s) { return [0, "txt", "word", s]; };
+      const svg = piece("word", 84, 42, box(62, 56, "d-card") + text(0, 0, c[0], 34, "d-ink", 52)) + piece("say", 162, 42, text(0, 0, say(c[1]), 24, "d-bright", 80)) +
+        piece("c0", 84, 104, box(66, 38, "d-btn is-yes", 10) + '<circle r="11" class="d-ring"/>') + piece("c1", 156, 104, box(66, 38, "d-btn is-no", 10) + '<path d="M-9 -9L9 9M9 -9L-9 9" class="d-ring"/>');
+      d = { svg: svg, right: [[800, "hand", "c0"], [650, "tap", "c0"], [160, "ok", "c0"]],
+        miss: [face(c[2]), [800, "hand", "c0"], [650, "tap", "c0"], [160, "no", "c0"], [350, "show", "c1"]], still: [["ok", "c0"], ["hand", "c0"]] };
+    } else if (id === "sort") {
+      const side = function (n, x, s) { return piece(n, x, 66, box(58, 104, "t-slot", 10) + text(0, -32, s, 26, "d-bright")); };
+      d = { svg: side("l", 40, c[0]) + side("r", 200, c[1]) + tile("card", 120, 66, 56, 56, c[2]),
+        right: [[800, "hand", "card"], [500, "tap", "card"], [100, "go", "card", -80, 14], [0, "hand", "l"], [500, "ok", "l"]],
+        miss: [[0, "txt", "card", c[3]], [800, "hand", "card"], [500, "tap", "card"], [100, "go", "card", -80, 14], [0, "hand", "l"], [500, "no", "l"], [350, "show", "r"]],
+        still: [["go", "card", -80, 14], ["ok", "l"], ["hand", "l"]] };
+    } else if (id === "bingo") {
+      const cells = Array.from(c[0]);
+      const svg = piece("ask", 52, 66, box(68, 40, "d-ask", 9) + text(0, 0, c[1], 22, "d-bright", 60)) +
+        cells.map(function (s, i) { return tile("b" + i, 124 + (i % 3) * 40, 26 + Math.floor(i / 3) * 40, 37, 37, s); }).join("") + piece("line", 164, 66, '<path d="M-56 -56L56 56" class="d-line"/>', "is-off");
+      const pre = [[0, "on", "b0", "is-mark"], [0, "on", "b8", "is-mark"]];
+      d = { svg: svg, right: pre.concat([[800, "hand", "b4"], [650, "tap", "b4"], [120, "on", "b4", "is-mark"], [200, "ok", "b4"], [250, "see", "line"]]),
+        miss: pre.concat([[800, "hand", "b5"], [650, "tap", "b5"], [160, "no", "b5"], [350, "show", "b4"]]),
+        still: [["on", "b0", "is-mark"], ["on", "b8", "is-mark"], ["ok", "b4"], ["see", "line"], ["no", "b5"], ["hand", "b4"]] };
+    } else if (id === "pop") {
+      let svg = piece("ask", 52, 66, box(68, 40, "d-ask", 9) + text(0, 0, say(c[0]), 22, "d-bright", 60));
+      for (let i = 0; i < 9; i += 1) svg += slot("h" + i, 124 + (i % 3) * 40, 26 + Math.floor(i / 3) * 40, 36, 36);
+      svg += tile("yes", 164, 66, 34, 34, c[1], 0, "is-off") + tile("no", 204, 26, 34, 34, c[2], 0, "is-off");
+      d = { svg: svg, right: [[500, "see", "yes"], [350, "hand", "yes"], [550, "tap", "yes"], [130, "ok", "yes"]],
+        miss: [[500, "see", "no"], [350, "hand", "no"], [550, "tap", "no"], [130, "no", "no"], [350, "see", "yes"], [0, "show", "yes"]],
+        still: [["see", "yes"], ["see", "no"], ["ok", "yes"], ["no", "no"], ["hand", "yes"]] };
+    } else if (id === "search") {
+      const svg = piece("ask", 52, 66, box(68, 36, "d-ask", 9) + text(0, 0, c[0], 19, "d-bright", 60)) +
+        Array.from(c[1]).map(function (s, i) { return tile("b" + i, 122 + (i % 4) * 29, 22 + Math.floor(i / 4) * 29.5, 27, 27, s); }).join("");
+      const a = "b" + c[2], b = "b" + c[3], x = "b" + c[4];
+      d = { svg: svg, right: [[700, "hand", a], [550, "tap", a], [100, "on", a, "is-mark"], [350, "hand", b], [550, "tap", b], [100, "on", b, "is-mark"], [100, "ok", b]],
+        miss: [[700, "hand", a], [550, "tap", a], [100, "on", a, "is-mark"], [350, "hand", x], [550, "tap", x], [130, "no", x], [350, "show", b]],
+        still: [["on", a, "is-mark"], ["on", b, "is-mark"], ["ok", b], ["no", x], ["hand", b]] };
+    } else if (id === "pairs") {
+      // Six cards face down; two of a pair, then two that are not.
+      const faces = [c[0], c[2], "", "", c[1], c[3]];
+      const svg = faces.map(function (s, i) { return piece("c" + i, 56 + (i % 3) * 64, 36 + Math.floor(i / 3) * 60, box(52, 50, "d-card") + '<g class="d-face">' + text(0, 0, say(s) || "?", 24, "d-ink", 44) + "</g>" + box(52, 50, "d-back") + text(0, 0, "?", 24, "d-back-q"), "is-down"); }).join("");
+      const flip = function (n) { return [[600, "hand", n], [500, "tap", n], [100, "on", n, "is-up"]]; };
+      d = { svg: svg, right: flip("c0").concat(flip("c4"), [[350, "ok", "c4"], [0, "show", "c0"]]), miss: flip("c1").concat(flip("c5"), [[350, "no", "c5"], [0, "on", "c1", "is-bad"]]),
+        still: [["on", "c0", "is-up"], ["on", "c4", "is-up"], ["ok", "c4"], ["show", "c0"], ["hand", "c4"]] };
+    } else if (id === "tiles") {
+      const w = src ? 58 : 44, x = [120 - w / 2 - 5, 120 + w / 2 + 5];
+      const svg = ask(say(c[0]), 18, 17) + slot("s0", x[0], 60, w, 36) + slot("s1", x[1], 60, w, 36) + tile("t1", x[0], 106, w, 38, c[1][1]) + tile("t0", x[1], 106, w, 38, c[1][0]);
+      const up = function (n, dx) { return [[600, "hand", n], [520, "tap", n], [120, "go", n, dx, -46]]; };
+      d = { svg: svg, right: up("t0", x[0] - x[1]).concat(up("t1", x[1] - x[0]), [[450, "ok", "t1"], [0, "show", "t0"]]),
+        miss: [[700, "hand", "t1"], [600, "tap", "t1"], [130, "no", "t1"], [350, "show", "t0"]],
+        still: [["go", "t0", x[0] - x[1], -46], ["go", "t1", x[1] - x[0], -46], ["show", "t0"], ["ok", "t1"], ["hand", "t1"]] };
+    } else if (id === "chain") {
+      const w = wide(c[0]) * 28, v = wide(c[1]) * 28, x0 = 120 - (w + v) / 2;
+      d = pick(piece("word", 120, 32, box(w + v + 26, 46, "d-card")) + piece("lead", x0 + w / 2, 32, text(0, 0, c[0], 28, "d-ink")) +
+        piece("tail", x0 + w + v / 2, 32, box(v + 5, 36, "d-hot", 5) + text(0, 0, c[1], 28, "d-ink")) + picks([c[3], c[2]], 98, 44), "c1", "c0");
+    } else if (id === "stones") {
+      const stone = function (n, x, y, s, i) { return piece(n, x, y, '<ellipse cy="21" rx="24" ry="7" class="t-stone"/>' + box(32, 32, "d-card") + text(0, 0, s, 22, "d-ink") + key(32, 32, i)); };
+      const svg = piece("ask", 52, 15, text(0, 0, say(c[0]), 16, "d-bright", 92)) + slot("s0", 140, 15, 24, 24) + slot("s1", 168, 15, 24, 24) +
+        '<path d="M0 74q15 -5 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0M0 104q15 -5 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0" class="t-wave"/>' +
+        '<ellipse cx="120" cy="124" rx="28" ry="7" class="t-stone"/>' + stone("c0", 56, 54, c[3], 1) + stone("c1", 120, 54, c[1], 2) + stone("c2", 184, 54, c[4], 3) +
+        piece("me", 120, 108, '<circle cy="-8" r="7" class="t-medal"/><path d="M-9 13q9 -19 18 0z" class="t-medal"/>');
+      d = { svg: svg, right: [[700, "hand", "c1"], [600, "tap", "c1"], [130, "go", "me", 0, -46], [420, "ok", "c1"], [100, "txt", "s0", c[1]]],
+        miss: [[700, "hand", "c2"], [600, "tap", "c2"], [130, "no", "c2"], [500, "on", "c2", "is-sunk"], [100, "show", "c1"]],
+        still: [["ok", "c1"], ["txt", "s0", c[1]], ["no", "c2"], ["hand", "c1"]] };
+    } else if (id === "brush") {
+      const line = '<path d="M20 -34L-20 0L22 36" class="';
+      const svg = piece("ask", 40, 24, text(0, 0, c[0], 22, "d-bright")) + piece("paper", 120, 66, '<rect x="-14" y="-62" width="28" height="7" class="t-rim"/><rect x="-14" y="55" width="28" height="7" class="t-rim"/>' + box(108, 110, "d-card d-lamp", 22) + line + 't-ghost d-stroke"/>' + line + 'd-draw"/>' + '<path d="M22 36L4 21" class="d-draw is-bad"/>') +
+        piece("start", 140, 32, '<circle r="8" class="t-dot"/>' + text(0, 0, "1", 10, "d-white")) + piece("end", 142, 102, "") + piece("mid", 100, 66, "");
+      d = { svg: svg, right: [[700, "hand", "start"], [600, "on", "paper", "is-drawn"], [0, "on", "hand", "is-slow"], [40, "hand", "mid"], [560, "hand", "end"], [650, "ok", "paper"]],
+        miss: [[700, "hand", "end"], [600, "on", "paper", "is-slip"], [0, "on", "hand", "is-slow"], [40, "go", "hand", 124, 87], [500, "no", "paper"], [300, "show", "start"]],
+        still: [["on", "paper", "is-drawn"], ["ok", "paper"], ["hand", "end"]] };
+    } else if (id === "party") {
+      const svg = [0, 1, 2].map(function (i) { return lantern("c" + i, 56 + i * 64, 48, c[i]) + piece("n" + i, 56 + i * 64, 90, text(0, 0, "+" + [40, 35, 50][i], 17, "d-bright"), "is-off"); }).join("") +
+        piece("cup", 120, 112, '<path d="M-10 -14h20v8q0 9 -10 10q-10 -1 -10 -10z M-3 4h6v5h5v4h-16v-4h5z" class="t-medal"/>', "is-off");
+      const go = [];
+      const all = [];
+      [0, 1, 2].forEach(function (i) { go.push([i ? 500 : 600, "show", "c" + i], [250, "see", "n" + i]); all.push(["show", "c" + i], ["see", "n" + i]); });
+      d = { svg: svg, right: go.concat([[500, "see", "cup"]]), miss: null, still: all.concat([["see", "cup"]]), hand: false };
+    } else {
+      // Rain: the letters fill the falling one; the next one is not typed in time.
+      const all = c[1].split("");
+      const svg = '<path d="M0 116q15 -5 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0" class="d-water"/>' + lantern("a", 78, 26, c[0]) + lantern("b", 168, 26, c[2], 0, "is-off") +
+        piece("keys", 78, 104, box(96, 26, "d-ask", 8) + text(0, 0, "", 18, "d-bright", 88)) + piece("splash", 168, 112, '<path d="M-16 0q-6 -14 -12 -16M0 -4v-18M16 0q6 -14 12 -16" class="d-splash"/>', "is-off");
+      const right = [[0, "on", "a", "is-falling"], [300, "go", "a", 0, 30]];
+      all.forEach(function (x, i) { right.push([i ? 330 : 700, "txt", "keys", c[1].slice(0, i + 1)], [0, "fill", "a", (i + 1) / all.length]); });
+      d = { svg: svg, right: right.concat([[250, "ok", "a"]]), hand: false,
+        miss: [[0, "hide", "a"], [0, "see", "b"], [0, "on", "b", "is-falling"], [300, "go", "b", 0, 72], [1500, "see", "splash"], [0, "no", "b"]],
+        still: [["go", "a", 0, 14], ["txt", "keys", c[1]], ["fill", "a", 1], ["ok", "a"], ["see", "b"], ["go", "b", 0, 62], ["see", "splash"], ["no", "b"]] };
+    }
+    at.hand = [212, 118];
+    d.svg = '<svg viewBox="0 0 240 132" focusable="false" aria-hidden="true">' + d.svg +
+      (d.hand === false ? "" : '<g transform="translate(212 118)"><g class="d-p d-hand" data-d="hand"><path transform="' + (touch() ? "translate(-10 -3) scale(1.15)" : "translate(-3 -2)") + '" d="' + (touch() ? FINGER : ARROW) + '"/></g></g>') + "</svg>";
+    d.at = at;
+    return d;
+  }
+  function demoStep(box, d, s) {
+    const n = box.querySelector('[data-d="' + s[1] + '"]');
+    const move = function (e, x, y) { e.style.transform = "translate(" + r1(x) + "px," + r1(y) + "px)"; };
+    if (!n) return;
+    if (s[0] === "hand" || s[0] === "tap") {
+      const h = box.querySelector(".d-hand");
+      if (!h) return;
+      if (s[0] === "hand") move(h, d.at[s[1]][0] - 212 + 9, d.at[s[1]][1] - 118 + 9);
+      else {
+        h.classList.remove("is-tap");
+        void h.getBoundingClientRect();
+        h.classList.add("is-tap");
+      }
+    } else if (s[0] === "go") move(n, s[2], s[3]);
+    else if (s[0] === "on") n.classList.add(s[2]);
+    else if (s[0] === "see") n.classList.remove("is-off");
+    else if (s[0] === "hide") n.classList.add("is-off");
+    else if (s[0] === "show") n.classList.add("is-good");
+    else if (s[0] === "fill") n.querySelector(".d-fill-cut").style.transform = "scaleX(" + s[2] + ")";
+    else if (s[0] === "txt") {
+      const x = [].slice.call(n.querySelectorAll("text")).pop();
+      if (x) x.textContent = s[2];
+    } else {
+      n.classList.add(s[0] === "ok" ? "is-good" : "is-bad");
+      const b = n.getBBox();
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "d-mark is-" + s[0]);
+      g.setAttribute("transform", "translate(" + r1(Math.min(b.x + b.width - 3, 40)) + " " + r1(b.y + 5) + ")");
+      g.innerHTML = '<g><circle r="10"/><path d="' + (s[0] === "ok" ? "M-4.5 0.5L-1.2 4L5 -3.6" : "M-3.7 -3.7L3.7 3.7M3.7 -3.7L-3.7 3.7") + '"/></g>';
+      n.appendChild(g);
+    }
+  }
+  function stillMotion() { return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  // The demo's box. still: one picture (a party's card between rounds, reduced motion).
+  function demoBox(id, kanji, still) {
+    const box = el("div", "hell-kg-demo is-" + id);
+    const d = demoFor(id, kanji);
+    box.setAttribute("aria-hidden", "true");
+    box.innerHTML = d.svg;
+    if (still || stillMotion()) {
+      box.classList.add("is-still");
+      // Marks need the picture's own sizes: once it is on the page.
+      requestAnimationFrame(function () { d.still.forEach(function (s) { demoStep(box, d, s); }); });
+      return box;
+    }
+    let miss = false;
+    const run = function () {
+      if (!box.isConnected) return;
+      box.innerHTML = d.svg;
+      const steps = miss ? d.miss : d.right;
+      let i = 0;
+      const next = function () {
+        if (!box.isConnected) return;
+        if (i >= steps.length) {
+          miss = !miss && !!d.miss;
+          setTimeout(run, 1500);
+          return;
+        }
+        setTimeout(function () {
+          if (!box.isConnected) return;
+          demoStep(box, d, steps[i].slice(1));
+          i += 1;
+          next();
+        }, steps[i][0]);
+      };
+      next();
+    };
+    requestAnimationFrame(run);
+    return box;
+  }
+  // The one line under the picture.
+  function demoLine(id) { return t("kgLine_" + (DEMOS[id] ? id : "rain")); }
+
   function checkbox(cls, text, on, disabled, onChange) {
     const lab = el("label", "hell-kg-all " + cls);
     const cb = el("input");
@@ -1790,7 +2518,7 @@
   function gameName(id) {
     // Under the Kanji filter: Kanji Rain, Kanji Bingo, Kanji Pop.
     if (opts.set === "kanji" && !src && ["rain", "bingo", "pop"].indexOf(id) >= 0) return t({ rain: "kgRainNameKanji", bingo: "kgBingoNameKanji", pop: "kgPopNameKanji" }[id]);
-    return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", math: "kgMathName", odd: "kgOddName", sentence: "kgSentName", party: "kgPartyName" }[id] || "kgRainName");
+    return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", math: "kgMathName", odd: "kgOddName", sentence: "kgSentName", echo: "kgEchoName", brush: "kgBrushName", stones: "kgStonesName", party: "kgPartyName" }[id] || "kgRainName");
   }
 
   function renderMenu() {
@@ -1828,7 +2556,7 @@
     const kanji = opts.set === "kanji";
     syncSet();
     // In a room: only the games the room server can start.
-    const list = inRoom() ? (kanji ? KANJI_GAMES : GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0; })).filter(function (id) { return ROOM_GAMES.indexOf(id) >= 0; }) : offered(kanji);
+    const list = inRoom() ? offered(kanji).filter(function (id) { return ROOM_GAMES.indexOf(id) >= 0; }) : offered(kanji);
     if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
     // The others see the host's pick and its kind (the Kana / Kanji filter can change both).
     if (inRoom() && MP().isHost()) {
@@ -1841,7 +2569,18 @@
     }, as, friends));
     root.appendChild(box);
     if (!sheet) return;
-    const pane = gameSheet(opts.game);
+    const dlg = gameSheet(opts.game);
+    sheetOptions(dlg.querySelector(".hell-kg-dialog-set"), kanji);
+    // What is in play, the best score and Start stay in sight whatever the settings take.
+    const foot = el("div", "hell-kg-dialog-foot");
+    const info = el("div", "hell-kg-dialog-info");
+    foot.appendChild(info);
+    [].slice.call(dlg.querySelectorAll(".hell-kg-pool, .hell-kg-unmute, .hell-kg-best:not(.is-medals)")).forEach(function (e) { info.appendChild(e); });
+    foot.appendChild(dlg.querySelector(".hell-kg-go"));
+    dlg.appendChild(foot);
+  }
+  // A game's settings, what is in play, its best score and Start.
+  function sheetOptions(pane, kanji) {
     if (opts.game === "party") {
       renderPartyMenu(pane);
       return;
@@ -1857,12 +2596,16 @@
     }
     // Hiragana with katakana always takes both scripts.
     // A source's items are all in play: no script to pick, nothing to include.
-    if ((!pairs || opts.mode === "romaji") && !src) pane.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
+    if ((!pairs || opts.mode === "romaji") && !src && opts.game !== "brush") pane.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
     if (!src) pane.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
     if (twins && !src) {
       // Listening needs sound: with the game muted the box is off and says why.
       const muted = !!(host && host.muted && host.muted());
       pane.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
+    }
+    if (NEW_GAMES.indexOf(opts.game) >= 0) {
+      newGameFoot(pane, firstQ(opts.game, newScript(opts.game), opts.all), newGameCount(opts.game));
+      return;
     }
     const tiles = opts.game === "tiles";
     const chain = opts.game === "chain";
@@ -1890,6 +2633,40 @@
     go.disabled = few;
     pane.appendChild(go);
   }
+  // The foot of a newer game's window: what is in play, the best score, Start. The listening game says
+  // so when the sound is off, and can turn it on.
+  // Brush Lantern writes hiragana whatever script was picked for another game.
+  function newScript(id) { return id === "brush" ? "hira" : opts.script; }
+  function newGameCount(id) {
+    if (id === "stones") {
+      const n = tilesPool(opts.script, opts.all, "kana").length;
+      return n >= TILES_MIN ? t("kgTilesPool", { n: n }) : t("kgTilesFew", { n: TILES_MIN });
+    }
+    if (!firstQ(id, newScript(id), opts.all)) return t("kgFew", { n: MIN_POOL });
+    if (id === "brush") return t("kgPool", { n: brushPool(opts.all).length });
+    const s = echoSet(opts.script, opts.all);
+    return t("kgEchoPool", { n: s.units.length + s.words.length });
+  }
+  function newGameFoot(pane, ready, line) {
+    const id = opts.game;
+    const deaf = id === "echo" && !canHear();
+    pane.appendChild(el("p", "hell-kg-pool" + (ready ? "" : " is-few"), line));
+    if (deaf) {
+      const p = el("p", "hell-kg-pool is-few hell-kg-deaf", t("kgEchoMuted"));
+      p.setAttribute("role", "status");
+      pane.appendChild(p);
+      if (host && host.unmute) pane.appendChild(button("quiz-btn hell-kg-unmute", t("kgEchoUnmute"), function () {
+        host.unmute();
+        render();
+        focusFirst();
+      }));
+    }
+    const b = best(bestId(id, opts.set === "kanji" && !src));
+    if (b) pane.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
+    const go = button("quiz-btn primary hell-kg-go", t("kgStart"), play);
+    go.disabled = !ready || deaf;
+    pane.appendChild(go);
+  }
   // The Kana / Kanji filter over the games.
   function setFilter() {
     const row = radios(t("kgSet"), "data-kg-set", [["kana", t("kgSetKana")], ["kanji", t("kgSetKanji")]], opts.set, function (v) {
@@ -1915,6 +2692,10 @@
     const n = kanjiCount(id, opts.all);
     const min = kanjiNeed(id);
     const few = !kanjiReady(id, opts.all);
+    if (NEW_GAMES.indexOf(id) >= 0) {
+      newGameFoot(pane, !few, t(few ? "kgKanjiFew" : "kgTwinsKanjiPool", { n: few ? min : n }));
+      return;
+    }
     // Kanji Math needs number kanji: its hint names the Numbers sets.
     pane.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t(id === "math" ? "kgMathFewKanji" : "kgKanjiFew", { n: min }) :
       t(id === "pairs" ? "kgPairsPool" : id === "math" ? "kgMathPool" : id === "twins" ? "kgTwinsLookPool" : "kgTwinsKanjiPool", { n: n })));
@@ -1925,7 +2706,8 @@
     pane.appendChild(go);
   }
 
-  // The game's window: picture, name, rules, then the options and Start (added by renderMenu).
+  // The game's window: name, a picture of how it is played with one line under it, then the options
+  // and Start (added by renderMenu). The full rules are behind the ? (a screen reader always has them).
   // Modal: Tab stays inside, Esc, × or a tap outside closes it and goes back to the game's box.
   function gameSheet(id) {
     const back = el("div", "hell-kg-sheet");
@@ -1936,25 +2718,41 @@
     dlg.setAttribute("aria-labelledby", "hell-kg-dialog-name");
     dlg.setAttribute("aria-describedby", "hell-kg-dialog-how");
     const head = el("div", "hell-kg-dialog-head");
-    const pic = el("span", "hell-kg-thumb");
-    pic.setAttribute("aria-hidden", "true");
-    pic.innerHTML = thumbFor(id);
-    head.appendChild(pic);
     const name = el("h3", "hell-kg-name", gameName(id));
     name.id = "hell-kg-dialog-name";
     head.appendChild(name);
+    const rules = button("hell-kg-close hell-kg-rules", "?", function () {
+      rulesOpen = !rulesOpen;
+      showRules();
+    });
+    rules.setAttribute("aria-label", t("kgHowTo", { name: gameName(id) }));
+    head.appendChild(rules);
     const x = button("hell-kg-close", "×", closeSheet);
     x.setAttribute("aria-label", t("close"));
     head.appendChild(x);
     dlg.appendChild(head);
+    const body = el("div", "hell-kg-dialog-body");
+    const see = el("div", "hell-kg-dialog-see");
+    see.appendChild(demoBox(id, opts.set === "kanji" && !src));
+    see.appendChild(el("p", "hell-kg-dialog-line", demoLine(id)));
     const how = el("p", "hell-kg-how hell-kg-dialog-how", t(howKey(id)));
     how.id = "hell-kg-dialog-how";
-    dlg.appendChild(how);
+    see.appendChild(how);
+    const showRules = function () {
+      see.classList.toggle("is-rules", rulesOpen);
+      rules.setAttribute("aria-expanded", rulesOpen ? "true" : "false");
+      if (rulesOpen) body.scrollTop = 0;
+    };
+    showRules();
+    body.appendChild(see);
+    const set = el("div", "hell-kg-dialog-set");
     const as = playAsRow(true);
-    if (as) dlg.appendChild(as);
+    if (as) set.appendChild(as);
+    body.appendChild(set);
+    dlg.appendChild(body);
     dlg.addEventListener("keydown", function (e) {
       if (e.key !== "Tab") return;
-      const f = [].slice.call(dlg.querySelectorAll("button, input")).filter(function (b) { return !b.disabled && b.tabIndex >= 0 && b.offsetParent; });
+      const f = [].slice.call(dlg.querySelectorAll("button, input, summary")).filter(function (b) { return !b.disabled && b.tabIndex >= 0 && b.offsetParent; });
       if (!f.length) return;
       const first = f[0], last = f[f.length - 1];
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -1991,6 +2789,7 @@
   function closeSheet() {
     if (!sheet) return;
     sheet = false;
+    rulesOpen = false;
     render();
     const card = root && root.querySelector('[data-kg-game="' + opts.game + '"]');
     if (card) card.focus({ preventScroll: true });
@@ -2006,8 +2805,8 @@
     box.appendChild(bigScore("kgScore", r.score, r));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
-    if (r.practised) box.appendChild(el("p", "hell-kg-pracdone", t("kgPracDone", { n: r.practised })));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult", echo: "kgEchoResult", brush: "kgBrushResult", stones: "kgStonesResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
+    if (r.practised) box.appendChild(el("p", "hell-kg-pracdone", t(r.game === "brush" ? "kgBrushPracDone" : "kgPracDone", { n: r.practised })));
     if (r.landed.length) missedCards(box, r);
     if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
     const again = resultActions(box);
@@ -2108,6 +2907,13 @@
     const back = result;
     const units = practiceUnits(back);
     if (game || !units.length) return;
+    if (back.game === "brush") {
+      // Missed with the brush: practised with the brush.
+      startBrush(back, units);
+      stageSync();
+      toTop();
+      return;
+    }
     const reads = {}, read = {};
     let kanji = false;
     units.forEach(function (u) {
@@ -2138,7 +2944,8 @@
       return;
     }
     const u = g.queue.shift();
-    const node = el("span", "hell-kg-drop is-calm" + (Array.from(u).length > 1 ? " is-combo" : "") + (Array.from(u).length > 2 ? " is-word" : ""), u);
+    const node = el("span", "hell-kg-drop is-calm" + (Array.from(u).length > 1 ? " is-combo" : "") + (Array.from(u).length > 2 ? " is-word" : ""));
+    node.appendChild(fillText(dropPieces(u)));
     node.lang = ulang();
     node.style.left = "50%";
     els.field.appendChild(node);
@@ -2210,7 +3017,11 @@
   function start() {
     sheet = false;
     removeSheet();
-    sayAs("start", { gap: 0 });
+    if (opts.game !== "echo") sayAs("start", { gap: 0 });
+    dropCoach();
+    easyFirst = opts.game !== "party" && firstEver(opts.game, kanjiOn() && !src);
+    // Held before the round is built: building the scene can take a slow phone a moment.
+    holdClock(easyFirst);
     if (opts.game === "party") startParty();
     else if (opts.game === "tiles") startTiles();
     else if (opts.game === "chain") startChain();
@@ -2221,6 +3032,9 @@
     else if (opts.game === "gap") startGap();
     else if (opts.game === "search") startSearch();
     else if (opts.game === "flash") startFlash();
+    else if (opts.game === "stones") startStones();
+    else if (opts.game === "brush") startBrush();
+    else if (opts.game === "echo") startEcho();
     else if (KANJI_ONLY.indexOf(opts.game) >= 0) startPick(opts.game);
     else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
@@ -2228,15 +3042,155 @@
     stageSync();
     toTop();
     startBeats();
+    startCoach();
   }
+  // --- A first round's first question ---------------------------------------------------
+  // The very first time a game is played (each kind, kana or kanji), its first question is an easy one,
+  // a hand or a key shows the answer, and the clock stands still until the player has answered.
+  // Never in a room or a party: there everyone's rounds are equally long.
+  let coach = null;       // { g, el, id }
+  let easyFirst = false;  // the round being started gets an easy first question
+  function seenId(id, kanji) { return "seen_" + bestId(id, kanji); }
+  function firstEver(id, kanji) {
+    const d = K() && K().gameData ? K().gameData() : null;
+    return !!d && !party && !inRoom() && !d[seenId(id, kanji)] && !best(bestId(id, kanji));
+  }
+  // The easiest of a list for a first question (the smallest f), else the list as it is.
+  function easy(list, f) {
+    if (!easyFirst || !list.length) return list;
+    const low = Math.min.apply(null, list.map(f));
+    return list.filter(function (x) { return f(x) === low; });
+  }
+  function startCoach() {
+    const g = game;
+    if (!g || !easyFirst || !els) {
+      easyFirst = false;
+      holdClock(false);
+      return;
+    }
+    holdClock(true);
+    coach = { g: g, id: seenId(g.kind || "rain", !!g.kanji), el: root.appendChild(el("div", "hell-kg-coach")) };
+    coach.el.setAttribute("aria-hidden", "true");
+    // Nothing pops up while the clock stands still: the one to hit is up from the start.
+    if (g.kind === "pop") {
+      g.holes[4] = { u: g.target, until: now() + 4000 };
+      holeLabels();
+    }
+    const look = function () {
+      if (!coach || coach.g !== g || g.ended) return;
+      if (root.contains(coach.el)) coachLook();
+      requestAnimationFrame(look);
+    };
+    look();
+  }
+  // The first answer is in: the clock runs. Stepping Stones goes on showing the way to the word's end.
+  function coachDone(more) {
+    if (!coach) return;
+    holdClock(false);
+    if (!coach.saved) {
+      coach.saved = true;
+      const d = K() && K().gameData ? K().gameData() : null;
+      if (d) {
+        d[coach.id] = 1;
+        if (host && host.save) host.save();
+      }
+    }
+    if (more) return;
+    coach.el.remove();
+    coach = null;
+    easyFirst = false;
+  }
+  function dropCoach() {
+    if (coach) coach.el.remove();
+    coach = null;
+    easyFirst = false;
+    holdClock(false);
+  }
+  // What to press now: { node, key } (key: what a keyboard presses, else a hand), or { at } a place.
+  function coachAim(g) {
+    const nth = function (box, i, key) { return i >= 0 && box ? { node: box[i], key: key || String(i + 1) } : null; };
+    const q = g.q;
+    if (g.kind === "pairs") {
+      if (g.lock) return null;
+      const up = g.up.length === 1 ? g.cards[g.up[0]] : null;
+      const i = up ? g.cards.findIndex(function (c) { return c !== up && c.key === up.key; }) : g.cards.findIndex(function (c) { return !c.done && !c.open; });
+      return nth(els.grid.querySelectorAll(".hell-kg-card"), i, " ");
+    }
+    if (g.kind === "tiles") {
+      if (g.lock || !g.toks) return null;
+      const n = placed();
+      return nth(els.tiles.children, g.tiles.findIndex(function (x, k) { return !g.used[k] && x === g.toks[n]; }), " ");
+    }
+    if (g.kind === "pop") return nth(els.holes, g.holes.findIndex(function (h) { return h && h.u === g.target; }));
+    if (g.kind === "stones") {
+      if (g.lock || !g.row) return null;
+      const i = g.row.stones.findIndex(function (s) { return s.u === g.toks[g.at]; });
+      return i < 0 ? null : { node: g.row.stones[i].node, key: String(i + 1) };
+    }
+    if (!g.kind) {
+      const d = aimOf(g.drops, g.typed) || g.drops[0];
+      if (!d) return null;
+      const left = keysLeft(d.u, g);
+      return { node: d.node, keys: left };
+    }
+    if (g.lock || !q) return null;
+    if (g.kind === "brush") {
+      const p = q.paths[q.si];
+      if (!p || q.pen) return null;
+      const f = stillMotion() ? 0 : Math.min(1, (realNow() % 1900) / 1300);
+      const m = padToPage(p[Math.min(p.length - 1, q.at + Math.round((p.length - 1 - q.at) * f))]);
+      return { at: m };
+    }
+    if (g.kind === "sort") return { node: q.side ? els.right : els.left, key: q.side ? "→" : "←" };
+    if (g.kind === "truth") return { node: q.yes ? els.yes : els.no, key: q.yes ? "O" : "X" };
+    if (g.kind === "bingo") return nth(els.cells, g.calls[0], " ");
+    if (g.kind === "search") return nth(els.cells, q.sol[g.path.length], " ");
+    const box = els.choices.querySelectorAll(".hell-kg-choice");
+    if (g.kind === "echo") return q.t0 ? nth(box, q.choices.findIndex(function (c) { return c.t === q.right; })) : null;
+    if (g.kind === "flash") return nth(box, q.choices.indexOf(q.w));
+    if (typeof q.right === "number") return nth(box, q.right);
+    return nth(box, q.choices.indexOf(g.kind === "chain" ? q.right : q.u));
+  }
+  // The letters a falling one still wants: what is typed is taken off the front.
+  function keysLeft(u, g) {
+    const all = src ? u.toLowerCase().replace(/[^a-z]/g, "") : g.reads ? romaOf(g.reads[u][0]) : K().romajiOf(u);
+    return { all: all, n: g.typed && all.indexOf(g.typed) === 0 ? g.typed.length : 0 };
+  }
+  function coachLook() {
+    const c = coach.el, a = coachAim(coach.g);
+    c.hidden = !a;
+    if (!a) return;
+    const all = root.getBoundingClientRect();
+    const b = a.node ? a.node.getBoundingClientRect() : { left: a.at[0], top: a.at[1], width: 0, height: 0 };
+    c.style.cssText = "left:" + (b.left - all.left + root.scrollLeft).toFixed(1) + "px;top:" + (b.top - all.top + root.scrollTop).toFixed(1) + "px;width:" + b.width.toFixed(1) + "px;height:" + b.height.toFixed(1) + "px";
+    const hand = !a.keys && (touch() || !a.key || a.key === " ");
+    const look = a.keys ? a.keys.all + a.keys.n : hand ? "hand" : a.key;
+    c.classList.toggle("is-spot", !a.node);
+    if (c.getAttribute("data-look") === look) return;
+    c.setAttribute("data-look", look);
+    c.innerHTML = "";
+    if (a.keys) {
+      const row = c.appendChild(el("span", "hell-kg-coach-keys"));
+      // A long one (an English phrase is on its lantern already): only the letters around the next.
+      const from = a.keys.all.length > 8 ? a.keys.n : 0;
+      a.keys.all.slice(from, from + 8).split("").forEach(function (x, i) { row.appendChild(el("kbd", from + i < a.keys.n ? "is-in" : from + i === a.keys.n ? "is-now" : "", x)); });
+    } else if (hand) c.innerHTML = '<svg class="hell-kg-coach-hand" viewBox="0 0 24 24" focusable="false"><path d="' + (touch() ? FINGER : ARROW) + '"/></svg>';
+    else c.appendChild(el("kbd", "is-now", a.key));
+  }
+
   // A game starts at the top of the school's body (the menu may have scrolled it down to Start).
   function toTop() {
     if (game && root && root.parentNode) root.parentNode.scrollTop = 0;
+    // The games hall's window stands in the page itself: all of it comes into sight.
+    if (!game || !src || !stageBox) return;
+    const b = stageBox.getBoundingClientRect();
+    if (b.top < 0 || b.bottom > window.innerHeight) window.scrollBy(0, b.height > window.innerHeight ? b.top : b.top < 0 ? b.top : b.bottom - window.innerHeight);
   }
 
   // The end of any round: review credit, best score, the score screen ("stop": straight back to the menu).
   function finish(id, g, why) {
     g.ended = true;
+    dropCoach();
     cancelAnimationFrame(raf);
     clearTimeout(g.timer);
     let credited = 0;
@@ -2349,6 +3303,7 @@
     root.appendChild(row);
     root.appendChild(els.tip);
     if (calm) els.tip.textContent = t("kgPracHow");
+    keySlot();
     inp.focus({ preventScroll: true });
   }
 
@@ -2369,26 +3324,27 @@
   function spawn() {
     const g = game;
     const onScreen = g.drops.map(function (d) { return d.u; });
-    const choice = g.pool.filter(function (u) { return u !== g.lastUnit && onScreen.indexOf(u) < 0; });
+    const choice = easy(g.pool.filter(function (u) { return u !== g.lastUnit && onScreen.indexOf(u) < 0; }), function (u) { const k = keysLeft(u, g).all; return k.length + (k === "n" ? 1 : 0); });
     const list = choice.length ? choice : g.pool;
     const u = list[Math.floor(Math.random() * list.length)];
     let lane = Math.floor(Math.random() * LANES);
     if (lane === g.lastLane) lane = (lane + 1 + Math.floor(Math.random() * (LANES - 1))) % LANES;
-    const node = el("span", "hell-kg-drop" + (u.length > 1 ? " is-combo" : "") + (g.kanji && u.length > 2 ? " is-word" : ""), u);
+    const node = el("span", "hell-kg-drop" + (u.length > 1 ? " is-combo" : "") + (g.kanji && u.length > 2 ? " is-word" : ""));
+    node.appendChild(fillText(dropPieces(u)));
     node.lang = ulang();
     node.style.left = ((lane + 0.5) * 100 / LANES) + "%";
     els.field.appendChild(node);
     // Its height once (the size follows the window): how far it falls before it lands.
-    g.drops.push({ id: ++g.id, u: u, h: node.offsetHeight, y: 0, speed: 1 / rainFallMs(g.streak, g.kanji, Math.random()), node: node });
+    g.drops.push({ id: ++g.id, u: u, h: node.offsetHeight, y: easyFirst ? 0.35 : 0, speed: 1 / rainFallMs(g.streak, g.kanji, Math.random()), node: node });
     g.lastLane = lane;
     g.lastUnit = u;
     els.say.textContent = u;
   }
 
-  function tick(ts) {
+  function tick() {
     const g = game;
     if (!g || g.ended) return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const dt = Math.min(100, tnow - g.last);
     g.last = tnow;
     const left = roundMs(ROUND_MS) - (tnow - g.t0);
@@ -2415,6 +3371,8 @@
       d.node.style.transform = "translate(-50%, " + Math.round(d.y * (h - (d.h || 40))) + "px)";
       d.node.classList.toggle("is-near", d.y > 0.75);
     }
+    // Which one the letters go to changes as kana come, land and pass each other.
+    if (g.typed) fillDrops();
     raf = requestAnimationFrame(tick);
   }
 
@@ -2455,6 +3413,7 @@
     g.top = Math.max(g.top, g.streak);
     g.score += (g.kanji ? RAIN_KANJI_PTS : RAIN_PTS) * mult(g.streak);
     lightAt(d.node);
+    setFill(d.node, dropPieces(d.u).map(function () { return 1; }));
     d.node.classList.add("is-caught");
     setTimeout(function () { if (d.node.parentNode) d.node.parentNode.removeChild(d.node); }, 380);
     const url = !K() ? "" : g.calm ? clipOf(d.u) : g.kanji ? (K().wordSoundUrl ? K().wordSoundUrl(g.read[d.u]) : "") : K().soundUrl(d.u);
@@ -2511,9 +3470,14 @@
   function setTyped(s) {
     game.typed = s;
     els.input.value = s;
-    // Light up the kana the letters could still be.
-    game.drops.forEach(function (d) {
-      d.node.classList.toggle("is-aim", !!s && !!judge(d.u, s));
+    fillDrops();
+  }
+  // The kana the letters go to fills by how much of it is typed; the others stay plain.
+  function fillDrops() {
+    const g = game;
+    const aim = aimOf(g.drops, g.typed);
+    g.drops.forEach(function (d) {
+      setFill(d.node, d === aim ? dropParts(d.u, g.typed, g.reads && g.reads[d.u]) : null);
     });
   }
 
@@ -2678,7 +3642,9 @@
     const u = g.kanji ? twinKanjiNext(g.pool, g.last) : twinPick(g.pool, g.last);
     g.last = u;
     const n = twinCount(g.streak);
-    g.q = { u: u, choices: g.kanji ? twinKanjiChoices(u, g.pool, n) : twinChoices(u, g.pool, n), t0: now(), limit: g.kanji ? twinKanjiMs(g.streak) : twinMs(g.streak) };
+    // A first question's other choice looks nothing like it (kanji: they come in sets of look-alikes).
+    const plainOne = easyFirst && !g.kanji ? shuffle(g.pool.filter(function (x) { return x !== u && x.length === u.length && looks(u).indexOf(x) < 0 && !sameSound(x, u); }))[0] : null;
+    g.q = { u: u, choices: plainOne ? shuffle([u, plainOne]) : g.kanji ? twinKanjiChoices(u, g.pool, n) : twinChoices(u, g.pool, n), t0: now(), limit: g.kanji ? twinKanjiMs(g.streak) : twinMs(g.streak) };
     g.lock = false;
     els.ask.textContent = g.ear ? "🔊" : g.kanji ? g.read[u] : K().romajiOf(u);
     // Kanji: the meaning and a word that uses it under the reading, so は(る) / ほ(す) is one kanji.
@@ -2770,10 +3736,10 @@
     twinHud();
   }
 
-  function twinTick(ts) {
+  function twinTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "twins") return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endTwins("time");
@@ -3020,10 +3986,10 @@
     streakLook();
   }
 
-  function pairsTick(ts) {
+  function pairsTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "pairs") return;
-    const left = g.endAt - (typeof ts === "number" ? ts : now());
+    const left = g.endAt - now();
     if (left <= 0) {
       endPairs("time");
       return;
@@ -3095,6 +4061,7 @@
     root.appendChild(els.tip);
     els.say.setAttribute("aria-live", "polite");
     root.appendChild(els.say);
+    keySlot();
     tilesHud();
     nextWord();
     inp.focus({ preventScroll: true });
@@ -3110,7 +4077,7 @@
   function nextWord() {
     const g = game;
     if (!g || g.ended) return;
-    const list = g.words.filter(function (w) { return w[0] !== g.last; });
+    const list = easy(g.words.filter(function (w) { return w[0] !== g.last; }), function (w) { return w[0].length; });
     const w = (list.length ? list : g.words)[Math.floor(Math.random() * (list.length || g.words.length))];
     g.w = w;
     g.last = w[0];
@@ -3124,7 +4091,7 @@
     els.input.value = "";
     els.tip.textContent = "";
     els.kanji.textContent = w[3] || "";
-    els.clue.textContent = t("kgTilesMeaning", { m: meaning(w) });
+    els.clue.textContent = meaning(w);
     const jp = host && host.lang && host.lang() === "jp";
     els.say.textContent = (w[3] ? w[3] + (jp ? "、" : " — ") : "") + t("kgTilesMeaning", { m: meaning(w) }) + (jp ? "。" + g.tiles.join("、") : " — " + g.tiles.join(" "));
     drawTiles();
@@ -3155,9 +4122,17 @@
     els.tiles.innerHTML = "";
     els.tiles.setAttribute("aria-label", t("kgTilesPick"));
     const reveal = g.misses >= 2;
+    // The kana being typed fills by how much of it is in ("m" is half of も); with っ, two may.
+    const fill = {};
+    typedParts(g.toks.slice(g.base), g.typed).forEach(function (p, i) {
+      if (g.base + i < n || !p) return;
+      const j = g.tiles.findIndex(function (x, k) { return !g.used[k] && !fill[k] && x === g.toks[g.base + i]; });
+      if (j >= 0) fill[j] = p;
+    });
     g.tiles.forEach(function (tk, i) {
       const b = button("hell-kg-tile" + (g.used[i] ? " is-used" : ""), "", function () { tapTile(i); });
-      const k = el("span", "hell-kg-kana", tk);
+      const k = el("span", "hell-kg-kana");
+      k.appendChild(fillText([tk], [fill[i] || 0]));
       k.lang = ulang();
       b.appendChild(k);
       // Two misses on a word: each tile shows its romaji.
@@ -3304,6 +4279,7 @@
   function skipWord() {
     const g = game;
     if (!g || g.ended || g.lock) return;
+    coachDone();
     g.streak = 0;
     if (g.w[3]) {
       g.landed[g.w[3]] = 1;
@@ -3325,13 +4301,13 @@
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
     streakLook();
-    if (game.w && !game.lock) els.clue.textContent = t("kgTilesMeaning", { m: meaning(game.w) });
+    if (game.w && !game.lock) els.clue.textContent = meaning(game.w);
   }
 
-  function tilesTick(ts) {
+  function tilesTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "tiles") return;
-    const left = g.endAt - (typeof ts === "number" ? ts : now());
+    const left = g.endAt - now();
     if (left <= 0) {
       endTiles("time");
       return;
@@ -3492,10 +4468,10 @@
     chainHud();
   }
 
-  function chainTick(ts) {
+  function chainTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "chain") return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endChain("time");
@@ -3669,10 +4645,10 @@
     g.timer = setTimeout(function () { if (game === g && !g.ended) nextSort(); }, ok ? 200 : 1200);
   }
 
-  function sortTick(ts) {
+  function sortTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "sort") return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endSort("time");
@@ -3716,6 +4692,13 @@
     } else if (KANJI_ONLY.indexOf(game.kind) >= 0 && n >= 1 && n <= 4) {
       e.preventDefault();
       if (game.q && n <= game.q.choices.length) answerPick(n - 1);
+    } else if (game.kind === "echo" && (n >= 1 && n <= 4 || String(e.key).toLowerCase() === "r")) {
+      e.preventDefault();
+      if (!(n >= 1)) hearEcho();
+      else if (game.q && n <= game.q.choices.length) answerEcho(n - 1);
+    } else if (game.kind === "stones" && n >= 1 && n <= 3) {
+      e.preventDefault();
+      pickStone(n - 1);
     } else if (game.kind === "pop" && n >= 1 && n <= 9) {
       e.preventDefault();
       hitPop(n - 1);
@@ -3865,10 +4848,10 @@
     g.timer = setTimeout(function () { if (game === g && !g.ended) nextTruth(); }, ok ? 260 : 1300);
   }
 
-  function truthTick(ts) {
+  function truthTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "truth") return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endTruth("time");
@@ -4084,10 +5067,10 @@
     g.timer = setTimeout(function () { if (game === g && !g.ended) nextCalls(""); }, 1200);
   }
 
-  function bingoTick(ts) {
+  function bingoTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "bingo") return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endBingo("time");
@@ -4266,10 +5249,10 @@
     popHud();
   }
 
-  function popTick(ts) {
+  function popTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "pop") return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endPop("time");
@@ -4472,10 +5455,10 @@
     g.timer = setTimeout(function () { if (game === g && !g.ended) nextGap(); }, ok ? 550 : 1600);
   }
 
-  function gapTick(ts) {
+  function gapTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "gap") return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endGap("time");
@@ -4546,7 +5529,7 @@
   function nextSearch() {
     const g = game;
     if (!g || g.ended) return;
-    const pickFrom = g.words.filter(function (w) { return w[0] !== g.last || g.words.length < 2; });
+    const pickFrom = easy(g.words.filter(function (w) { return w[0] !== g.last || g.words.length < 2; }), function (w) { return w[0].length; });
     const w = pickFrom[Math.floor(Math.random() * pickFrom.length)];
     const toks = K().tokens(w[0]);
     const grid = searchGrid(toks, g.list);
@@ -4673,10 +5656,10 @@
     searchHud();
   }
 
-  function searchTick(ts) {
+  function searchTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "search") return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endSearch("time");
@@ -4834,10 +5817,10 @@
     g.timer = setTimeout(function () { if (game === g && !g.ended) nextFlash(); }, ok ? 500 : 1700);
   }
 
-  function flashTick(ts) {
+  function flashTick() {
     const g = game;
     if (!g || g.ended || g.kind !== "flash") return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endFlash("time");
@@ -5063,10 +6046,10 @@
     pickHud();
     g.timer = setTimeout(function () { if (game === g && !g.ended) nextPick(); }, ok ? 450 : 1800);
   }
-  function pickTick(ts) {
+  function pickTick() {
     const g = game;
     if (!g || g.ended || KANJI_ONLY.indexOf(g.kind) < 0) return;
-    const tnow = typeof ts === "number" ? ts : now();
+    const tnow = now();
     const left = g.endAt - tnow;
     if (left <= 0) {
       endPick("time");
@@ -5089,6 +6072,884 @@
     finish(game.kind, game, why);
   }
 
+  // --- Echo Lanterns: listening ---------------------------------------------------
+  // A kana, a word or (kanji mode) a kanji word is spoken; the lanterns are what it could have been.
+  // Only sounds with a baked clip are asked. The question's bar starts when the sound does.
+  function startEcho() {
+    const kanji = kanjiOn() && !src;
+    const set = echoSet(opts.script, opts.all, kanji);
+    if (!echoQ(set, "", 3)) return;
+    if (!canHear()) return;
+    stop();
+    result = null;
+    const g = game = {
+      kind: "echo", set: set, kanji: kanji, q: null, last: "", bad: {}, fails: 0, score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), seen: now(), endAt: now() + roundMs(ECHO_MS), lock: true, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: echoHud, end: endEcho
+    };
+    roundPanel(function () {
+      els.say2 = button("hell-kg-hear", "", function () { hearEcho(); els.choices.focus({ preventScroll: true }); });
+      els.say2.appendChild(el("span", "hell-kg-hear-ic"));
+      els.say2.appendChild(el("span", "hell-kg-hear-txt", hint("kgEchoAgain")));
+      root.appendChild(els.say2);
+      els.bar = el("div", "hell-kg-qbar");
+      els.fill = el("span");
+      els.bar.setAttribute("aria-hidden", "true");
+      els.bar.appendChild(els.fill);
+      root.appendChild(els.bar);
+      els.choices = el("div", "hell-kg-choices is-lanterns");
+      els.choices.setAttribute("role", "group");
+      els.choices.tabIndex = -1;
+      root.appendChild(els.choices);
+    });
+    echoHud();
+    // The first sound waits until the scene has settled.
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextEcho(); }, 500);
+    raf = requestAnimationFrame(echoTick);
+  }
+
+  // The score line, the game's own middle (mid), a note, a screen reader's line and Stop.
+  function roundPanel(mid, more) {
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = { score: el("span", "hell-kg-score"), streak: el("span", "hell-kg-streak"), time: el("span", "hell-kg-time") };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    mid();
+    els.note = el("p", "hell-kg-sort-note");
+    root.appendChild(els.note);
+    els.say = el("p", "hell-kana-sr");
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    (more || []).forEach(function (b) { row.appendChild(b); });
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { if (game) game.end("stop"); }));
+    root.appendChild(row);
+  }
+  // Score and streak, for the games that need no more on their score line.
+  function plainHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    streakLook();
+  }
+  // The round's clock. False when the time is up (the round has ended).
+  function clock(g, tnow) {
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      g.end("time");
+      return false;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    return true;
+  }
+  // A miss: the streak goes, 2 seconds go, and a wrong pick (not a timeout) also costs points.
+  function roundMiss(g, pts) {
+    g.streak = 0;
+    g.endAt -= TWIN_PENALTY;
+    if (pts) loseMiss(g, pts);
+    els.time.classList.remove("is-pen");
+    void els.time.offsetWidth;
+    els.time.classList.add("is-pen");
+  }
+
+  function echoHud() {
+    if (!game || !els) return;
+    plainHud();
+    els.choices.setAttribute("aria-label", hint("kgEchoPick"));
+  }
+
+  function nextEcho() {
+    const g = game;
+    if (!g || g.ended) return;
+    const n = echoCount(g.streak);
+    let q = null;
+    for (let i = 0; i < 12 && !q; i += 1) {
+      const x = echoQ(g.set, g.last, n) || echoQ(g.set, g.last, 3);
+      if (x && !g.bad[x.url]) q = x;
+    }
+    if (!q) {
+      endEcho("time");
+      return;
+    }
+    g.last = q.right;
+    q.limit = echoMs(g.streak) + (q.word ? ECHO_WORD_EXTRA : 0);
+    q.t0 = 0;
+    g.q = q;
+    g.lock = false;
+    els.note.textContent = "";
+    els.fill.style.transform = "scaleX(1)";
+    els.bar.classList.remove("is-low");
+    els.choices.innerHTML = "";
+    els.choices.style.setProperty("--n", q.choices.length);
+    els.choices.classList.toggle("is-words", q.word);
+    const jp = hostLang() === "jp";
+    q.choices.forEach(function (c, i) {
+      const b = button("hell-kg-choice", "", function () { answerEcho(i); });
+      const num = el("span", "hell-kg-num", String(i + 1));
+      num.setAttribute("aria-hidden", "true");
+      b.appendChild(num);
+      const k = el("span", "hell-kg-kana", c.t);
+      k.lang = "ja";
+      b.appendChild(k);
+      b.setAttribute("aria-label", touch() ? c.t : (i + 1) + (jp ? "：" : ": ") + c.t);
+      els.choices.appendChild(b);
+    });
+    // The choices are not read out over the sound: Tab or the arrows read them.
+    echoHud();
+    els.choices.focus({ preventScroll: true });
+    hearEcho();
+  }
+
+  // Plays the question's clip. The bar starts with the first sound; a clip that cannot be fetched
+  // is dropped from the round and another question comes, at no cost.
+  function hearEcho() {
+    const g = game;
+    if (!g || g.ended || !g.q || g.lock) return;
+    const q = g.q;
+    if (!canHear()) return;
+    const p = host && host.playUrl ? host.playUrl(q.url) : null;
+    const go = function (sec) {
+      if (game !== g || g.ended || g.q !== q) return;
+      if (!sec) {
+        if (!canHear() || q.t0) return;
+        g.bad[q.url] = 1;
+        g.fails += 1;
+        if (g.fails >= 5) endEcho("time");
+        else nextEcho();
+        return;
+      }
+      g.fails = 0;
+      if (!q.t0) q.t0 = now();
+      const b = els.say2.querySelector(".hell-kg-hear-ic").getBoundingClientRect();
+      if (ST() && ST().chime) ST().chime(b.left + b.width / 2, b.top + b.height / 2);
+      els.say2.classList.remove("is-saying");
+      void els.say2.offsetWidth;
+      els.say2.classList.add("is-saying");
+    };
+    if (p && typeof p.then === "function") p.then(go, function () { go(0); });
+    else go(1);
+  }
+
+  function answerEcho(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q || (i >= 0 && !g.q.t0)) return;
+    g.lock = true;
+    const q = g.q;
+    const pick = i >= 0 ? q.choices[i] : null;
+    const btns = els.choices.querySelectorAll(".hell-kg-choice");
+    const ok = !!pick && pick.t === q.right;
+    const pts = g.kanji ? ECHO_KANJI_PTS : q.word ? ECHO_WORD_PTS : ECHO_PTS;
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += pts * mult(g.streak);
+      q.units.forEach(function (u) { g.caught[u] = 1; });
+      btns[i].classList.add("is-right");
+      lightAt(btns[i]);
+      if (host && host.sfx) host.sfx("right");
+    } else {
+      roundMiss(g, pick ? pts : 0);
+      // The kana the wrong lantern changed, or the word's own.
+      (pick && pick.u ? [pick.u] : q.units).forEach(function (u) { g.landed[u] = 1; g.slipped[u] = 1; });
+      if (pick) btns[i].classList.add("is-wrong");
+      q.choices.forEach(function (c, j) { if (c.t === q.right) btns[j].classList.add("is-right"); });
+      els.note.textContent = t("kgEchoWas", { w: q.right, r: q.read });
+      els.say.textContent = els.note.textContent;
+      showTrap(els.note, pick ? echoTip(pick, q) : "");
+      missed();
+    }
+    echoHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextEcho(); }, ok ? 450 : 1900);
+  }
+  // The rule behind a wrong pick, once the answer is on show.
+  function echoTip(pick, q) {
+    if (q.kanji) return pickTrap(pick.t, q.reading, [q.right]);
+    const key = { long: "kgEarTipLong", tsu: "kgEarTipTsu", voice: "kgEarTipVoice", hiss: "kgEarTipHiss", start: "kgEarTipStart", look: "kgEarTipLook" }[pick.why];
+    return key ? t(key) : "";
+  }
+
+  function echoTick() {
+    const g = game;
+    if (!g || g.ended || g.kind !== "echo") return;
+    const tnow = now();
+    const dt = Math.max(0, tnow - g.seen);
+    g.seen = tnow;
+    // Muted in the middle of a round: the clocks stand still and the line says why.
+    const deaf = !canHear();
+    if (deaf !== !!g.deaf) {
+      g.deaf = deaf;
+      els.say2.disabled = deaf;
+      if (!g.lock || deaf) els.note.textContent = deaf ? t("kgEchoMuted") : "";
+      if (!deaf) hearEcho();
+    }
+    const waits = deaf || (g.q && !g.q.t0);
+    if (waits) {
+      g.endAt += dt;
+      if (g.q && g.q.t0) g.q.t0 += dt;
+    }
+    if (!clock(g, tnow)) return;
+    if (g.q && g.q.t0 && !g.lock) {
+      const f = Math.max(0, Math.min(1, 1 - (tnow - g.q.t0) / g.q.limit));
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) answerEcho(-1);
+    }
+    raf = requestAnimationFrame(echoTick);
+  }
+
+  function endEcho(why) {
+    if (!game || game.ended) return;
+    if (host && host.stopUrl) host.stopUrl();
+    finish("echo", game, why);
+  }
+
+  // --- Brush Lantern: writing -------------------------------------------------------
+  // A sound is named; its hiragana is traced stroke by stroke on a paper lantern, in order and from
+  // the dot. Small wobbles are fine and a lifted brush may go on where it stopped. A stroke begun at
+  // the wrong end or out of order, or a brush that clearly leaves the line, costs the streak only.
+  // Arrow keys draw too: each press inks the stroke as far as its next turn.
+  // calm: Practise these (a list of kana, no clock, no score).
+  function startBrush(back, units) {
+    const calm = !!units;
+    const list = calm ? units : brushPool(opts.all);
+    if (!calm && list.length < MIN_POOL) return;
+    if (calm) result = null;
+    else {
+      stop();
+      result = null;
+    }
+    const g = game = {
+      kind: "brush", pool: list, calm: calm, back: back, queue: calm ? shuffle(list) : [], total: list.length, done: 0,
+      q: null, last: "", score: 0, streak: 0, top: 0, right: 0, t0: now(), endAt: now() + roundMs(BRUSH_MS), lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: brushHud, end: calm ? endPractise : endBrush
+    };
+    roundPanel(function () {
+      els.ask = el("p", "hell-kg-chain-word hell-kg-brush-ask");
+      root.appendChild(els.ask);
+      els.pad = el("div", "hell-kg-pad");
+      els.pad.tabIndex = 0;
+      els.pad.setAttribute("role", "group");
+      els.pad.innerHTML = '<svg viewBox="-9 -9 118 118" aria-hidden="true" focusable="false"><g class="p-ghost"></g><g class="p-way"></g><g class="p-ink"></g><g class="p-dot"></g></svg>';
+      els.svg = els.pad.firstChild;
+      els.pad.addEventListener("pointerdown", brushOn);
+      els.pad.addEventListener("pointermove", brushOver);
+      ["pointerup", "pointercancel"].forEach(function (k) { els.pad.addEventListener(k, brushOff); });
+      els.pad.addEventListener("keydown", brushKey);
+      root.appendChild(els.pad);
+    }, [button("quiz-btn hell-kg-skip", t("kgTilesSkip"), skipBrush)]);
+    if (calm) els.time.hidden = els.streak.hidden = true;
+    nextBrush();
+    if (!calm) raf = requestAnimationFrame(brushTick);
+    return g;
+  }
+
+  function brushHud() {
+    const g = game;
+    if (!g || !els) return;
+    if (g.calm) {
+      els.score.textContent = t("kgPracHud", { n: Math.min(g.total, g.done + 1), m: g.total });
+      return;
+    }
+    plainHud();
+  }
+
+  function nextBrush() {
+    const g = game;
+    if (!g || g.ended) return;
+    if (g.calm && !g.queue.length) {
+      endPractise("done");
+      return;
+    }
+    const rest = g.pool.filter(function (u) { return u !== g.last; });
+    const some = easy(rest, function (x) { return brushPaths(x).length; });
+    const u = g.calm ? g.queue.shift() : some[Math.floor(Math.random() * some.length)];
+    g.last = u;
+    g.q = { u: u, paths: brushPaths(u), si: 0, at: 0, pen: null, id: null, slips: 0 };
+    g.lock = false;
+    els.ask.textContent = t("kgBrushAsk", { r: K().romajiOf(u) });
+    els.note.textContent = "";
+    els.pad.classList.remove("is-lit", "is-shown");
+    drawBrush();
+    sayBrush(true);
+    brushHud();
+    els.pad.focus({ preventScroll: true });
+  }
+
+  function sayBrush(fresh) {
+    const q = game.q;
+    const line = t("kgBrushStroke", { n: q.si + 1, m: q.paths.length });
+    els.pad.setAttribute("aria-label", t("kgBrushAsk", { r: K().romajiOf(q.u) }) + " " + line + " " + hint("kgBrushPad"));
+    els.say.textContent = (fresh ? t("kgBrushAsk", { r: K().romajiOf(q.u) }) + " " : "") + line;
+  }
+
+  function brushD(path, from, to) {
+    let d = "M" + path[from].map(r1).join(" ");
+    for (let i = from + 1; i <= to; i += 1) d += "L" + path[i].map(r1).join(" ");
+    return d;
+  }
+  function r1(v) { return Math.round(v * 10) / 10; }
+
+  // The paper: the whole kana faintly, the stroke to draw a little darker with small arrows (gone
+  // from ×3 on, back after a slip), the ink so far, and the numbered dot where the brush goes down.
+  function drawBrush() {
+    const g = game, q = g.q;
+    const G = function (c) { return els.svg.querySelector("." + c); };
+    G("p-ghost").innerHTML = q.paths.map(function (p, i) {
+      return i < q.si ? "" : '<path class="' + (i === q.si ? "is-now" : "") + '" d="' + brushD(p, 0, p.length - 1) + '"/>';
+    }).join("");
+    let ink = "";
+    for (let i = 0; i < q.si; i += 1) ink += '<path d="' + brushD(q.paths[i], 0, q.paths[i].length - 1) + '"/>';
+    G("p-ink").innerHTML = ink + '<path class="is-wet"/>';
+    q.wet = els.svg.querySelector(".is-wet");
+    let way = "", dot = "";
+    const p = q.paths[q.si];
+    if (p) {
+      if (g.calm || mult(g.streak) < 3 || q.slips) {
+        for (let j = 7; j < p.length - 1; j += 8) {
+          const a = Math.atan2(p[j][1] - p[j - 2][1], p[j][0] - p[j - 2][0]) * 57.296;
+          way += '<path transform="translate(' + p[j].map(r1).join(" ") + ") rotate(" + r1(a) + ')" d="M-1.6 -2.6L1.6 0L-1.6 2.6"/>';
+        }
+      }
+      dot = '<circle r="6.2"/><text y="3.1">' + (q.si + 1) + "</text>";
+    }
+    G("p-way").innerHTML = way;
+    G("p-dot").innerHTML = dot;
+    wetInk();
+  }
+  // The ink of the stroke being drawn, and the dot at its tip.
+  function wetInk() {
+    const q = game.q, p = q.paths[q.si];
+    if (!p) return;
+    q.wet.setAttribute("d", q.at > 0 ? brushD(p, 0, q.at) : "");
+    els.svg.querySelector(".p-dot").setAttribute("transform", "translate(" + p[q.at].map(r1).join(" ") + ")");
+  }
+
+  function padPoint(e) {
+    const m = els.svg.getScreenCTM().inverse();
+    return [e.clientX * m.a + e.clientY * m.c + m.e, e.clientX * m.b + e.clientY * m.d + m.f];
+  }
+  // A place on the paper as a place on the page (for the stage's light).
+  function padToPage(p) {
+    const m = els.svg.getScreenCTM();
+    return [p[0] * m.a + p[1] * m.c + m.e, p[0] * m.b + p[1] * m.d + m.f];
+  }
+
+  function brushOn(e) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q || g.q.pen || (e.button && e.button !== 0)) return;
+    e.preventDefault();
+    els.pad.focus({ preventScroll: true });
+    const q = g.q, p = padPoint(e);
+    // A finger covers what it points at: it gets more room than a mouse.
+    q.tol = e.pointerType === "mouse" ? 11 : 14;
+    const how = brushDown(q.paths, q.si, q.at, p, e.pointerType === "mouse" ? 13 : 17);
+    if (how === "back" || how === "order") {
+      brushSlip(how);
+      return;
+    }
+    if (how !== "go") {
+      // Beside the dot: no harm, the dot shows itself.
+      const d = els.svg.querySelector(".p-dot");
+      d.classList.remove("is-here");
+      void els.pad.offsetWidth;
+      d.classList.add("is-here");
+      return;
+    }
+    q.pen = p;
+    q.id = e.pointerId;
+    try { els.pad.setPointerCapture(e.pointerId); } catch (err) { /* a pointer that has gone */ }
+  }
+  function brushOver(e) {
+    const g = game;
+    if (!g || g.ended || !g.q || !g.q.pen || e.pointerId !== g.q.id) return;
+    e.preventDefault();
+    const q = g.q;
+    const more = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const list = more.length ? more : [e];
+    for (let i = 0; i < list.length; i += 1) {
+      const p = padPoint(list[i]);
+      const path = q.paths[q.si];
+      const at = brushMove(path, q.at, q.pen, p, q.tol);
+      if (at < 0) {
+        brushSlip("off");
+        return;
+      }
+      q.pen = p;
+      q.at = at;
+      if (brushDone(path, at)) {
+        strokeDone();
+        return;
+      }
+    }
+    wetInk();
+    trail(q.paths[q.si][q.at]);
+  }
+  function brushOff(e) {
+    const g = game;
+    if (!g || !g.q || !g.q.pen || e.pointerId !== g.q.id) return;
+    const q = g.q;
+    q.pen = null;
+    // Lifted earlier: it can go on from there.
+    if (brushLift(q.paths[q.si], q.at)) strokeDone();
+  }
+  // The kana goes up beside the paper, left and right in turn; over its top corners on a narrow screen.
+  function glyphUp(u) {
+    const s = ST();
+    if (!s || !s.hit) return;
+    const b = els.pad.getBoundingClientRect(), all = root.getBoundingClientRect();
+    const side = game.right % 2 ? -1 : 1;
+    const wide = all.width > b.width * 1.7;
+    s.hit(b.left + b.width * (0.5 + side * (wide ? 0.72 : 0.38)), b.top + b.height * (wide ? 0.45 : -0.04), { glyph: u });
+  }
+  function trail(p) {
+    const s = ST();
+    if (!s || !s.trail) return;
+    const a = padToPage(p);
+    s.trail(a[0], a[1]);
+  }
+
+  function brushKey(e) {
+    const g = game;
+    if (!g || g.ended || !g.q || !ARROWS[e.key] || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (g.lock || g.q.pen) return;
+    const q = g.q, path = q.paths[q.si];
+    const turn = brushTurns(path).filter(function (x) { return x.to > q.at; })[0];
+    if (!turn) return;
+    if (!brushKeyFits(turn, e.key)) {
+      if (e.repeat) return;
+      brushSlip("key");
+      return;
+    }
+    q.at = turn.to;
+    if (brushDone(path, q.at)) strokeDone();
+    else wetInk();
+    if (game === g && g.q === q) trail(path[Math.min(turn.to, path.length - 1)]);
+  }
+
+  // Wrong end, wrong stroke, or off the line: the stroke starts over and the streak is gone.
+  function brushSlip(why) {
+    const g = game, q = g.q;
+    q.pen = null;
+    if (why !== "key") q.at = 0;
+    q.slips += 1;
+    g.streak = 0;
+    g.slipped[q.u] = 1;
+    g.landed[q.u] = 1;
+    if (g.calm) redoCalm(q.u);
+    els.note.textContent = "";
+    showTrap(els.note, t({ back: "kgBrushTipBack", order: "kgBrushTipOrder", off: "kgBrushTipOff", key: "kgBrushTipKey" }[why]));
+    els.say.textContent = els.note.textContent;
+    missed();
+    els.pad.classList.remove("is-shake");
+    void els.pad.offsetWidth;
+    els.pad.classList.add("is-shake");
+    drawBrush();
+    brushHud();
+  }
+
+  function strokeDone() {
+    const g = game, q = g.q;
+    const end = q.paths[q.si][q.paths[q.si].length - 1];
+    q.pen = null;
+    q.si += 1;
+    q.at = 0;
+    trail(end);
+    if (q.si < q.paths.length) {
+      if (host && host.sfx) host.sfx("right");
+      drawBrush();
+      sayBrush(false);
+      return;
+    }
+    coachDone();
+    // The whole kana: it lights up, is heard, and goes up into the sky.
+    g.lock = true;
+    g.right += 1;
+    if (g.calm) {
+      if (g.queue.indexOf(q.u) < 0) g.done += 1;
+    } else {
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += brushPts(q.paths.length) * mult(g.streak);
+      if (!q.slips) g.caught[q.u] = 1;
+    }
+    drawBrush();
+    els.note.textContent = "";
+    els.pad.classList.add("is-lit");
+    els.say.textContent = t("kgBrushDone", { k: q.u, r: K().romajiOf(q.u) });
+    const url = K().soundUrl(q.u);
+    if (url && canHear() && host && host.playUrl) host.playUrl(url);
+    else if (host && host.sfx) host.sfx("right");
+    glyphUp(q.u);
+    brushHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextBrush(); }, 650);
+  }
+
+  // Skip: the kana shows itself for a moment and counts as missed.
+  function skipBrush() {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    g.lock = true;
+    coachDone();
+    g.q.pen = null;
+    g.streak = 0;
+    g.landed[g.q.u] = 1;
+    g.slipped[g.q.u] = 1;
+    if (g.calm) g.done += 1;
+    els.pad.classList.add("is-shown");
+    els.note.textContent = t("kgPracIs", { k: g.q.u, r: K().romajiOf(g.q.u) });
+    brushHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextBrush(); }, 1000);
+    els.pad.focus({ preventScroll: true });
+  }
+
+  function brushTick() {
+    const g = game;
+    if (!g || g.ended || g.kind !== "brush") return;
+    if (!clock(g, now())) return;
+    raf = requestAnimationFrame(brushTick);
+  }
+
+  function endBrush(why) {
+    if (!game || game.ended) return;
+    finish("brush", game, why);
+  }
+
+  // --- Stepping Stones: spelling ----------------------------------------------------
+  // A word's meaning (or, kanji mode, the kanji word) is shown; its kana come down the river three at a
+  // time, each on a stone, and the character hops from one to the next. A wrong stone wobbles and
+  // sinks; a row that drifts past shows its kana and the next one comes.
+  function startStones() {
+    const kanji = kanjiOn() && !src;
+    const words = src ? [] : tilesPool(opts.script, opts.all, kanji ? "kanji" : "kana");
+    if (words.length < TILES_MIN) return;
+    stop();
+    result = null;
+    const g = game = {
+      kind: "stones", words: words, kanji: kanji, w: null, last: "", toks: [], at: 0, row: null, clean: true,
+      hop: null, stand: { x: 0.5, sink: 0, born: 0 }, old: [], score: 0, streak: 0, top: 0, right: 0, done: 0,
+      t0: now(), endAt: now() + roundMs(STONE_MS), lock: true, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: plainHud, end: endStones
+    };
+    roundPanel(function () {
+      els.kanji = el("p", "hell-kg-kanji");
+      els.kanji.lang = ulang();
+      els.kanji.hidden = !kanji;
+      root.appendChild(els.kanji);
+      els.clue = el("p", "hell-kg-clue");
+      root.appendChild(els.clue);
+      els.slots = el("div", "hell-kg-slots");
+      els.slots.lang = ulang();
+      els.slots.setAttribute("aria-hidden", "true");
+      root.appendChild(els.slots);
+      els.river = el("div", "hell-kg-river");
+      els.river.setAttribute("role", "group");
+      els.river.setAttribute("aria-label", hint("kgStonesPick"));
+      els.river.tabIndex = -1;
+      root.appendChild(els.river);
+    });
+    g.hud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextStoneWord(); }, 450);
+    raf = requestAnimationFrame(stonesTick);
+  }
+
+  function nextStoneWord() {
+    const g = game;
+    if (!g || g.ended) return;
+    const list = easy(g.words.filter(function (w) { return w[0] !== g.last; }), function (w) { return w[0].length; });
+    g.w = list[Math.floor(Math.random() * list.length)];
+    g.last = g.w[0];
+    g.toks = K().tokens(g.w[0]);
+    g.at = 0;
+    g.clean = true;
+    els.kanji.textContent = g.w[3] || "";
+    els.clue.textContent = meaning(g.w);
+    els.slots.classList.remove("is-done");
+    els.note.textContent = "";
+    stoneSlots();
+    nextRow();
+    const jp = hostLang() === "jp";
+    els.say.textContent = (g.w[3] ? g.w[3] + (jp ? "、" : " — ") : "") + t("kgTilesMeaning", { m: meaning(g.w) }) + (jp ? "。" : " — ") + g.row.stones.map(function (s, i) { return (i + 1) + " " + s.u; }).join(jp ? "、" : ", ");
+  }
+  function stoneSlots(missed) {
+    const g = game;
+    els.slots.innerHTML = "";
+    g.toks.forEach(function (tk, i) {
+      els.slots.appendChild(el("span", "hell-kg-slot" + (i < g.at ? " is-on" : i === g.at ? " is-next" : "") + (i === missed ? " is-shown" : ""), i < g.at ? tk : ""));
+    });
+  }
+
+  // The next three stones, upstream.
+  function nextRow() {
+    const g = game;
+    const list = stoneChoices(g.toks, g.at, 3);
+    const had = els.river.contains(document.activeElement);
+    g.lock = false;
+    const limit = stoneMs(g.streak);
+    // The first stones ever wait a little way down the river.
+    g.row = { t0: now() - (easyFirst ? limit * 0.3 : 0), limit: limit, missed: false, stones: list.map(function (u, i) {
+      const b = button("hell-kg-stone", "", function () { pickStone(i); });
+      const num = el("span", "hell-kg-num", String(i + 1));
+      num.setAttribute("aria-hidden", "true");
+      b.appendChild(num);
+      const k = el("span", "hell-kg-kana" + (u.length > 1 ? " is-two" : ""), u);
+      k.lang = "ja";
+      b.appendChild(k);
+      b.setAttribute("aria-label", touch() ? u : (i + 1) + (hostLang() === "jp" ? "：" : ": ") + u);
+      els.river.appendChild(b);
+      return { u: u, node: b, x: [0.18, 0.5, 0.82][i], sink: 0, gone: 0 };
+    }) };
+    if (had || document.activeElement === document.body) els.river.focus({ preventScroll: true });
+    placeStones(now());
+  }
+
+  function stonePts(g) { return g.kanji ? STONE_KANJI_PTS : STONE_PTS; }
+  function pickStone(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.row) return;
+    const s = g.row.stones[i];
+    if (!s || s.gone) return;
+    const u = g.toks[g.at];
+    if (s.u !== u) {
+      // The wrong stone goes under; the others stay for another try, now for no points.
+      coachDone();
+      s.gone = now();
+      s.node.disabled = true;
+      s.node.classList.add("is-gone");
+      const first = !g.row.missed;
+      g.row.missed = true;
+      g.clean = false;
+      roundMiss(g, stonePts(g));
+      if (first) markStone(u, s.u);
+      missed();
+      if (ST() && ST().splash) ST().splash(s.px, s.py);
+      els.say.textContent = t("kgStonesNo", { k: s.u });
+      g.hud();
+      if (els.river.contains(document.activeElement) || document.activeElement === document.body) els.river.focus({ preventScroll: true });
+      return;
+    }
+    g.lock = true;
+    const ok = !g.row.missed;
+    if (ok) {
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += stonePts(g) * mult(g.streak);
+      if (K().UNITS[u] && !g.kanji) g.caught[u] = 1;
+    }
+    g.right += 1;
+    s.node.classList.add("is-right");
+    if (host && host.sfx) host.sfx("right");
+    coachDone(true);
+    g.hop = { t0: now(), s: s, x: s.x, y: s.y, from: g.stand.x };
+    g.at += 1;
+    stoneSlots();
+    if (g.row.missed) stoneTip(u, g.row.stones);
+    else els.note.textContent = "";
+    els.say.textContent = u;
+    if (g.at >= g.toks.length) stoneWordDone();
+    g.hud();
+  }
+  // The kana missed counts for Practise these (kanji mode: the word).
+  function markStone(u, pick) {
+    const g = game;
+    const id = g.kanji ? g.w[3] : u;
+    g.landed[id] = 1;
+    g.slipped[id] = 1;
+    g.row.pick = pick;
+  }
+  // Once the kana is known: how it differs from the one stepped on.
+  function stoneTip(u) {
+    const g = game;
+    els.note.textContent = "";
+    const kana = K();
+    const r = kana.UNITS[u] ? kana.romajiOf(u) : "";
+    els.note.appendChild(el("span", "", r ? t("kgEchoWas", { w: u, r: r }) : u));
+    const p = g.row && g.row.pick;
+    let tip = "";
+    if (u === "っ" || u === "ッ") tip = t("kgEarTipTsu");
+    else if (u === "ー") tip = t("kgEarTipLong");
+    else if (p && kana.UNITS[p] && kana.UNITS[u]) {
+      const why = earWhy(u, p);
+      if (why === "voice") tip = t("kgEarTipVoice");
+      else if (why === "look" || looks(u).indexOf(p) >= 0) tip = t("kgStonesTipLook", { a: u, r: r, b: p, s: kana.romajiOf(p) });
+    }
+    showTrap(els.note, tip);
+  }
+  function stoneWordDone() {
+    const g = game;
+    g.done += 1;
+    if (g.clean) {
+      g.score += (g.kanji ? STONE_KANJI_WORD : STONE_WORD) * mult(g.streak);
+      if (g.kanji) g.caught[g.w[3]] = 1;
+    }
+    els.slots.classList.add("is-done");
+    els.say.textContent = g.w[0] + " " + K().wordRomaji(g.w[0]);
+    const url = K().wordSoundUrl ? K().wordSoundUrl(g.w[3] || g.w[0]) : "";
+    if (baked(url) && canHear() && host && host.playUrl) host.playUrl(url);
+    lightAt(els.slots);
+  }
+
+  // The row has drifted past: the kana is shown in its slot, and the character waits for the next.
+  function rowPast() {
+    const g = game, u = g.toks[g.at];
+    g.lock = true;
+    g.clean = false;
+    if (!g.row.missed) {
+      roundMiss(g, 0);
+      markStone(u, "");
+      missed();
+    }
+    g.row.past = now();
+    g.missed = u;
+    g.row.stones.forEach(function (s) {
+      if (s.u === u) s.node.classList.add("is-right");
+      else if (ST() && ST().splash) ST().splash(s.px, s.py, true);
+    });
+    g.at += 1;
+    stoneSlots(g.at - 1);
+    stoneTip(u);
+    els.say.textContent = els.note.textContent;
+    g.hud();
+    const row = g.row;
+    g.timer = setTimeout(function () {
+      if (game !== g || g.ended || g.row !== row) return;
+      dropRow();
+      if (g.at >= g.toks.length) nextStoneWord();
+      else nextRow();
+    }, 1500);
+  }
+  function dropRow() {
+    const g = game;
+    if (g.row) g.row.stones.forEach(function (s) { s.node.remove(); });
+    g.row = null;
+  }
+
+  // Where everything is at tnow. The river box: y 0 is upstream, 1 where the character stands. The row
+  // comes down and grows; after a hop the world slides until the stone landed on is the one stood on.
+  const HOP_MS = 340, SETTLE_MS = 300;
+  function placeStones(tnow) {
+    const g = game;
+    if (!g || !els || !els.river) return;
+    const box = els.river.getBoundingClientRect();
+    if (!box.width) return;
+    const still = ST() && ST().isStill();
+    const home = 0.93;
+    const list = [];
+    const put = function (x, y, sink, node, s, hide) {
+      const k = 0.62 + 0.38 * Math.max(0, Math.min(1.15, y / home));
+      const px = box.left + box.width * (0.5 + (x - 0.5) * (0.72 + 0.28 * Math.min(1, y / home))), py = box.top + box.height * y;
+      if (s) { s.px = px; s.py = py; }
+      if (node) node.style.transform = "translate(" + (px - box.left).toFixed(1) + "px," + (py - box.top + sink * 26).toFixed(1) + "px) translate(-50%,-100%) scale(" + k.toFixed(3) + ")";
+      list.push({ x: px, y: py, w: stoneW * k, sink: sink, hide: hide });
+      return [px, py, k];
+    };
+    const w0 = els.river.querySelector(".hell-kg-stone");
+    if (w0 && w0.offsetWidth) stoneW = w0.offsetWidth * 1.42;
+    let feet = null, lift = 0, slide = 0;
+    const h = g.hop;
+    if (h) {
+      const a = tnow - h.t0;
+      const p = still ? 1 : Math.min(1, a / HOP_MS);
+      slide = still ? 1 : Math.max(0, Math.min(1, (a - HOP_MS) / SETTLE_MS));
+      slide = slide * slide * (3 - 2 * slide);
+      h.p = p;
+      h.slide = slide;
+      if (p >= 1 && !h.landed) {
+        h.landed = true;
+        if (ST() && ST().splash) ST().splash(h.s.px, h.s.py, true);
+        h.s.node.classList.add("is-stood");
+      }
+    }
+    // The stone stood on (or left behind).
+    const st = g.stand;
+    const at0 = put(st.x, home + slide * 0.5, 0, null, null, slide >= 1);
+    feet = at0;
+    if (g.row) g.row.stones.forEach(function (s) {
+      let y;
+      if (h) y = h.s === s ? h.y + (home - h.y) * slide : h.y + slide * 0.7;
+      else {
+        // Held still, the row comes down in a few steps.
+        const f = Math.min(1, (tnow - g.row.t0) / g.row.limit);
+        y = (still ? Math.floor(f * 5) / 5 : f) * 0.46 + 0.16;
+      }
+      if (g.row.past) y = 0.62;
+      let x = s.x;
+      if (h) x = h.s === s ? h.x + (0.5 - h.x) * slide : h.x === s.x ? s.x : s.x + (s.x - h.x) * slide * 0.3;
+      let sink = 0;
+      // Drifted past: the wrong ones go under, the right one stays lit for a moment.
+      if (g.row.past && s.u !== g.missed) sink = still ? 1 : Math.max(0, Math.min(1, (tnow - g.row.past) / 700));
+      if (s.gone) {
+        const a = (tnow - s.gone) / 1000;
+        if (!still && a < 0.35) x += Math.sin(a * 42) * 0.012;
+        sink = still ? 1 : Math.max(0, Math.min(1, (a - 0.25) / 0.7));
+      }
+      s.y = y;
+      const q = put(x, y, sink, s.node, s, sink >= 1);
+      // The card stepped on makes room for the character; the ones left behind fade.
+      s.node.style.opacity = sink ? String(Math.max(0, 1 - sink * 1.4)) : h ? String(Math.max(0, h.s === s ? 1.15 - h.p * 1.15 : 1 - h.slide * 2)) : "";
+      if (h && h.s === s) {
+        const p = h.p;
+        feet = [at0[0] + (q[0] - at0[0]) * p, at0[1] + (q[1] - at0[1]) * p, at0[2] + (q[2] - at0[2]) * p];
+        lift = Math.sin(p * Math.PI) * 0.62;
+      }
+    });
+    // The character: its box is where the stage draws it.
+    if (actorEl && actorEl.isConnected) {
+      const all = root.getBoundingClientRect();
+      const hgt = Math.max(30, Math.min(stoneW * 1.12, box.height * 0.36)) * (0.55 + 0.45 * feet[2]);
+      g.feet = { x: feet[0], y: feet[1] - 0.05 * stoneW * feet[2], h: hgt, lift: lift, on: "stone" };
+      actorEl.style.cssText = "right:auto;bottom:auto;left:" + (feet[0] - all.left).toFixed(1) + "px;top:" + (g.feet.y - all.top - hgt * (1 + lift)).toFixed(1) + "px;height:" + hgt.toFixed(1) + "px;transform:translateX(-50%)";
+    }
+    g.stones = list.filter(function (s) { return !s.hide; });
+    // No 3D here: the stones are plain shapes.
+    if (!(ST() && ST().hasGl())) flatStones(box);
+  }
+  let stoneW = 90;
+  function flatStones(box) {
+    const g = game;
+    els.flat = els.flat || [];
+    while (els.flat.length < g.stones.length) {
+      const d = el("i", "hell-kg-rock");
+      els.river.insertBefore(d, els.river.firstChild);
+      els.flat.push(d);
+    }
+    els.flat.forEach(function (d, i) {
+      const s = g.stones[i];
+      d.hidden = !s;
+      if (s) d.style.cssText = "left:" + (s.x - box.left - s.w / 2) + "px;top:" + (s.y - box.top - s.w * 0.12) + "px;width:" + s.w + "px;height:" + s.w * 0.36 + "px;opacity:" + (1 - s.sink);
+    });
+  }
+
+  function stonesTick() {
+    const g = game;
+    if (!g || g.ended || g.kind !== "stones") return;
+    const tnow = now();
+    if (!clock(g, tnow)) return;
+    placeStones(tnow);
+    if (g.hop && g.hop.slide >= 1) {
+      const wordOver = g.at >= g.toks.length;
+      // Landed and settled: the next stones come.
+      if (!g.hop.rest) g.hop.rest = tnow + (wordOver ? 420 : g.row.missed ? 700 : 0);
+      if (tnow >= g.hop.rest) {
+        g.hop = null;
+        dropRow();
+        if (wordOver) nextStoneWord();
+        else nextRow();
+      }
+    } else if (g.row && !g.hop && !g.row.past && !g.lock && tnow - g.row.t0 >= g.row.limit) rowPast();
+    raf = requestAnimationFrame(stonesTick);
+  }
+
+  function endStones(why) {
+    if (!game || game.ended) return;
+    finish("stones", game, why);
+  }
+
   // --- Party ----------------------------------------------------------------------
   function renderPartyMenu(box) {
     // Kana or kanji words, as the menu's filter says.
@@ -5100,7 +6961,7 @@
     box.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t(kanji ? "kgPartyFewKanji" : "kgPartyFew") : t("kgPartyPool", { n: list.length })));
     // Medals for the rounds a party plays (up to PARTY_MAX of the games ready).
     const n = Math.min(list.length, PARTY_MAX) || 4;
-    box.appendChild(el("p", "hell-kg-best", t("kgPartyMedals", { b: MEDAL.bronze * n, s: MEDAL.silver * n, g: MEDAL.gold * n })));
+    box.appendChild(el("p", "hell-kg-best is-medals", t("kgPartyMedals", { b: MEDAL.bronze * n, s: MEDAL.silver * n, g: MEDAL.gold * n })));
     const b = best(partyId(kanji));
     if (b) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t(inRoom() ? "kgMpStartAll" : "kgStart"), play);
@@ -5151,6 +7012,7 @@
     if (last) box.appendChild(el("p", "hell-kg-best", t("kgPartyLast", { g: gameName(last.id), n: last.score })));
     box.appendChild(el("h3", "hell-kg-name hell-kg-next", t("kgPartyNext", { g: gameName(p.order[p.i]) })));
     // One line on how to play it: a party may be the first time a player meets a game.
+    box.appendChild(demoBox(p.order[p.i], p.kanji, true));
     box.appendChild(el("p", "hell-kg-how hell-kg-tip-next", partyTip(p.order[p.i], p.kanji)));
     // Before round 1 there is no total yet: a big "Total 0" only took room.
     if (p.i > 0) box.appendChild(el("p", "hell-kg-big-score", t("kgPartyTotal", { n: p.total })));
@@ -5182,7 +7044,7 @@
   }
 
   function partyTip(id, kanji) {
-    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash", math: "kgTipMath", odd: "kgTipOdd", sentence: "kgTipSent" }[id] || "kgTipRain";
+    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash", math: "kgTipMath", odd: "kgTipOdd", sentence: "kgTipSent", echo: "kgTipEcho", brush: "kgTipBrush", stones: "kgTipStones" }[id] || "kgTipRain";
     return t(kanji && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0 ? key + "Kanji" : key);
   }
 
@@ -5203,6 +7065,9 @@
     else if (id === "gap") startGap();
     else if (id === "search") startSearch();
     else if (id === "flash") startFlash();
+    else if (id === "stones") startStones();
+    else if (id === "brush") startBrush();
+    else if (id === "echo") startEcho();
     else if (KANJI_ONLY.indexOf(id) >= 0) startPick(id);
     else startRain();
     // A game with too few kana left would not start: skip it.
@@ -5293,6 +7158,7 @@
     if (g === "gap") return tilesPool(opts.script, opts.all, "kana").length >= TILES_MIN;
     if (g === "search") return searchWords(opts.script, opts.all).length >= TILES_MIN;
     if (g === "flash") return flashWords(opts.script, opts.all).length >= TILES_MIN;
+    if (NEW_GAMES.indexOf(g) >= 0) return !!firstQ(g, newScript(g), opts.all);
     return pool(opts.script, opts.all).length >= MIN_POOL;
   }
 
@@ -5470,6 +7336,10 @@
     stageBox = box;
     box.classList.add("is-round");
     root.classList.toggle("is-live", !!game);
+    if (!typingNow()) tellTyping(false);
+    // Stepping Stones moves the character itself; every other screen leaves it to the layout.
+    root.classList.toggle("is-stones", !!game && game.kind === "stones");
+    if (actorEl && !(game && game.kind === "stones")) actorEl.style.cssText = "";
     // Where the character stands: an empty box the layout places, the scene draws in it.
     if (!actorEl || !root.contains(actorEl)) {
       actorEl = el("div", "hell-kg-actor");
@@ -5483,9 +7353,11 @@
     if (!s) return;
     s.open(box, { theme: stageTheme(), char: curChar(), frame: stageFrame });
     s.drops([], 0);
+    if (s.stones) s.stones([]);
     stageFrame();
   }
   function stageOff() {
+    if (!typingNow()) tellTyping(false);
     if (ST()) ST().close();
     if (fitter) fitter.disconnect();
     fitter = null;
@@ -5511,6 +7383,12 @@
         return { x: f.left + parseFloat(d.node.style.left) / 100 * f.width, y: f.top + d.y * (f.height - h) + h / 2, w: h, near: d.y > 0.75 };
       }), f.bottom - 4);
     }
+    if (g && g.kind === "stones" && !g.ended) {
+      s.stones(g.stones || []);
+      if (g.feet) s.actor(g.feet);
+      actorAge = 0;
+      return;
+    }
     if (actorAge <= 0 && actorEl && actorEl.isConnected) {
       actorAge = 20;
       const a = actorEl.getBoundingClientRect();
@@ -5520,13 +7398,15 @@
   }
   // A right answer lets light go from its card; a miss makes the character stumble (and a kana that
   // landed splashes into the river).
-  function lightAt(node) {
+  function lightAt(node, o) {
+    coachDone();
     const s = ST();
     if (!s || !s.isOpen() || !node) return;
     const b = node.getBoundingClientRect();
-    s.hit(b.left + b.width / 2, b.top + b.height / 2);
+    s.hit(b.left + b.width / 2, b.top + b.height / 2, o);
   }
   function missed(node, splash) {
+    coachDone();
     if (host && host.sfx) host.sfx("miss");
     const s = ST();
     if (!s || !s.isOpen()) return;
@@ -5536,7 +7416,7 @@
   }
   // How wide a word is, in kana (a Latin letter is a little over half of one), as --len on its box:
   // the play area's CSS shrinks a long word to fit. Set before the next picture, whatever wrote it.
-  const FIT = ".hell-kg-chain-word, .hell-kg-kanji, .hell-kg-kana, .hell-kg-face, .hell-kg-truth";
+  const FIT = ".hell-kg-chain-word, .hell-kg-kanji, .hell-kg-kana, .hell-kg-face, .hell-kg-truth, .hell-kg-call, .hell-kg-clue";
   function textLen(node) {
     let n = 0;
     Array.from(node.textContent).forEach(function (c) { n += c.charCodeAt(0) > 0x2e7f ? 1 : 0.6; });
@@ -5678,6 +7558,8 @@
         return;
       }
       const st = g.streak | 0;
+      // A listening round has sounds of its own to hear.
+      if (g.kind === "echo") return;
       if (st !== beat.streak) {
         // At least 5 s between beats, so a fast streak doesn't talk over the game.
         if (st > beat.streak && st >= 5 && st % 5 === 0) sayAs(st % 10 === 0 ? "cheer" : "correct", { gap: 5 });
@@ -5928,6 +7810,59 @@
     });
   }
 
+  // --- Typing without a click on the box ------------------------------------------
+  // In the games you type in, a letter typed anywhere goes to the answer: the box takes the focus
+  // while the key goes down, and the browser then writes the letter there, once. Shortcuts, an IME,
+  // Escape, Enter, Space and any other field are left alone.
+  // An on-screen keyboard (another module's): letters by a call instead of the field. typing() is the
+  // typing game in play, or null; its slot is an empty box under the answer row, shown by softKeys.
+  let soft = false;
+  let onTyping = null;
+  let typingOn = false;
+  function tellTyping(on) {
+    if (!on && !typingOn) return;
+    typingOn = on;
+    if (onTyping) onTyping(on);
+  }
+  function typingNow() { return game && !game.ended && els && els.input && els.input.isConnected ? game : null; }
+  function typeLetter(k) {
+    const g = typingNow();
+    if (!g || g.lock && g.kind !== "tiles") return false;
+    const i = els.input;
+    if (k === "Backspace") i.value = i.value.slice(0, -1);
+    else if (/^[a-z'-]$/i.test(k) && i.value.length < (i.maxLength > 0 ? i.maxLength : 99)) i.value += k.toLowerCase();
+    else return false;
+    if (g.kind === "tiles") tilesInput();
+    else onInput();
+    return true;
+  }
+  // The field stops asking for the phone's own keyboard while the on-screen one is out.
+  function softKeys(on) {
+    soft = !!on;
+    if (!typingNow()) return;
+    if (soft) els.input.setAttribute("inputmode", "none");
+    else els.input.removeAttribute("inputmode");
+    if (els.keys) els.keys.hidden = !soft;
+  }
+  function keySlot() {
+    els.keys = root.appendChild(el("div", "hell-kg-keys"));
+    softKeys(soft);
+    tellTyping(true);
+  }
+
+  function typeAnywhere(e) {
+    if (!game || game.ended || !els || !els.input || !root || root.hidden || !els.input.isConnected) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+    if (!/^[a-zａ-ｚ'-]$/i.test(e.key) && e.key !== "Backspace") return;
+    const at = e.target && e.target.closest ? e.target : null;
+    if (at && (at === els.input || at.isContentEditable || at.closest("input, textarea, select"))) return;
+    // Another window over the game (a menu, a dialog) keeps its keys.
+    const win = at ? at.closest('[role="dialog"], [aria-modal="true"], dialog') : null;
+    if (win && !win.contains(root)) return;
+    els.input.focus({ preventScroll: true });
+  }
+  if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("keydown", typeAnywhere);
+
   // --- School hooks -------------------------------------------------------------
   function attach(h, panel) {
     host = h;
@@ -5995,6 +7930,7 @@
     stoppedNote = null;
     if (game) {
       game.ended = true;
+      if (coach) dropCoach();
       cancelAnimationFrame(raf);
       clearTimeout(game.timer);
       game = null;
@@ -6057,6 +7993,12 @@
     setPlain: function (on) { plain = !!on; },
     isPlain: function () { return plain; },
     playing: function () { return !!game; },
+    // For an on-screen keyboard (see typeLetter). onTyping(fn): fn(true) when a typing game puts up its
+    // answer box, fn(false) when it goes.
+    typing: function () { return typingNow() ? { slot: els.keys, field: els.input, typed: els.input.value } : null; },
+    typeLetter: typeLetter,
+    softKeys: softKeys,
+    onTyping: function (fn) { onTyping = fn; },
     // A round (or a party) runs alone: the window's Back stops it first, as Stop and Escape do.
     busy: function () { return !inRoom() && !!(game || party); },
     partyOn: function () { return !!party; },
@@ -6101,6 +8043,13 @@
     tilesDeal: tilesDeal,
     tilesDecoys: tilesDecoys,
     tilesCovered: tilesCovered,
+    tilesStarted: tilesStarted,
+    typedParts: typedParts,
+    demoFor: demoFor,
+    demoBox: demoBox,
+    DEMOS: DEMOS,
+    dropParts: dropParts,
+    aimOf: aimOf,
     kanjiPool: kanjiPool,
     partyGames: partyGames,
     firstQ: firstQ,
@@ -6161,11 +8110,32 @@
     flashQ: flashQ,
     flashShowMs: flashShowMs,
     flashMs: flashMs,
+    echoSet: echoSet,
+    echoQ: echoQ,
+    echoMs: echoMs,
+    echoCount: echoCount,
+    mishear: mishear,
+    earWhy: earWhy,
+    STROKES: STROKES,
+    brushPaths: brushPaths,
+    brushDown: brushDown,
+    brushMove: brushMove,
+    brushDone: brushDone,
+    brushLift: brushLift,
+    brushTurns: brushTurns,
+    brushKeyFits: brushKeyFits,
+    brushPool: brushPool,
+    brushPts: brushPts,
+    stoneChoices: stoneChoices,
+    stoneMs: stoneMs,
+    // Runs fn with the clips a test names as baked (node reads the manifests itself).
+    withClips: function (test, fn) { const was = clipTest; clipTest = test; try { return fn(); } finally { clipTest = was; } },
     BINGO_LINES: BINGO_LINES,
     plainRow: plainRow,
     marked: marked,
     GAMES: GAMES,
     ROOM_GAMES: ROOM_GAMES,
+    NEW_GAMES: NEW_GAMES,
     partyMedal: partyMedal,
     PARTY_MS: PARTY_MS,
     PARTY_MAX: PARTY_MAX,
@@ -6182,7 +8152,7 @@
       SEARCH_MS: SEARCH_MS, SEARCH_PTS: SEARCH_PTS, SEARCH_PER: SEARCH_PER, FLASH_MS: FLASH_MS, FLASH_PTS: FLASH_PTS,
       RAIN_KANJI_SLOW: RAIN_KANJI_SLOW, RAIN_KANJI_PTS: RAIN_KANJI_PTS, TRUTH_KANJI_PTS: TRUTH_KANJI_PTS, POP_KANJI_PTS: POP_KANJI_PTS,
       GAP_KANJI_PTS: GAP_KANJI_PTS, FLASH_KANJI_PTS: FLASH_KANJI_PTS,
-      MATH_MS: MATH_MS, MATH_PTS: MATH_PTS, ODD_MS: ODD_MS, ODD_PTS: ODD_PTS, SENT_MS: SENT_MS, SENT_PTS: SENT_PTS, TRUTH_KANJI_EXTRA: TRUTH_KANJI_EXTRA
+      MATH_MS: MATH_MS, MATH_PTS: MATH_PTS, ODD_MS: ODD_MS, ODD_PTS: ODD_PTS, SENT_MS: SENT_MS, SENT_PTS: SENT_PTS, STONE_MS: STONE_MS, STONE_PTS: STONE_PTS, STONE_WORD: STONE_WORD, STONE_KANJI_PTS: STONE_KANJI_PTS, STONE_KANJI_WORD: STONE_KANJI_WORD, BRUSH_MS: BRUSH_MS, ECHO_MS: ECHO_MS, ECHO_PTS: ECHO_PTS, ECHO_WORD_PTS: ECHO_WORD_PTS, ECHO_KANJI_PTS: ECHO_KANJI_PTS, ECHO_WORD_EXTRA: ECHO_WORD_EXTRA, TRUTH_KANJI_EXTRA: TRUTH_KANJI_EXTRA
     }
   };
 })();
