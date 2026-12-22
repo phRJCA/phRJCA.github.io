@@ -182,34 +182,11 @@ html.hell-kana-page body {
   background: rgba(110, 231, 197, 0.1);
 }
 
-.hell-title-card > .hell-title-go {
-  margin-top: 0.9rem;
-}
-
 .hell-starts {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.7rem;
   margin: 1rem 0 0;
-}
-
-.hell-starts > :only-child {
-  grid-column: 1 / -1;
-}
-
-.hell-start-label {
-  margin: 0.9rem 0 0;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 700;
-}
-
-.hell-start-label[hidden] {
-  display: none;
-}
-
-.hell-start-label + .hell-starts {
-  margin-top: 0.4rem;
 }
 
 .hell-start {
@@ -232,11 +209,44 @@ html.hell-kana-page body {
 }
 
 .hell-start.is-ja {
-  background: radial-gradient(circle at 50% 40%, #e2553f 0 4.1rem, transparent 4.2rem), linear-gradient(170deg, #4a2147, #241433 75%);
+  background: linear-gradient(170deg, #4a2147, #241433 75%);
 }
 
 .hell-start.is-en {
-  background: radial-gradient(circle at 50% 40%, #3672b8 0 4.1rem, transparent 4.2rem), linear-gradient(170deg, #1f3a5c, #131d38 75%);
+  background: linear-gradient(170deg, #1f3a5c, #131d38 75%);
+}
+
+.hell-course {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hell-course > .hell-start {
+  flex: 1;
+}
+
+.hell-start.is-last {
+  border-color: #6ee7c5;
+}
+
+.hell-start-who {
+  display: block;
+  max-width: 100%;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  opacity: 0.9;
+}
+
+.hell-start-who > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hell-start-hero {
+  font-weight: 700;
 }
 
 .hell-start:hover,
@@ -245,14 +255,14 @@ html.hell-kana-page body {
   transform: translateY(-2px);
 }
 
-.hell-starts > button.hell-start {
-  background-origin: border-box;
-}
-
 .hell-start-pic {
   display: grid;
   place-items: center;
-  flex: 1;
+  flex: none;
+  width: 8rem;
+  height: 8rem;
+  border-radius: 50%;
+  background: #e2553f;
   font-family: "DM Sans", "Noto Sans JP", sans-serif;
   font-size: 5rem;
   font-weight: 700;
@@ -260,73 +270,13 @@ html.hell-kana-page body {
 }
 
 .hell-start.is-en .hell-start-pic {
+  background: #3672b8;
   font-size: 3.5rem;
 }
 
 .hell-start-name {
   font-size: 1.05rem;
   font-weight: 700;
-}
-
-/* With a saved hero, Continue is the big one. */
-.hell-starts.is-small .hell-start {
-  flex-direction: row;
-  gap: 0.6rem;
-  min-height: 3.4rem;
-  padding: 0.35rem 0.6rem;
-  border-width: 1px;
-  border-radius: 12px;
-}
-
-.hell-starts.is-small .hell-start.is-ja {
-  background: linear-gradient(110deg, #a83a34, #3a1c40 70%);
-}
-
-.hell-starts.is-small .hell-start.is-en {
-  background: linear-gradient(110deg, #2f639f, #172444 70%);
-}
-
-.hell-starts.is-small .hell-start-pic {
-  flex: none;
-  font-size: 1.7rem;
-}
-
-.hell-starts.is-small .hell-start.is-en .hell-start-pic {
-  font-size: 1.25rem;
-}
-
-.hell-starts.is-small .hell-start-name {
-  font-size: 0.9rem;
-}
-
-.hell-title-go {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.1rem;
-  width: 100%;
-  min-height: 2.75rem;
-}
-
-.hell-title-go[hidden],
-.hell-title-go-sub[hidden] {
-  display: none;
-}
-
-.hell-title-go.primary {
-  min-height: 3.1rem;
-}
-
-.hell-title-go-main {
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.hell-title-go-sub {
-  font-size: 0.75rem;
-  font-weight: 500;
-  opacity: 0.78;
 }
 
 .hell-title-gamesrow {
@@ -440,15 +390,9 @@ html.hell-kana-page body {
     min-height: 9.5rem;
   }
 
-  .hell-start.is-ja {
-    background: radial-gradient(circle at 50% 38%, #e2553f 0 3.2rem, transparent 3.3rem), linear-gradient(170deg, #4a2147, #241433 75%);
-  }
-
-  .hell-start.is-en {
-    background: radial-gradient(circle at 50% 38%, #3672b8 0 3.2rem, transparent 3.3rem), linear-gradient(170deg, #1f3a5c, #131d38 75%);
-  }
-
   .hell-start-pic {
+    width: 6.2rem;
+    height: 6.2rem;
     font-size: 3.7rem;
   }
 
@@ -464,15 +408,9 @@ html.hell-kana-page body {
     padding-block: 0.4rem;
   }
 
-  .hell-start.is-ja {
-    background: radial-gradient(circle at 50% 38%, #e2553f 0 2.3rem, transparent 2.4rem), linear-gradient(170deg, #4a2147, #241433 75%);
-  }
-
-  .hell-start.is-en {
-    background: radial-gradient(circle at 50% 38%, #3672b8 0 2.3rem, transparent 2.4rem), linear-gradient(170deg, #1f3a5c, #131d38 75%);
-  }
-
   .hell-start-pic {
+    width: 4.4rem;
+    height: 4.4rem;
     font-size: 2.6rem;
   }
 
@@ -7472,9 +7410,6 @@ html.hell-full-page .hell-update {
 .hell-title-saves:focus-visible {
   border-color: rgba(212, 160, 23, 0.6);
   background: rgba(212, 160, 23, 0.08);
-}
-.hell-title-saves[hidden] {
-  display: none;
 }
 .hell-saves-card {
   width: min(30rem, 100%);
