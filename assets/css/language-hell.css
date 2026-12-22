@@ -8258,3 +8258,8 @@ body:has(.is-round) .hell-bar-title {
   white-space: normal;
   transform: translate(-50%, -50%);
 }
+
+/* Fill the Gap's meaning is its clue: shown on a short screen too (Word Chain's is hidden there). */
+.is-round .is-live > .hell-kg-chain-mean.is-clue {
+  display: block;
+}

@@ -1257,6 +1257,8 @@
   // u and n choices (u and look-alikes of its script). A choice that would spell another practice word
   // is left out, so only one choice is right. null when no word gives n choices.
   function gapQ(words, list, last, n, rnd) {
+    // The English hall: a sentence with one word missing.
+    if (src) return src.gapQ ? src.gapQ(words, last, n, rnd) : null;
     rnd = rnd || Math.random;
     const kana = K();
     const spelled = {};
@@ -2120,6 +2122,8 @@
 
   // A kana's romaji, or a kanji word's reading.
   function unitLabel(u) {
+    // The English hall: a phrase's or a whole sentence's meaning.
+    if (src) return K().romajiOf(u) || "";
     const kana = K();
     if (!kana) return "";
     if (kana.UNITS[u]) return kana.romajiOf(u);
@@ -4279,7 +4283,7 @@
       streak: el("span", "hell-kg-streak"),
       time: el("span", "hell-kg-time"),
       word: el("p", "hell-kg-chain-word"),
-      mean: el("p", "hell-kg-chain-mean"),
+      mean: el("p", "hell-kg-chain-mean is-clue"),
       bar: el("div", "hell-kg-qbar"),
       fill: el("span"),
       choices: el("div", "hell-kg-choices"),
@@ -4289,7 +4293,7 @@
     els.time.setAttribute("aria-hidden", "true");
     [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
     root.appendChild(hud);
-    els.word.lang = "ja";
+    els.word.lang = ulang();
     [els.word, els.mean].forEach(function (e) { e.setAttribute("aria-hidden", "true"); root.appendChild(e); });
     els.bar.setAttribute("aria-hidden", "true");
     els.bar.appendChild(els.fill);
@@ -4321,8 +4325,13 @@
     const toks = gapToks(g, g.q.w);
     els.word.innerHTML = "";
     toks.forEach(function (tk, i) {
+      if (src && i) els.word.appendChild(document.createTextNode(" "));
       if (i !== g.q.i) els.word.appendChild(document.createTextNode(tk));
-      else els.word.appendChild(el("mark", filled ? "hell-kg-tail" : "hell-kg-gap", filled ? tk : "?"));
+      else {
+        els.word.appendChild(el("mark", filled ? "hell-kg-tail" : "hell-kg-gap", filled ? g.q.u : "?"));
+        // An English word's comma or full stop stays in the sentence.
+        if (src) els.word.appendChild(document.createTextNode(tk.slice(g.q.u.length)));
+      }
     });
   }
 
@@ -4352,14 +4361,14 @@
       const num = el("span", "hell-kg-num", String(i + 1));
       num.setAttribute("aria-hidden", "true");
       const k = el("span", "hell-kg-kana", c);
-      k.lang = "ja";
+      k.lang = ulang();
       b.appendChild(num);
       b.appendChild(k);
       b.setAttribute("aria-label", tap ? c : (i + 1) + (jp ? "：" : ": ") + c);
       els.choices.appendChild(b);
     });
     const toks = gapToks(g, q.w);
-    const shown = toks.map(function (tk, i) { return i === q.i ? "＿" : tk; }).join("");
+    const shown = toks.map(function (tk, i) { return i === q.i ? (src ? "___" + tk.slice(q.u.length) : "＿") : tk; }).join(src ? " " : "");
     els.say.textContent = (g.kanji ? t("kgGapSayKanji", { w: shown, r: q.w[3], m: meaning(q.w) }) : t("kgGapSay", { w: shown, m: meaning(q.w) })) + " " +
       q.choices.map(function (c, i) { return tap ? c : (i + 1) + " " + c; }).join(jp ? "、" : ", ");
     gapHud();
@@ -4380,8 +4389,8 @@
       g.streak += 1;
       g.top = Math.max(g.top, g.streak);
       g.score += (g.kanji ? GAP_KANJI_PTS : GAP_PTS) * mult(g.streak);
-      // A kanji word is credited (and missed) as the whole word.
-      g.caught[g.kanji ? q.w[0] : q.u] = 1;
+      // A kanji word or an English sentence is credited (and missed) whole.
+      g.caught[g.kanji || src ? q.w[0] : q.u] = 1;
       btns[i].classList.add("is-right");
       lightAt(btns[i]);
       const url = kana.wordSoundUrl ? kana.wordSoundUrl(g.kanji ? q.w[3] : q.w[0]) : "";
@@ -4389,13 +4398,13 @@
       else if (host && host.sfx) host.sfx("right");
     } else {
       g.streak = 0;
-      g.landed[g.kanji ? q.w[0] : q.u] = 1;
+      g.landed[g.kanji || src ? q.w[0] : q.u] = 1;
       g.endAt -= TWIN_PENALTY;
       if (i >= 0) loseMiss(g, g.kanji ? GAP_KANJI_PTS : GAP_PTS);
       if (i >= 0) btns[i].classList.add("is-wrong");
       q.choices.forEach(function (c, j) {
         if (c === q.u) btns[j].classList.add("is-right");
-        if (!g.kanji) btns[j].appendChild(el("span", "hell-kg-romaji", kana.romajiOf(c)));
+        if (!g.kanji && !src) btns[j].appendChild(el("span", "hell-kg-romaji", kana.romajiOf(c)));
       });
       els.note.textContent = t("kgGapWas", { k: q.u, w: q.w[0], r: g.kanji ? q.w[3] : kana.wordRomaji(q.w[0]) });
       els.say.textContent = els.note.textContent;

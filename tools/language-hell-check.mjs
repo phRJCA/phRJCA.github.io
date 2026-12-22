@@ -19,7 +19,7 @@ const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
 const sandbox = vm.createContext({ window });
-for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-chars.js", "language-hell-kana-games.js"]) {
+for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-chars.js", "language-hell-kana-games.js", "language-hell-party.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }
 const DATA = window.LANGUAGE_HELL_DATA;
@@ -890,6 +890,20 @@ if (DATA_JA && DATA_JA.talks) {
         check(q.choices.every((c) => c === q.u || (!spelled.has(toks.map((x, j) => (j === q.i ? c : x)).join("")) && !KK.accepts(c).some((r) => KK.accepts(q.u).indexOf(r) >= 0))), `fill the gap ${q.w[0]}: a second right answer in ${q.choices}`);
       }
       check(GAMES.gapMs(0) > GAMES.gapMs(20), "fill the gap: the bar gets shorter with the streak");
+    }
+    // Fill the Gap in the English hall: a word of a sentence, never the first, among words that do
+    // not mean nearly the same; the sentence stands in the list with its meanings.
+    {
+      const HALL = window.LANGUAGE_HELL_PARTY;
+      const hall = HALL.build(DATA, I18N.gloss);
+      for (let i = 0; i < 1500; i += 1) {
+        const n = i % 2 ? 3 : 2;
+        const q = HALL.gapIn(hall.words, "", n);
+        if (!q) { check(false, "english fill the gap: no question"); continue; }
+        const tk = q.w[0].split(/\s+/)[q.i];
+        check(q.i > 0 && /^[.,!?]*$/.test(tk.slice(q.u.length)) && tk.startsWith(q.u) && q.choices.length === n && q.choices.includes(q.u), `english fill the gap ${q.w[0]}: ${q.u} / ${q.choices}`);
+        check(q.choices.every((c, j) => q.choices.every((d, k) => j === k || !HALL.gapNear(c, d))), `english fill the gap ${q.w[0]}: a second right answer in ${q.choices}`);
+      }
     }
     // Word Search: the grid hides each word along touching cells; the path check is strict.
     {

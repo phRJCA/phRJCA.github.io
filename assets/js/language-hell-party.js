@@ -103,6 +103,64 @@
     return rnd && out.length > 1 && rnd() < 0.5 ? out.reverse() : out;
   }
 
+  // Fill the Gap: a sentence with one word missing, and words to pick from. The gap is never the first
+  // word (its capital would show), a name or a small word (a / the, is / are fit too often), and no
+  // choice means nearly the same as the answer: the sentence's meaning must decide.
+  const GAP_SMALL = ("the and are was not you your his her its our their this that what where how who when why " +
+    "does did can much very again here him them for with from").split(" ");
+  const GAP_NEAR = [["fine", "well", "ready", "welcome"], ["nice", "good"], ["job", "work"], ["doctor", "teacher", "professor"],
+    ["clerk", "worker"], ["like", "enjoy"], ["everyone", "people"], ["big", "long"],
+    ["take", "have", "get", "answer"], ["meal", "lunch"], ["work", "company", "office"], ["school", "class"]];
+  function gapWord(s) { return String(s || "").replace(/[.,!?]+$/, ""); }
+  function gapFits(tk) {
+    const w = norm(tk);
+    return w.length >= 3 && !NAMES[w] && GAP_SMALL.indexOf(w) < 0;
+  }
+  function gapNear(a, b) {
+    return norm(a) === norm(b) || GAP_NEAR.some(function (g) { return g.indexOf(norm(a)) >= 0 && g.indexOf(norm(b)) >= 0; });
+  }
+  function shuffled(list, rnd) {
+    const a = list.slice();
+    for (let i = a.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rnd() * (i + 1));
+      const x = a[i];
+      a[i] = a[j];
+      a[j] = x;
+    }
+    return a;
+  }
+  // { w: the sentence's row, i: the token left out, u: its word, choices: n words }, or null.
+  function gapIn(words, last, n, rnd) {
+    rnd = rnd || Math.random;
+    const cut = function (w) { return w[0].split(/\s+/); };
+    const order = shuffled(words.filter(function (w) { return w[0] !== last || words.length < 2; }), rnd);
+    for (let k = 0; k < order.length; k += 1) {
+      const toks = cut(order[k]);
+      const at = shuffled(toks.map(function (x, i) { return i; }).filter(function (i) { return i > 0 && gapFits(toks[i]); }), rnd);
+      for (let j = 0; j < at.length; j += 1) {
+        const i = at[j];
+        const u = gapWord(toks[i]);
+        const same = [];
+        const rest = [];
+        words.forEach(function (w) {
+          const o = cut(w);
+          const frame = o.length === toks.length && o.every(function (x, m) { return m === i || norm(x) === norm(toks[m]); });
+          o.forEach(function (x, m) {
+            if (m > 0 && gapFits(x)) (frame && m === i ? same : rest).push(gapWord(x));
+          });
+        });
+        const out = [u];
+        // Sentences that differ in this word only first (I am a doctor. / I am a cook.), then any word.
+        shuffled(same, rnd).concat(shuffled(rest, rnd)).forEach(function (x) {
+          if (out.length >= n || toks.some(function (y) { return norm(y) === norm(x); })) return;
+          if (!out.some(function (y) { return gapNear(x, y); })) out.push(x);
+        });
+        if (out.length === n) return { w: order[k], i: i, u: u, choices: shuffled(out, rnd) };
+      }
+    }
+    return null;
+  }
+
   // Typed letters against a phrase or the rest of a sentence's tiles: punctuation and spaces are
   // skipped. doneKana is the part of target the letters cover (with the punctuation after them).
   function matchPrefix(target, typed) {
@@ -131,7 +189,7 @@
       "kgTilesHow", "kgTilesInput", "kgTilesPick", "kgTilesPool", "kgChainHow", "kgChainWas", "kgSortHow",
       "kgTruthHow", "kgTruthWas", "kgBingoName", "kgBingoHow", "kgBingoPickTouch", "kgPool", "kgEndLives",
       "kgInput", "kgMpShare", "kgLanded", "kgMixed", "kgTipRain", "kgTipTwins", "kgTipPairs", "kgTipTiles", "kgTipChain",
-      "kgTipSort", "kgTipTruth", "kgTipBingo"].forEach(function (k) { keys[k] = "pg" + k.slice(2); });
+      "kgTipSort", "kgTipTruth", "kgTipBingo", "kgGapHow", "kgGapSay", "kgGapPick", "kgGapPickTouch", "kgGapWas", "kgTipGap"].forEach(function (k) { keys[k] = "pg" + k.slice(2); });
     keys.kanaInput = "pgInputShort";
     keys.tipIme = "pgTipIme";
     return {
@@ -155,6 +213,7 @@
       wordSoundUrl: function () { return ""; },
       looks: function (u) { return looksIn(b, u); },
       sortRules: function (list, rnd) { return sortRulesIn(b, list, rnd); },
+      gapQ: gapIn,
       chainWords: function () { return b.chain.slice(); },
       // Decoy tiles: words of other sentences that this one has not got.
       tileDecoys: function (toks, n, rnd) {
@@ -265,6 +324,8 @@
     source: source,
     matchPrefix: matchPrefix,
     looksIn: looksIn,
+    gapIn: gapIn,
+    gapNear: gapNear,
     sortRulesIn: sortRulesIn
   };
 })();
