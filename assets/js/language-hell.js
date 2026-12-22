@@ -5129,6 +5129,7 @@
 
   // The word school (Learn English), in the same mode.
   function openWordSchool() {
+    endGuide();
     pendingTalk = null;
     showMap = false;
     mode = "kana";
@@ -7035,7 +7036,8 @@
     }
     const npc = npcAt(tx, ty);
     if (npc) {
-      goToNpc(npc);
+      // During the first steps a stray arrow key opens no shop: only the place shown.
+      if (!guide || (guide.step === "go" && guide.goal.x === npc.x && guide.goal.y === npc.y)) goToNpc(npc);
       return true;
     }
     if (!tileWalkable(tx, ty, false) || unitBlocked(tx, ty)) {
