@@ -991,6 +991,16 @@ if (DATA_JA && DATA_JA.talks) {
       check(heard("きって").includes("きて") && heard("せんせい").includes("せんせ") && heard("ケーキ").includes("ケキ") && !heard("きって").includes("きって"), "echo: small っ and long vowels are what is misheard");
       check(GAMES.earWhy("か", "が") === "voice" && GAMES.earWhy("し", "ち") === "hiss" && GAMES.earWhy("ツ", "ス") === "hiss" && GAMES.echoMs(0) > GAMES.echoMs(20), "echo: why two sound alike");
     }
+    // The fill: how much of each kana the letters are, and which falling kana gets it.
+    {
+      const at = (toks, v) => GAMES.typedParts(toks, v).map((p) => Math.round(p * 100)).join();
+      for (const [toks, v, want] of [["も", "m", "50"], ["も", "mo", "100"], ["し", "s", "50"], ["し", "sh", "67"], ["し", "si", "100"], ["し", "shi", "100"], ["きょ", "k", "33"], ["きょ", "ky", "67"], ["ん", "n", "100"], ["も", "k", "0"], ["も", "", "0"],
+        ["き,っ,て", "ki", "100,0,0"], ["き,っ,て", "kit", "100,100,0"], ["き,っ,て", "kitt", "100,100,50"], ["き,っ,て", "kitte", "100,100,100"]]) check(at(toks.split(","), v) === want, `fill ${toks} ${v}: ${at(toks.split(","), v)}, not ${want}`);
+      check(Math.round(100 * GAMES.dropParts("山", "ya", ["やま"])[0]) === 50 && Math.round(100 * GAMES.dropParts("山", "yam", ["さん", "やま"])[0]) === 75, "fill: a kanji word by its reading");
+      const drops = [{ u: "ま", y: 0.2 }, { u: "も", y: 0.6 }, { u: "か", y: 0.9 }];
+      check(GAMES.aimOf(drops, "m").u === "も" && GAMES.aimOf(drops, "ma").u === "ま" && GAMES.aimOf(drops, "") === null && GAMES.aimOf(drops, "s") === null, "fill: only the kana that would be caught");
+      check(GAMES.aimOf([{ u: "な", y: 0.8 }, { u: "ん", y: 0.1 }], "n").u === "ん", "fill: n fills ん, which it would catch, not な");
+    }
     // Brush Lantern: each stroke can be drawn (also with a small wobble), and not backwards, out of
     // order or in a straight line from end to end past its curves; the arrow keys draw it too.
     {

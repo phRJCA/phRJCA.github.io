@@ -4217,10 +4217,6 @@ html.hell-kana-page body {
   box-shadow: 0 0 0 2px #ff6b6b;
 }
 
-.hell-kg-drop.is-aim {
-  box-shadow: 0 0 0 3px var(--accent);
-}
-
 .hell-kg-drop.is-caught {
   background: #8ee08e;
   animation: hell-kg-caught 0.38s ease-out forwards;
@@ -7672,10 +7668,6 @@ html.hell-full-page .hell-update {
   box-shadow: 0 0 0 3px #ff6b6b, 0 0 calc(var(--d) * 0.35) rgba(255, 90, 60, 0.75);
 }
 
-.is-round .hell-kg-drop.is-aim {
-  box-shadow: 0 0 0 4px #57e6bd, 0 0 calc(var(--d) * 0.4) rgba(255, 190, 100, 0.8);
-}
-
 .is-round .hell-kg-drop.is-caught {
   background: #fff6d8;
 }
@@ -7885,10 +7877,6 @@ html.hell-full-page .hell-update {
 
 .is-round .is-live .hell-kg-tile .hell-kg-kana {
   font-size: calc(var(--s) * 0.58);
-}
-
-.is-round .is-live .hell-kg-tile.is-aim {
-  box-shadow: 0 0 0 4px #57e6bd, 0 0 calc(var(--s) * 0.3) rgba(255, 190, 100, 0.8);
 }
 
 .is-round .is-live > .hell-kg-tiles + .hell-kg-play {

@@ -1145,6 +1145,78 @@
     return !(toks[start + n - 1] === "ん" && /n[n']$/.test(typed) && tilesCovered(toks, start, typed.slice(0, -2)) < n);
   }
 
+  // How much of each of toks the letters typed (from its start) fill, 0 to 1 each: "m" is half of も,
+  // "kit" of きって is all of き and っ. A sound counts against the shortest spelling that still fits:
+  // "s" is half of si, "sh" two thirds of shi. English: a word by its letters.
+  function typedParts(toks, typed) {
+    const none = toks.map(function () { return 0; });
+    const kana = K(), rj = R();
+    if (!typed || !kana || !rj || !rj.matchPrefix) return none;
+    const m = rj.matchPrefix(toks.join(src ? " " : ""), typed);
+    if (!m || !m.ok) return none;
+    if (m.complete) return toks.map(function () { return 1; });
+    if (src) {
+      let left = typed.replace(/[^a-z]/gi, "").length;
+      return toks.map(function (w) {
+        const all = w.replace(/[^a-z]/gi, "").length;
+        const p = all ? Math.min(1, left / all) : 0;
+        left = Math.max(0, left - all);
+        return p;
+      });
+    }
+    let n = tilesCovered(toks, 0, typed);
+    let rest = tilesStarted(toks, 0, typed) ? m.pendingRomaji || "" : "";
+    const out = toks.map(function (u, i) { return i < n ? 1 : 0; });
+    // っ goes with the kana after it: its own letter fills it, the rest goes on.
+    if (/^[っッ]$/.test(toks[n] || "") && rest && !/^[xl]/.test(rest)) {
+      out[n] = 1;
+      n += 1;
+      rest = rest.slice(1);
+    }
+    if (rest && n < toks.length) {
+      const fit = kana.accepts(toks[n]).filter(function (a) { return a.indexOf(rest) === 0; }).map(function (a) { return a.length; });
+      out[n] = fit.length ? rest.length / Math.min.apply(null, fit) : rest.length / (rest.length + 1);
+    }
+    return out;
+  }
+  // A falling kana, kanji word or phrase: the pieces that fill one after the other, and how far. A
+  // kanji word fills as one, by the reading being typed.
+  function dropPieces(u) { return src ? u.split(/\s+/).filter(Boolean) : [u]; }
+  function dropParts(u, typed, reads) {
+    if (!reads) return typedParts(dropPieces(u), typed);
+    for (let i = 0; i < reads.length; i += 1) {
+      if (!typed || !judgeReading([reads[i]], typed)) continue;
+      const p = typedParts(K().tokens(reads[i]), typed);
+      return [p.reduce(function (a, b) { return a + b; }, 0) / p.length];
+    }
+    return [0];
+  }
+  // The one the letters go to: what they would catch, else the lowest they could still become.
+  function aimOf(drops, typed) {
+    if (!typed) return null;
+    const hit = target(drops, typed).hit;
+    if (hit) return hit;
+    return drops.reduce(function (a, d) { return judge(d.u, typed) === "part" && (!a || d.y > a.y) ? d : a; }, null);
+  }
+  // Text that can fill with light (the kana school's look: --p on each piece).
+  function fillText(pieces, parts) {
+    const run = el("span", "hell-kana-run");
+    pieces.forEach(function (s, i) {
+      if (i && src) run.appendChild(document.createTextNode(" "));
+      const one = el("span", "hell-kana-u", s);
+      one.setAttribute("data-u", s);
+      run.appendChild(one);
+    });
+    setFill(run, parts);
+    return run;
+  }
+  function setFill(run, parts) {
+    run.querySelectorAll(".hell-kana-u").forEach(function (one, i) {
+      const p = Math.round(100 * (parts && parts[i] || 0)) + "%";
+      if (one.style.getPropertyValue("--p") !== p) one.style.setProperty("--p", p);
+    });
+  }
+
   // --- Word Chain (しりとり) helpers ----------------------------------------------
   // Small kana end a word as their big ones (いしゃ -> や); a long-vowel mark is skipped (コーヒー -> ひ).
   const SMALL_BIG = { "ゃ": "や", "ゅ": "ゆ", "ょ": "よ", "ぁ": "あ", "ぃ": "い", "ぅ": "う", "ぇ": "え", "ぉ": "お", "っ": "つ", "ゎ": "わ" };
@@ -2541,7 +2613,8 @@
       return;
     }
     const u = g.queue.shift();
-    const node = el("span", "hell-kg-drop is-calm" + (Array.from(u).length > 1 ? " is-combo" : "") + (Array.from(u).length > 2 ? " is-word" : ""), u);
+    const node = el("span", "hell-kg-drop is-calm" + (Array.from(u).length > 1 ? " is-combo" : "") + (Array.from(u).length > 2 ? " is-word" : ""));
+    node.appendChild(fillText(dropPieces(u)));
     node.lang = ulang();
     node.style.left = "50%";
     els.field.appendChild(node);
@@ -2780,7 +2853,8 @@
     const u = list[Math.floor(Math.random() * list.length)];
     let lane = Math.floor(Math.random() * LANES);
     if (lane === g.lastLane) lane = (lane + 1 + Math.floor(Math.random() * (LANES - 1))) % LANES;
-    const node = el("span", "hell-kg-drop" + (u.length > 1 ? " is-combo" : "") + (g.kanji && u.length > 2 ? " is-word" : ""), u);
+    const node = el("span", "hell-kg-drop" + (u.length > 1 ? " is-combo" : "") + (g.kanji && u.length > 2 ? " is-word" : ""));
+    node.appendChild(fillText(dropPieces(u)));
     node.lang = ulang();
     node.style.left = ((lane + 0.5) * 100 / LANES) + "%";
     els.field.appendChild(node);
@@ -2821,6 +2895,8 @@
       d.node.style.transform = "translate(-50%, " + Math.round(d.y * (h - (d.h || 40))) + "px)";
       d.node.classList.toggle("is-near", d.y > 0.75);
     }
+    // Which one the letters go to changes as kana come, land and pass each other.
+    if (g.typed) fillDrops();
     raf = requestAnimationFrame(tick);
   }
 
@@ -2861,6 +2937,7 @@
     g.top = Math.max(g.top, g.streak);
     g.score += (g.kanji ? RAIN_KANJI_PTS : RAIN_PTS) * mult(g.streak);
     lightAt(d.node);
+    setFill(d.node, dropPieces(d.u).map(function () { return 1; }));
     d.node.classList.add("is-caught");
     setTimeout(function () { if (d.node.parentNode) d.node.parentNode.removeChild(d.node); }, 380);
     const url = !K() ? "" : g.calm ? clipOf(d.u) : g.kanji ? (K().wordSoundUrl ? K().wordSoundUrl(g.read[d.u]) : "") : K().soundUrl(d.u);
@@ -2917,9 +2994,14 @@
   function setTyped(s) {
     game.typed = s;
     els.input.value = s;
-    // Light up the kana the letters could still be.
-    game.drops.forEach(function (d) {
-      d.node.classList.toggle("is-aim", !!s && !!judge(d.u, s));
+    fillDrops();
+  }
+  // The kana the letters go to fills by how much of it is typed; the others stay plain.
+  function fillDrops() {
+    const g = game;
+    const aim = aimOf(g.drops, g.typed);
+    g.drops.forEach(function (d) {
+      setFill(d.node, d === aim ? dropParts(d.u, g.typed, g.reads && g.reads[d.u]) : null);
     });
   }
 
@@ -3561,11 +3643,17 @@
     els.tiles.innerHTML = "";
     els.tiles.setAttribute("aria-label", t("kgTilesPick"));
     const reveal = g.misses >= 2;
-    // The letters so far are a right start of the next kana ("m" of も): its tile lights up.
-    const aim = tilesStarted(g.toks, g.base, g.typed) ? g.tiles.findIndex(function (x, k) { return !g.used[k] && x === g.toks[n]; }) : -1;
+    // The kana being typed fills by how much of it is in ("m" is half of も); with っ, two may.
+    const fill = {};
+    typedParts(g.toks.slice(g.base), g.typed).forEach(function (p, i) {
+      if (g.base + i < n || !p) return;
+      const j = g.tiles.findIndex(function (x, k) { return !g.used[k] && !fill[k] && x === g.toks[g.base + i]; });
+      if (j >= 0) fill[j] = p;
+    });
     g.tiles.forEach(function (tk, i) {
-      const b = button("hell-kg-tile" + (g.used[i] ? " is-used" : "") + (i === aim ? " is-aim" : ""), "", function () { tapTile(i); });
-      const k = el("span", "hell-kg-kana", tk);
+      const b = button("hell-kg-tile" + (g.used[i] ? " is-used" : ""), "", function () { tapTile(i); });
+      const k = el("span", "hell-kg-kana");
+      k.appendChild(fillText([tk], [fill[i] || 0]));
       k.lang = ulang();
       b.appendChild(k);
       // Two misses on a word: each tile shows its romaji.
@@ -7421,6 +7509,9 @@
     tilesDecoys: tilesDecoys,
     tilesCovered: tilesCovered,
     tilesStarted: tilesStarted,
+    typedParts: typedParts,
+    dropParts: dropParts,
+    aimOf: aimOf,
     kanjiPool: kanjiPool,
     partyGames: partyGames,
     firstQ: firstQ,
