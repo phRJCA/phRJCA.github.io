@@ -61,6 +61,9 @@
     let todo = [];
     let ducks = 0;
     let pieces = {}; // painted ground
+    let job = null; // the piece being painted
+    let rough = null; // all of it, small and soft
+    let paintMs = 0; // what painting took this frame
     let pieceZ = 0;
     let wild = null; // the trees of the forest edge
     let back = null; // sky and hills
@@ -194,42 +197,16 @@
       }
       return d;
     }
-    function paintPiece(cx, cy) {
-      const X0 = cx * CW;
-      const Y0 = cy * CH;
-      const c = document.createElement("canvas");
-      c.width = Math.ceil(CW * pieceZ) + 1;
-      c.height = Math.ceil(CH * pieceZ) + 1;
-      const g = c.getContext("2d");
-      // Tiles this piece shows.
-      const s0 = Math.floor(Y0 / 16) - 3;
-      const s1 = Math.ceil((Y0 + CH) / 16) + 3;
-      const d0 = Math.floor(X0 / 32) - 3;
-      const d1 = Math.ceil((X0 + CW) / 32) + 3;
-      const near = [];
-      for (let i = 0; i < brook.p.length - 1; i += 1) {
-        const s = brook.p[i].x + brook.p[i].y;
-        const d = brook.p[i].x - brook.p[i].y;
-        if (s > s0 && s < s1 && d > d0 && d < d1) near.push(i);
-      }
-      // 1. Colours: meadow, paving, lake. One dot for two units each way, then stretched soft.
-      const D = 2;
-      const pad = 2;
-      const W = CW / D + pad * 2;
-      const H = CH / D + pad * 2;
-      const b = document.createElement("canvas");
-      b.width = W;
-      b.height = H;
-      const bg = b.getContext("2d");
-      const img = bg.createImageData(W, H);
-      const px = img.data;
+    // The ground's colours (meadow, paving, lake) for a small picture whose dot [i, j] lies at
+    // X0 + i * D, Y0 + j * D. From one row to another.
+    function colourRows(px, X0, Y0, W, D, from, to) {
       const G = L.grass;
       const P = L.path;
-      let o = 0;
-      for (let j = 0; j < H; j += 1) {
+      let o = from * W * 4;
+      for (let j = from; j < to; j += 1) {
         for (let i = 0; i < W; i += 1, o += 4) {
-          const wx = X0 + (i - pad + 0.5) * D;
-          const wy = Y0 + (j - pad + 0.5) * D;
+          const wx = X0 + (i + 0.5) * D;
+          const wy = Y0 + (j + 0.5) * D;
           const x = wx / TW + wy / TH;
           const y = wy / TH - wx / TW;
           const land = x > 0 && y > 0 ? 9 : Math.min(x, y) + 5.5 + noise(x * 0.8, y * 0.8, 9) * 1.5;
@@ -260,11 +237,50 @@
           px[o + 3] = 255 * smooth(0, 0.5, land);
         }
       }
+    }
+    function* colours(px, X0, Y0, W, H, D) {
+      for (let j = 0; j < H; j += 4) {
+        colourRows(px, X0, Y0, W, D, j, Math.min(H, j + 4));
+        yield;
+      }
+    }
+    // Paints one piece of ground. It stops often, so that ground() can spread the work over
+    // frames: nobody should feel it while walking.
+    function* paintPiece(cx, cy) {
+      const X0 = cx * CW;
+      const Y0 = cy * CH;
+      const c = document.createElement("canvas");
+      c.width = Math.ceil(CW * pieceZ) + 1;
+      c.height = Math.ceil(CH * pieceZ) + 1;
+      const g = c.getContext("2d");
+      // Tiles this piece shows.
+      const s0 = Math.floor(Y0 / 16) - 3;
+      const s1 = Math.ceil((Y0 + CH) / 16) + 3;
+      const d0 = Math.floor(X0 / 32) - 3;
+      const d1 = Math.ceil((X0 + CW) / 32) + 3;
+      const near = [];
+      for (let i = 0; i < brook.p.length - 1; i += 1) {
+        const s = brook.p[i].x + brook.p[i].y;
+        const d = brook.p[i].x - brook.p[i].y;
+        if (s > s0 && s < s1 && d > d0 && d < d1) near.push(i);
+      }
+      // 1. Colours: meadow, paving, lake. One dot for two units each way, then stretched soft.
+      const D = 2;
+      const pad = 2;
+      const W = CW / D + pad * 2;
+      const H = CH / D + pad * 2;
+      const b = document.createElement("canvas");
+      b.width = W;
+      b.height = H;
+      const bg = b.getContext("2d");
+      const img = bg.createImageData(W, H);
+      yield* colours(img.data, X0 - pad * D, Y0 - pad * D, W, H, D);
       bg.putImageData(img, 0, 0);
       g.scale(pieceZ, pieceZ);
       g.imageSmoothingQuality = "high";
       g.drawImage(b, -pad * D, -pad * D, W * D, H * D);
       g.translate(-X0, -Y0);
+      yield;
       g.lineCap = "round";
       g.lineJoin = "round";
       const each = function (fn) {
@@ -310,6 +326,7 @@
         g.stroke(path);
       });
       g.globalAlpha = 1;
+      yield;
       // 3. The brook: its bank, then the water, drawn along its line.
       if (near.length) {
         [[0.24, BANK, 0.12], [0.2, BANK, 0.14], [0.16, BANK, 0.18], [0.12, BANK, 0.24], [0.08, BANK, 0.4], [0, WATER, 1], [-0.08, [72, 130, 160], 0.3], [-0.14, [72, 130, 160], 0.4], [-0.2, [72, 130, 160], 0.5]].forEach(function (w) {
@@ -322,6 +339,7 @@
           g.restore();
         });
       }
+      yield;
       // 4. A few stones and reeds on its banks.
       near.forEach(function (i) {
         const r = hash(i, 0, 41);
@@ -351,6 +369,7 @@
         if (!paved(x, y) || !near.length || brookNear(x + 0.5, y + 0.5, near) > 1.2) return;
         planks(g, x, y, near);
       });
+      yield;
       // A tuft here and there where the lawn meets the paving.
       each(function (x, y) {
         if (kindAt(x, y) !== KIND.grass || hash(x, y, 45) > 0.3) return;
@@ -376,8 +395,10 @@
           g.fill();
         }
       });
+      yield;
       // 6. Shadows of houses and trees: the moon stands behind the forest, on the left.
       shadows(g);
+      yield;
       // 7. What the blossoming trees let fall, close round the trunk.
       (level.trees || []).concat(GARDEN()).forEach(function (t, n) {
         const p = at(t[0] + 0.5, t[1] + 0.5);
@@ -493,10 +514,32 @@
         g.restore();
       });
     }
-    // Copies the pieces in view; new ones are painted a few at a time.
+    // The whole village's ground in one small soft picture: what is seen where a piece is not
+    // painted yet.
+    const ROUGH = 20;
+    function paintRough() {
+      const c = document.createElement("canvas");
+      c.width = 176;
+      c.height = 88;
+      const g = c.getContext("2d");
+      const img = g.createImageData(c.width, c.height);
+      const run = colours(img.data, -88 * ROUGH, -8 * ROUGH, c.width, c.height, ROUGH);
+      while (!run.next().done);
+      g.putImageData(img, 0, 0);
+      g.scale(1 / ROUGH, 1 / ROUGH);
+      g.translate(88 * ROUGH, 8 * ROUGH);
+      g.lineCap = "round";
+      g.strokeStyle = "rgb(" + WATER.join() + ")";
+      g.beginPath();
+      strokeFlat(g, brook.p.slice(1).map(function (q, i) { return i; }), BROOK_W * 2);
+      return c;
+    }
+    // Copies the pieces in view. New ones are painted a little every frame, those in view first.
     function ground(quality) {
       const z = Math.min(3, Math.round(v.zoom * (quality ? 1 : 0.55) * 100) / 100);
-      if (z !== pieceZ) { pieceZ = z; pieces = {}; }
+      // A small change (a phone's address bar sliding away) stretches the pieces; after a larger
+      // one the old ones stay until each has been painted anew.
+      if (Math.abs(z / (pieceZ || 1e-3) - 1) > 0.12) { pieceZ = z; job = null; }
       const x0 = -v.ox - canvas.width / 2 * (1 / v.zoom - 1);
       const y0 = -v.oy - canvas.height / 2 * (1 / v.zoom - 1);
       const c0 = Math.floor(x0 / CW);
@@ -504,30 +547,51 @@
       const r0 = Math.floor(y0 / CH);
       const r1 = Math.floor((y0 + canvas.height / v.zoom) / CH);
       const want = [];
-      const t0 = performance.now();
+      const due = [];
       for (let r = r0 - 1; r <= r1 + 1; r += 1) {
         for (let c = c0 - 1; c <= c1 + 1; c += 1) {
           const inside = r >= r0 && r <= r1 && c >= c0 && c <= c1;
-          want.push({ c: c, r: r, in: inside, d: Math.hypot(c - (c0 + c1) / 2, (r - (r0 + r1) / 2) * 0.7) + (inside ? 0 : 50) });
+          const w = { c: c, r: r, key: c + "_" + r, in: inside, d: Math.hypot(c - (c0 + c1) / 2, (r - (r0 + r1) / 2) * 0.7) + (inside ? 0 : 50) };
+          want.push(w);
+          if (!pieces[w.key] || pieces[w.key].z !== pieceZ) due.push(w);
         }
       }
-      want.sort(function (a, b) { return a.d - b.d; });
-      const first = !pieces.any;
-      pieces.any = true;
+      paintMs = 0;
+      if (due.length) {
+        due.sort(function (a, b) { return a.d - b.d; });
+        // Arriving, nobody walks yet: a longer first go. Later only a sliver of a frame.
+        const t0 = performance.now();
+        const time = !rough ? 40 : due[0].in ? 5 : 2;
+        let next = 0;
+        do {
+          if (!job) {
+            if (next >= due.length) break;
+            const w = due[next];
+            next += 1;
+            job = { key: w.key, z: pieceZ, run: paintPiece(w.c, w.r) };
+          }
+          const step = job.run.next();
+          if (step.done) {
+            pieces[job.key] = { c: step.value, z: job.z, t: v.frame };
+            job = null;
+          }
+        } while (performance.now() - t0 < time);
+        paintMs = performance.now() - t0;
+      }
+      if (!rough) rough = paintRough();
+      if (want.some(function (w) { return w.in && !pieces[w.key]; })) {
+        ctx.drawImage(rough, -88 * ROUGH + v.ox, -8 * ROUGH + v.oy, 176 * ROUGH, 88 * ROUGH);
+      }
       want.forEach(function (w) {
-        const key = w.c + "_" + w.r;
-        let p = pieces[key];
-        if (!p) {
-          // Those on show come first; the ones round it one at a time while nothing else is due.
-          if (performance.now() - t0 > (w.in ? (first || v.still ? 1e9 : 9) : 0.8)) return;
-          p = pieces[key] = { c: paintPiece(w.c, w.r), t: 0 };
-        }
+        const p = pieces[w.key];
+        if (!p) return;
         p.t = v.frame;
-        if (w.in) ctx.drawImage(p.c, w.c * CW + v.ox, w.r * CH + v.oy, p.c.width / pieceZ, p.c.height / pieceZ);
+        if (w.in) ctx.drawImage(p.c, w.c * CW + v.ox, w.r * CH + v.oy, p.c.width / p.z, p.c.height / p.z);
       });
+      // The pieces seen longest ago make room.
       const keys = Object.keys(pieces);
       if (keys.length > want.length + 20) {
-        keys.filter(function (q) { return q !== "any"; }).sort(function (a, b) { return pieces[a].t - pieces[b].t; }).slice(0, 20).forEach(function (q) {
+        keys.sort(function (a, b) { return pieces[a].t - pieces[b].t; }).slice(0, 20).forEach(function (q) {
           if (pieces[q].t !== v.frame) delete pieces[q];
         });
       }
@@ -2274,6 +2338,8 @@
         ja = !english;
         L = ja ? LOOK.ja : LOOK.en;
         pieces = {};
+        job = null;
+        rough = null;
         wild = null;
         warmZ = 0;
         near9 = [];
@@ -2281,10 +2347,10 @@
       }
     }
     // Leaving the village: its pictures can go.
-    function rest() { pieces = {}; level = null; back = null; }
+    function rest() { pieces = {}; job = null; rough = null; paintMs = 0; level = null; back = null; }
 
     return {
-      begin: begin, warm: warm, rest: rest, backdrop: backdrop, ground: ground, water: water, forest: forest, border: border, tree: townTree, house: house,
+      begin: begin, warm: warm, rest: rest, backdrop: backdrop, ground: ground, painted: function () { return paintMs; }, water: water, forest: forest, border: border, tree: townTree, house: house,
       lantern: lantern,
       lamp: lamp, torii: torii, cords: cords, cordLights: cordLights, wade: wade, petals: petals, square: square, mist: mist
     };
