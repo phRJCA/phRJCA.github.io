@@ -15,6 +15,7 @@
 //   S.actor(rect)                         where the character stands (client px: x of the feet, y, height)
 //   S.drops(list)                         falling lights: [{ x, y, w, near }] in client px; land: client y of the water
 //   S.hit(x, y, o) / S.miss(x, y, o)      a right answer (light bursts at x, y) / a miss (o.splash: into the water)
+//   S.chime(x, y)                         a sound is heard: rings of light from x, y and ripples on the river
 //   S.pose(pose, ms) / S.celebrate()      the character's pose; fireworks for a new best
 //   S.close()                             stops drawing and frees the GPU context
 //   S.stats()                             { gl, level, frames, avg, worst, draws, w, h } for tests
@@ -52,6 +53,7 @@
     math: { cam: [2, 2.9, 8, 0.4, 2.3, -11], zen: [0.018, 0.016, 0.07], hor: [0.17, 0.13, 0.3], bits: "petals", fx: "spark" },
     odd: { cam: [-1.4, 2.5, 7.5, 0.4, 2.2, -10], zen: [0.008, 0.026, 0.07], hor: [0.08, 0.16, 0.29], bits: "fireflies", fx: "koi" },
     sentence: { cam: [1, 2.2, 5, 2.4, 3, -14], zen: [0.022, 0.014, 0.07], hor: [0.2, 0.13, 0.29], bits: "leaves", fx: "crane" },
+    echo: { cam: [0.6, 1.9, 7, -0.3, 3.3, -11], zen: [0.01, 0.016, 0.085], hor: [0.1, 0.13, 0.34], bits: "fireflies", fx: "chime" },
     party: { cam: [0, 3.4, 9.5, 0, 2.7, -10], zen: [0.016, 0.014, 0.08], hor: [0.16, 0.12, 0.35], bits: "embers", fx: "spark" }
   };
 
@@ -1464,6 +1466,17 @@ void main() {
     later(190, function () { ripple(p[0], p[2], 0.9); });
   }
 
+  // A sound goes out from a point on the page: three rings of light, one after another, and the
+  // river trembles under it.
+  function chime(x, y) {
+    if (!S || !S.gl || S.still || !S.vp || !S.w) return;
+    const depth = S.dropDepth || 7;
+    const p = pointAt(x, y, depth), k = unitsPerPx(depth) * 46;
+    for (let i = 0; i < 3; i += 1) S.cards.push({ kind: "ring", p: p, t: S.t + i * 0.2, life: 1.1, s: k * 2.7, c: [0.3, 0.46, 0.56] });
+    [0, 220, 440].forEach(function (ms, i) { later(ms + 60, function () { ripple(S.eye[0] * 0.4 + (i - 1) * 0.5, -0.6 - i * 0.9, 1.1); }); });
+    kick();
+  }
+
   // The game's own touch: a koi leaps, cranes go up, a lantern is let go. One at a time.
   function fx(p, k) {
     const kind = THEMES[S.theme].fx;
@@ -1482,6 +1495,9 @@ void main() {
       for (let i = 0; i < n; i += 1) S.cards.push({ kind: kind, p: [from[0], from[1] + 0.9, from[2] - 0.1], t: S.t + i * 0.12, life: 3.4, s: kind === "crane" ? 0.34 : 0.15, dir: from[0] > 0 ? -1 : 1, seed: Math.random() });
     } else if (kind === "lantern") {
       S.cards.push({ kind: "lantern", p: [from[0] + (from[0] > 0 ? -0.75 : 0.75), from[1] + 0.7, from[2] - 0.4], t: S.t, life: 6.5, s: 0.26, seed: Math.random() });
+    } else if (kind === "chime") {
+      // The sound is caught: two small lanterns go up side by side, an echo of each other.
+      for (let i = 0; i < 2; i += 1) S.cards.push({ kind: "lantern", p: [from[0] + (from[0] > 0 ? -0.6 : 0.6) * (1 + i), from[1] + 0.7, from[2] - 0.4 - i * 0.5], t: S.t + i * 0.35, life: 5.5, s: 0.22 - i * 0.05, seed: Math.random() });
     } else if (kind === "leaf") {
       for (let i = 0; i < 5; i += 1) S.cards.push({ kind: "leaf", p: p, t: S.t, life: 2.2, s: k * 0.3, seed: Math.random() });
     } else if (kind === "ring") {
@@ -1852,6 +1868,7 @@ void main() {
     drops: drops,
     hit: hit,
     miss: miss,
+    chime: chime,
     pose: pose,
     celebrate: celebrate,
     isOpen: function () { return !!S; },

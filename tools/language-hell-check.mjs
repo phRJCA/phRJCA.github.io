@@ -12,6 +12,9 @@ import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const JS = path.join(ROOT, "assets", "js");
+// Whether a kana or word clip is baked, from the manifests (kana.js reads the same ones).
+const KANA_CLIPS = Object.fromEntries([["kana", "sounds"], ["kana-words", "words"]].map(([d, k]) => [d, JSON.parse(fs.readFileSync(path.join(ROOT, "assets", "audio", "language-hell", d, "manifest.json"), "utf8"))[k]]));
+const bakedClip = (u) => { const m = /([^/]+)\/([^/]+)\.mp3$/.exec(u || ""); return !!(m && KANA_CLIPS[m[1]] && Object.hasOwn(KANA_CLIPS[m[1]], m[2])); };
 const CLIPS = path.join(ROOT, "assets", "audio", "language-hell", "voice-lines");
 const SEEDS = Number(process.argv[2]) || 500;
 const TRIAL_FLOORS = [1, 2];
@@ -920,8 +923,8 @@ if (DATA_JA && DATA_JA.talks) {
         }
         return ids;
       };
-      hall("kana hall", false, "both", true);
-      hall("kanji hall", true, "", "every");
+      GAMES.withClips(bakedClip, () => hall("kana hall", false, "both", true));
+      GAMES.withClips(bakedClip, () => hall("kanji hall", true, "", "every"));
       const en = GAMES.withSource(english, () => hall("english hall", false, "both", true));
       GAMES.withSource(english, () => {
         for (const u of english.ALL) for (const n of [2, 3]) check(GAMES.twinChoices(u, english.ALL, n).length === n, `english twin trouble ${u}: fewer than ${n} choices`);
@@ -964,6 +967,30 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(GAMES.flashShowMs(0) > GAMES.flashShowMs(20) && GAMES.flashMs(0) > GAMES.flashMs(20), "flash read: shorter with the streak");
     }
+    // Echo Lanterns: only baked clips, the answer among lanterns that all sound different, and what a
+    // word is misheard as is never the word itself. Muted: not in a party.
+    {
+      const KK = window.LANGUAGE_HELL_KANA;
+      check(!GAMES.partyGames("both", true).includes("echo"), "echo: offered without a clip");
+      GAMES.withClips(bakedClip, () => {
+        check(GAMES.partyGames("both", true).includes("echo") && GAMES.partyGames("", "every", true).includes("echo"), "echo: not in a party with its clips there");
+        for (const [name, set] of [["hira", GAMES.echoSet("hira", true)], ["both", GAMES.echoSet("both", true)], ["kanji", GAMES.echoSet("", "every", true)]]) {
+          check(set.kanji.length >= 20 || (set.units.length >= 60 && set.words.length >= 30), `echo ${name}: ${set.units.length} kana, ${set.words.length} words, ${set.kanji.length} kanji`);
+          let last = "";
+          for (let i = 0; i < 1500; i += 1) {
+            const n = i % 2 ? 4 : 3;
+            const q = GAMES.echoQ(set, last, n);
+            const read = q && q.choices.map((c) => (q.kanji ? KK.kanjiList().find((e) => e[0] === c.t)[1] : q.word ? KK.wordRomaji(c.t) : KK.romajiOf(c.t)));
+            check(q && q.right !== last && bakedClip(q.url) && q.choices.length >= 3 && q.choices.length <= n && q.choices.filter((c) => c.t === q.right).length === 1 && new Set(read).size === read.length, `echo ${name}: ${q && JSON.stringify(q)}`);
+            if (q && q.units.length === 1 && !q.word) check(!q.choices.some((c) => c.t !== q.right && GAMES.sameSound(c.t, q.right)), `echo ${name}: ${q.right} beside one that sounds the same`);
+            last = q ? q.right : "";
+          }
+        }
+      });
+      const heard = (w) => GAMES.mishear(w).map((x) => x.t);
+      check(heard("きって").includes("きて") && heard("せんせい").includes("せんせ") && heard("ケーキ").includes("ケキ") && !heard("きって").includes("きって"), "echo: small っ and long vowels are what is misheard");
+      check(GAMES.earWhy("か", "が") === "voice" && GAMES.earWhy("し", "ち") === "hiss" && GAMES.earWhy("ツ", "ス") === "hiss" && GAMES.echoMs(0) > GAMES.echoMs(20), "echo: why two sound alike");
+    }
     // A party plays at most PARTY_MAX games.
     check(GAMES.PARTY_MAX === 6 && GAMES.partyGames("both", true).length > GAMES.PARTY_MAX, "party: more games than a party plays");
     // Rooms: only the games the deployed room server knows, all of them real games.
@@ -980,8 +1007,9 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
     // The kanji-word party: every kanji mode with everything ticked, none without a hero.
-    check(JSON.stringify(GAMES.partyGames("", "every", true)) === JSON.stringify(GAMES.KANJI_GAMES), `party kanji: games ${GAMES.partyGames("", "every", true).join(",")}`);
-    check(GAMES.KANJI_GAMES.every((id) => GAMES.GAMES.indexOf(id) >= 0 && GAMES.ROOM_GAMES.indexOf(id) >= 0), "kanji games: each is a game the rooms know");
+    const known = (id) => GAMES.ROOM_GAMES.indexOf(id) >= 0;
+    check(JSON.stringify(GAMES.partyGames("", "every", true).filter(known)) === JSON.stringify(GAMES.KANJI_GAMES.filter(known)), `party kanji: games ${GAMES.partyGames("", "every", true).join(",")}`);
+    check(GAMES.KANJI_GAMES.every((id) => GAMES.GAMES.indexOf(id) >= 0 && (known(id) || GAMES.NEW_GAMES.indexOf(id) >= 0)) && !GAMES.NEW_GAMES.some(known), "kanji games: each is a game, and the newer ones stay out of rooms until the room server knows them");
     check(GAMES.bestId("rain", true) === "rainKanji" && GAMES.bestId("rain", false) === "rain" && GAMES.bestId("chain", true) === "chain", "kanji games: own bests");
     {
       // Kanji modes: words one per reading; True or False readings (a false one is never the word's own);
@@ -1059,7 +1087,7 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(GAMES.KANJI_ONLY.every((id) => GAMES.KANJI_GAMES.includes(id) && GAMES.bestId(id, true) === id), "kanji-only games: listed, own best ids");
       for (const id of GAMES.KANJI_GAMES) {
-        check(GAMES.kanjiReady(id, "every"), `kanji ${id}: not ready with everything ticked`);
+        check(GAMES.withClips(bakedClip, () => GAMES.kanjiReady(id, "every")), `kanji ${id}: not ready with everything ticked`);
         check(!GAMES.kanjiReady(id, false), `kanji ${id}: ready without a hero`);
       }
     }

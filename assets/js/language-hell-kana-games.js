@@ -53,14 +53,16 @@
   // A wrong answer the player picked (not one the bar ran out on) also costs half the answer's
   // points, never below 0, so tapping at random doesn't pay.
   const MISS_SHARE = 0.5;
-  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence"];
+  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence", "echo"];
   // Kanji-only games (Kanji Math, Odd One Out, Sentence Fill): under the Kanji filter only, no kana mode.
   const KANJI_ONLY = ["math", "odd", "sentence"];
   // The games a room can start: the room server (workers/language-hell-rooms) checks the name, so
   // its GAMES must list each of these. Redeploy the worker before a site with new names goes live.
   // The games with a kanji mode (the Kanji filter shows these): kanji words in place of kana.
-  const KANJI_GAMES = ["rain", "twins", "pairs", "tiles", "truth", "bingo", "pop", "gap", "flash", "math", "odd", "sentence"];
+  const KANJI_GAMES = ["rain", "twins", "pairs", "tiles", "truth", "bingo", "pop", "gap", "flash", "math", "odd", "sentence", "echo"];
   const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence"];
+  // Not in rooms yet: the room server does not know their names.
+  const NEW_GAMES = ["echo"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
@@ -131,6 +133,12 @@
   const ODD_PTS = 15;
   const SENT_MS = 45000;
   const SENT_PTS = 19;
+  // Echo Lanterns (listening): 45 s; a word takes longer to hear and read than a kana.
+  const ECHO_MS = 45000;
+  const ECHO_PTS = 14;
+  const ECHO_WORD_PTS = 18;
+  const ECHO_KANJI_PTS = 20;
+  const ECHO_WORD_EXTRA = 900;
   const RAIN_KANJI_SLOW = 1.7;
   // Kanji Rain: each word falls up to 1 s faster or slower than that, so they don't move in step.
   const RAIN_KANJI_JITTER = 1000;
@@ -486,6 +494,7 @@
   function firstQ(id, script, all, kanji) {
     const list = kanji ? [] : pool(script, all);
     const full = list.length >= MIN_POOL;
+    if (id === "echo") return echoQ(echoSet(script, all, kanji), "", 3);
     if (kanji) {
       if (!kanjiReady(id, all)) return null;
       const rows = kanjiWords(all);
@@ -534,7 +543,8 @@
   }
   function partyGames(script, all, kanji) {
     const out = [];
-    if (kanji) return KANJI_GAMES.filter(function (id) { return kanjiReady(id, all); });
+    // No sound, no listening game.
+    if (kanji) return KANJI_GAMES.filter(function (id) { return kanjiReady(id, all) && (id !== "echo" || canHear()); });
     if (pool(script, all).length >= MIN_POOL) out.push("rain", "twins");
     if (pairsPool("romaji", script, all).length >= PAIRS_MIN) out.push("pairs");
     if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("tiles");
@@ -546,6 +556,7 @@
     if (tilesPool(script, all, "kana").length >= TILES_MIN) out.push("gap");
     if (searchWords(script, all).length >= TILES_MIN) out.push("search");
     if (flashWords(script, all).length >= TILES_MIN) out.push("flash");
+    if (canHear() && firstQ("echo", script, all)) out.push("echo");
     return out;
   }
   function partyMedal(total, rounds) {
@@ -652,6 +663,7 @@
     if (id === "gap") return kanjiGapWords(all).length;
     if (id === "flash") return kanjiFlashWords(all).length;
     if (id === "math") return mathNums(all).length;
+    if (id === "echo") return echoSet("", all, true).kanji.length;
     if (id === "odd") return kanjiPool(all).filter(function (e) { return kindOf(e[0]); }).length;
     return kanjiWords(all).length;
   }
@@ -663,6 +675,7 @@
   }
   function kanjiReady(id, all) {
     if (KANJI_GAMES.indexOf(id) < 0 || kanjiCount(id, all) < kanjiNeed(id)) return false;
+    if (id === "echo") return !!echoQ(echoSet("", all, true), "", 3);
     if (id === "gap") return !!gapQK(kanjiGapWords(all), "", 2);
     if (id === "flash") return !!flashQ(kanjiFlashWords(all), "", 2);
     if (id === "math") return !!mathQ(mathNums(all), "", 3);
@@ -1425,6 +1438,135 @@
   function flashShowMs(streak) { return Math.max(600, 2000 - 60 * streak); }
   function flashMs(streak) { return Math.max(2600, 5500 - 100 * streak); }
 
+  // --- Echo Lanterns helpers -------------------------------------------------------
+  // Baked clips only: the manifests say which exist (kana.js reads them). clipTest: the node check's.
+  let clipTest = null;
+  function baked(url) {
+    if (!url || src) return false;
+    if (clipTest) return clipTest(url);
+    const kana = window.LANGUAGE_HELL_KANA;
+    return !!(kana && kana.hasClip && kana.hasClip(url));
+  }
+  function canHear() { return !(host && host.muted && host.muted()); }
+  function bareKana(u) { return String(u).normalize("NFD").replace(/[゙゚]/g, ""); }
+  // Kana that start alike to a new ear, besides the pairs that differ by ゛ or ゜.
+  const EAR_SETS = ["しひ", "らだ", "ぬむ", "にみ", "ねめ", "のも", "なま", "ふう", "はわ", "りに", "れえ"];
+  // Why b is easy to hear as a: "voice" (か/が), "hiss" (し/ち, つ/す), "start" (ら/だ), "look" (looks alike only), "".
+  function earWhy(a, b) {
+    if (a !== b && bareKana(a) === bareKana(b)) return "voice";
+    const h = function (c) { return c.length === 1 && /[ァ-ヶ]/.test(c) ? String.fromCharCode(c.charCodeAt(0) - 0x60) : c; };
+    const x = h(a), y = h(b);
+    if ("しちじつすず".indexOf(x) >= 0 && "しちじつすず".indexOf(y) >= 0) return "hiss";
+    if (EAR_SETS.some(function (s) { return s.indexOf(x) >= 0 && s.indexOf(y) >= 0; })) return "start";
+    if (a.length === 2 && b.length === 2) {
+      if (a.charAt(1) === b.charAt(1) && earWhy(a.charAt(0), b.charAt(0))) return earWhy(a.charAt(0), b.charAt(0));
+      if (a.charAt(0) === b.charAt(0)) return "yoon";
+    }
+    return looks(a).indexOf(b) >= 0 ? "look" : "";
+  }
+  // What a word could be misheard as: [{ t, why, u }], each a different sound. u: the kana changed.
+  function mishear(word) {
+    const kana = K();
+    const toks = kana.tokens(word);
+    const kata = /[ァ-ヶ]/.test(word);
+    const seen = {};
+    seen[kana.wordRomaji(word)] = 1;
+    const out = [];
+    const add = function (i, put, why, u) {
+      const s = toks.slice(0, i).concat(put, toks.slice(i + 1)).join("");
+      const r = kana.tokens(s).length ? kana.wordRomaji(s) : "";
+      if (!r || seen[r]) return;
+      seen[r] = 1;
+      out.push({ t: s, why: why, u: u && kana.UNITS[u] ? u : "" });
+    };
+    const rom = function (i) { return toks[i] && kana.UNITS[toks[i]] ? kana.romajiOf(toks[i]) : ""; };
+    toks.forEach(function (tk, i) {
+      const before = rom(i - 1), after = toks[i + 1] || "", r = rom(i);
+      if (tk === "っ" || tk === "ッ") { add(i, [], "tsu", toks[i + 1]); return; }
+      const longer = tk === "ー" || (tk === "う" && /[ou]$/.test(before)) || (tk === "い" && /e$/.test(before)) || (tk === "お" && /o$/.test(before));
+      if (longer) { add(i, [], "long", toks[i - 1]); return; }
+      if (!r) return;
+      if (i > 0 && before && /^[kstpc]/.test(r) && before !== "n") add(i, [kata ? "ッ" : "っ", tk], "tsu", tk);
+      // A short o or u made long (never before a vowel, where it would only blur).
+      if (/[^aiueo][ou]$/.test(r) && !/^[あいうえおアイウエオー]/.test(after)) add(i, [tk, kata ? "ー" : "う"], "long", tk);
+      kana.ALL.forEach(function (c) {
+        if (kana.UNITS[c].script !== kana.UNITS[tk].script || sameSound(c, tk)) return;
+        const why = earWhy(tk, c);
+        if (/voice|hiss|start/.test(why)) add(i, [c], why, tk);
+      });
+    });
+    return out;
+  }
+  // What a round can ask: kana with a clip, words with a clip, or kanji words with one.
+  function echoSet(script, all, kanji) {
+    const kana = K();
+    if (!kana || src) return { units: [], words: [], kanji: [] };
+    if (kanji) return { units: [], words: [], kanji: kanjiWords(all).filter(function (e) { return baked(kana.wordSoundUrl(e[0])); }) };
+    return {
+      units: pool(script, all).filter(function (u) { return baked(kana.soundUrl(u)); }),
+      words: tilesPool(script, all, "kana").filter(function (w) { return baked(kana.wordSoundUrl(w[0])) && mishear(w[0]).length >= 2; }),
+      kanji: []
+    };
+  }
+  // A question: { right, url, read, units, word, choices: [{ t, why, u }] }, n lanterns that all sound
+  // different. Words come up a little under half the time once three can be asked.
+  function echoQ(set, last, n, rnd) {
+    rnd = rnd || Math.random;
+    const kana = K();
+    if (!kana) return null;
+    const one = function (list, of) {
+      const fresh = list.filter(function (x) { return of(x) !== last; });
+      return (fresh.length ? fresh : list)[Math.floor(rnd() * (fresh.length || list.length))];
+    };
+    if (set.kanji.length >= Math.max(TWIN_KANJI_MIN, n)) {
+      const e = one(set.kanji, function (x) { return x[0]; });
+      const own = e[4] && e[4].length ? e[4] : [e[1]];
+      const rest = shuffle(set.kanji.filter(function (x) {
+        return x[0] !== e[0] && !(x[4] && x[4].length ? x[4] : [x[1]]).some(function (r) { return own.indexOf(r) >= 0; });
+      }), rnd);
+      const near = rest.filter(function (x) { return kanjiShare(e[0], x[0]) || kanjiLookAlike(e[0], x[0]); });
+      const wrong = near.concat(rest.filter(function (x) { return near.indexOf(x) < 0; })).slice(0, n - 1);
+      if (wrong.length < n - 1) return null;
+      return {
+        right: e[0], url: kana.wordSoundUrl(e[0]), read: e[1], reading: e[1], units: [e[0]], word: true, kanji: true,
+        choices: shuffle([e].concat(wrong).map(function (x) { return { t: x[0], why: "", u: "" }; }), rnd)
+      };
+    }
+    const words = set.words.length >= TILES_MIN;
+    if (set.units.length < MIN_POOL && !words) return null;
+    if (words && (set.units.length < MIN_POOL || rnd() < 0.45)) {
+      const w = one(set.words, function (x) { return x[0]; });
+      const wrong = shuffle(mishear(w[0]), rnd);
+      // Length and small っ first: the two a new ear loses most often.
+      wrong.sort(function (a, b) { return (/long|tsu/.test(b.why) ? 1 : 0) - (/long|tsu/.test(a.why) ? 1 : 0); });
+      return {
+        right: w[0], url: kana.wordSoundUrl(w[0]), read: kana.wordRomaji(w[0]), word: true,
+        units: kana.tokens(w[0]).filter(function (u) { return !!kana.UNITS[u]; }),
+        choices: shuffle([{ t: w[0], why: "", u: "" }].concat(wrong.slice(0, n - 1)), rnd)
+      };
+    }
+    const u = one(set.units, function (x) { return x; });
+    const out = [u];
+    const add = function (list) {
+      shuffle(list, rnd).forEach(function (c) {
+        if (out.length < n && !out.some(function (o) { return sameSound(o, c); })) out.push(c);
+      });
+    };
+    const mates = kana.ALL.filter(function (c) { return kana.UNITS[c].script === kana.UNITS[u].script && c.length === u.length && c !== u; });
+    add(mates.filter(function (c) { return /voice|hiss|start/.test(earWhy(u, c)); }));
+    // One that only looks alike keeps the eye honest; then the same row, then any.
+    add(mates.filter(function (c) { return earWhy(u, c) === "look" || earWhy(u, c) === "yoon"; }));
+    add(mates.filter(function (c) { return kana.UNITS[c].row === kana.UNITS[u].row; }));
+    add(mates);
+    if (out.length < n) return null;
+    return {
+      right: u, url: kana.soundUrl(u), read: kana.romajiOf(u), units: [u], word: false,
+      choices: shuffle(out, rnd).map(function (c) { return { t: c, why: c === u ? "" : earWhy(u, c), u: c === u ? "" : u }; })
+    };
+  }
+  function echoCount(streak) { return streak >= 8 ? 4 : 3; }
+  function echoMs(streak) { return Math.max(2600, 6000 - 110 * streak); }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -1507,7 +1649,7 @@
     return howKeyKana(id);
   }
   function howKeyKana(id) {
-    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", math: "kgMathHow", odd: "kgOddHow", sentence: "kgSentHow", party: "kgPartyHow" }[id] || "kgRainHow";
+    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", math: "kgMathHow", odd: "kgOddHow", sentence: "kgSentHow", echo: "kgEchoHow", party: "kgPartyHow" }[id] || "kgRainHow";
   }
   let tip = null;
   // The game's own window (rules, options, Start) over the picker, open after a game is tapped.
@@ -1642,6 +1784,7 @@
     truth: [["し", "山"], ["ツ", "出"], ["shi", "やま"]],
     bingo: [["あ", "一"], ["き", "二"], ["す", "三"], ["て", "四"], ["の", "五"], ["ひ", "六"], ["む", "七"], ["よ", "八"], ["る", "九"]],
     pop: [["ka", "やま"], ["か", "山"], ["が", "出"]],
+    echo: [["し", "山"], ["ち", "川"], ["ひ", "出"]],
     gap: [["cat", "かいしゃ"], ["ね", "会"], ["ろ", "私"], ["こ", "社"]],
     flash: [["さかな", "先生"], ["fish", "teacher"], ["sky", "doctor"]],
     party: [["あ", "山"], ["ka", "やま"], ["ネ", "川"]]
@@ -1761,6 +1904,14 @@
       g = T(42, 22, "やま", "t-roma", 8) + R(30, 26, 24, 22, "t-slot") +
         '<g class="t-tile-a">' + T(42, 43, "山", "t-kana t-hot", 15) + "</g>" + T(80, 43, "へ いく", "t-kana", 11) +
         T(60, 66, "to the mountains", "t-roma", 7);
+    } else if (id === "echo") {
+      // A sound goes out; the lantern that says it lights.
+      g = '<circle cx="60" cy="17" r="7" class="t-medal"/>' +
+        '<g class="t-pop t-d0"><circle cx="60" cy="17" r="12" class="t-ring"/></g><g class="t-pop t-d1"><circle cx="60" cy="17" r="17" class="t-ring"/></g>' +
+        '<path d="M4 33Q60 43 116 33" class="t-ring"/>' +
+        [["し", 25, 40], ["ち", 60, 42], ["ひ", 95, 40]].map(function (o, i) {
+          return '<rect x="' + (o[1] - 6) + '" y="' + (o[2] - 4) + '" width="12" height="4" class="t-rim"/><rect x="' + (o[1] - 13) + '" y="' + o[2] + '" width="26" height="28" rx="9" class="t-card' + (i === 1 ? " t-win" : "") + '"/>' + T(o[1], o[2] + 20, o[0], "t-kana", 16);
+        }).join("");
     } else if (id === "gap") {
       // ね_ (cat): the missing こ slides into its place.
       g = T(60, 14, "cat", "t-roma", 10) +
@@ -1799,7 +1950,7 @@
   function gameName(id) {
     // Under the Kanji filter: Kanji Rain, Kanji Bingo, Kanji Pop.
     if (opts.set === "kanji" && !src && ["rain", "bingo", "pop"].indexOf(id) >= 0) return t({ rain: "kgRainNameKanji", bingo: "kgBingoNameKanji", pop: "kgPopNameKanji" }[id]);
-    return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", math: "kgMathName", odd: "kgOddName", sentence: "kgSentName", party: "kgPartyName" }[id] || "kgRainName");
+    return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", math: "kgMathName", odd: "kgOddName", sentence: "kgSentName", echo: "kgEchoName", party: "kgPartyName" }[id] || "kgRainName");
   }
 
   function renderMenu() {
@@ -1873,6 +2024,10 @@
       const muted = !!(host && host.muted && host.muted());
       pane.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
     }
+    if (NEW_GAMES.indexOf(opts.game) >= 0) {
+      newGameFoot(pane, firstQ(opts.game, opts.script, opts.all), newGameCount(opts.game));
+      return;
+    }
     const tiles = opts.game === "tiles";
     const chain = opts.game === "chain";
     const sort = opts.game === "sort";
@@ -1897,6 +2052,32 @@
     if (b) pane.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t(inRoom() ? "kgMpStartAll" : "kgStart"), play);
     go.disabled = few;
+    pane.appendChild(go);
+  }
+  // The foot of a newer game's window: what is in play, the best score, Start. The listening game says
+  // so when the sound is off, and can turn it on.
+  function newGameCount(id) {
+    const n = (function (s) { return s.units.length + s.words.length; })(echoSet(opts.script, opts.all));
+    return firstQ(id, opts.script, opts.all) ? t("kgEchoPool", { n: n }) : t("kgFew", { n: MIN_POOL });
+  }
+  function newGameFoot(pane, ready, line) {
+    const id = opts.game;
+    const deaf = id === "echo" && !canHear();
+    pane.appendChild(el("p", "hell-kg-pool" + (ready ? "" : " is-few"), line));
+    if (deaf) {
+      const p = el("p", "hell-kg-pool is-few hell-kg-deaf", t("kgEchoMuted"));
+      p.setAttribute("role", "status");
+      pane.appendChild(p);
+      if (host && host.unmute) pane.appendChild(button("quiz-btn hell-kg-unmute", t("kgEchoUnmute"), function () {
+        host.unmute();
+        render();
+        focusFirst();
+      }));
+    }
+    const b = best(bestId(id, opts.set === "kanji" && !src));
+    if (b) pane.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
+    const go = button("quiz-btn primary hell-kg-go", t("kgStart"), play);
+    go.disabled = !ready || deaf;
     pane.appendChild(go);
   }
   // The Kana / Kanji filter over the games.
@@ -1924,6 +2105,10 @@
     const n = kanjiCount(id, opts.all);
     const min = kanjiNeed(id);
     const few = !kanjiReady(id, opts.all);
+    if (id === "echo") {
+      newGameFoot(pane, !few, t(few ? "kgKanjiFew" : "kgTwinsKanjiPool", { n: few ? min : n }));
+      return;
+    }
     // Kanji Math needs number kanji: its hint names the Numbers sets.
     pane.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), few ? t(id === "math" ? "kgMathFewKanji" : "kgKanjiFew", { n: min }) :
       t(id === "pairs" ? "kgPairsPool" : id === "math" ? "kgMathPool" : id === "twins" ? "kgTwinsLookPool" : "kgTwinsKanjiPool", { n: n })));
@@ -2015,7 +2200,7 @@
     box.appendChild(bigScore("kgScore", r.score, r));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult", echo: "kgEchoResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
     if (r.practised) box.appendChild(el("p", "hell-kg-pracdone", t("kgPracDone", { n: r.practised })));
     if (r.landed.length) missedCards(box, r);
     if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
@@ -2219,7 +2404,7 @@
   function start() {
     sheet = false;
     removeSheet();
-    sayAs("start", { gap: 0 });
+    if (opts.game !== "echo") sayAs("start", { gap: 0 });
     if (opts.game === "party") startParty();
     else if (opts.game === "tiles") startTiles();
     else if (opts.game === "chain") startChain();
@@ -2230,6 +2415,7 @@
     else if (opts.game === "gap") startGap();
     else if (opts.game === "search") startSearch();
     else if (opts.game === "flash") startFlash();
+    else if (opts.game === "echo") startEcho();
     else if (KANJI_ONLY.indexOf(opts.game) >= 0) startPick(opts.game);
     else if (opts.game === "pairs") startPairs();
     else if (opts.game === "twins") startTwins();
@@ -3727,6 +3913,10 @@
     } else if (KANJI_ONLY.indexOf(game.kind) >= 0 && n >= 1 && n <= 4) {
       e.preventDefault();
       if (game.q && n <= game.q.choices.length) answerPick(n - 1);
+    } else if (game.kind === "echo" && (n >= 1 && n <= 4 || String(e.key).toLowerCase() === "r")) {
+      e.preventDefault();
+      if (!(n >= 1)) hearEcho();
+      else if (game.q && n <= game.q.choices.length) answerEcho(n - 1);
     } else if (game.kind === "pop" && n >= 1 && n <= 9) {
       e.preventDefault();
       hitPop(n - 1);
@@ -5100,6 +5290,241 @@
     finish(game.kind, game, why);
   }
 
+  // --- Echo Lanterns: listening ---------------------------------------------------
+  // A kana, a word or (kanji mode) a kanji word is spoken; the lanterns are what it could have been.
+  // Only sounds with a baked clip are asked. The question's bar starts when the sound does.
+  function startEcho() {
+    const kanji = kanjiOn() && !src;
+    const set = echoSet(opts.script, opts.all, kanji);
+    if (!echoQ(set, "", 3)) return;
+    if (!canHear()) return;
+    stop();
+    result = null;
+    const g = game = {
+      kind: "echo", set: set, kanji: kanji, q: null, last: "", bad: {}, fails: 0, score: 0, streak: 0, top: 0, right: 0,
+      t0: now(), seen: now(), endAt: now() + roundMs(ECHO_MS), lock: true, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: echoHud, end: endEcho
+    };
+    roundPanel(function () {
+      els.say2 = button("hell-kg-hear", "", function () { hearEcho(); els.choices.focus({ preventScroll: true }); });
+      els.say2.appendChild(el("span", "hell-kg-hear-ic"));
+      els.say2.appendChild(el("span", "hell-kg-hear-txt", hint("kgEchoAgain")));
+      root.appendChild(els.say2);
+      els.bar = el("div", "hell-kg-qbar");
+      els.fill = el("span");
+      els.bar.setAttribute("aria-hidden", "true");
+      els.bar.appendChild(els.fill);
+      root.appendChild(els.bar);
+      els.choices = el("div", "hell-kg-choices is-lanterns");
+      els.choices.setAttribute("role", "group");
+      els.choices.tabIndex = -1;
+      root.appendChild(els.choices);
+    });
+    echoHud();
+    // The first sound waits until the scene has settled.
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextEcho(); }, 500);
+    raf = requestAnimationFrame(echoTick);
+  }
+
+  // The score line, the game's own middle (mid), a note, a screen reader's line and Stop.
+  function roundPanel(mid, more) {
+    root.innerHTML = "";
+    const hud = el("div", "hell-kg-hud");
+    els = { score: el("span", "hell-kg-score"), streak: el("span", "hell-kg-streak"), time: el("span", "hell-kg-time") };
+    els.time.setAttribute("aria-hidden", "true");
+    [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
+    root.appendChild(hud);
+    mid();
+    els.note = el("p", "hell-kg-sort-note");
+    root.appendChild(els.note);
+    els.say = el("p", "hell-kana-sr");
+    els.say.setAttribute("aria-live", "assertive");
+    root.appendChild(els.say);
+    const row = el("div", "hell-kg-actions");
+    (more || []).forEach(function (b) { row.appendChild(b); });
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { if (game) game.end("stop"); }));
+    root.appendChild(row);
+  }
+  // Score and streak, for the games that need no more on their score line.
+  function plainHud() {
+    if (!game || !els) return;
+    els.score.textContent = scoreText(game.score);
+    els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
+    streakLook();
+  }
+  // The round's clock. False when the time is up (the round has ended).
+  function clock(g, tnow) {
+    const left = g.endAt - tnow;
+    if (left <= 0) {
+      g.end("time");
+      return false;
+    }
+    els.time.textContent = t("kgTime", { n: Math.ceil(left / 1000) });
+    els.time.classList.toggle("is-low", left < 10000);
+    return true;
+  }
+  // A miss: the streak goes, 2 seconds go, and a wrong pick (not a timeout) also costs points.
+  function roundMiss(g, pts) {
+    g.streak = 0;
+    g.endAt -= TWIN_PENALTY;
+    if (pts) loseMiss(g, pts);
+    els.time.classList.remove("is-pen");
+    void els.time.offsetWidth;
+    els.time.classList.add("is-pen");
+  }
+
+  function echoHud() {
+    if (!game || !els) return;
+    plainHud();
+    els.choices.setAttribute("aria-label", hint("kgEchoPick"));
+  }
+
+  function nextEcho() {
+    const g = game;
+    if (!g || g.ended) return;
+    const n = echoCount(g.streak);
+    let q = null;
+    for (let i = 0; i < 12 && !q; i += 1) {
+      const x = echoQ(g.set, g.last, n) || echoQ(g.set, g.last, 3);
+      if (x && !g.bad[x.url]) q = x;
+    }
+    if (!q) {
+      endEcho("time");
+      return;
+    }
+    g.last = q.right;
+    q.limit = echoMs(g.streak) + (q.word ? ECHO_WORD_EXTRA : 0);
+    q.t0 = 0;
+    g.q = q;
+    g.lock = false;
+    els.note.textContent = "";
+    els.fill.style.transform = "scaleX(1)";
+    els.bar.classList.remove("is-low");
+    els.choices.innerHTML = "";
+    els.choices.style.setProperty("--n", q.choices.length);
+    els.choices.classList.toggle("is-words", q.word);
+    const jp = hostLang() === "jp";
+    q.choices.forEach(function (c, i) {
+      const b = button("hell-kg-choice", "", function () { answerEcho(i); });
+      const num = el("span", "hell-kg-num", String(i + 1));
+      num.setAttribute("aria-hidden", "true");
+      b.appendChild(num);
+      const k = el("span", "hell-kg-kana", c.t);
+      k.lang = "ja";
+      b.appendChild(k);
+      b.setAttribute("aria-label", touch() ? c.t : (i + 1) + (jp ? "：" : ": ") + c.t);
+      els.choices.appendChild(b);
+    });
+    // The choices are not read out over the sound: Tab or the arrows read them.
+    echoHud();
+    els.choices.focus({ preventScroll: true });
+    hearEcho();
+  }
+
+  // Plays the question's clip. The bar starts with the first sound; a clip that cannot be fetched
+  // is dropped from the round and another question comes, at no cost.
+  function hearEcho() {
+    const g = game;
+    if (!g || g.ended || !g.q || g.lock) return;
+    const q = g.q;
+    if (!canHear()) return;
+    const p = host && host.playUrl ? host.playUrl(q.url) : null;
+    const go = function (sec) {
+      if (game !== g || g.ended || g.q !== q) return;
+      if (!sec) {
+        if (!canHear() || q.t0) return;
+        g.bad[q.url] = 1;
+        g.fails += 1;
+        if (g.fails >= 5) endEcho("time");
+        else nextEcho();
+        return;
+      }
+      g.fails = 0;
+      if (!q.t0) q.t0 = now();
+      const b = els.say2.querySelector(".hell-kg-hear-ic").getBoundingClientRect();
+      if (ST() && ST().chime) ST().chime(b.left + b.width / 2, b.top + b.height / 2);
+      els.say2.classList.remove("is-saying");
+      void els.say2.offsetWidth;
+      els.say2.classList.add("is-saying");
+    };
+    if (p && typeof p.then === "function") p.then(go, function () { go(0); });
+    else go(1);
+  }
+
+  function answerEcho(i) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q || (i >= 0 && !g.q.t0)) return;
+    g.lock = true;
+    const q = g.q;
+    const pick = i >= 0 ? q.choices[i] : null;
+    const btns = els.choices.querySelectorAll(".hell-kg-choice");
+    const ok = !!pick && pick.t === q.right;
+    const pts = g.kanji ? ECHO_KANJI_PTS : q.word ? ECHO_WORD_PTS : ECHO_PTS;
+    if (ok) {
+      g.right += 1;
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += pts * mult(g.streak);
+      q.units.forEach(function (u) { g.caught[u] = 1; });
+      btns[i].classList.add("is-right");
+      lightAt(btns[i]);
+      if (host && host.sfx) host.sfx("right");
+    } else {
+      roundMiss(g, pick ? pts : 0);
+      // The kana the wrong lantern changed, or the word's own.
+      (pick && pick.u ? [pick.u] : q.units).forEach(function (u) { g.landed[u] = 1; g.slipped[u] = 1; });
+      if (pick) btns[i].classList.add("is-wrong");
+      q.choices.forEach(function (c, j) { if (c.t === q.right) btns[j].classList.add("is-right"); });
+      els.note.textContent = t("kgEchoWas", { w: q.right, r: q.read });
+      els.say.textContent = els.note.textContent;
+      showTrap(els.note, pick ? echoTip(pick, q) : "");
+      missed();
+    }
+    echoHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextEcho(); }, ok ? 450 : 1900);
+  }
+  // The rule behind a wrong pick, once the answer is on show.
+  function echoTip(pick, q) {
+    if (q.kanji) return pickTrap(pick.t, q.reading, [q.right]);
+    const key = { long: "kgEarTipLong", tsu: "kgEarTipTsu", voice: "kgEarTipVoice", hiss: "kgEarTipHiss", start: "kgEarTipStart", look: "kgEarTipLook" }[pick.why];
+    return key ? t(key) : "";
+  }
+
+  function echoTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "echo") return;
+    const tnow = typeof ts === "number" ? ts : now();
+    const dt = Math.max(0, tnow - g.seen);
+    g.seen = tnow;
+    // Muted in the middle of a round: the clocks stand still and the line says why.
+    const deaf = !canHear();
+    if (deaf !== !!g.deaf) {
+      g.deaf = deaf;
+      els.say2.disabled = deaf;
+      if (!g.lock || deaf) els.note.textContent = deaf ? t("kgEchoMuted") : "";
+      if (!deaf) hearEcho();
+    }
+    const waits = deaf || (g.q && !g.q.t0);
+    if (waits) {
+      g.endAt += dt;
+      if (g.q && g.q.t0) g.q.t0 += dt;
+    }
+    if (!clock(g, tnow)) return;
+    if (g.q && g.q.t0 && !g.lock) {
+      const f = Math.max(0, Math.min(1, 1 - (tnow - g.q.t0) / g.q.limit));
+      els.fill.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      els.bar.classList.toggle("is-low", f < 0.3);
+      if (f <= 0) answerEcho(-1);
+    }
+    raf = requestAnimationFrame(echoTick);
+  }
+
+  function endEcho(why) {
+    if (!game || game.ended) return;
+    if (host && host.stopUrl) host.stopUrl();
+    finish("echo", game, why);
+  }
+
   // --- Party ----------------------------------------------------------------------
   function renderPartyMenu(box) {
     // Kana or kanji words, as the menu's filter says.
@@ -5193,7 +5618,7 @@
   }
 
   function partyTip(id, kanji) {
-    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash", math: "kgTipMath", odd: "kgTipOdd", sentence: "kgTipSent" }[id] || "kgTipRain";
+    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash", math: "kgTipMath", odd: "kgTipOdd", sentence: "kgTipSent", echo: "kgTipEcho" }[id] || "kgTipRain";
     return t(kanji && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0 ? key + "Kanji" : key);
   }
 
@@ -5214,6 +5639,7 @@
     else if (id === "gap") startGap();
     else if (id === "search") startSearch();
     else if (id === "flash") startFlash();
+    else if (id === "echo") startEcho();
     else if (KANJI_ONLY.indexOf(id) >= 0) startPick(id);
     else startRain();
     // A game with too few kana left would not start: skip it.
@@ -5304,6 +5730,7 @@
     if (g === "gap") return tilesPool(opts.script, opts.all, "kana").length >= TILES_MIN;
     if (g === "search") return searchWords(opts.script, opts.all).length >= TILES_MIN;
     if (g === "flash") return flashWords(opts.script, opts.all).length >= TILES_MIN;
+    if (NEW_GAMES.indexOf(g) >= 0) return !!firstQ(g, opts.script, opts.all);
     return pool(opts.script, opts.all).length >= MIN_POOL;
   }
 
@@ -5689,6 +6116,8 @@
         return;
       }
       const st = g.streak | 0;
+      // A listening round has sounds of its own to hear.
+      if (g.kind === "echo") return;
       if (st !== beat.streak) {
         // At least 5 s between beats, so a fast streak doesn't talk over the game.
         if (st > beat.streak && st >= 5 && st % 5 === 0) sayAs(st % 10 === 0 ? "cheer" : "correct", { gap: 5 });
@@ -6190,11 +6619,20 @@
     flashQ: flashQ,
     flashShowMs: flashShowMs,
     flashMs: flashMs,
+    echoSet: echoSet,
+    echoQ: echoQ,
+    echoMs: echoMs,
+    echoCount: echoCount,
+    mishear: mishear,
+    earWhy: earWhy,
+    // Runs fn with the clips a test names as baked (node reads the manifests itself).
+    withClips: function (test, fn) { const was = clipTest; clipTest = test; try { return fn(); } finally { clipTest = was; } },
     BINGO_LINES: BINGO_LINES,
     plainRow: plainRow,
     marked: marked,
     GAMES: GAMES,
     ROOM_GAMES: ROOM_GAMES,
+    NEW_GAMES: NEW_GAMES,
     partyMedal: partyMedal,
     PARTY_MS: PARTY_MS,
     PARTY_MAX: PARTY_MAX,
@@ -6211,7 +6649,7 @@
       SEARCH_MS: SEARCH_MS, SEARCH_PTS: SEARCH_PTS, SEARCH_PER: SEARCH_PER, FLASH_MS: FLASH_MS, FLASH_PTS: FLASH_PTS,
       RAIN_KANJI_SLOW: RAIN_KANJI_SLOW, RAIN_KANJI_PTS: RAIN_KANJI_PTS, TRUTH_KANJI_PTS: TRUTH_KANJI_PTS, POP_KANJI_PTS: POP_KANJI_PTS,
       GAP_KANJI_PTS: GAP_KANJI_PTS, FLASH_KANJI_PTS: FLASH_KANJI_PTS,
-      MATH_MS: MATH_MS, MATH_PTS: MATH_PTS, ODD_MS: ODD_MS, ODD_PTS: ODD_PTS, SENT_MS: SENT_MS, SENT_PTS: SENT_PTS, TRUTH_KANJI_EXTRA: TRUTH_KANJI_EXTRA
+      MATH_MS: MATH_MS, MATH_PTS: MATH_PTS, ODD_MS: ODD_MS, ODD_PTS: ODD_PTS, SENT_MS: SENT_MS, SENT_PTS: SENT_PTS, ECHO_MS: ECHO_MS, ECHO_PTS: ECHO_PTS, ECHO_WORD_PTS: ECHO_WORD_PTS, ECHO_KANJI_PTS: ECHO_KANJI_PTS, ECHO_WORD_EXTRA: ECHO_WORD_EXTRA, TRUTH_KANJI_EXTRA: TRUTH_KANJI_EXTRA
     }
   };
 })();

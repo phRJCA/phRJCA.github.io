@@ -70,6 +70,10 @@ Object.assign(BOTS.fast, { seek: 850, step: 320, searchErr: 0.012, flash: 750, f
 Object.assign(BOTS.beginner, { math: 3800, mathErr: 0.15, odd: 3300, oddErr: 0.15, sent: 4300, sentErr: 0.16 });
 Object.assign(BOTS.average, { math: 2300, mathErr: 0.07, odd: 2000, oddErr: 0.07, sent: 2600, sentErr: 0.08 });
 Object.assign(BOTS.fast, { math: 1300, mathErr: 0.03, odd: 1150, oddErr: 0.03, sent: 1500, sentErr: 0.03 });
+// Echo Lanterns: time to hear the sound and pick a lantern (echo), mistakes; a word takes 600 ms more.
+Object.assign(BOTS.beginner, { echo: 2500, echoErr: 0.17 });
+Object.assign(BOTS.average, { echo: 1650, echoErr: 0.09 });
+Object.assign(BOTS.fast, { echo: 1050, echoErr: 0.035 });
 const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
@@ -383,10 +387,28 @@ function pickGame(b, ms, kind) {
   return { score, right };
 }
 
+function echo(b, ms) {
+  let t = 500, end = ms, streak = 0, score = 0, right = 0;
+  while (t < end) {
+    const four = G.echoCount(streak) > 3, word = b.kmode || Math.random() < 0.45;
+    const pts = b.kmode ? T.ECHO_KANJI_PTS : word ? T.ECHO_WORD_PTS : T.ECHO_PTS;
+    const limit = G.echoMs(streak) + (word ? T.ECHO_WORD_EXTRA : 0);
+    const take = (jit(b.echo) + (word ? 600 : 0)) * (four ? 1.12 : 1);
+    if (take <= limit && Math.random() > b.echoErr * (four ? 1.3 : 1)) {
+      t += take; if (t >= end) break;
+      streak += 1; right += 1; score += pts * mult(streak); t += 450;
+    } else {
+      t += Math.min(take, limit); if (t >= end) break;
+      streak = 0; end -= T.TWIN_PENALTY; if (take <= limit) score = Math.max(0, score - miss(pts)); t += 1900;
+    }
+  }
+  return { score, right };
+}
+
 const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
 const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
 
-const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS, search: T.SEARCH_MS, flash: T.FLASH_MS, math: T.MATH_MS, odd: T.ODD_MS, sent: T.SENT_MS };
+const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS, search: T.SEARCH_MS, flash: T.FLASH_MS, math: T.MATH_MS, odd: T.ODD_MS, sent: T.SENT_MS, echo: T.ECHO_MS };
 const sets = [];
 for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
@@ -403,6 +425,7 @@ for (const [name, b] of Object.entries(BOTS)) {
   const sw = words.filter((w) => K.tokens(w[0]).length <= 4 && !w[0].includes("ー"));
   if (sw.length >= G.TUNE.TILES_MIN) games.search = (ms) => search(b, ms, sw);
   if (words.length >= G.TUNE.TILES_MIN) games.flash = (ms) => flash(b, ms);
+  games.echo = (ms) => echo(b, ms);
   sets.push([`${name}: ${b.known.length} kana, ${words.length} tile words, ${links} chain words`, games]);
 }
 for (const [name, b] of Object.entries(BOTS)) {
@@ -430,6 +453,7 @@ for (const [name, b] of Object.entries(BOTS)) {
   const gw = G.kanjiGapWords(true).filter((w) => b.kanji.includes(w[0]));
   if (gw.length >= G.TUNE.TILES_MIN) games.gap = (ms) => gap(kb, ms);
   if (G.kanjiFlashWords(true).filter((w) => b.kanji.includes(w[0])).length >= G.TUNE.TILES_MIN) games.flash = (ms) => flash(kb, ms);
+  games.echo = (ms) => echo(kb, ms);
   // The kanji-only games, as kanjiReady offers them with this bot's words.
   const kpool = K.kanjiList().filter((e) => b.kanji.includes(e[0]));
   const nums = [];
