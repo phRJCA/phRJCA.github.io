@@ -884,12 +884,22 @@
   function readable() {
     const talks = window.LANGUAGE_HELL_DATA_JA && window.LANGUAGE_HELL_DATA_JA.talks;
     const by = {};
+    const add = function (f, list) {
+      (list || []).forEach(function (e) { if (e && e.ja) (by[f] = by[f] || {})[e.ja] = 1; });
+    };
+    // Kinds that go deeper than their own lines say the floor above's there (packFloor in language-hell.js).
+    const data = window.LANGUAGE_HELL_DATA;
+    ((data && data.monsters) || []).forEach(function (m) {
+      const pack = (talks || {})[m.talk] || {};
+      for (let f = 3; f <= Math.min(m.maxDun, data.tuning.maxDlvl); f += 1) {
+        let from = f;
+        while (from > 0 && !pack[from]) from -= 1;
+        add(f, pack[from]);
+      }
+    });
     Object.keys(talks || {}).forEach(function (who) {
       Object.keys(talks[who] || {}).forEach(function (f) {
-        (talks[who][f] || []).forEach(function (e) {
-          if (!e || !e.ja) return;
-          (by[f] = by[f] || {})[e.ja] = 1;
-        });
+        add(f, talks[who][f]);
       });
     });
     const out = { floors: [], n: 0, m: 0 };

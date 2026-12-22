@@ -21,7 +21,8 @@ const KANA_CLIPS = Object.fromEntries([["kana", "sounds"], ["kana-words", "words
 const bakedClip = (u) => { const m = /([^/]+)\/([^/]+)\.mp3$/.exec(u || ""); return !!(m && KANA_CLIPS[m[1]] && Object.hasOwn(KANA_CLIPS[m[1]], m[2])); };
 const CLIPS = path.join(ROOT, "assets", "audio", "language-hell", "voice-lines");
 const SEEDS = Number(process.argv[2]) || 500;
-const TRIAL_FLOORS = [1, 2];
+const TRIAL_FLOORS = [1, 2, 3];
+const BOSSES = { 2: "bub", 3: "mimo" };
 const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
@@ -60,11 +61,17 @@ for (const dlvl of TRIAL_FLOORS) {
     const dist = GEN.bfs(lv.kind, lv.up.x, lv.up.y);
     check(dist[lv.down.y][lv.down.x] >= 0, `${where}: down stairs not reachable from up stairs`);
     check(lv.monsters.length > 0, `${where}: no monsters`);
-    if (dlvl === 2) {
+    // The same walk with every chest, barrel and monster in the way: none of them shuts a passage
+    // for good, but the stairs themselves must be free to stand on.
+    check(![lv.up, lv.down].some((s) => lv.objects.concat(lv.monsters).some((o) => o.x === s.x && o.y === s.y)), `${where}: something stands on the stairs`);
+    check(lv.monsters.every((m) => dist[m.y][m.x] >= 0) && lv.objects.every((o) => dist[o.y][o.x] >= 0), `${where}: a monster or object nobody can reach`);
+    const bosses = lv.monsters.filter((m) => DATA.monsters.find((d) => d.id === m.type).boss);
+    check(bosses.length === (BOSSES[dlvl] ? 1 : 0), `${where}: ${bosses.length} bosses`);
+    if (BOSSES[dlvl]) {
       check(!!lv.bossRoom, `${where}: no boss chamber (generator fell back)`);
       if (lv.bossRoom) {
         check(dist[lv.bossRoom.y][lv.bossRoom.x] >= 0, `${where}: boss chamber not reachable`);
-        check(lv.monsters.some((m) => m.type === "bub"), `${where}: Bub missing from the boss chamber`);
+        check(lv.monsters.some((m) => m.type === BOSSES[dlvl] && m.x === lv.bossRoom.x && m.y === lv.bossRoom.y), `${where}: ${BOSSES[dlvl]} missing from the boss chamber`);
       }
     }
   }
@@ -73,11 +80,16 @@ for (const dlvl of TRIAL_FLOORS) {
 // --- Curriculum: lines every trial monster says -------------------------------
 const talks = DATA.talks;
 const gloss = I18N.gloss;
-// What talkScript() serves: the floor's lines, else floor 1's.
+// What talkScript() serves: the floor's lines, else those of the nearest floor above (packFloor).
+function floorPack(pack, dlvl) {
+  for (let f = dlvl; f > 0; f -= 1) if (pack && pack[f] && pack[f].length) return pack[f];
+  return [];
+}
 const script = (talk, dlvl) => {
-  const pack = talks[talk] || {};
-  return (pack[dlvl] && pack[dlvl].length ? pack[dlvl] : pack[1]) || [];
+  return floorPack(talks[talk], dlvl);
 };
+// Whose clips say a kind's English lines (VOICE's enClips: Mimo has Bub's for now).
+const CLIP_OF = Object.fromEntries([...fs.readFileSync(path.join(JS, "language-hell.js"), "utf8").matchAll(/\n    "?([\w-]+)"?: \{ rate: [^\n]*enClips: "([\w-]+)"/g)].map((m) => [m[1], m[2]]));
 const allLines = new Set();
 for (const dlvl of TRIAL_FLOORS) {
   const onFloor = DATA.monsters.filter((m) => m.minDun <= dlvl && dlvl <= m.maxDun);
@@ -101,7 +113,7 @@ for (const dlvl of TRIAL_FLOORS) {
       allLines.add(line);
       check(!/\d/.test(line), `${f} floor ${dlvl}: digits in "${line}" (write numbers as words)`);
       check(norm(line).length > 0, `${f} floor ${dlvl}: "${line}" has nothing to type`);
-      check(fs.existsSync(path.join(CLIPS, f, slug(line) + ".mp3")), `${f}: no voice clip for "${line}"`);
+      check(fs.existsSync(path.join(CLIPS, CLIP_OF[f] || f, slug(line) + ".mp3")), `${f}: no voice clip for "${line}"`);
     }
   }
 }
@@ -227,7 +239,7 @@ for (const npc of TOWN_NPCS) {
     // every tile a click can (doors open).
     const DIRS = Object.values(ONE).concat([[1, 0], [-1, 0], [0, 1], [0, -1]]);
     const levels = [["town", GEN.createTown({ school: true, fest: true })]];
-    for (let seed = 1; seed <= 12; seed += 1) [1, 2].forEach((f) => levels.push(["seed " + seed + " floor " + f, GEN.createLevel(f, seed, DATA)]));
+    for (let seed = 1; seed <= 12; seed += 1) TRIAL_FLOORS.forEach((f) => levels.push(["seed " + seed + " floor " + f, GEN.createLevel(f, seed, DATA)]));
     levels.forEach(([name, L]) => {
       const ok = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h && GEN.walkable(L.kind[y][x]);
       const none = () => false;
@@ -397,8 +409,7 @@ function checkJaEntry(e, where) {
 check(!!DATA_JA && !!DATA_JA.talks, "DATA_JA: language-hell-ja-data.js has no talks");
 if (DATA_JA && DATA_JA.talks) {
   const jaScript = (talk, dlvl) => {
-    const pack = DATA_JA.talks[talk] || {};
-    return (pack[dlvl] && pack[dlvl].length ? pack[dlvl] : pack[1]) || [];
+    return floorPack(DATA_JA.talks[talk], dlvl);
   };
   for (const dlvl of TRIAL_FLOORS) {
     const onFloor = DATA.monsters.filter((m) => m.minDun <= dlvl && dlvl <= m.maxDun);
@@ -425,7 +436,7 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
   }
-  // Scenes run 1..n without a gap, and each floor has enough lines of every scene to open the
+  // Scenes run 1..n without a gap, and each of floors 1 and 2 (floor 3 repeats floor 2's lines) has enough lines of every scene to open the
   // next one there (SCENE_CLEAR lines beaten).
   const gameSrc = fs.readFileSync(path.join(JS, "language-hell.js"), "utf8");
   const clearN = Number((gameSrc.match(/const SCENE_CLEAR = (\d+);/) || [])[1]);
@@ -439,7 +450,7 @@ if (DATA_JA && DATA_JA.talks) {
   const lastScene = Math.max(...Object.keys(sceneLines).map(Number));
   check(lastScene >= 17, `DATA_JA: the last scene is ${lastScene}, want the 17 scenes of lessons 1-8`);
   for (let sc = 1; sc <= lastScene; sc += 1) {
-    for (const fl of TRIAL_FLOORS) {
+    for (const fl of [1, 2]) {
       const n = ((sceneLines[sc] || {})[fl] || new Set()).size;
       check(n >= clearN, `DATA_JA scene ${sc}: ${n} lines on floor ${fl}, fewer than the ${clearN} that open the next scene`);
     }

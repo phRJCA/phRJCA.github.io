@@ -29,7 +29,8 @@
  * talkScript() serves one unlocked scene's lines (the newest most often). Every monster has
  * scene 1 lines on each of its floors, and within a scene the first lines of the monsters on
  * a floor never start one another (tools/language-hell-check.mjs checks these). Bub, the
- * boss, says every unlocked line of his, in order.
+ * boss, says every unlocked line of his, in order; so does Mimo, the boss of floor 3, where the
+ * others say their floor 2 lines.
  */
 window.LANGUAGE_HELL_DATA_JA = {
   talks: {
@@ -121,6 +122,29 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 16, ja: "わたしは とても しんせつな ボスです。", romaji: "watashi wa totemo shinsetsu na bosu desu", en: "I am a very kind boss.", kr: "저는 아주 친절한 보스예요." },
         { scene: 17, ja: "あなたの しごとは あまり よくないです。", romaji: "anata no shigoto wa amari yokunai desu", en: "Your work is not very good.", kr: "당신의 일은 별로 좋지 않아요." },
         { scene: 1, ja: "いまから クビです！", romaji: "ima kara kubi desu", en: "As of now, you are fired!", kr: "지금부터 해고예요!" }
+      ]
+    },
+    // Boss of floor 3, the moth who keeps the night garden: it is her birthday, and there is tea.
+    mimo: {
+      3: [
+        { scene: 1, ja: "ようこそ。", romaji: "youkoso", en: "Welcome.", kr: "어서 오세요." },
+        { scene: 1, ja: "わたしは ミモです。", romaji: "watashi wa mimo desu", en: "I am Mimo.", kr: "저는 미모예요." },
+        { scene: 1, ja: "ちょうちょうじゃ ありません。", romaji: "chouchou ja arimasen", en: "I am not a butterfly.", kr: "나비가 아니에요." },
+        { scene: 1, ja: "ガです。", romaji: "ga desu", en: "I am a moth.", kr: "나방이에요." },
+        { scene: 1, ja: "あなたは ゆうしゃさんですか。", romaji: "anata wa yuusha san desu ka", en: "Are you the hero?", kr: "당신은 용사님이에요?" },
+        { scene: 15, ja: "きょうは わたしの たんじょうびです。", romaji: "kyou wa watashi no tanjoubi desu", en: "Today is my birthday.", kr: "오늘은 제 생일이에요." },
+        { scene: 15, ja: "ブブさんに ネクタイを もらいました。", romaji: "bubu san ni nekutai wo moraimashita", en: "I got a tie from Bub.", kr: "부브 씨한테 넥타이를 받았어요." },
+        { scene: 15, ja: "プレゼントは もう かいましたか。", romaji: "purezento wa mou kaimashita ka", en: "Have you bought a present yet?", kr: "선물은 벌써 샀어요?" },
+        { scene: 15, ja: "まだですか。じゃ、はなを ください。", romaji: "mada desu ka ja hana wo kudasai", en: "Not yet? Then flowers, please.", kr: "아직이에요? 그럼 꽃을 주세요." },
+        { scene: 16, ja: "わたしの にわは どうですか。", romaji: "watashi no niwa wa dou desu ka", en: "How do you like my garden?", kr: "제 정원은 어때요?" },
+        { scene: 16, ja: "よるは くらいですが、きれいです。", romaji: "yoru wa kurai desu ga kirei desu", en: "The night is dark, but pretty.", kr: "밤은 어둡지만 예뻐요." },
+        { scene: 16, ja: "この はなは とても ちいさいです。", romaji: "kono hana wa totemo chiisai desu", en: "This flower is very small.", kr: "이 꽃은 아주 작아요." },
+        { scene: 16, ja: "ブブさんは あまり しずかじゃ ありません。", romaji: "bubu san wa amari shizuka ja arimasen", en: "Bub is not very quiet.", kr: "부브 씨는 별로 조용하지 않아요." },
+        { scene: 17, ja: "おちゃは いかがですか。", romaji: "ocha wa ikaga desu ka", en: "Would you like some tea?", kr: "차 드시겠어요?" },
+        { scene: 17, ja: "あついですが、おいしいです。", romaji: "atsui desu ga oishii desu", en: "It is hot, but good.", kr: "뜨겁지만 맛있어요." },
+        { scene: 17, ja: "ケーキも どうぞ。", romaji: "ke-ki mo douzo", en: "Have some cake too.", kr: "케이크도 드세요." },
+        { scene: 17, ja: "もう いっぱい いかがですか。", romaji: "mou ippai ikaga desu ka", en: "How about another cup?", kr: "한 잔 더 드시겠어요?" },
+        { scene: 1, ja: "おやすみなさい。", romaji: "oyasuminasai", en: "Good night.", kr: "안녕히 주무세요." }
       ]
     },
     ghoul: {

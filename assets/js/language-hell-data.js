@@ -15,7 +15,7 @@ window.LANGUAGE_HELL_DATA = {
     dexRef: 15,
     stairMinDist: 28,
     spawnSight: 15,
-    maxDlvl: 2,
+    maxDlvl: 3,
     dropChance: 0.4,
     goldShare: 0.75,
     invW: 10,
@@ -227,7 +227,10 @@ window.LANGUAGE_HELL_DATA = {
   ],
   themes: {
     1: { name: "Introductions", swap: 0 },
-    2: { name: "Jobs", swap: 30 }
+    2: { name: "Jobs", swap: 30 },
+    // Floor 3 has floor 2's kinds without the weak ones, tougher: health, damage and experience times
+    // these (tools/language-hell-deal-check.mjs prints what the floors ask of a hero).
+    3: { name: "Night Garden", swap: 28, hp: 1.4, dmg: 1.1, exp: 1.4 }
   },
   talks: {
     zombie: {
@@ -265,6 +268,21 @@ window.LANGUAGE_HELL_DATA = {
         "We have a big meeting today.",
         "Nobody goes home before me.",
         "My name is Bub. You are fired!"
+      ]
+    },
+    // Boss Mimo, the moth who keeps the garden on floor 3. In English she says Bub's lines for now
+    // (in his voice clips: VOICE in language-hell.js), all but the one with his name.
+    mimo: {
+      3: [
+        "Back to work, everyone!",
+        "I am the boss here.",
+        "You are late again.",
+        "Where is your report?",
+        "I need it by five o'clock.",
+        "Do not take a long lunch.",
+        "Please answer the phone.",
+        "We have a big meeting today.",
+        "Nobody goes home before me."
       ]
     },
     ghoul: {
@@ -403,6 +421,8 @@ window.LANGUAGE_HELL_DATA = {
   monsters: [
     { id: "zombie", name: "Bob", minDun: 1, maxDun: 2, level: 1, hpMin: 4, hpMax: 7, ai: "zombie", toHit: 10, dmgMin: 2, dmgMax: 5, image: 799, exp: 54, text: "sentence", talk: "zombie", color: "#6b8f4e", resist: { magic: "immune" }, speed: 0.38 },
     { id: "bub", name: "Bub", minDun: 2, maxDun: 2, level: 10, hpMin: 160, hpMax: 200, ai: "zombie", toHit: 40, dmgMin: 5, dmgMax: 9, attackCd: 8, image: 0, exp: 1200, text: "sentence", talk: "bub", color: "#2a5018", resist: { magic: "immune" }, speed: 0.32, swap: 14, unique: true, boss: true },
+    // attack "dust": no blow of her own, bright dust falls on tiles round the hero and bursts (dropDust in language-hell.js).
+    { id: "mimo", name: "Mimo", minDun: 3, maxDun: 3, level: 12, hpMin: 220, hpMax: 260, ai: "zombie", attack: "dust", toHit: 0, dmgMin: 8, dmgMax: 12, attackCd: 9, image: 0, exp: 1800, text: "sentence", talk: "mimo", color: "#cdbfe6", resist: { magic: "immune" }, speed: 0.36, swap: 18, unique: true, boss: true },
     { id: "ghoul", name: "Ghoul", minDun: 2, maxDun: 3, level: 2, hpMin: 7, hpMax: 11, ai: "zombie", toHit: 10, dmgMin: 3, dmgMax: 10, image: 799, exp: 58, text: "sentence", talk: "ghoul", color: "#3d6b8a", resist: { magic: "immune" }, speed: 0.45 },
     { id: "fallen-spear", name: "Imp", minDun: 1, maxDun: 2, level: 1, hpMin: 1, hpMax: 4, ai: "melee", toHit: 15, dmgMin: 1, dmgMax: 3, image: 543, exp: 46, text: "word", talk: "fallen", color: "#c45c26", speed: 0.82 },
     { id: "carver-spear", name: "Goblin", minDun: 2, maxDun: 3, level: 3, hpMin: 4, hpMax: 8, ai: "melee", toHit: 20, dmgMin: 2, dmgMax: 5, image: 543, exp: 80, text: "word", talk: "carver", color: "#5c3d2e", speed: 0.75 },
