@@ -5504,6 +5504,21 @@ html.hell-kana-page body {
     padding-left: 0.9rem;
     padding-right: 0.9rem;
   }
+  /* As wide as the narrower sides above allow, or the card could be pushed sideways. */
+  #overlay-pause .hell-pause-card > .quiz-actions,
+  #overlay-pause .hell-pause-leave {
+    margin-left: -0.9rem;
+    margin-right: -0.9rem;
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
+  }
+  /* The title, a small button and the three languages on one line. */
+  .hell-pause-head {
+    gap: 0.4rem;
+  }
+  .hell-ui-lang > svg {
+    display: none;
+  }
   .hell-seg button {
     padding: 0.15rem 0.45rem;
     font-size: 0.76rem;
@@ -5529,6 +5544,12 @@ html.hell-kana-page body {
   }
 }
 @media (max-width: 345px) {
+  .hell-pause-head {
+    gap: 0.25rem;
+  }
+  .hell-pause-head h2 {
+    font-size: 1rem;
+  }
   .hell-set {
     grid-template-columns: 1.4rem auto 1fr auto;
   }
