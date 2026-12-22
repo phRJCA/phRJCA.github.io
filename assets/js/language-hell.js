@@ -406,7 +406,9 @@
     else if (soundVol <= 0.001) stopAmbient(0.2);
   }
 
-  function ensureGraph() {
+  // Making the sound system takes a quarter of a second at a phone's speed: done while the title is idle, still
+  // off, so that the first press does not wait for it. The press turns it on (ensureGraph).
+  function makeGraph() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     if (!audioCtx) {
@@ -421,6 +423,10 @@
       ambGain.gain.value = 1;
       ambGain.connect(master);
     }
+    return audioCtx;
+  }
+  function ensureGraph() {
+    if (!makeGraph()) return null;
     if (audioCtx.state === "suspended") audioCtx.resume();
     applyMasterGain();
     return audioCtx;
@@ -7888,8 +7894,19 @@
     ["600 11px", "700 10px"].forEach(function (size) { pillInk(size + " DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif"); });
     ctx.restore();
   }
-  if (window.requestIdleCallback) window.requestIdleCallback(warmLabels, { timeout: 1500 });
-  else setTimeout(warmLabels, 600);
+  function warmSoon() {
+    if (window.requestIdleCallback) window.requestIdleCallback(warmLabels, { timeout: 1500 });
+    else setTimeout(warmLabels, 600);
+  }
+  warmSoon();
+  if (window.requestIdleCallback) window.requestIdleCallback(function () { makeGraph(); }, { timeout: 3000 });
+  // The page does not wait for its fonts: once they are in, measure again.
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener("loadingdone", function () {
+      Object.keys(pillInkCache).forEach(function (f) { delete pillInkCache[f]; });
+      warmSoon();
+    });
+  }
   const coarseMq = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
   function coarsePointer() {
     return !!(coarseMq && coarseMq.matches);

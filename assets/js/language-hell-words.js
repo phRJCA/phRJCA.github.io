@@ -8,7 +8,6 @@
 // Progress lives in hero.kana.en.sch = { l: lesson, p: { word: { b: box, d: due ms, k: learned, s: seen } } }.
 // The data and logic run without a page (tools/language-hell-words-check.mjs); init() wires the overlay.
 (function () {
-  const SELF = typeof document !== "undefined" && document.currentScript ? document.currentScript.src || "" : "";
   const NPC = "scribe";
   const MIN = 60 * 1000;
   // Wait after each box, the kana school's steps: learned at box 2.
@@ -266,15 +265,10 @@
   function sounds() { return window.LANGUAGE_HELL_SOUNDS || null; }
   function pics() { return window.LANGUAGE_HELL_WORD_PICS || null; }
   function loadPics() {
-    if (pics() || picsAsked || !SELF) return;
+    const late = window.LANGUAGE_HELL_LATE; // language-hell-late.js
+    if (!late || late.ready("words") || picsAsked) return;
     picsAsked = true;
-    ["language-hell-word-pics.js", "language-hell-sounds.js"].forEach(function (f) {
-      const s = document.createElement("script");
-      s.src = SELF.replace("language-hell-words.js", f);
-      s.onload = function () { if (isOpen()) render(); };
-      s.onerror = function () { picsAsked = false; s.remove(); };
-      document.head.appendChild(s);
-    });
+    late.load("words").then(function () { if (isOpen()) render(); }, function () { picsAsked = false; });
   }
   function drawing(w) {
     const own = !WORD[w] && sounds() ? sounds().svg(w) : "";
