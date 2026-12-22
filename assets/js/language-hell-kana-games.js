@@ -1908,6 +1908,9 @@
     wrap.setAttribute("aria-label", t("kgPick"));
     const solo = el("div", "hell-kg-party-slot");
     const grid = el("div", "hell-kg-cards");
+    // Rows of five or four, whichever leaves the fuller last row.
+    const over = function (c) { return (games.length % c || c) / c; };
+    grid.style.setProperty("--cols", over(5) >= over(4) ? 5 : 4);
     wrap.appendChild(solo);
     wrap.appendChild(grid);
     if (top) {

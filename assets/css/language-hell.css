@@ -5909,9 +5909,11 @@ html.hell-kana-page body {
 }
 
 /* Games: a box per game with a moving picture, its name and a ? for the rules. */
+/* Up to --cols in a row (set to the number that fills the last row best); what is left sits in the middle. */
 .hell-kg-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.4rem, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.5rem;
   width: 100%;
   max-width: 40rem;
@@ -6097,13 +6099,13 @@ html.hell-kana-page body {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.hell-kg-cards {
-  grid-template-columns: repeat(auto-fill, minmax(min(7.4rem, 100%), 1fr));
+.hell-kg-cards > .hell-kg-card {
+  flex: 0 0 max(min(7.4rem, 100%), calc((100% - (var(--cols, 5) - 1) * 0.5rem) / var(--cols, 5) - 0.1px));
 }
 
 @media (max-width: 480px) {
-  .hell-kg-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .hell-kg-cards > .hell-kg-card {
+    flex-basis: calc((100% - 0.5rem) / 2 - 0.1px);
   }
 
   .hell-kana-games .hell-kg-q {
