@@ -132,6 +132,18 @@
 
   // The top banner: under the corner's round and score lines on a narrow canvas.
   function bannerY(cw) { return cw < 560 ? 70 : 8; }
+  function oniSmall(cw, ch) { return cw < 560 && ch < 300; }
+  function floorSmall(cw, ch) { return cw < 560 && ch < 340; }
+  // Room for a strip of px css px above the arena (a game's view hook): the camera moves up by it.
+  function stripView(goal, cw, ch, px) {
+    const rows = goal.h * px / Math.max(60, ch - px);
+    const tall = goal.w * ch / cw;
+    // On a tall canvas the width decides the zoom: the strip is that many rows of it.
+    const top = tall > goal.h + rows ? px * goal.w / cw : rows;
+    goal.y -= top;
+    goal.h = Math.max(goal.h + top, tall);
+    return true;
+  }
   function K() { return A.KANA(); }
   function G() { return A.KGAMES(); }
 
@@ -176,6 +188,46 @@
       return -1;
     }).filter(function (j) { return j >= 0; });
   }
+
+  // --- Red tips (Siege, Oni Tag) -------------------------------------------------------------
+  // The mini games' tips for a wrong key, by the same rules: the romaji rule that was broken
+  // (kgTNn, kgTTsu...), or where a kanji's typed reading is used instead; never the answer.
+  // words: what the letters could be aimed at, [{ w: as shown, rs: its readings in kana,
+  // kanji }], likeliest first. text: the whole wrong text.
+  function missTip(words, text) {
+    const R = window.LANGUAGE_HELL_ROMAJI;
+    const KG = G();
+    if (!R || !R.slipTip) return "";
+    // Kana from an IME: kanji readings take it, the rest needs plain letters.
+    if (/[\u3041-\u3096\u30a1-\u30f6]/.test(text)) return words.every(function (x) { return x.kanji; }) ? "" : A.t("tipIme");
+    const typed = String(text).toLowerCase();
+    const shown = words.map(function (x) { return x.w; });
+    if (KG && KG.readTraps && KG.pickTrap) {
+      for (let i = 0; i < words.length; i += 1) {
+        if (!words[i].kanji) continue;
+        const tr = KG.readTraps(words[i].w).filter(function (x) {
+          const m = R.matchPrefix(x.kana, typed);
+          return m && m.ok;
+        })[0];
+        if (tr) return KG.pickTrap(words[i].w, tr.kana, shown);
+      }
+    }
+    // One wrong key after letters that fitted; more than that says nothing about a rule.
+    const fit = typed.slice(0, -1);
+    const ch = typed.slice(-1);
+    for (let i = 0; i < words.length; i += 1) {
+      for (let j = 0; j < words[i].rs.length; j += 1) {
+        const r = words[i].rs[j];
+        // ん alone: its rule would be the answer.
+        if (/^[んン]$/.test(r) || !R.matchPrefix(r, fit).ok) continue;
+        const key = R.slipTip(r, fit, ch);
+        if (key) return A.t("kgT" + key.replace(/^tip/, ""));
+      }
+    }
+    return "";
+  }
+  // A real reading of the word, but not the one it has here (the box is neither right nor red).
+  function otherTip(w) { return A.t("kgReadTrapPlain", { c: w, k: w }); }
 
   // --- Kana Floor (the dance stage) --------------------------------------------------------
   // A grid of tiles painted with kana (or look-alike kanji). A prompt shows a sound (or a
@@ -252,6 +304,8 @@
   }
 
   const floor = {
+    // A small stage: the prompt gets its own strip above the tiles.
+    view: function (goal, cw, ch) { return floorSmall(cw, ch) ? stripView(goal, cw, ch, 50) : false; },
     kanjiReady: function () { return twinRows().length >= 6; },
     spawn: function (i) {
       return { x: FLOOR.x + ((i * 2 + 1) % FLOOR.w), y: FLOOR.y + (Math.floor((i * 2) / FLOOR.w) % FLOOR.h) };
@@ -439,25 +493,33 @@
         fillMid(ctx, g, X + T - w / 2 - 1, Y + 3 + sz / 2);
       });
     },
-    drawHud: function (ctx, game, cw) {
-      const by = bannerY(cw);
+    drawHud: function (ctx, game, cw, ch) {
+      const small = floorSmall(cw, ch);
+      const by = small ? 1 : bannerY(cw);
+      // Its middle: right of the round and score lines on a small stage.
+      const mid = small ? (cw + 96) / 2 : cw / 2;
       const st = game.st;
       const mine = game.scores[A.myRef()] || 0;
       // The prompt banner and the drum's timer.
       const p = st.phase === "go" || st.phase === "after" ? floorPrompt(st) : gx("ready");
       const big = st.phase === "go" || st.phase === "after";
+      if (small) {
+        ctx.fillStyle = "rgba(14,10,18,0.85)";
+        ctx.fillRect(0, 0, cw, 50);
+      }
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.font = "700 " + (big ? 26 : 18) + "px " + (st.kanji ? FONT_JA : FONT_UI);
-      const w = Math.max(160, ctx.measureText(p).width + 40);
+      const room = small ? cw - 104 : cw - 12;
+      const w = Math.min(room, Math.max(small ? 100 : 160, ctx.measureText(p).width + 40));
       ctx.fillStyle = "rgba(14,10,18,0.82)";
-      ctx.fillRect(cw / 2 - w / 2, by, w, big ? 48 : 34);
+      ctx.fillRect(mid - w / 2, by, w, big ? 48 : 34);
       ctx.fillStyle = "#fde68a";
-      ctx.fillText(p, cw / 2, by + 6);
+      ctx.fillText(p, mid, by + 6, w - 12);
       if (st.phase === "go") {
         const left = Math.max(0, st.beatAt - A.now()) / (st.beatMs || 1);
         ctx.fillStyle = left < 0.3 ? "#e11d48" : "#f59e0b";
-        ctx.fillRect(cw / 2 - w / 2 + 6, by + 48 - 6, (w - 12) * left, 3);
+        ctx.fillRect(mid - w / 2 + 6, by + 48 - 6, (w - 12) * left, 3);
       }
       ctx.font = "600 13px " + FONT_UI;
       ctx.textAlign = "left";
@@ -549,6 +611,8 @@
           inp.classList.remove("is-ready", "is-miss");
         }
         st.armed = -1;
+        st.miss = false;
+        A.tip("");
         A.renderInput();
         game.refs.forEach(function (r) { if (hs[r]) hs[r].read = 0; });
       }
@@ -582,6 +646,12 @@
       const st = game.st;
       const inp = A.input();
       const j = oniJudge(st, text);
+      if (j === "other") A.tip(otherTip(oniGlyph(st)));
+      else if (j === "no" && !st.miss) {
+        const row = st.kanji ? K().kanjiList()[st.id] : null;
+        A.tip(missTip([{ w: oniGlyph(st), rs: row ? row[4] : [kanaAt(st.id)], kanji: st.kanji }], text));
+      } else if (j === "ok") A.tip("");
+      st.miss = j === "no";
       if (inp) inp.classList.toggle("is-miss", j === "no");
       if (inp) inp.classList.toggle("is-ready", j === "ok");
       if (j !== "ok") {
@@ -624,6 +694,7 @@
         inp.classList.remove("is-miss", "is-ready");
       }
       game.st.armed = -1;
+      game.st.miss = false;
     },
     // Spirits: the oni runs (not always at full speed); the others chase it and, next to it, read
     // its kana in a second or three.
@@ -704,34 +775,66 @@
         ctx.arc(s.x, s.y + 8, 15, 0, Math.PI * 2);
         ctx.stroke();
       }
-      // The kana it holds, in a bubble over its head.
+    },
+    drawTop: function (ctx, game) {
+      const st = game.st;
+      const o = A.heroes()[st.oni];
+      if (!o) return;
+      const s = A.heroScreen(o);
       const g = oniGlyph(st);
-      ctx.font = "700 " + (st.kanji ? 15 : 17) + "px " + FONT_JA;
-      const w = Math.max(22, ctx.measureText(g).width + 10);
-      ctx.fillStyle = "rgba(250,244,230,0.95)";
-      ctx.fillRect(s.x - w / 2, s.y - 34, w, 22);
+      if (!g) return;
+      // The kana it holds, in a bubble over its head.
+      const fs = Math.max(st.kanji ? 15 : 17, A.px(20));
+      ctx.font = "700 " + fs + "px " + FONT_JA;
+      const h2 = fs * 1.3;
+      const w = Math.max(h2, ctx.measureText(g).width + fs * 0.6);
+      const v = A.view();
+      const bx = Math.max(v.x + w / 2 + 3, Math.min(v.x + v.w - w / 2 - 3, s.x));
+      // Over the head; under the feet's name where the top of the view is too close.
+      const bt = s.y - 12 - h2 < v.y + A.px(st.bannerPx || 0) ? s.y + 24 + A.labelSize() : s.y - 12 - h2;
+      ctx.fillStyle = "rgba(250,244,230,0.97)";
+      ctx.fillRect(bx - w / 2, bt, w, h2);
       ctx.strokeStyle = "#c0392b";
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(s.x - w / 2, s.y - 34, w, 22);
+      ctx.lineWidth = Math.max(1.5, A.px(2));
+      ctx.strokeRect(bx - w / 2, bt, w, h2);
       ctx.fillStyle = "#1a1210";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      fillMid(ctx, g, s.x, s.y - 23);
+      fillMid(ctx, g, bx, bt + h2 / 2);
     },
-    drawHud: function (ctx, game, cw) {
-      const by = bannerY(cw);
+    // A small stage: the time, the points and the task get their own strip above the yard.
+    view: function (goal, cw, ch) { return oniSmall(cw, ch) ? stripView(goal, cw, ch, 42) : false; },
+    drawHud: function (ctx, game, cw, ch) {
+      const small = oniSmall(cw, ch);
+      const by = small ? 20 : bannerY(cw);
       const st = game.st;
+      st.bannerPx = by + (small ? 22 : 28);
       const left = Math.max(0, Math.ceil((st.endAt - A.now()) / 1000));
       ctx.font = "600 13px " + FONT_UI;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillStyle = "#f1ece0";
-      ctx.fillText(gx("timeLeft", { n: left }), 12, 12);
-      ctx.fillText(gx("points", { n: Math.floor(game.scores[A.myRef()] || 0) }), 12, 30);
+      const pts = gx("points", { n: Math.floor(game.scores[A.myRef()] || 0) });
+      if (small) {
+        ctx.fillStyle = "rgba(14,10,18,0.85)";
+        ctx.fillRect(0, 0, cw, 42);
+        ctx.fillStyle = "#f1ece0";
+        ctx.font = "600 12px " + FONT_UI;
+        ctx.fillText(gx("timeLeft", { n: left }) + " · " + pts, 10, 5);
+      } else {
+        ctx.fillText(gx("timeLeft", { n: left }), 12, 12);
+        ctx.fillText(pts, 12, 30);
+      }
       const hs = A.heroes();
       const o = hs[st.oni];
       if (!o) return;
       const msg = st.oni === A.myRef() ? gx("oniYou") : gx("oniChase", { name: A.heroName(o) });
+      ctx.fillStyle = st.oni === A.myRef() ? "#fca5a5" : "#fde68a";
+      if (small) {
+        ctx.font = "700 13px " + FONT_UI;
+        ctx.fillText(msg, 10, by, cw - 20);
+        return;
+      }
       ctx.font = "700 15px " + FONT_UI;
       ctx.textAlign = "center";
       const w = Math.min(cw - 20, ctx.measureText(msg).width + 30);
@@ -1276,6 +1379,19 @@
       return K().judgeWord(SENTENCES[st.boss.sent][0][c], text) !== "no";
     });
   }
+  // What a wrong key could have been aimed at, for its tip: the words nearest the shrine first,
+  // then my cards of the big spirit's sentence.
+  function siegeAims(st, now) {
+    return Object.keys(st.mobs).map(function (k) { return st.mobs[k]; }).filter(function (m) { return m.kind !== 2; })
+      .sort(function (a, b) { return mobPos(a, now).left - mobPos(b, now).left; })
+      .map(function (m) {
+        const row = m.kind === 1 ? K().kanjiList()[m.word] : null;
+        return { w: mobWord(m), rs: row ? row[4] : [mobWord(m)], kanji: !!row };
+      })
+      .concat(bossCardsOf(st, A.myRef()).map(function (c) {
+        return { w: SENTENCES[st.boss.sent][0][c], rs: [SENTENCES[st.boss.sent][0][c]], kanji: false };
+      }));
+  }
   function mobPos(m, now) {
     const dx = SHRINE.x - m.sx;
     const dy = SHRINE.y - m.sy;
@@ -1305,6 +1421,11 @@
     // The big spirit driven off: a win (fireworks).
     won: function (game) { return !!game.st.won; },
     typing: function (game) { return game.refs.indexOf(A.myRef()) >= 0; },
+    // Narrow (phones): the score strip gets its own room above the courtyard, so no word is under it.
+    view: function (goal, cw, ch) {
+      if (cw >= 420) return false;
+      return stripView(goal, cw, ch, 44);
+    },
     spawn: function (i) {
       const sp = [[22, 6], [25, 6], [22, 3], [25, 3], [21, 5], [26, 5], [23, 7], [24, 2], [20, 4], [27, 4], [23, 2], [24, 7]];
       const p = sp[i % sp.length];
@@ -1480,10 +1601,12 @@
       }
       let best = null;
       let part = false;
+      let other = "";
       Object.keys(st.mobs).forEach(function (k) {
         const m = st.mobs[k];
         if (m.kind === 2) return;
         const j = mobJudge(m, text);
+        if (m.kind === 1 && K().judgeKanji(K().kanjiList()[m.word], text) === "other") other = mobWord(m);
         if (j === "part") part = true;
         if (j === "ok") {
           const left = mobPos(m, now).left;
@@ -1506,15 +1629,21 @@
         if (inp) inp.value = "";
         A.act("word", [st.boss.id, card]);
       }
-      if (inp) inp.classList.toggle("is-miss", !best && card < 0 && !part && !!text);
+      const miss = !best && card < 0 && !part && !!text;
+      if (best || card >= 0) A.tip("");
+      else if (other) A.tip(otherTip(other));
+      else if (miss && !st.miss) A.tip(missTip(siegeAims(st, now), text));
+      st.miss = miss;
+      if (inp) inp.classList.toggle("is-miss", miss);
       st.typed = inp ? inp.value : "";
     },
-    enter: function () {
+    enter: function (game) {
       const inp = A.input();
       if (inp) {
         inp.value = "";
         inp.classList.remove("is-miss");
       }
+      game.st.miss = false;
     },
     // Spirits strike a spirit every few seconds (nearest the shrine first), and type their cards.
     bot: function (game, h, dt) {
@@ -1541,16 +1670,20 @@
     items: function (ctx, game, items) {
       const st = game.st;
       const now = A.now();
-      const typed = (A.input() && A.input().value) || "";
       Object.keys(st.mobs).forEach(function (k) {
         const m = st.mobs[k];
         const p = mobPos(m, now);
-        items.push({ y: p.y - 0.5, d: function () { drawMob(ctx, st, m, p, typed); } });
+        items.push({ y: p.y - 0.5, d: function () { drawMob(ctx, m, p); } });
       });
     },
     drawTop: function (ctx, game) {
       const st = game.st;
       const now = A.now();
+      // The words, over heroes and names; the ones nearest the shrine last, on top.
+      const typed = (A.input() && A.input().value) || "";
+      Object.keys(st.mobs).map(function (k) { return st.mobs[k]; }).map(function (m) { return { m: m, p: mobPos(m, now) }; })
+        .sort(function (a, b) { return b.p.left - a.p.left; })
+        .forEach(function (o) { drawMobWord(ctx, st, o.m, o.p, typed); });
       st.bolts.forEach(function (b) {
         const k = (now - b.at) / 450;
         if (b.puff) {
@@ -1568,9 +1701,10 @@
         ctx.stroke();
       });
     },
-    drawHud: function (ctx, game, cw) {
+    drawHud: function (ctx, game, cw, ch) {
       const by = bannerY(cw);
       const st = game.st;
+      st.strip = cw < 420 ? 40 : 0;
       ctx.font = "600 13px " + FONT_UI;
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
@@ -1606,23 +1740,43 @@
       if (st.boss) {
         const mine = bossCardsOf(st, A.myRef());
         const msg = mine.length ? gx("bossYours", { w: mine.map(function (c) { return card(st.boss.sent, c, st.kanji).w; }).join("  ") }) : gx("bossDone");
+        if (cw < 420) {
+          // In the strip, right of the lanterns (the big spirit's cards are just under it); only
+          // the words when the whole line doesn't fit.
+          const room = cw - 128;
+          ctx.font = "700 13px " + FONT_JA;
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#fde68a";
+          const short = mine.length ? mine.map(function (c) { return card(st.boss.sent, c, st.kanji).w; }).join("  ") : msg;
+          ctx.fillText(ctx.measureText(msg).width <= room ? msg : short, cw - 10, 22, room);
+          return;
+        }
         ctx.font = "700 15px " + FONT_JA;
+        if (ch < 300) {
+          // A short stage: under the lanterns, clear of the courtyard.
+          ctx.fillStyle = "#fde68a";
+          ctx.fillText(msg, 12, 92, cw / 2 - 20);
+          return;
+        }
         ctx.textAlign = "center";
         const w = Math.min(cw - 20, ctx.measureText(msg).width + 30);
         ctx.fillStyle = "rgba(14,10,18,0.82)";
-        ctx.fillRect(cw / 2 - w / 2, cw < 420 ? 44 : by, w, 28);
+        ctx.fillRect(cw / 2 - w / 2, by, w, 28);
         ctx.fillStyle = "#fde68a";
-        ctx.fillText(msg, cw / 2, (cw < 420 ? 44 : by) + 6, cw - 30);
+        ctx.fillText(msg, cw / 2, by + 6, cw - 30);
       }
     }
   };
-  // A spirit: a dark wisp with red eyes, its word in a pill over it (lit while typing matches).
-  function drawMob(ctx, st, m, p, typed) {
+  // A spirit: a dark wisp with red eyes, a cold light behind it so it stands out from the stones.
+  function mobR(m) { return m.kind === 2 ? 15 : m.kind === 1 ? 10 : 8; }
+  function mobBob(m) { return Math.sin(A.now() / 260 + m.id) * 2; }
+  function drawMob(ctx, m, p) {
     const X = p.x * T;
     const Y = p.y * T;
     const big = m.kind === 2;
-    const r = big ? 15 : m.kind === 1 ? 10 : 8;
-    const bob = Math.sin(A.now() / 260 + m.id) * 2;
+    const r = mobR(m);
+    const bob = mobBob(m);
+    A.drawGlow(ctx, m.kind === 1 ? "255,120,170" : "170,150,255", X, Y - r + bob, r * 2.6, 0.5);
     ctx.fillStyle = "rgba(0,0,0,0.3)";
     ctx.beginPath();
     ctx.ellipse(X, Y + 6, r, r * 0.35, 0, 0, Math.PI * 2);
@@ -1638,37 +1792,50 @@
     ctx.fillStyle = "#ff5a4a";
     ctx.fillRect(X - r * 0.45, Y - r + bob - 1, r * 0.25, r * 0.25);
     ctx.fillRect(X + r * 0.2, Y - r + bob - 1, r * 0.25, r * 0.25);
-    if (big && st.boss) {
+  }
+  // Its word in a pill over it (lit while typing matches), at least 14 px on screen whatever the
+  // zoom, and never past the edge of the view.
+  function drawMobWord(ctx, st, m, p, typed) {
+    const X = p.x * T;
+    const v = A.view();
+    // (Room for the pill over it at the top of a short view.)
+    const strip = A.px(st.strip || 0);
+    const top = Math.max(v.y + strip + A.px(m.kind === 2 ? 28 : 25), p.y * T - 2 * mobR(m) + mobBob(m));
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (m.kind === 2) {
+      if (!st.boss) return;
       // The sentence's cards in a row: typed ones dim, mine lit.
-      const s = SENTENCES[st.boss.sent];
-      ctx.font = "700 11px " + FONT_JA;
-      const cards = s[0].map(function (_, i) { return card(st.boss.sent, i, st.kanji).w; });
-      const ws = cards.map(function (c) { return ctx.measureText(c).width + 8; });
-      const total = ws.reduce(function (x, y) { return x + y + 3; }, -3);
-      let x = X - total / 2;
+      const cards = SENTENCES[st.boss.sent][0].map(function (_, i) { return card(st.boss.sent, i, st.kanji).w; });
+      const fs = Math.max(11, A.px(13));
+      const pad = fs * 0.75;
+      ctx.font = "700 " + fs + "px " + FONT_JA;
+      const ws = cards.map(function (c) { return ctx.measureText(c).width + pad; });
+      const total = ws.reduce(function (x, y) { return x + y + fs * 0.25; }, -fs * 0.25);
+      const h = fs * 1.55;
+      let x = Math.max(v.x + 2, Math.min(v.x + v.w - total - 2, X - total / 2));
       cards.forEach(function (c, i) {
         const done = st.boss.done[i];
         const mine = st.boss.refs[i] === A.myRef();
         ctx.fillStyle = done ? "rgba(80,80,80,0.6)" : mine ? "rgba(253,230,138,0.97)" : "rgba(250,244,230,0.92)";
-        ctx.fillRect(x, Y - 2 * r - 22 + bob, ws[i], 17);
+        ctx.fillRect(x, top - h - 4, ws[i], h);
         ctx.fillStyle = done ? "#bbb" : "#1a1210";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(c, x + ws[i] / 2, Y - 2 * r - 13.5 + bob);
-        x += ws[i] + 3;
+        fillMid(ctx, c, x + ws[i] / 2, top - h / 2 - 4);
+        x += ws[i] + fs * 0.25;
       });
       return;
     }
     const word = mobWord(m);
     const lit = typed && mobJudge(m, typed) === "part";
-    ctx.font = "700 " + (m.kind === 1 ? 13 : 12) + "px " + FONT_JA;
-    const w = ctx.measureText(word).width + 10;
-    ctx.fillStyle = lit ? "rgba(253,230,138,0.97)" : m.kind === 1 ? "rgba(255,225,225,0.95)" : "rgba(250,244,230,0.92)";
-    ctx.fillRect(X - w / 2, Y - 2 * r - 20 + bob, w, 17);
+    const fs = Math.max(m.kind === 1 ? 13 : 12, A.px(m.kind === 1 ? 15 : 14));
+    ctx.font = "700 " + fs + "px " + FONT_JA;
+    const w = ctx.measureText(word).width + fs * 0.8;
+    const h = fs * 1.42;
+    const cx = Math.max(v.x + w / 2 + 2, Math.min(v.x + v.w - w / 2 - 2, X));
+    ctx.fillStyle = lit ? "rgba(253,230,138,0.97)" : m.kind === 1 ? "rgba(255,225,225,0.96)" : "rgba(250,244,230,0.95)";
+    ctx.fillRect(cx - w / 2, top - h - 3, w, h);
     ctx.fillStyle = "#1a1210";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(word, X, Y - 2 * r - 11.5 + bob);
+    fillMid(ctx, word, cx, top - h / 2 - 3);
   }
   F.ENGINES.siege = siege;
 
@@ -1677,6 +1844,7 @@
     floorDeal: floorDeal,
     kanaPool: kanaPool,
     twinLooks: twinLooks,
+    missTip: missTip,
     SENTENCES: SENTENCES,
     GX: GX
   };

@@ -72,9 +72,22 @@
   outline-offset: -2px;
 }
 
+/* The typing box in the middle, its red tip on the right: the tip's room is always kept, so the
+   field doesn't jump when one appears. */
 .hell-fest-type {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 16rem) 1fr;
+  gap: 0 0.9rem;
+  align-items: center;
+}
+
+.hell-fest-type .hell-fest-input {
+  grid-column: 2;
+}
+
+.hell-fest-trap {
+  margin: 0;
+  text-wrap: balance;
 }
 
 .hell-fest-type[hidden],
@@ -226,11 +239,42 @@
   }
 }
 
+/* Little width beside the box: the box left and the tip next to it, or (phones) two lines under it. */
+@media (max-width: 1000px) {
+  .hell-fest-type {
+    grid-template-columns: minmax(0, 14rem) 1fr;
+  }
+
+  .hell-fest-type .hell-fest-input {
+    grid-column: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .hell-fest-type {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .hell-fest-trap {
+    /* A rare third line runs into the gap above the buttons instead of pushing the field. */
+    height: 2.5em;
+    margin-top: 0.25rem;
+    font-size: 0.8rem;
+    line-height: 1.25;
+    text-align: center;
+  }
+}
+
 /* Narrow phones: a smaller note and a play area that may shrink further, so the how-to line,
    the field and the buttons all fit the stage. */
 @media (max-width: 420px) {
   #overlay-fest {
     padding: 0.35rem;
+  }
+
+  .hell-fest.is-playing #fest-status {
+    display: none;
   }
 
   .hell-fest-note {
@@ -261,6 +305,10 @@
 
   .hell-fest-head h2 {
     font-size: 1rem;
+  }
+
+  .hell-fest.is-playing .hell-fest-head {
+    display: none;
   }
 
   .hell-fest-note {

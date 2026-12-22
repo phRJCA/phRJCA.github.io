@@ -830,6 +830,7 @@
         if (h && (h.me || (h.bot && authority()))) place(h, s.x, s.y);
       });
       say("", 1);
+      showTip("");
       if (game.eng.begin) game.eng.begin(game);
       renderButtons();
       renderInput();
@@ -2320,6 +2321,8 @@
     if (game) {
       const z = ZONES[game.id];
       goal = { x: z.x - 1, y: z.y - 1, w: z.w + 2, h: z.h + 2.6 };
+      // A short stage (a phone, the keyboard up): little margin, so the arena itself is bigger.
+      if (ch < 300) goal = { x: z.x - 0.5, y: z.y - 0.6, w: z.w + 1, h: z.h + 1.3 };
       // A game with a panel at the bottom asks for room under its arena.
       // (It may then run past the field's bottom edge: that strip is under the panel.)
       if (game.eng.view) free = !!game.eng.view(goal, cw, ch);
@@ -2336,6 +2339,8 @@
       goal.h = nh;
     }
     // Stay over the field where it is big enough (an arena in a corner shows more field, not the dark).
+    // Wider than the field: stay over the forest round it, or centre the whole.
+    if (goal.w > FW) goal.x = goal.w < FW + 2 * MX ? Math.max(-MX, Math.min(FW + MX - goal.w, goal.x)) : (FW - goal.w) / 2;
     if (goal.w <= FW) goal.x = Math.max(0, Math.min(FW - goal.w, goal.x));
     if (goal.h <= FH && !free) goal.y = Math.max(0, Math.min(FH - goal.h, goal.y));
     // Glide to a new view (a game starting or ending); jump on the first frame.
@@ -2398,13 +2403,13 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!game) drawVignette(ctx, cw, ch);
     SCENE.fireworks(ctx, now, cw, ch, quality, still);
+    // A soft dark corner for the round and score lines (names, words and cards go over it).
+    if (game) drawGlow(ctx, "5,7,20", 40, 30, 210, 0.95);
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, -cam.x * T * scale * dpr, -cam.y * T * scale * dpr);
     heroList().forEach(function (h) { drawName(ctx, h); });
     if (!game) drawMatSigns(ctx);
     if (game && game.eng.drawTop) game.eng.drawTop(ctx, game);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    // The round and score lines, top left, on a soft dark corner.
-    if (game) drawGlow(ctx, "5,7,20", 40, 30, 210, 0.95);
     if (game && game.eng.drawHud) game.eng.drawHud(ctx, game, cw, ch);
   }
   // Canvas pixel -> field tile.
@@ -2513,6 +2518,12 @@
     // Stop: alone, or the room's host (it ends the game for everyone, like the kana school rooms).
     els.stop.textContent = tx("stop");
     els.stop.hidden = !game || !authority();
+    // (Small screens leave the status line out during a game.)
+    els.card.classList.toggle("is-playing", !!game);
+  }
+  // The red tip by the typing box (one at a time; "" clears it).
+  function showTip(text) {
+    if (els && els.tip.textContent !== (text || "")) els.tip.textContent = text || "";
   }
   function renderInput() {
     if (!els) return;
@@ -2521,7 +2532,10 @@
     // What to type, in the page's language (it can change while the grounds are open).
     els.input.placeholder = tx("romaji");
     els.input.setAttribute("aria-label", tx("romaji"));
-    if (!typing) els.input.value = "";
+    if (!typing) {
+      els.input.value = "";
+      showTip("");
+    }
     else if (open) {
       try { els.input.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
     }
@@ -2711,6 +2725,9 @@
     input.setAttribute("aria-label", tx("romaji"));
     input.placeholder = tx("romaji");
     inputRow.appendChild(input);
+    const tip = el("p", "hell-kg-trap hell-fest-trap");
+    tip.setAttribute("aria-live", "polite");
+    inputRow.appendChild(tip);
     inputRow.hidden = true;
     const results = el("div", "hell-fest-results");
     results.hidden = true;
@@ -2724,7 +2741,7 @@
     play.appendChild(roomBox);
     NET.configure(play.getAttribute("data-mp-url"));
     return {
-      root: root, card: card, play: play, canvas: canvas, input: input, inputRow: inputRow, results: results, room: roomBox,
+      root: root, card: card, play: play, canvas: canvas, input: input, inputRow: inputRow, tip: tip, results: results, room: roomBox,
       title: root.querySelector("#fest-title"),
       status: root.querySelector("#fest-status"),
       note: root.querySelector("#fest-note"),
@@ -2903,9 +2920,13 @@
     game: function () { return game; }, heroList: heroList, me: me, myRef: function () { return myRef; },
     authority: authority, emit: emit, act: act, say: say, endGame: endGame, place: place, walkTo: walkTo,
     spotNear: spotNear, canStand: canStand, inZone: inZone, now: function () { return now; },
-    heroScreen: heroScreen, heroName: heroName, labelSize: labelSize, drawGlow: drawGlow,
+    heroScreen: heroScreen, heroName: heroName, labelSize: labelSize,
+    // Units for n css px on screen, and what the camera shows (in units).
+    px: function (n) { return n / scale; },
+    view: function () { return { x: cam.x * T, y: cam.y * T, w: cam.w * T, h: cam.h * T }; }, drawGlow: drawGlow,
     manualAt: function () { return held ? now : manualAt; },
-    input: function () { return els && els.input; }, renderInput: renderInput, mode: function () { return mode; },
+    input: function () { return els && els.input; }, tip: showTip,
+    t: function (key, vars) { return host && host.t ? host.t(key, vars) : key; }, renderInput: renderInput, mode: function () { return mode; },
     sfx: function (k) { if (host && host.sfx && !(host.muted && host.muted())) host.sfx(k); },
     TX: TX
   };
