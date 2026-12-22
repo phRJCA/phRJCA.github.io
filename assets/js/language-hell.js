@@ -6195,6 +6195,8 @@
   }
   function pauseGame() {
     if (mode !== "play") return;
+    settingHelpOpen = "";
+    fillSettings(); // the volume may have changed outside the card
     mode = "pause";
     hold = false;
     askLeave(false);
@@ -6248,38 +6250,126 @@
     const keep = q.get("lang") ? "?lang=" + encodeURIComponent(q.get("lang")) : "";
     window.location.replace(window.location.pathname + keep);
   }
-  let settingHelpSeq = 0;
-  function settingButton(label, value, onClick, help) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "quiz-btn hell-setting";
-    b.textContent = label + ": " + value;
-    b.addEventListener("click", function () {
-      // fillSettings rebuilds the buttons: put focus back on this one's replacement, or a
-      // keyboard player lands at the top of the page after every switch.
-      const box = b.closest(".hell-settings");
-      const hadFocus = document.activeElement === b;
-      const at = box ? Array.prototype.indexOf.call(box.querySelectorAll(".hell-setting"), b) : -1;
-      onClick();
-      fillSettings();
-      if (hadFocus && box && at >= 0) {
-        const again = box.querySelectorAll(".hell-setting")[at];
-        if (again) again.focus();
-      }
+  // --- Settings: one row each (icon, name, "?", choices), in groups --------------------
+  const SET_ICON = {
+    hints: '<path d="M4 5h16v11H11l-4 4v-4H4z"/><path d="M8 9h8M8 12.5h5"/>',
+    romaji: '<path d="M4 18L8.5 6 13 18M5.6 14h5.8"/><circle cx="17.3" cy="15" r="3"/><path d="M20.3 12v6"/>',
+    furigana: '<path d="M5 11h14M12 9v12M8 21c3-2 4-5 4-8 1 4 3 6 5 8"/><path d="M9 4h.01M12 4h.01M15 4h.01"/>',
+    volume: '<path d="M4 10v4h3l5 4V6L7 10z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10"/>',
+    voice: '<path d="M8.5 21c0-3-2.5-4-2.5-8a6 6 0 0 1 12 0c0 3-3 3.5-3 6a2.5 2.5 0 0 1-3 2"/><path d="M9.5 13a2.5 2.5 0 0 1 5 0c0 1.5-2 1.5-2 3"/>',
+    music: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+    course: '<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/>',
+    calm: '<path d="M4 15c0-5 3-8 7-8s6 3 6 8zM17 12c2 0 3.5-1 3.5-2.5M6 15v3M14.5 15v3"/>',
+    speak: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>'
+  };
+  let settingHelpOpen = ""; // the row whose one-line explanation is shown
+  let settingSeq = 0;
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  // The lists are built anew after every change: focus goes back to the same setting's choice.
+  function settingChanged(box, id, sel) {
+    fillSettings();
+    const again = box.querySelector('[data-set="' + id + '"] ' + sel);
+    if (again) again.focus({ preventScroll: true });
+  }
+  // o: { id, name, help, note } and one of on/flip (a switch), opts/value/pick (side by side, or a
+  // list when long), range. note: shown for as long as it applies.
+  function settingRow(box, o) {
+    const row = el("div", "hell-set");
+    row.setAttribute("data-set", o.id);
+    const base = "hell-set-" + (settingSeq += 1);
+    const ico = el("span", "hell-set-ico");
+    ico.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SET_ICON[o.id] + "</svg>";
+    const name = el("span", "hell-set-name", o.name);
+    name.id = base + "-n";
+    const open = settingHelpOpen === o.id;
+    const q = el("button", "hell-set-q", "?");
+    q.type = "button";
+    q.setAttribute("aria-label", t("setWhat", { name: o.name }));
+    q.setAttribute("aria-expanded", open ? "true" : "false");
+    q.addEventListener("click", function () {
+      settingHelpOpen = open ? "" : o.id;
+      settingChanged(box, o.id, ".hell-set-q");
     });
-    if (!help) return b;
-    // A plain line under each switch says what it does (tooltips never show on phones).
-    const row = document.createElement("div");
-    row.className = "hell-setting-row";
-    row.appendChild(b);
-    const p = document.createElement("p");
-    p.className = "hell-setting-help";
-    p.textContent = help;
-    // A screen reader reads the help line with the switch, not only when browsing past it.
-    p.id = "hell-sethelp-" + (++settingHelpSeq);
-    b.setAttribute("aria-describedby", p.id);
-    row.appendChild(p);
+    let ctl;
+    if (o.flip) {
+      ctl = el("button", "hell-switch");
+      ctl.type = "button";
+      ctl.setAttribute("role", "switch");
+      ctl.setAttribute("aria-checked", o.on ? "true" : "false");
+      ctl.addEventListener("click", function () {
+        o.flip();
+        settingChanged(box, o.id, ".hell-switch");
+      });
+    } else if (o.range) {
+      ctl = el("input", "hell-set-range");
+      ctl.type = "range";
+      ctl.min = "0";
+      ctl.max = "100";
+      ctl.value = String(muted ? 0 : Math.round(soundVol * 100));
+      ctl.addEventListener("input", function () {
+        unlockAudio();
+        const v = parseInt(ctl.value, 10) / 100;
+        setSoundVol(v);
+        if (muted && v > 0.001) setMute(false);
+      });
+    } else if (o.opts.length > 4) {
+      ctl = el("select", "hell-set-list");
+      o.opts.forEach(function (v) {
+        const op = el("option", "", v[1]);
+        op.value = v[0];
+        op.selected = v[0] === o.value;
+        ctl.appendChild(op);
+      });
+      ctl.addEventListener("change", function () {
+        o.pick(ctl.value);
+        settingChanged(box, o.id, "select");
+      });
+    } else ctl = settingSeg(o.opts, o.value, function (v) {
+      o.pick(v);
+      settingChanged(box, o.id, '[aria-checked="true"]');
+    });
+    ctl.setAttribute("aria-labelledby", name.id);
+    row.appendChild(ico);
+    row.appendChild(name);
+    row.appendChild(q);
+    row.appendChild(ctl);
+    const said = [open ? o.help : "", o.note || ""].filter(Boolean).join(" ");
+    if (said) {
+      const p = el("p", "hell-set-help", said);
+      p.id = base + "-h";
+      ctl.setAttribute("aria-describedby", p.id);
+      row.appendChild(p);
+    }
     return row;
+  }
+  // Choices side by side: one stop for Tab, the arrow keys choose.
+  function settingSeg(opts, value, pick) {
+    const seg = el("div", "hell-seg");
+    seg.setAttribute("role", "radiogroup");
+    opts.forEach(function (v, i) {
+      const b = el("button", "", v[1]);
+      b.type = "button";
+      const on = v[0] === value;
+      if (v[2]) b.lang = v[2];
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", on ? "true" : "false");
+      b.tabIndex = on ? 0 : -1;
+      b.addEventListener("click", function () { pick(v[0]); });
+      b.addEventListener("keydown", function (e) {
+        const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+        if (!d) return;
+        e.preventDefault();
+        e.stopPropagation();
+        pick(opts[(i + d + opts.length) % opts.length][0]);
+      });
+      seg.appendChild(b);
+    });
+    return seg;
   }
   // Death screen: offer Calm mode to players who are not using it yet.
   function fillCalmHint() {
@@ -6293,74 +6383,60 @@
     try { localStorage.setItem(key, value); } catch (err) { /* ignore */ }
   }
   function fillSettings() {
-    const hintLabel = { always: t("hintAlways"), after: t("hintAfter"), off: t("hintOff") };
+    const auto = [["auto", t("romajiAuto")], ["always", t("hintAlways")], ["off", t("hintOff")]];
     document.querySelectorAll(".hell-settings").forEach(function (box) {
-      box.innerHTML = "";
-      // On the title card the settings fold away under a Settings summary, so a first look
-      // shows only how to play and the start buttons; the pause card lists them open.
       const fold = box.parentElement && box.parentElement.tagName === "DETAILS" ? box.parentElement : null;
-      if (fold) {
-        fold.querySelector("summary").textContent = t("settings");
-      } else {
-        const head = document.createElement("p");
-        head.className = "hell-settings-head";
-        head.textContent = t("settings");
-        box.appendChild(head);
-      }
+      if (fold) fold.querySelector("summary").textContent = t("settings");
+      const read = [];
+      const sound = [];
+      const play = [];
       // Meaning hints exist only in a language other than the one studied: none for the en UI
       // studying English, none for the jp UI studying Japanese (glossOf returns "" there).
       if (isJa() ? lang() !== "jp" : lang() !== "en") {
-        box.appendChild(settingButton(t("hintsLabel"), hintLabel[hintMode], function () {
-          hintMode = HINT_MODES[(HINT_MODES.indexOf(hintMode) + 1) % HINT_MODES.length];
-          storeSetting(HINT_KEY, hintMode);
-        }, t("hintsHelp")));
+        read.push({ id: "hints", name: t("setMeaning"), help: t("hintsHelp"), value: hintMode,
+          opts: [["always", t("hintAlways")], ["after", t("setAfter")], ["off", t("hintOff")]],
+          pick: function (v) { hintMode = v; storeSetting(HINT_KEY, v); } });
       }
       if (isJa()) {
-        const romajiLabel = { auto: t("romajiAuto"), always: t("hintAlways"), off: t("hintOff") };
-        box.appendChild(settingButton(t("romajiLabel"), romajiLabel[romajiMode], function () {
-          romajiMode = ROMAJI_MODES[(ROMAJI_MODES.indexOf(romajiMode) + 1) % ROMAJI_MODES.length];
-          storeSetting(ROMAJI_HINT_KEY, romajiMode === "always" ? "always" : romajiMode === "off" ? "0" : "auto");
-        }, t("romajiHelp")));
-        const furiLabel = { auto: t("romajiAuto"), always: t("hintAlways"), off: t("hintOff") };
-        box.appendChild(settingButton(t("furiganaLabel"), furiLabel[furiganaMode], function () {
-          furiganaMode = FURIGANA_MODES[(FURIGANA_MODES.indexOf(furiganaMode) + 1) % FURIGANA_MODES.length];
-          storeSetting(FURIGANA_KEY, furiganaMode);
-        }, t("furiganaHelp")));
+        read.push({ id: "romaji", name: t("setRomaji"), help: t("romajiHelp"), value: romajiMode, opts: auto,
+          pick: function (v) { romajiMode = v; storeSetting(ROMAJI_HINT_KEY, v === "off" ? "0" : v); } });
+        read.push({ id: "furigana", name: t("furiganaLabel"), help: t("furiganaHelp"), value: furiganaMode, opts: auto,
+          pick: function (v) { furiganaMode = v; storeSetting(FURIGANA_KEY, v); } });
       }
-      const lesson = courseLesson();
-      box.appendChild(settingButton(t("courseLabel"), !lesson ? t("courseOff") : isJa() ? t("courseLesson", { n: lesson }) : sceneName(sceneSet().lesson[lesson]), function () {
-        storeSetting(courseKey(), String((courseLesson() + 1) % sceneSet().lesson.length));
-        noteScene();
-      }, t("courseHelp")));
-      box.appendChild(settingButton(t("voiceLabel"), voiceOnTarget ? t("on") : t("off"), function () {
-        voiceOnTarget = !voiceOnTarget;
-        storeSetting(VOICE_KEY, voiceOnTarget ? "1" : "0");
-      }, t("voiceHelp")));
-      box.appendChild(settingButton(t("calmLabel"), calm ? t("on") : t("off"), function () {
-        calm = !calm;
-        storeSetting(CALM_KEY, calm ? "1" : "0");
-      }, t("calmHelp")));
+      // Learn Japanese: by lesson of the course; Learn English: by scene, with its name.
+      play.push({ id: "course", name: t("courseLabel"), help: t(isJa() ? "courseHelpJa" : "courseHelp"), value: String(courseLesson()),
+        opts: sceneSet().lesson.map(function (n, i) { return [String(i), !i ? t("courseOff") : isJa() ? t("courseLesson", { n: i }) : sceneName(n)]; }),
+        pick: function (v) { storeSetting(courseKey(), v); noteScene(); } });
+      sound.push({ id: "volume", name: t("setVolume"), help: t("setVolumeHelp"), range: true });
+      sound.push({ id: "voice", name: t("voiceLabel"), help: t("voiceHelp"), on: voiceOnTarget,
+        flip: function () { voiceOnTarget = !voiceOnTarget; storeSetting(VOICE_KEY, voiceOnTarget ? "1" : "0"); } });
       // Mini-game music: Default (Island Errand, Lantern Hop at the festival), Mix it up (a new
       // track each visit), one track everywhere, or Off.
-      box.appendChild(settingButton(t("musicLabel"), musicChoiceLabel(musicChoice), function () {
-        setMusicChoice(MUSIC_CHOICES[(MUSIC_CHOICES.indexOf(musicChoice) + 1) % MUSIC_CHOICES.length]);
-      }, t("musicHelp")));
+      sound.push({ id: "music", name: t("setMusic"), help: t("musicHelp"), value: musicChoice,
+        opts: MUSIC_CHOICES.map(function (v) { return [v, musicChoiceLabel(v)]; }), pick: setMusicChoice });
+      play.push({ id: "calm", name: t("calmLabel"), help: t("calmHelp"), on: calm,
+        flip: function () { calm = !calm; storeSetting(CALM_KEY, calm ? "1" : "0"); } });
       // Speak mode in Japanese needs language-hell-speak-ja.js.
       if (SPEAK && !speakUnavailable()) {
-        const speakState = !speakOn ? t("off") : speakHands ? t("speakHands") : t("speakHold");
-        box.appendChild(settingButton(t("speakLabel"), speakState, function () {
-          // Off -> hold to talk -> hands-free (where Vosk can run) -> off.
-          if (!speakOn) setSpeak(true, false);
-          else if (!speakHands && SPEAK.canHandsFree && SPEAK.canHandsFree()) setSpeak(true, true);
-          else setSpeak(false, false);
-        }, t("speakHelp")));
-        if (speakOn) {
-          const note = document.createElement("p");
-          note.className = "hell-settings-note";
-          note.textContent = speakHands ? t("speakPrivacyHands") : t("speakPrivacy");
-          box.appendChild(note);
-        }
+        const opts = [["off", t("off")], ["hold", t("setHold")]];
+        if (speakHands || (SPEAK.canHandsFree && SPEAK.canHandsFree())) opts.push(["hands", t("speakHands")]);
+        // Where the voice goes is said for as long as the mode is on, not only behind the "?".
+        play.push({ id: "speak", name: t("speakLabel"), help: t("speakHelp"), note: speakOn ? t(speakHands ? "speakPrivacyHands" : "speakPrivacy") : "",
+          value: !speakOn ? "off" : speakHands ? "hands" : "hold", opts: opts,
+          pick: function (v) { setSpeak(v !== "off", v === "hands"); } });
       }
+      box.innerHTML = "";
+      [["setRead", read], ["setSound", sound], ["setPlay", play]].forEach(function (g) {
+        if (!g[1].length) return;
+        const sec = el("div", "hell-set-group");
+        const head = el("p", "hell-settings-head", t(g[0]));
+        head.id = "hell-set-" + (settingSeq += 1);
+        sec.setAttribute("role", "group");
+        sec.setAttribute("aria-labelledby", head.id);
+        sec.appendChild(head);
+        g[1].forEach(function (o) { sec.appendChild(settingRow(box, o)); });
+        box.appendChild(sec);
+      });
     });
   }
 
@@ -10620,37 +10696,41 @@
     if (!box) return;
     const links = Array.prototype.slice.call(document.querySelectorAll(".lang-switch a[data-lang]"));
     box.hidden = !links.length;
-    const ae = document.activeElement;
-    const at = ae && box.contains(ae) ? Array.prototype.indexOf.call(box.querySelectorAll("button"), ae) : -1;
-    box.innerHTML = "";
-    box.setAttribute("aria-label", t("uiLangLabel"));
-    const label = document.createElement("span");
-    label.className = "hell-study-label";
-    label.textContent = t("uiLangLabel");
-    box.appendChild(label);
-    links.forEach(function (a) {
+    const had = box.contains(document.activeElement);
+    box.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3.5 6 3.5 9s-.5 6-3.5 9c-3-3-3.5-6-3.5-9S9 6 12 3z"/></svg>';
+    const focusNow = function () {
+      const on = box.querySelector('[aria-checked="true"]');
+      if (on) on.focus({ preventScroll: true });
+    };
+    const seg = settingSeg(links.map(function (a) {
       const id = a.getAttribute("data-lang");
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "quiz-btn";
-      b.textContent = a.textContent.trim();
-      b.lang = id === "jp" ? "ja" : id === "kr" ? "ko" : "en";
-      b.setAttribute("aria-pressed", lang() === id ? "true" : "false");
-      // The page re-renders in the new language and the pause card puts focus on Resume: give it
-      // back to the language just chosen, so a keyboard or screen-reader player stays in place.
-      b.addEventListener("click", function () {
-        a.click();
-        setTimeout(function () {
-          const again = box.querySelector('button[lang="' + b.lang + '"]');
-          if (again && mode === "pause") again.focus({ preventScroll: true });
-        }, 0);
-      });
-      box.appendChild(b);
+      return [id, a.textContent.trim(), id === "jp" ? "ja" : id === "kr" ? "ko" : "en"];
+    }), lang(), function (id) {
+      // The page is written anew in that language: focus stays on the choice just made.
+      links.filter(function (a) { return a.getAttribute("data-lang") === id; })[0].click();
+      setTimeout(function () { if (mode === "pause") focusNow(); }, 0);
     });
-    if (at >= 0) {
-      const again = box.querySelectorAll("button")[at];
-      if (again) again.focus({ preventScroll: true });
-    }
+    seg.setAttribute("aria-label", t("uiLangLabel"));
+    box.appendChild(seg);
+    if (had) focusNow();
+  }
+  // The keys, drawn as key caps (folded away; a touch screen has none).
+  function fillKeys() {
+    const fold = document.getElementById("pause-keys");
+    if (!fold) return;
+    fold.hidden = coarsePointer();
+    fold.querySelector("summary").textContent = t("setKeys");
+    const box = document.getElementById("pause-keys-list");
+    box.innerHTML = "";
+    [["← ↑ ↓ →", "keyWalk"], ["[ ]", "keyEnemy"], ["C", "character"], ["I", "inventory"], ["B", "spellbook"], ["L", "bestiary"],
+      ["Tab", "map"], ["Z", "keyZoom"], ["Esc", "pauseBtn"]].forEach(function (k) {
+      const row = el("div", "hell-key");
+      const caps = el("span", "hell-key-caps");
+      k[0].split(" ").forEach(function (c) { caps.appendChild(el("kbd", "", c)); });
+      row.appendChild(caps);
+      row.appendChild(el("span", "", t(k[1])));
+      box.appendChild(row);
+    });
   }
   function setStudy(id) {
     if (STUDIES.indexOf(id) < 0 || id === study) return;
@@ -10710,19 +10790,8 @@
     document.getElementById("btn-talk-close").textContent = t("leave");
     document.getElementById("btn-town").textContent = t("returnTown");
     const pauseTitle = document.getElementById("pause-title");
-    const pauseLead = document.getElementById("pause-lead");
-    const pauseHow = document.getElementById("pause-how");
-    const pauseKeys = document.getElementById("pause-keys");
     if (pauseTitle) pauseTitle.textContent = t("paused");
-    // A phone has no arrow keys and no C / I / Tab (nor Esc): the pause card says tap there,
-    // and the key list (all physical keys) is left out.
-    const touchHelp = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-    if (pauseLead) pauseLead.textContent = t(touchHelp ? "pauseLeadTouch" : "pauseLead");
-    if (pauseHow) pauseHow.textContent = t(touchHelp ? "howToTouch" : "howTo");
-    if (pauseKeys) {
-      pauseKeys.textContent = t("keysHelp");
-      pauseKeys.hidden = touchHelp;
-    }
+    fillKeys();
     fillStudy();
     fillUiLang();
     els.dead.querySelector("h2").textContent = t("died");
@@ -11885,8 +11954,8 @@
     const card = [els.summary, els.won, els.dead, els.pause, els.talk, els.kana, els.tutor].filter(function (o) { return o && !o.hidden; })[0];
     if (!card) return false;
     const list = Array.prototype.filter.call(
-      card.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])"),
-      function (el) { return !el.disabled && el.getClientRects().length > 0; }
+      card.querySelectorAll("button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex='-1'])"),
+      function (el) { return !el.disabled && el.tabIndex >= 0 && el.getClientRects().length > 0; }
     );
     if (!list.length) return false;
     const i = list.indexOf(document.activeElement);
