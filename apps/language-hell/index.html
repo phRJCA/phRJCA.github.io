@@ -398,6 +398,9 @@ permalink: /apps/language-hell/
   </div>
 
   <script src="/assets/js/main.js" defer></script>
+  <!-- First: it stands in for the mini games and the festival, and loads their files later (stage,
+       kana-games, kana-mp, festival, festival-games). -->
+  <script src="/assets/js/language-hell-late.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-data.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-gen.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-i18n.js?v={{ site.time | date: '%s' }}" defer></script>
@@ -408,13 +411,8 @@ permalink: /apps/language-hell/
   <script src="/assets/js/language-hell-ja-data.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-kana.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-chars.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-stage.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-kana-games.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-kana-mp.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-party.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-words.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-festival.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-festival-games.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-village.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-scene.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-progress.js?v={{ site.time | date: '%s' }}" defer></script>
