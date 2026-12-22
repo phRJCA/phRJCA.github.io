@@ -7857,8 +7857,18 @@
     ["600 11px", "700 10px"].forEach(function (size) { pillInk(size + " DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif"); });
     ctx.restore();
   }
-  if (window.requestIdleCallback) window.requestIdleCallback(warmLabels, { timeout: 1500 });
-  else setTimeout(warmLabels, 600);
+  function warmSoon() {
+    if (window.requestIdleCallback) window.requestIdleCallback(warmLabels, { timeout: 1500 });
+    else setTimeout(warmLabels, 600);
+  }
+  warmSoon();
+  // The page does not wait for its fonts: once they are in, measure again.
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener("loadingdone", function () {
+      Object.keys(pillInkCache).forEach(function (f) { delete pillInkCache[f]; });
+      warmSoon();
+    });
+  }
   const coarseMq = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
   function coarsePointer() {
     return !!(coarseMq && coarseMq.matches);
