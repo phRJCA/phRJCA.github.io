@@ -18,6 +18,7 @@ const EN = require(path.join(JS, "language-hell-speak-en.js"));
 const window = {};
 vm.runInContext(fs.readFileSync(path.join(JS, "language-hell-data.js"), "utf8"), vm.createContext({ window }));
 const DATA = window.LANGUAGE_HELL_DATA;
+vm.runInContext(fs.readFileSync(path.join(JS, "language-hell-en-scenes.js"), "utf8"), vm.createContext({ window }));
 
 // The game's English lines in typed form (as englishLines() in language-hell.js).
 const lines = [];
@@ -27,6 +28,7 @@ const add = (raw) => {
   if (g && !lines.includes(g)) lines.push(g);
 };
 for (const k of Object.keys(DATA.talks || {})) for (const f of Object.keys(DATA.talks[k])) (DATA.talks[k][f] || []).forEach(add);
+window.LANGUAGE_HELL_EN_SCENES.each((l) => add(l[0]));
 for (const k of Object.keys(DATA.spells || {})) (DATA.spells[k].lines || []).forEach(add);
 for (const k of Object.keys(DATA.containers || {})) add(DATA.containers[k]);
 (DATA.shrines || []).forEach((s) => add(s.word));
