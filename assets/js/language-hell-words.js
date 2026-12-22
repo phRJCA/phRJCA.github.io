@@ -2,7 +2,9 @@
 // A picture asks, the player types the English word, and its letters light up one by one. A new word
 // shows its letters first (type along); after that the letters are blank. Small themed lessons, spaced
 // review, and "I know these" to skip a lesson word by word. Pictures: language-hell-word-pics.js,
-// looked up by their English name and loaded when the school first opens.
+// looked up by their English name and loaded when the school first opens. Three tabs: Words (the lessons),
+// Listen (hear a known word: pick its picture, type it) and Sounds (language-hell-sounds.js: which of two
+// words that differ in one hard sound was said; best score of ten in sch.snd[sound]).
 // Progress lives in hero.kana.en.sch = { l: lesson, p: { word: { b: box, d: due ms, k: learned, s: seen } } }.
 // The data and logic run without a page (tools/language-hell-words-check.mjs); init() wires the overlay.
 (function () {
@@ -78,7 +80,9 @@
   let lesson = 0;
   let test = null;     // "I know these": { left: [words], missed: n }
   let review = false;
-  let listen = null;   // listening: { list: [words], n: asked, right: n }
+  let listen = null;   // a listening round: { list: [words], n: asked, right: n, sound: a round of the Sounds tab }
+  let snd = -1;        // the Sounds tab: which sound; -1 in the other tabs
+  const PASS = 9;      // a sound is learned with this many of ten
   let asked = 0;
   let fresh = 0;       // words learned since the school was opened
   let last = "";
@@ -259,17 +263,22 @@
     if (text != null) n.textContent = text;
     return n;
   }
+  function sounds() { return window.LANGUAGE_HELL_SOUNDS || null; }
   function pics() { return window.LANGUAGE_HELL_WORD_PICS || null; }
   function loadPics() {
     if (pics() || picsAsked || !SELF) return;
     picsAsked = true;
-    const s = document.createElement("script");
-    s.src = SELF.replace("language-hell-words.js", "language-hell-word-pics.js");
-    s.onload = function () { if (isOpen()) render(); };
-    s.onerror = function () { picsAsked = false; s.remove(); };
-    document.head.appendChild(s);
+    ["language-hell-word-pics.js", "language-hell-sounds.js"].forEach(function (f) {
+      const s = document.createElement("script");
+      s.src = SELF.replace("language-hell-words.js", f);
+      s.onload = function () { if (isOpen()) render(); };
+      s.onerror = function () { picsAsked = false; s.remove(); };
+      document.head.appendChild(s);
+    });
   }
   function drawing(w) {
+    const own = !WORD[w] && sounds() ? sounds().svg(w) : "";
+    if (own || !WORD[w]) return own;
     const P = pics();
     if (!P) return "";
     if (!byName) {
@@ -279,7 +288,10 @@
     const pic = P.get(byName[WORD[w].pic], "en", { quiet: true });
     return pic ? pic.svg : "";
   }
-  function meaning(w) { return lang() === "jp" ? WORD[w].jp : lang() === "kr" ? WORD[w].kr : ""; }
+  function meaning(w) {
+    const x = WORD[w] || sounds().WORD[w];
+    return lang() === "jp" ? x.jp : lang() === "kr" ? x.kr : "";
+  }
 
   const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z" fill="currentColor"/><path d="M15 9a4.2 4.2 0 010 6M17.6 6.4a8 8 0 010 11.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   function build() {
@@ -288,7 +300,7 @@
     root.hidden = true;
     root.innerHTML =
       '<div class="hell-card hell-sheet hell-words" role="dialog" aria-modal="true" aria-labelledby="words-title">' +
-        '<div class="hell-words-head"><h2 id="words-title"></h2><button type="button" class="hell-words-listen" hidden>' + SPEAKER + '<span></span></button><p class="hell-words-count"></p>' +
+        '<div class="hell-words-head"><h2 id="words-title"></h2><div class="hell-words-tabs" role="group"><button type="button" class="hell-words-tab-words"></button><button type="button" class="hell-words-listen" hidden></button><button type="button" class="hell-words-tab-sounds" hidden></button></div><p class="hell-words-count"></p>' +
           '<button type="button" class="hell-words-x"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>' +
         '<div class="hell-words-row"><div class="hell-words-lessons" role="group"></div>' +
           '<button type="button" class="hell-words-go is-back" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
@@ -297,6 +309,7 @@
           '<button type="button" class="hell-words-big" hidden>' + SPEAKER + '</button>' +
           '<div class="hell-words-picbox"><div class="hell-words-pic"></div><button type="button" class="hell-words-hear" hidden>' + SPEAKER + '</button></div>' +
           '<div class="hell-words-picks" role="group" hidden></div>' +
+          '<div class="hell-words-sounds" hidden><p class="hell-words-tip"></p><div class="hell-words-pairs"></div></div>' +
           '<p class="hell-words-mean"></p>' +
           '<div class="hell-words-answer"><div class="hell-words-letters" aria-hidden="true"></div>' +
             '<input class="hell-words-in" type="text" lang="en" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next"></div>' +
@@ -313,7 +326,7 @@
   function init(h) {
     host = h;
     els.root = document.getElementById("overlay-words");
-    ["count", "row", "lessons", "main", "pic", "mean", "letters", "in", "say", "set", "show", "test", "next", "x", "acts", "listen", "big", "hear", "picks"].forEach(function (k) { els[k] = find(k); });
+    ["count", "row", "lessons", "main", "pic", "mean", "letters", "in", "say", "set", "show", "test", "next", "x", "acts", "listen", "big", "hear", "picks", "tab-words", "tab-sounds", "sounds", "tip", "pairs"].forEach(function (k) { els[k] = find(k); });
     els.title = document.getElementById("words-title");
     els.in.addEventListener("input", onInput);
     els.in.addEventListener("compositionstart", function () { composing = true; });
@@ -323,8 +336,19 @@
     els.main.addEventListener("click", focus);
     els.x.addEventListener("click", close);
     els.listen.addEventListener("click", function () {
-      if (listen) stopListen();
-      else startListen();
+      if (!listen || listen.sound) startListen();
+      focus();
+    });
+    els["tab-words"].addEventListener("click", function () {
+      if (listen || snd >= 0) stopListen();
+      focus();
+    });
+    els["tab-sounds"].addEventListener("click", function () {
+      if (snd >= 0 && !listen) return;
+      const G = sounds().GROUPS;
+      let i = 0;
+      while (i < G.length - 1 && best(G[i].id) >= PASS) i += 1;
+      showSounds(snd >= 0 ? snd : i);
       focus();
     });
     [els.big, els.hear].forEach(function (b) {
@@ -352,7 +376,7 @@
       } else if (q && listen && e.key === " " && !/^(BUTTON)$/.test(e.target.tagName) && q.w.indexOf(" ") < 0) {
         e.preventDefault();
         hear();
-      } else if (q && q.opts && /^[1-4]$/.test(e.key)) {
+      } else if (q && q.opts && +e.key >= 1 && +e.key <= q.opts.length) {
         e.preventDefault();
         pick(q.opts[+e.key - 1]);
       } else if (q && !q.opts && e.target !== els.in && /^[a-z]$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) focus();
@@ -402,6 +426,7 @@
     last = "";
     test = null;
     listen = null;
+    snd = -1;
     const f = firstOpen();
     lesson = d && d.l >= 0 && d.l < LESSONS.length && !lessonDone(d.l) ? d.l : Math.max(0, f);
     // Words waiting for review come first; with every lesson done there is only review.
@@ -462,19 +487,54 @@
     });
   }
 
-  function known() { return ALL.filter(learned); }
-  // Muted, the first press says so and the second turns the sound on, as in the kana school.
+  // True when sound can be heard. Muted, the first press says so and the second turns the sound on.
   let askedSound = 0;
-  function startListen() {
-    if (host.muted && host.muted()) {
-      if (!host.unmute || now() - askedSound > 8000) {
-        askedSound = now();
-        say("kanaListenUnmute");
-        return;
-      }
-      host.unmute();
+  function audible() {
+    if (!host.muted || !host.muted()) return true;
+    if (!host.unmute || now() - askedSound > 8000) {
+      askedSound = now();
+      say("wsSoundOff");
+      return false;
     }
     askedSound = 0;
+    host.unmute();
+    say("");
+    return true;
+  }
+  // --- The Sounds tab: a sound's pairs to press and hear, then a round of ten.
+  function best(id) {
+    const h = host && host.hero ? host.hero() : null;
+    const s = h && h.kana && h.kana.en && h.kana.en.sch && h.kana.en.sch.snd;
+    return s && s[id] > 0 ? Math.min(10, s[id] | 0) : 0;
+  }
+  function showSounds(i) {
+    clearTimeout(timer);
+    hush();
+    q = null;
+    listen = null;
+    test = null;
+    review = false;
+    snd = i;
+    render();
+  }
+  function startSounds() {
+    if (!audible()) return;
+    listen = { list: listenList([].concat.apply([], sounds().GROUPS[snd].pairs)), n: 0, right: 0, sound: true };
+    next();
+  }
+  function endSounds() {
+    const d = store();
+    const id = sounds().GROUPS[snd].id;
+    if (!d || best(id) >= listen.right) return;
+    if (!d.snd || typeof d.snd !== "object") d.snd = {};
+    d.snd[id] = listen.right;
+    if (host.save) host.save();
+  }
+
+  function known() { return ALL.filter(learned); }
+  function startListen() {
+    if (!audible()) return;
+    snd = -1;
     review = false;
     test = null;
     listen = { list: listenList(known()), n: 0, right: 0 };
@@ -483,6 +543,7 @@
   function stopListen() {
     hush();
     listen = null;
+    snd = -1;
     const f = firstOpen();
     lesson = lessonDone(lesson) && f >= 0 ? f : lesson;
     last = "";
@@ -490,6 +551,7 @@
   }
   function nextHeard() {
     const w = listen.list[listen.n];
+    if (listen.sound) return w ? { w: w, mode: "pick", opts: sounds().GROUPS[snd].pairs.filter(function (x) { return x.indexOf(w) >= 0; })[0] } : null;
     return !w ? null : listen.n < PICKS ? { w: w, mode: "pick", opts: options(w, known()) } : { w: w, mode: "heard" };
   }
   function pick(w) {
@@ -503,11 +565,17 @@
     q.missed = true;
     q.wrongs = (q.wrongs || []).concat(w);
     render();
-    hear();
+    if (!listen.sound) { hear(); return; }
+    // The two sounds one after the other: what was picked, then what was said.
+    const mine = q;
+    Promise.resolve(host.playUrl(clipUrl(w))).then(function (s) {
+      setTimeout(function () { if (q === mine && !q.right && isOpen()) hear(); }, (s || 0) * 1000 + 250);
+    });
   }
 
   function pickLesson(i) {
     listen = null;
+    snd = -1;
     lesson = i;
     review = false;
     test = null;
@@ -522,6 +590,11 @@
   // From the "done" card: the next unfinished lesson, or back round for practice.
   function goOn() {
     if (q) return;
+    if (snd >= 0) {
+      if (!listen) startSounds();
+      else showSounds(listen.right >= PASS ? (snd + 1) % sounds().GROUPS.length : snd);
+      return;
+    }
     if (listen) { stopListen(); return; }
     if (review) {
       review = false;
@@ -594,6 +667,7 @@
       // Practice only: no word moves in its review.
       listen.n += 1;
       if (!q.missed && !q.slips) listen.right += 1;
+      if (listen.sound && listen.n === listen.list.length) endSounds();
     } else if (test) {
       if (q.missed) {
         test.missed += 1;
@@ -620,7 +694,7 @@
   function renderSay() {
     if (!els || !els.say || !isOpen()) return;
     const away = q && !q.opts && !q.right && document.activeElement !== els.in;
-    els.say.textContent = sayKey ? t(sayKey) : away && touch() ? t("wsTap") : q && q.right ? "" : q && q.mode === "new" && asked === 0 ? t("wsFirst") : q && listen && listen.n === 0 ? t("wsPick") : q && listen && listen.n === PICKS ? t("wsHeard") : "";
+    els.say.textContent = sayKey ? t(sayKey) : away && touch() ? t("wsTap") : q && q.right ? "" : q && q.mode === "new" && asked === 0 ? t("wsFirst") : q && listen && listen.n === 0 ? t("wsPick") : q && listen && listen.n === PICKS && !listen.sound ? t("wsHeard") : "";
   }
 
   function renderLetters() {
@@ -656,6 +730,7 @@
     els.x.setAttribute("aria-label", t("pgClose"));
     renderLessons();
     els.root.classList.toggle("is-end", !q);
+    els.root.classList.toggle("is-sounds", snd >= 0 && !listen);
     els.pic.classList.toggle("is-right", !!(q && q.right));
     els.in.disabled = false;
     renderListen();
@@ -669,6 +744,9 @@
       const hide = q.mode === "heard" && !q.right && !q.shown;
       els.pic.innerHTML = hide ? "" : drawing(q.w);
       els.mean.textContent = hide || (q.opts && !q.right) ? "" : meaning(q.w);
+    } else if (snd >= 0 && !listen) {
+      els.mean.textContent = "";
+      els.next.textContent = t("wsStart");
     } else if (listen) {
       els.pic.innerHTML = STAR;
       els.mean.textContent = t("wsListened", { n: listen.right, m: listen.list.length });
@@ -691,16 +769,23 @@
     const picks = !!(q && q.opts);
     const quiet = !!(host && host.muted && host.muted());
     els.root.classList.toggle("is-picks", picks);
+    els.root.classList.toggle("is-pair", picks && !!listen.sound);
+    renderSounds();
     els.root.classList.toggle("is-hidden-word", !!(q && picks && !q.right));
-    els.listen.hidden = !listen && known().length < LISTEN_MIN;
-    els.listen.lastChild.textContent = t("kanaListenBtn");
-    els.listen.setAttribute("aria-pressed", listen ? "true" : "false");
+    els.listen.hidden = !(listen && !listen.sound) && known().length < LISTEN_MIN;
+    els.listen.textContent = t("kanaListenBtn");
+    els["tab-words"].textContent = t("wsTabWords");
+    els["tab-sounds"].textContent = t("wsTabSounds");
+    els["tab-sounds"].hidden = !sounds();
+    els.listen.setAttribute("aria-pressed", listen && !listen.sound ? "true" : "false");
+    els["tab-words"].setAttribute("aria-pressed", !listen && snd < 0 ? "true" : "false");
+    els["tab-sounds"].setAttribute("aria-pressed", snd >= 0 ? "true" : "false");
     els.big.hidden = !(q && listen);
     els.big.setAttribute("aria-label", t("wsHear"));
     // In a lesson: hear a word again whose letters are on show.
     els.hear.hidden = !q || !!listen || quiet || !(q.shown || q.right);
     els.hear.setAttribute("aria-label", t("wsHear"));
-    els.pic.parentNode.hidden = picks || !!(q && q.mode === "heard" && !q.right && !q.shown);
+    els.pic.parentNode.hidden = picks || (snd >= 0 && !listen) || !!(q && q.mode === "heard" && !q.right && !q.shown);
     els.picks.hidden = !picks;
     if (!picks) return;
     if (els.picks.getAttribute("data-of") !== q.opts.join()) {
@@ -709,7 +794,7 @@
       q.opts.forEach(function (w, i) {
         const b = el("button", "hell-words-pick");
         b.type = "button";
-        b.innerHTML = drawing(w) + '<span class="hell-words-num" aria-hidden="true">' + (i + 1) + "</span>";
+        b.innerHTML = drawing(w) + '<span class="hell-words-num" aria-hidden="true">' + (i + 1) + "</span>" + (listen.sound ? '<b lang="en">' + w + "</b>" : "");
         b.addEventListener("click", function () { pick(w); });
         els.picks.appendChild(b);
       });
@@ -717,8 +802,8 @@
     q.opts.forEach(function (w, i) {
       const b = els.picks.children[i];
       const no = !!q.wrongs && q.wrongs.indexOf(w) >= 0;
-      if (b.children.length < 2) b.insertAdjacentHTML("afterbegin", drawing(w));
-      b.setAttribute("aria-label", (i + 1) + (meaning(w) ? ": " + meaning(w) : ""));
+      if (!b.querySelector("svg")) b.insertAdjacentHTML("afterbegin", drawing(w));
+      b.setAttribute("aria-label", (i + 1) + (listen.sound ? ": " + w : "") + (meaning(w) ? ": " + meaning(w) : ""));
       b.disabled = no;
       b.classList.toggle("is-wrong", no);
       b.classList.toggle("is-right", q.right && w === q.w);
@@ -726,9 +811,62 @@
     });
   }
 
+  // A sound's page: how to make the two sounds, and its pairs, each word a button that says it.
+  function renderSounds() {
+    const on = snd >= 0 && !listen;
+    els.sounds.hidden = !on;
+    if (!on) return;
+    const G = sounds().GROUPS[snd];
+    // One piece per sentence: a line breaks between them first.
+    els.tip.textContent = "";
+    (G.tip[lang()] || G.tip.en).match(/[^.。]+[.。]?/g).forEach(function (x) { els.tip.appendChild(el("span", "", x.trim())); els.tip.appendChild(document.createTextNode(" ")); });
+    const key = G.id + lang() + !!pics();
+    if (els.pairs.getAttribute("data-of") === key) return;
+    els.pairs.setAttribute("data-of", key);
+    els.pairs.textContent = "";
+    G.pairs.forEach(function (two) {
+      const row = el("div", "hell-words-two");
+      two.forEach(function (w) {
+        const b = el("button", "hell-words-say-it");
+        b.type = "button";
+        b.innerHTML = "<i>" + drawing(w) + '</i><span><b lang="en">' + w + "</b><small>" + meaning(w) + "</small></span>";
+        b.addEventListener("click", function () { if (audible()) host.playUrl(clipUrl(w)); });
+        row.appendChild(b);
+      });
+      els.pairs.appendChild(row);
+    });
+  }
+  // The row of sounds, in place of the lessons.
+  function renderSoundRow() {
+    const box = els.lessons;
+    const G = sounds().GROUPS;
+    if (box.getAttribute("data-kind") !== "sounds") {
+      box.setAttribute("data-kind", "sounds");
+      box.removeAttribute("data-on");
+      box.textContent = "";
+      G.forEach(function (g, i) {
+        const b = el("button", "hell-words-lesson is-sound", g.name);
+        b.type = "button";
+        b.addEventListener("click", function () { showSounds(i); focus(); });
+        box.appendChild(b);
+      });
+    }
+    G.forEach(function (g, i) {
+      const b = box.children[i];
+      b.classList.toggle("is-on", i === snd);
+      b.classList.toggle("is-done", best(g.id) >= PASS);
+      b.style.setProperty("--done", best(g.id) * 10 + "%");
+      b.setAttribute("aria-pressed", i === snd ? "true" : "false");
+    });
+    rowEnds();
+  }
+
   function renderLessons() {
     const box = els.lessons;
-    if (box.children.length !== LESSONS.length) {
+    els.row.hidden = !!listen && !listen.sound;
+    if (snd >= 0) { renderSoundRow(); return; }
+    if (box.getAttribute("data-kind") !== "lessons") {
+      box.setAttribute("data-kind", "lessons");
       box.textContent = "";
       LESSONS.forEach(function (l, i) {
         const b = el("button", "hell-words-lesson");

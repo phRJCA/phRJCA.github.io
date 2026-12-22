@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The English word school's clips: every word of language-hell-words.js, once, in one voice (Kokoro af_heart).
+"""The English word school's clips: every word of language-hell-words.js and language-hell-sounds.js, once, in one voice (Kokoro af_heart).
 
   <voice-lines venv>/bin/python tools/language-hell-bake-words.py [out dir]
 
@@ -23,8 +23,8 @@ bake = load("language-hell-bake-play-as")
 qa = load("language-hell-audio-qa")
 import numpy as np  # noqa: E402
 
-js = "globalThis.window={};require(process.argv[1]);console.log(JSON.stringify(window.LANGUAGE_HELL_WORDS.LESSONS.flatMap(l=>l.words)))"
-words = json.loads(subprocess.check_output(["node", "-e", js, SITE + "/assets/js/language-hell-words.js"]))
+js = "globalThis.window={};require(process.argv[1]);require(process.argv[2]);console.log(JSON.stringify([...new Set(window.LANGUAGE_HELL_WORDS.LESSONS.flatMap(l=>l.words).concat(Object.keys(window.LANGUAGE_HELL_SOUNDS.WORD)))]))"
+words = json.loads(subprocess.check_output(["node", "-e", js, SITE + "/assets/js/language-hell-words.js", SITE + "/assets/js/language-hell-sounds.js"]))
 os.makedirs(OUT, exist_ok=True)
 cv = bake.cv
 
