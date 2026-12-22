@@ -492,7 +492,11 @@
     clearInterval(timer);
     timer = setInterval(function () {
       const b = document.getElementById("btn-progress");
-      if (b && b.lastChild.textContent !== t("title")) b.lastChild.textContent = t("title");
+      if (b && b.lastChild.textContent !== t("title")) {
+        b.lastChild.textContent = t("title");
+        b.title = t("title"); // a phone shows the star alone
+        b.setAttribute("aria-label", t("title"));
+      }
       tick();
     }, 500);
   }

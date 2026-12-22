@@ -485,6 +485,20 @@
   height: 0.9rem;
 }
 
+/* A phone's title row has no room for the words beside the languages. */
+@media (max-width: 420px) {
+  .hell-prog-open {
+    justify-content: center;
+    flex: none;
+    width: 1.9rem;
+    margin-right: 0.35rem;
+    padding: 0;
+  }
+  .hell-prog-open span {
+    display: none;
+  }
+}
+
 /* The ring in the town's HUD. */
 .hell-prog-ring {
   position: relative;
