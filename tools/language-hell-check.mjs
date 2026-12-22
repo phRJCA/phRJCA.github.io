@@ -1631,6 +1631,33 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   }
 }
 
+// The kana school fills the kana being typed. A test line's fill counts sounds without looking at the
+// answer (it must say nothing about right or wrong): on a right line it must sit where a word's does.
+{
+  const K = window.LANGUAGE_HELL_KANA;
+  const R = window.LANGUAGE_HELL_ROMAJI;
+  Object.values(K.TEST_SENT).flat().concat(K.WORDS.map((w) => w[0])).forEach((text) => {
+    const units = K.tokens(text);
+    const canon = K.wordRomaji(text);
+    [canon, canon.replace(/shi/g, "si").replace(/tsu/g, "tu").replace(/chi/g, "ti").replace(/fu/g, "hu").replace(/ji/g, "zi")].forEach((full) => {
+      let last = 0;
+      for (let n = 1; n <= full.length; n += 1) {
+        const typed = full.slice(0, n);
+        if (!R.matchPrefix(text, typed).ok) continue;
+        const at = K.wordAt(text, typed);
+        const blind = K.testAt(typed, units);
+        check(at > last - 1e-9 && at <= units.length, `kana fill "${text}" typed "${typed}": ${last} went to ${at}`);
+        last = at;
+        // A last n may still be ん or the start of な, and a っ is settled one letter later.
+        check(Math.floor(blind) === Math.floor(at) || (blind < at && at - blind <= 1), `kana test fill "${text}" typed "${typed}": ${blind}, a word's is ${at}`);
+      }
+      if (R.isComplete(text, full)) check(last === units.length && K.testAt(full, units) === units.length, `kana fill "${text}": "${full}" fills ${last} / ${K.testAt(full, units)} of ${units.length}`);
+    });
+  });
+  [["も", "m", 0.5], ["し", "s", 0.5], ["し", "sh", 2 / 3], ["あ", "a", 1], ["きゃ", "ky", 2 / 3], ["きって", "kit", 2], ["きって", "kitt", 2.5]].forEach(([w, v, want]) =>
+    check(Math.abs(K.wordAt(w, v) - want) < 1e-9, `kana fill ${w} "${v}": ${K.wordAt(w, v)}, want ${want}`));
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));
