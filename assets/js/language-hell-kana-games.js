@@ -3291,13 +3291,11 @@
     inp.setAttribute("autocapitalize", "off");
     inp.setAttribute("autocorrect", "off");
     inp.spellcheck = false;
-    inp.maxLength = src ? 40 : game.kanji || game.words ? 16 : 6;
     // The placeholder is the school's short "romaji" (the full "Type the romaji" is the label): at
     // 320 px the long one was cut off beside the Stop button.
     inp.placeholder = t("kanaInput");
     inp.setAttribute("aria-label", t("kgInput"));
-    inp.addEventListener("input", onInput);
-    row.appendChild(inp);
+    row.appendChild(fieldFor(inp, onInput));
     if (calm) row.appendChild(button("quiz-btn hell-kg-skip", t("kgPracShow"), showCalm));
     row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { if (game) game.end("stop"); }));
     root.appendChild(row);
@@ -3327,12 +3325,14 @@
     const choice = easy(g.pool.filter(function (u) { return u !== g.lastUnit && onScreen.indexOf(u) < 0; }), function (u) { const k = keysLeft(u, g).all; return k.length + (k === "n" ? 1 : 0); });
     const list = choice.length ? choice : g.pool;
     const u = list[Math.floor(Math.random() * list.length)];
-    let lane = Math.floor(Math.random() * LANES);
-    if (lane === g.lastLane) lane = (lane + 1 + Math.floor(Math.random() * (LANES - 1))) % LANES;
+    // English phrases need room: a narrow field has three wide lanes instead of five.
+    const lanes = src && els.field.clientWidth < 480 ? 3 : LANES;
+    let lane = Math.floor(Math.random() * lanes);
+    if (lane === g.lastLane) lane = (lane + 1 + Math.floor(Math.random() * (lanes - 1))) % lanes;
     const node = el("span", "hell-kg-drop" + (u.length > 1 ? " is-combo" : "") + (g.kanji && u.length > 2 ? " is-word" : ""));
     node.appendChild(fillText(dropPieces(u)));
     node.lang = ulang();
-    node.style.left = ((lane + 0.5) * 100 / LANES) + "%";
+    node.style.left = ((lane + 0.5) * 100 / lanes) + "%";
     els.field.appendChild(node);
     // Its height once (the size follows the window): how far it falls before it lands.
     g.drops.push({ id: ++g.id, u: u, h: node.offsetHeight, y: easyFirst ? 0.35 : 0, speed: 1 / rainFallMs(g.streak, g.kanji, Math.random()), node: node });
@@ -3467,9 +3467,142 @@
     return "";
   }
 
+  // --- The answer and the text field (as in the kana school) ---------------------------
+  // A phone keyboard with word suggestions composes a word in the field and may rewrite it whenever it
+  // likes. Emptying the field meanwhile breaks into its word, and some put the old letters back. So
+  // the answer is kept apart: while the keyboard composes, the field is left alone and only what comes
+  // after its used part (base) counts; the player sees the answer (els.typed), not the field.
+  const FIELD_MAX = 200;
+  const FIELD_CUT = 48;  // a composed word this long is cut off once its letters are used
+  const NOT_LATIN = /[\u3041-\u3096\u30a1-\u30f6\u3131-\u318e\u3400-\u9fff\uac00-\ud7a3]/;
+  let fld = null;
+  function plainKeys(v) {
+    // Full-width letters (an IME left on) and a phone's smart punctuation, one for one.
+    return String(v || "").replace(/[\uff21-\uff3a\uff41-\uff5a]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
+      .replace(/[\u2018\u2019\u02bc\uff07]/g, "'").replace(/[\uff0d\u2010-\u2015]/g, "-").replace(/[A-Z]/g, function (c) { return c.toLowerCase(); });
+  }
+  function letters(v) { return v.replace(/[^a-z'-]/g, ""); }
+  // take(raw, many): a game's own judging of the answer as it now stands.
+  function fieldFor(inp, take) {
+    fld = { ans: "", held: "", base: 0, last: "", composing: false, pending: false, gone: "", goneAt: 0 };
+    const mine = fld;
+    const read = function (e) {
+      if (fld !== mine || !game || game.ended) return;
+      const got = fieldRead(e);
+      if (got && got.ime) {
+        els.tip.textContent = t("tipIme");
+        if (!mine.composing) fieldSet(game.typed);
+      } else if (got) take(got.v, got.many);
+      // An input method may still have a word to say right after it ends one: the field waits for that.
+      const done = function () {
+        if (fld !== mine || !els || els.input !== inp) return;
+        if (!mine.composing && inp.value !== mine.ans) fieldSet(mine.ans);
+        fieldShow();
+      };
+      if (e) done();
+      else setTimeout(done, 0);
+    };
+    inp.maxLength = FIELD_MAX;
+    inp.addEventListener("compositionstart", function () { mine.composing = true; });
+    inp.addEventListener("input", read);
+    inp.addEventListener("compositionend", function () { read(null); });
+    const box = el("div", "hell-kg-box");
+    els.typed = el("span", "hell-kg-typed");
+    els.typed.setAttribute("aria-hidden", "true");
+    box.appendChild(inp);
+    box.appendChild(els.typed);
+    return box;
+  }
+  function fieldShow() {
+    const apart = els.input.value !== fld.ans && !(fld.pending && fld.composing);
+    els.input.parentNode.classList.toggle("is-apart", apart);
+    els.typed.textContent = apart ? fld.ans : "";
+    if (apart) els.typed.appendChild(el("i", "hell-kana-caret"));
+  }
+  function fieldSet(v) {
+    const raw = els.input.value;
+    fld.ans = v;
+    fld.pending = false;
+    if (fld.composing && (v || raw.length < FIELD_CUT)) {
+      fld.held = v;
+      fld.base = raw.length;
+      fld.last = plainKeys(raw);
+    } else {
+      fld.composing = false;
+      if (raw !== v) {
+        if (touch() && !v) {
+          fld.gone = plainKeys(raw);
+          fld.goneAt = realNow();
+        }
+        els.input.value = v;
+      }
+      fld.held = "";
+      fld.base = 0;
+      fld.last = v;
+    }
+    fieldShow();
+  }
+  // Reads the field after a change: null when nothing is to be judged; { ime } when kana came; else the
+  // answer now (v) and whether several letters came at once behind typed ones (many).
+  function fieldRead(e) {
+    const f = fld;
+    const type = (e && e.inputType) || "";
+    f.composing = !!(e && e.isComposing);
+    const raw = els.input.value;
+    const v = plainKeys(raw);
+    const old = f.ans;
+    const waited = f.pending;
+    if (v === f.last && !waited) return null;
+    if (f.gone) {
+      if (v.length > f.gone.length && v.indexOf(f.gone) === 0) {
+        // The word before is back, with the new letter behind it: only that letter counts.
+        f.base = f.gone.length;
+        f.held = old;
+        f.last = f.gone;
+      } else if (v === f.gone && (v.length > 1 || realNow() - f.goneAt < 60)) {
+        f.base = v.length;
+        f.held = old;
+        f.last = v;
+        return null;
+      }
+    }
+    f.gone = "";
+    let p = 0;
+    while (p < v.length && p < f.last.length && v.charAt(p) === f.last.charAt(p)) p += 1;
+    let q = 0;
+    while (q < v.length - p && q < f.last.length - p && v.charAt(v.length - 1 - q) === f.last.charAt(f.last.length - 1 - q)) q += 1;
+    const cut = f.last.slice(p, f.last.length - q);
+    const add = v.slice(p, v.length - q);
+    const byKeyboard = touch() || f.composing || !e || /^(insertReplacementText|insertCompositionText|insertFromComposition)$/.test(type);
+    let many = touch() && !!old && letters(add).length > 1;
+    if (cut && add && byKeyboard && !NOT_LATIN.test(cut + add)) {
+      // Letters already typed were changed into others: a correction or a suggestion, not a key.
+      f.held = old;
+      f.base = v.length;
+      many = false;
+    } else if (cut && !add) {
+      // Backspace, also past the letters this answer has in the field.
+      const end = Math.min(f.base, p + cut.length);
+      const from = Math.min(f.base, p);
+      f.held = f.held.slice(0, Math.max(0, f.held.length - letters(f.last.slice(from, end)).length));
+      f.base -= end - from;
+    } else if (add && !cut && p < f.base) f.base += add.length;
+    f.last = v;
+    const fresh = v.slice(f.base);
+    if (NOT_LATIN.test(fresh)) {
+      // Kana on their way (or done): nothing is judged, the line says to type romaji.
+      f.pending = f.composing;
+      return { ime: true };
+    }
+    f.pending = f.composing && /[\uff21-\uff3a\uff41-\uff5a]/.test(raw.slice(f.base));
+    if (f.pending) return null;
+    f.ans = f.held + letters(fresh);
+    return f.ans === old && !waited ? null : { v: f.ans, many: many };
+  }
+
   function setTyped(s) {
     game.typed = s;
-    els.input.value = s;
+    fieldSet(s);
     fillDrops();
   }
   // The kana the letters go to fills by how much of it is typed; the others stay plain.
@@ -3499,22 +3632,18 @@
     renderHud();
   }
 
-  function onInput() {
+  function onInput(raw, many) {
     const g = game;
     if (!g || g.ended) return;
-    // Full-width letters (an IME left on) read as plain ones; anything else is dropped.
-    // A phone's smart punctuation too: ’ ‘ ʼ as ' (n' for ん), ‐ – — as - (ー).
-    const raw = els.input.value.replace(/[Ａ-Ｚａ-ｚ]/g, function (c) {
-      return String.fromCharCode(c.charCodeAt(0) - 0xfee0);
-    }).replace(/[\u2018\u2019\u02bc\uff07]/g, "'").replace(/[\uff0d\u2010-\u2015]/g, "-").toLowerCase().replace(/[^a-z'-]/g, "");
-    if (/[ぁ-んァ-ヶ]/.test(els.input.value)) {
-      els.tip.textContent = t("tipIme");
-      setTyped(g.typed);
-      return;
-    }
     if (raw.length < g.typed.length || raw.indexOf(g.typed) !== 0) {
       // Backspace or an edit: take it as it is.
       setTyped(raw);
+      return;
+    }
+    // A whole word put behind the typed letters is the keyboard's guess: when it fits nothing it is no
+    // miss, the letters stay.
+    if (many && !target(g.drops, raw).ok) {
+      setTyped(g.typed);
       return;
     }
     // Feed the new letters one by one.
@@ -4051,9 +4180,7 @@
     inp.setAttribute("autocapitalize", "off");
     inp.setAttribute("autocorrect", "off");
     inp.spellcheck = false;
-    inp.maxLength = src ? 80 : 24;
-    inp.addEventListener("input", tilesInput);
-    row.appendChild(inp);
+    row.appendChild(fieldFor(inp, tilesInput));
     row.appendChild(button("quiz-btn hell-kg-skip", t("kgTilesSkip"), skipWord));
     row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { endTiles("stop"); }));
     root.appendChild(row);
@@ -4088,7 +4215,7 @@
     g.typed = "";
     g.misses = 0;
     g.lock = false;
-    els.input.value = "";
+    fieldSet("");
     els.tip.textContent = "";
     els.kanji.textContent = w[3] || "";
     els.clue.textContent = meaning(w);
@@ -4167,38 +4294,37 @@
       // Tapping starts the romaji over from the next tile.
       g.base = n + 1;
       g.typed = "";
-      els.input.value = "";
+      fieldSet("");
       progressWord();
     } else {
       wordMiss(g.toks[n], "");
     }
   }
 
-  function tilesInput() {
+  function tilesInput(raw, many) {
     const g = game;
     if (!g || g.ended) return;
     if (g.lock) {
       // Typing during the pause after a word: start the next word now and let the keys land in it.
-      const v = els.input.value;
-      const extra = v.indexOf(g.typed) === 0 ? v.slice(g.typed.length) : v;
+      if (raw.length <= g.typed.length || many) {
+        fieldSet(g.typed);
+        return;
+      }
+      raw = raw.indexOf(g.typed) === 0 ? raw.slice(g.typed.length) : raw;
       clearTimeout(g.timer);
       els.slots.classList.remove("is-done");
       nextWord();
-      els.input.value = extra;
-      if (!extra) return;
-    }
-    const raw = els.input.value.replace(/[Ａ-Ｚａ-ｚ]/g, function (c) {
-      return String.fromCharCode(c.charCodeAt(0) - 0xfee0);
-    }).toLowerCase().replace(/[^a-z'-]/g, "");
-    if (/[ぁ-んァ-ヶ]/.test(els.input.value)) {
-      els.tip.textContent = t("tipIme");
-      els.input.value = g.typed;
-      return;
     }
     if (raw.length < g.typed.length) {
       // Backspace: take it as it is (never below the tiles already placed by tapping).
       g.typed = raw;
+      fieldSet(raw);
       drawTiles();
+      return;
+    }
+    // A suggestion that does not fit the word is the keyboard's guess, no miss.
+    if (many && tilesCovered(g.toks, g.base, raw) < 0) {
+      fieldSet(g.typed);
       return;
     }
     let typed = g.typed;
@@ -4210,14 +4336,14 @@
         const rj = R();
         if (rj && rj.slipTip) tip = rj.slipTip(g.toks.slice(g.base).join(""), typed, raw.charAt(i));
         g.typed = typed;
-        els.input.value = typed;
+        fieldSet(typed);
         wordMiss(g.toks[at], tip);
         return;
       }
       typed = next;
     }
     g.typed = typed;
-    els.input.value = typed;
+    fieldSet(typed);
     progressWord();
   }
 
@@ -4290,6 +4416,7 @@
     els.tip.textContent = t("kgTilesWas", { w: wordShown(g.w), r: K().wordRomaji(g.w[0]) });
     g.base = g.toks.length;
     g.typed = "";
+    fieldSet("");
     drawTiles();
     tilesHud();
     g.timer = setTimeout(function () { if (game === g && !g.ended) nextWord(); }, 1200);
@@ -6210,9 +6337,12 @@
     if (!g || g.ended || !g.q || g.lock) return;
     const q = g.q;
     if (!canHear()) return;
+    // Asked again while it still loads: the new request cancels the old one, which then answers 0.
+    // Only the newest one can say that the sound is not to be had.
+    const ask = q.asks = (q.asks || 0) + 1;
     const p = host && host.playUrl ? host.playUrl(q.url) : null;
     const go = function (sec) {
-      if (game !== g || g.ended || g.q !== q) return;
+      if (game !== g || g.ended || g.q !== q || !sec && ask !== q.asks) return;
       if (!sec) {
         if (!canHear() || q.t0) return;
         g.bad[q.url] = 1;
@@ -6908,6 +7038,7 @@
     g.stones = list.filter(function (s) { return !s.hide; });
     // No 3D here: the stones are plain shapes.
     if (!(ST() && ST().hasGl())) flatStones(box);
+    else if (els.flat) els.flat.splice(0).forEach(function (d) { d.remove(); });
   }
   let stoneW = 90;
   function flatStones(box) {
@@ -7828,12 +7959,12 @@
   function typeLetter(k) {
     const g = typingNow();
     if (!g || g.lock && g.kind !== "tiles") return false;
-    const i = els.input;
-    if (k === "Backspace") i.value = i.value.slice(0, -1);
-    else if (/^[a-z'-]$/i.test(k) && i.value.length < (i.maxLength > 0 ? i.maxLength : 99)) i.value += k.toLowerCase();
+    let v = g.typed;
+    if (k === "Backspace") v = v.slice(0, -1);
+    else if (/^[a-z'-]$/i.test(k)) v += k.toLowerCase();
     else return false;
-    if (g.kind === "tiles") tilesInput();
-    else onInput();
+    if (g.kind === "tiles") tilesInput(v);
+    else onInput(v);
     return true;
   }
   // The field stops asking for the phone's own keyboard while the on-screen one is out.
@@ -7995,7 +8126,7 @@
     playing: function () { return !!game; },
     // For an on-screen keyboard (see typeLetter). onTyping(fn): fn(true) when a typing game puts up its
     // answer box, fn(false) when it goes.
-    typing: function () { return typingNow() ? { slot: els.keys, field: els.input, typed: els.input.value } : null; },
+    typing: function () { return typingNow() ? { slot: els.keys, field: els.input, typed: typingNow().typed } : null; },
     typeLetter: typeLetter,
     softKeys: softKeys,
     onTyping: function (fn) { onTyping = fn; },
