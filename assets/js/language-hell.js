@@ -3306,9 +3306,40 @@
     return DATA.monsters[0];
   }
 
+  // Learn Japanese: the newest open scene's talk belongs to one or two kinds of monster, and a map may
+  // have none of them (the Ghoul: half of the floor 2 maps). Then three of the commonest monsters are
+  // that kind instead (two if it is as tough as the Ghoul: three made the floor 8% harder), in the
+  // same places, none near the stairs the hero comes down. The kind they come from keeps at least
+  // three. Nothing here is random, so a map gets the same ones on every visit.
+  const SCENE_KIND_N = 3;
+  const SCENE_KIND_FAR = 12; // tiles from the stairs
+  function withSceneKind(list) {
+    if (!isJa() || !level || !(level.dlvl > 0)) return list;
+    const top = sceneTop();
+    const own = DATA.monsters.filter(function (d) {
+      const at = (JA_SCENE[d.talk] || {})[level.dlvl] || [];
+      return !d.boss && d.text === "sentence" && d.minDun <= level.dlvl && d.maxDun >= level.dlvl && at.indexOf(top) >= 0;
+    });
+    const talks = own.map(function (d) { return d.talk; });
+    if (!own.length || list.some(function (m) { return talks.indexOf(byId(m.type).talk) >= 0; })) return list;
+    const kinds = {};
+    list.forEach(function (m) {
+      const d = byId(m.type);
+      if (!d.boss) (kinds[d.talk] = kinds[d.talk] || []).push(m);
+    });
+    const most = Object.keys(kinds).sort(function (a, b) { return kinds[b].length - kinds[a].length; })[0];
+    if (!most) return list;
+    const free = kinds[most].filter(function (m) { return chebyshev(m.x, m.y, level.up.x, level.up.y) >= SCENE_KIND_FAR; });
+    const n = Math.min(own[0].hpMin > 5 ? SCENE_KIND_N - 1 : SCENE_KIND_N, free.length, kinds[most].length - SCENE_KIND_N);
+    const turn = [];
+    for (let i = 0; i < n; i += 1) turn.push(free[Math.floor((i + 0.5) * free.length / n)]);
+    return list.map(function (m) { return turn.indexOf(m) >= 0 ? { type: own[0].id, x: m.x, y: m.y } : m; });
+  }
+
   function spawnMonsters(list) {
     sceneNext = {};
     if (hero && hero.bossDefeated) list = list.filter(function (m) { return !byId(m.type).boss; });
+    list = withSceneKind(list);
     monsters = list.map(function (m, i) {
       const type = byId(m.type);
       const roll = type.hpMin + Math.random() * (type.hpMax - type.hpMin + 1);
