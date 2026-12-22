@@ -203,7 +203,7 @@
     if (vars && Number(vars.n) === 1 && TX[lang()] && TX[lang()][key + "1"]) key += "1";
     let s = (TX[lang()] && TX[lang()][key]) || TX.en[key] || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
-    return s;
+    return lang() === "kr" ? window.LANGUAGE_HELL_I18N.krParticles(s) : s;
   }
   function langIdx() { return lang() === "jp" ? 1 : lang() === "kr" ? 2 : 0; }
 

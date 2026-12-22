@@ -114,7 +114,7 @@
     const l = A.lang();
     let s = (GX[l] && GX[l][key]) || GX.en[key] || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
-    return s;
+    return l === "kr" ? window.LANGUAGE_HELL_I18N.krParticles(s) : s;
   }
   const FONT_JA = "\"Noto Sans JP\", \"DM Sans\", sans-serif";
   // A kana or word centred on (x, cy) by its ink, whatever the font's own metrics: Noto Sans JP's

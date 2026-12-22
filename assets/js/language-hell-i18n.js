@@ -2340,8 +2340,8 @@ window.LANGUAGE_HELL_I18N = {
       kgPracAgain: "이건 마지막에 한 번 더 나와요.",
       kgPracDone: "연습 끝. {n}개를 모두 읽었어요.",
       kgStopped: "{name} 그만: 점수 {n}.",
-      kgReadTrap: "{r}({rr})는 {ex}({exr})에서 {c}를 읽는 방법이에요. 여기서는 {k}를 다르게 읽어요.",
-      kgReadTrapOwn: "{r}({rr})는 {c} 한 글자일 때 읽는 방법이에요. 여기서는 {k}를 다르게 읽어요.",
+      kgReadTrap: "{r}({rr})은(는) {ex}({exr})에서 {c}를 읽는 방법이에요. 여기서는 {k}를 다르게 읽어요.",
+      kgReadTrapOwn: "{r}({rr})은(는) {c} 한 글자일 때 읽는 방법이에요. 여기서는 {k}를 다르게 읽어요.",
       kgReadTrapPlain: "{c}는 읽는 방법이 여러 가지예요. 여기서는 {k}를 다르게 읽어요.",
       kgTNn: "팁: 모음이나 y 앞의 ん은 nn(또는 n')으로 입력해요.",
       kgTNnNa: "팁: な・に・ぬ・ね・の 앞의 ん은 nn으로 입력해요.",
@@ -2579,7 +2579,7 @@ window.LANGUAGE_HELL_I18N = {
       kgStonesPick: "단어의 다음 가나로 뛰기: 1~3",
       kgStonesPickTouch: "단어의 다음 가나를 탭하세요",
       kgStonesNo: "{k} 아니에요.",
-      kgStonesTipLook: "팁: {a} ({r})와 {b} ({s})는 모양이 닮았어요.",
+      kgStonesTipLook: "팁: {a} ({r})과(와) {b} ({s})은(는) 모양이 닮았어요.",
       kgStonesResult: "{n}번 뜀, 최고 연속 {s}.",
       kgTipStones: "단어의 다음 가나로 1~3 또는 탭으로 뛰세요. 틀린 돌은 가라앉아요.",
       kgTipStonesKanji: "한자 단어의 읽기를 한 글자씩 뛰며 맞추세요. 1~3 또는 탭.",
@@ -2666,11 +2666,11 @@ window.LANGUAGE_HELL_I18N = {
       kanaReviewLeft: "복습: {n}개 남음",
       kanaReviewNone: "아직 복습할 때가 된 가나가 없어요. 최근에 익힌 가나를 연습해요.",
       kanaLearning: "행: {row}",
-      kanaNew: "새 가나! 소리는 \"{r}\"예요. {k}를 입력하세요.",
+      kanaNew: "새 가나! 소리는 \"{r}\"(이)에요. {k}을(를) 입력하세요.",
       kanaAsk: "소리를 로마자로 입력하세요.",
       kanaRight: "정답: {r}",
-      kanaMiss: "\"{r}\"예요. {k}를 입력하고 넘어가세요.",
-      kanaTyped: "\"{t}\"가 아니에요.",
+      kanaMiss: "\"{r}\"(이)에요. {k}을(를) 입력하고 넘어가세요.",
+      kanaTyped: "\"{t}\"이(가) 아니에요.",
       kanaGainLearned: "{k} 익혔어요!",
       kanaGainReview: "다음 복습은 {w}.",
       kanaRecap: "수업 끝: {l}개 익히고 {r}개 복습했어요.",
@@ -2701,9 +2701,9 @@ window.LANGUAGE_HELL_I18N = {
       kanaHearEx: "문장 듣기",
       kanaRowWords: "\"단어\"에 {n}개 추가.",
       kanaWordsHeadNew: "단어: {n}개 중 {d}개 읽음",
-      kanaNewCombo: "새 가나! {a} + 작은 {b} = \"{r}\". {k}를 입력하세요.",
-      kanaNewKata: "새 가타카나! {h}와 같은 소리 \"{r}\". {k}를 입력하세요.",
-      kanaLookLike: "주의: {o}({r})와 모양이 비슷해요.",
+      kanaNewCombo: "새 가나! {a} + 작은 {b} = \"{r}\". {k}을(를) 입력하세요.",
+      kanaNewKata: "새 가타카나! {h}과(와) 같은 소리 \"{r}\". {k}을(를) 입력하세요.",
+      kanaLookLike: "주의: {o}({r})과(와) 모양이 비슷해요.",
       kanaTestHira: "히라가나를 이미 읽을 수 있나요? 시험 보기",
       kanaTestKata: "가타카나를 이미 읽을 수 있나요? 시험 보기",
       kanjiTestSet: "'{set}' 세트를 이미 읽을 수 있나요? 시험 보기",
@@ -2762,7 +2762,7 @@ window.LANGUAGE_HELL_I18N = {
       kanaPartVoiced: "탁음·반탁음 {n}개(が, ぱ…)",
       kanaPartCombo: "요음 {n}개(きゃ…)",
       kanjiLockFloor: "{f}층은 아직 닫혀 있어요. 가나 교실에서 한자 세트 '{set}'을(를) 익히세요({n}/{m}).",
-      kanaNewVoiced: "새 가나! {a} + {m} = \"{r}\": 작은 표시가 소리를 바꿔요. {k}를 입력하세요.",
+      kanaNewVoiced: "새 가나! {a} + {m} = \"{r}\": 작은 표시가 소리를 바꿔요. {k}을(를) 입력하세요.",
       kanaReadable: "로마자 없이 읽을 수 있는 대사: {list}.",
       kanaReadFloor: "{f}층 {n}/{m}",
       kanaRowPart: "이 행 {m}개 중 {n}개 익힘!",
@@ -2770,7 +2770,7 @@ window.LANGUAGE_HELL_I18N = {
       kanjiTab: "한자",
       kanaKanjiHead: "한자 단어: {n}/{m} 익힘",
       kanjiLocked: "한자 읽기의 가나를 익히면 여기서 연습할 수 있어요.",
-      kanjiNew: "새 한자! {r}(이)라고 읽어요. {k}를 입력하세요.",
+      kanjiNew: "새 한자! {r}(이)라고 읽어요. {k}을(를) 입력하세요.",
       kanjiAsk: "읽기를 로마자나 히라가나로 입력하세요.",
       kanaNudge: "가나 교실에서 복습 {n}개가 기다리고 있어요.",
       kanaMuted: "음소거 상태예요. 「음소거」 버튼으로 소리를 켜세요.",
@@ -3060,4 +3060,29 @@ window.LANGUAGE_HELL_I18N = {
       "the whale": { jp: "鯨", kr: "고래" }
     }
   }
+};
+
+// Korean particles after a filled-in name or answer: "사브르를", "팔시온을", "ん은", "ka를".
+// Written in the texts as 을(를), 이(가), 은(는), 과(와), (으)로, (이)라고 or (이)에요; the last sound
+// before it picks the form (받침 or not). Kana and Latin letters count as they are read: only ん and
+// most consonants close a syllable. Quotes, brackets and end marks may stand between. After
+// anything else (kanji, digits) both forms stay written.
+// A particle also stays on the line of the quoted word before it (「계속하기」로, not 「계속하기」 / 로).
+window.LANGUAGE_HELL_I18N.krParticles = function (s) {
+  // 0: ends in a vowel, 8: in ㄹ (로, not 으로), any other number: in another consonant.
+  function finalOf(ch) {
+    if (/[\uac00-\ud7a3]/.test(ch)) return (ch.charCodeAt(0) - 0xac00) % 28;
+    if (/[んン]/.test(ch)) return 4;
+    if (/l/i.test(ch)) return 8;
+    return /[bcgkmnpqt]/i.test(ch) ? 4 : 0;
+  }
+  return String(s).replace(/([\uac00-\ud7a3ぁ-ゖァ-ヺーA-Za-z])([)\]'"\u2019\u201d」』）.,!?。！？…]{0,4})(을\(를\)|이\(가\)|은\(는\)|과\(와\)|\(으\)로|\(이\)라고|\(이\)에요)/g, function (all, ch, q, p) {
+    const f = finalOf(ch);
+    let form;
+    if (p === "(으)로") form = f && f !== 8 ? "으로" : "로";
+    else if (p === "(이)라고") form = f ? "이라고" : "라고";
+    else if (p === "(이)에요") form = f ? "이에요" : "예요";
+    else form = f ? p.charAt(0) : p.charAt(2);
+    return ch + q + form;
+  }).replace(/([\u300d\u300f\u201d])(?=[\uac00-\ud7a3])/g, "$1\u2060");
 };
