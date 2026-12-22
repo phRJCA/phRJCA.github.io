@@ -46,7 +46,7 @@
   const TX = {
     en: {
       title: "Lantern Festival",
-      lead: "Every night the spirits hold the same festival. Walk with the arrow keys or tap the ground; stand on a corner's mat to play.",
+      lead: "A curse makes the spirits hold the same festival every night. Walk with the arrow keys or tap the ground; stand on a corner's mat to play.",
       leadShort: "Tap the ground or use the arrow keys; stand on a corner's mat to play.",
       close: "Back to town",
       stop: "Stop",
@@ -62,7 +62,7 @@
       leave: "Leave room",
       code: "Room code",
       name: "Your name",
-      roomLead: "Host a room and share the code, or type a friend's code. Everyone's hero walks the same grounds.",
+      roomLead: "Host a room and share the code, or type a friend's.",
       connecting: "Connecting…",
       rejoining: "Link lost: joining again…",
       errfull: "That room is full.",
@@ -89,18 +89,18 @@
       results: "Results",
       best: "Best: {n}",
       again: "Back to the grounds",
-      noKanji: "Learn some kanji at the kana school first: kanji mode uses them.",
+      noKanji: "Learn some kanji at the kana school first.",
       spirits: "{n} spirits",
       spirits1: "1 spirit"
     },
     jp: {
       title: "ちょうちん祭り",
-      lead: "のろいのせいで、精霊たちは毎晩同じ祭りをひらきます。矢印キーか地面をタップして歩き、すみのマットに立つと遊べます。",
+      lead: "のろいのせいで、精霊たちは毎晩同じ祭りをひらきます。矢印キーか地面のタップで歩き、すみのマットに立つと遊べます。",
       leadShort: "地面をタップして歩き、すみのマットに立つと遊べます。",
-      close: "町にもどる",
+      close: "町に戻る",
       stop: "やめる",
       romaji: "ローマ字",
-      stoppedBy: "{name}がゲームを止めました。",
+      stoppedBy: "{name}さんがゲームを止めました。",
       team: "チームの点：{n}",
       room: "部屋",
       solo: "祭りの精霊たちと",
@@ -111,7 +111,7 @@
       leave: "部屋を出る",
       code: "部屋のコード",
       name: "名前",
-      roomLead: "部屋を作ってコードを教えるか、友だちのコードを入力します。みんなの勇者が同じ会場を歩きます。",
+      roomLead: "部屋を作ってコードを教えるか、友だちのコードを入力。",
       connecting: "接続中…",
       rejoining: "接続が切れました。もう一度入ります…",
       errfull: "その部屋は満員です。",
@@ -129,7 +129,7 @@
       start: "スタート",
       onMat: "{game}：Enterかスタートを押してください。",
       onMatGuest: "{game}：ゲームはホストが始めます。",
-      keeperTip: "きつねの番人「ここのちょうちんは消えないよ。すみを選んで遊んでおいで！」",
+      keeperTip: "世話役のきつね「ここのちょうちんは消えないよ。すみを選んで遊んでおいで！」",
       floor: "かなフロア",
       siege: "おやしろ守り",
       oni: "鬼ごっこ",
@@ -137,19 +137,19 @@
       you: "あなた",
       results: "結果",
       best: "ベスト：{n}",
-      again: "会場にもどる",
-      noKanji: "まずかな教室で漢字を覚えてください。漢字モードはそれを使います。",
+      again: "会場に戻る",
+      noKanji: "先にかな教室で漢字を覚えよう。",
       spirits: "精霊{n}人",
       spirits1: "精霊1人"
     },
     kr: {
       title: "등불 축제",
-      lead: "저주 때문에 정령들은 매일 밤 같은 축제를 엽니다. 방향키나 땅을 눌러 걷고, 구석의 매트에 서면 게임을 할 수 있어요.",
+      lead: "저주 때문에 정령들은 매일 밤 같은 축제를 열어요. 방향키나 땅을 눌러 걷고, 구석의 매트에 서면 게임을 할 수 있어요.",
       leadShort: "땅을 눌러 걷고, 구석의 매트에 서면 게임을 할 수 있어요.",
       close: "마을로 돌아가기",
       stop: "중지",
       romaji: "로마자",
-      stoppedBy: "{name} 님이 게임을 중지했어요.",
+      stoppedBy: "{name}님이 게임을 중지했어요.",
       team: "팀 점수: {n}",
       room: "방",
       solo: "축제 정령들과 함께",
@@ -160,7 +160,7 @@
       leave: "방 나가기",
       code: "방 코드",
       name: "이름",
-      roomLead: "방을 만들어 코드를 알려 주거나 친구의 코드를 입력하세요. 모두의 영웅이 같은 축제장을 걷습니다.",
+      roomLead: "방을 만들어 코드를 알려 주거나 친구의 코드를 입력하세요.",
       connecting: "연결 중…",
       rejoining: "연결이 끊겼어요. 다시 들어가는 중…",
       errfull: "방이 꽉 찼어요.",
@@ -170,14 +170,14 @@
       errnet: "방 서버에 연결할 수 없어요.",
       errclosed: "방이 닫혔어요.",
       errkind: "그 코드는 가나 교실 방이에요. 축제 방이 아니에요.",
-      hostIs: "이제 {name} 님이 방장이에요.",
-      youHost: "이제 당신이 방장이에요.",
+      hostIs: "이제 {name}님이 호스트예요.",
+      youHost: "이제 내가 호스트예요.",
       kana: "가나",
       kanji: "한자",
       modeTip: "가나 또는 한자로 하기",
       start: "시작",
       onMat: "{game}: Enter나 시작을 누르세요.",
-      onMatGuest: "{game}: 게임은 방장이 시작해요.",
+      onMatGuest: "{game}: 게임은 호스트가 시작해요.",
       keeperTip: "여우 지킴이: “여기 등불은 꺼지지 않아. 구석을 골라 놀아 보렴!”",
       floor: "가나 플로어",
       siege: "신사 지키기",
@@ -187,7 +187,7 @@
       results: "결과",
       best: "최고: {n}",
       again: "축제장으로",
-      noKanji: "먼저 가나 교실에서 한자를 배우세요. 한자 모드는 그 한자를 써요.",
+      noKanji: "먼저 가나 교실에서 한자를 배우세요.",
       spirits: "정령 {n}명",
       spirits1: "정령 1명"
     }
@@ -203,7 +203,7 @@
     if (vars && Number(vars.n) === 1 && TX[lang()] && TX[lang()][key + "1"]) key += "1";
     let s = (TX[lang()] && TX[lang()][key]) || TX.en[key] || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
-    return s;
+    return lang() === "kr" ? window.LANGUAGE_HELL_I18N.krParticles(s) : s;
   }
   function langIdx() { return lang() === "jp" ? 1 : lang() === "kr" ? 2 : 0; }
 
@@ -317,6 +317,126 @@
       k = prev[k];
     }
     return out;
+  }
+
+  // --- The typing box ------------------------------------------------------------------------
+  // A phone keyboard with word suggestions composes a word in the box, and emptying the box meanwhile
+  // breaks into that word: many keyboards then put the old letters back with the next one. So, as in
+  // the kana school (readField in language-hell-kana.js), the text the games judge is kept apart from
+  // the box: while the keyboard composes, the box is left alone and only what came after the used part
+  // (base) counts; once it stops, the box is made equal to the text again.
+  // env: { touch(): a phone or tablet, now(): ms }.
+  function makeTyper(input, env) {
+    const RAW_MAX = 24; // a word this long is cut off when the text is cleared (the box has a limit)
+    const OTHER = /[^\x00-\x7f]/; // kana, kanji...
+    let text = "";
+    let held = "";  // the text's letters that stand in the used part of the box
+    let base = 0;   // how much of the box is used
+    let last = "";  // the box as last read
+    let composing = false;
+    let gone = "";  // what was just taken out of the box: a keyboard may still hold it
+    let goneAt = 0;
+    let guess = null; // the text before several letters came at once behind it, else null
+    // Full-width letters and typographic marks as a plain key types them, one for one.
+    function plain(v) {
+      const f = String(v || "").replace(/[\uff21-\uff3a\uff41-\uff5a]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
+        .replace(/[\uff0d\u2010-\u2015]/g, "-").replace(/[\u3000\u00a0]/g, " ").replace(/[\u2018\u2019\u02bc\uff07]/g, "'");
+      return env.touch() ? f.replace(/[A-Z]/g, function (c) { return c.toLowerCase(); }) : f;
+    }
+    function write(v) {
+      const raw = input.value;
+      composing = false;
+      if (raw !== v) {
+        if (env.touch()) {
+          gone = plain(raw);
+          goneAt = env.now();
+        }
+        input.value = v;
+      }
+      held = "";
+      base = 0;
+      last = plain(v);
+    }
+    // The text is now v ("" after a word).
+    function set(v) {
+      const raw = input.value;
+      text = v;
+      if (composing && (v || raw.length < RAW_MAX)) {
+        held = v;
+        base = raw.length;
+        last = plain(raw);
+        return;
+      }
+      write(v);
+    }
+    // Reads the box after a change (e: its input event, null when the keyboard is done with its word).
+    // True when the text changed.
+    function read(e) {
+      const type = (e && e.inputType) || "";
+      composing = !!(e && e.isComposing);
+      const f = plain(input.value);
+      const old = text;
+      guess = null;
+      if (f === last) return false;
+      if (gone) {
+        if (f.length > gone.length && f.indexOf(gone) === 0) {
+          // The word before is back, with the new letter behind it: only that letter counts.
+          base = gone.length;
+          held = old;
+          last = gone;
+        } else if (f === gone && (f.length > 1 || env.now() - goneAt < 60)) {
+          base = f.length;
+          held = old;
+          last = f;
+          return false;
+        }
+      }
+      gone = "";
+      let p = 0;
+      while (p < f.length && p < last.length && f.charAt(p) === last.charAt(p)) p += 1;
+      let q = 0;
+      while (q < f.length - p && q < last.length - p && f.charAt(f.length - 1 - q) === last.charAt(last.length - 1 - q)) q += 1;
+      const cut = last.slice(p, last.length - q);
+      const add = f.slice(p, f.length - q);
+      const byKeyboard = env.touch() || composing || !e || /^(insertReplacementText|insertCompositionText|insertFromComposition)$/.test(type);
+      if (cut && add && byKeyboard && !OTHER.test(cut + add)) {
+        // Letters already typed were changed into others: a correction or a suggestion, not a key.
+        held = old;
+        base = f.length;
+      } else if (cut && !add) {
+        // Backspace, also past the letters this text has in the box.
+        const n = Math.min(base, p + cut.length) - Math.min(base, p);
+        base -= n;
+        held = held.slice(0, Math.max(0, held.length - n));
+      } else if (add && !cut && p < base) {
+        base += add.length;
+      }
+      last = f;
+      text = held + f.slice(base);
+      // No word here has a space (a suggestion or a double tap brings one along; two write ". ").
+      if (!OTHER.test(text)) text = (env.touch() ? text.replace(/[.,!?]\s+/g, "") : text).replace(/\s+/g, "");
+      if (env.touch() && old && add.length > 1) guess = old;
+      return text !== old;
+    }
+    return {
+      read: read,
+      // A whole word put behind the typed letters is the keyboard's guess (a tapped suggestion):
+      // when it fits nothing, the letters typed before it stay. fits(text): could it still be a word?
+      unguess: function (fits) {
+        if (guess == null || fits(text)) return false;
+        set(guess);
+        return true;
+      },
+      set: set,
+      text: function () { return text; },
+      // The keyboard is done with its word: the box holds the text again, and nothing else.
+      settle: function () { if (!composing && input.value !== text) write(text); },
+      // Nothing to type any more: empty, whatever the keyboard is doing.
+      reset: function () {
+        text = "";
+        write("");
+      }
+    };
   }
 
   // --- Room link (the relay in workers/language-hell-rooms, festival rooms) --------------
@@ -562,6 +682,7 @@
   let camSnap = true;
   let camMoving = true;
   let roomOpen = false;
+  let typer = null;
   let now = 0;
 
   // Am I the one who decides (alone, or the room's host)?
@@ -775,12 +896,26 @@
     if (authority()) onAct(myRef, e, a);
     else NET.send({ t: "act", e: e, a: a });
   }
+  // What the room's host sends is a list of numbers and nothing more is known about it: another
+  // version of the page may have other lists, and a changed page can send anything. Whole numbers
+  // only here; each event then checks what its own numbers may be (whole, and in range).
+  const LIST_MAX = 48;
+  function numbers(a) {
+    return a.slice(0, LIST_MAX).map(function (v) { return typeof v === "number" && isFinite(v) ? Math.max(-1e6, Math.min(1e6, Math.trunc(v))) : 0; });
+  }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v | 0)); }
+  function onField(x, y) { return x >= 0 && y >= 0 && x < FW && y < FH; }
+  // Heroes by number: players 0..7, spirits from BOT_REF; each once.
+  function cleanRefs(list) {
+    return list.filter(function (r, i) { return r >= 0 && r < BOT_REF + BOT_LOOK.length && list.indexOf(r) === i; });
+  }
   function onEv(e, a, local) {
+    if (!local) a = numbers(a);
     if (e === "bot") {
       if (local) return;
       for (let i = 0; i + 3 < a.length; i += 4) {
         const ref = a[i];
-        if (ref < BOT_REF || ref >= BOT_REF + 4) continue;
+        if (ref < BOT_REF || ref >= BOT_REF + 4 || !onField(a[i + 1], a[i + 2])) continue;
         if (!heroes[ref]) heroes[ref] = makeHero(ref, "", a[i + 1], a[i + 2]);
         const h = heroes[ref];
         if (h.x !== a[i + 1] || h.y !== a[i + 2]) {
@@ -809,7 +944,7 @@
       results = null;
       renderResults();
       SCENE.quiet();
-      game = { id: id, seed: a[2], refs: a.slice(3), scores: {}, t: 0, eng: ENGINES[id], st: {}, names: {} };
+      game = { id: id, seed: a[2], refs: cleanRefs(a.slice(3)), scores: {}, t: 0, eng: ENGINES[id], st: {}, names: {} };
       game.refs.forEach(function (r) {
         game.scores[r] = 0;
         // Names as they were at the start (a hero who leaves mid-game still has one in the results).
@@ -843,7 +978,7 @@
       for (let i = 0; i + 1 < a.length; i += 2) {
         // A (-1, ref) pair says who stopped the game early.
         if (a[i] < 0) by = a[i + 1];
-        else list.push({ ref: a[i], n: a[i + 1] });
+        else if (game.refs.indexOf(a[i]) >= 0 && !list.some(function (r) { return r.ref === a[i]; })) list.push({ ref: a[i], n: Math.max(0, a[i + 1]) });
       }
       finish(list, by);
       return;
@@ -882,13 +1017,20 @@
     const coop = !!game.eng.coop;
     // A co-op corner says itself whether it was won.
     const won = game.eng.won ? !!game.eng.won(game) : null;
+    // The most a round can give: more than that is no score, and never a best.
+    const most = game.eng.most || 0;
+    list.forEach(function (r) {
+      r.odd = r.n > most;
+      r.n = Math.min(r.n, most);
+    });
     if (game.eng.stop) game.eng.stop(game);
     game = null;
     list.sort(function (a, b) { return b.n - a.n; });
     const mine = list.filter(function (r) { return r.ref === myRef; })[0];
     const s = store();
     let best = 0;
-    if (s && mine) {
+    if (s && mine) best = s.b[id] | 0;
+    if (s && mine && !mine.odd) {
       best = Math.max(s.b[id] | 0, mine.n);
       if (best !== (s.b[id] | 0)) {
         s.b[id] = best;
@@ -987,7 +1129,7 @@
     const p = NET.room().players.filter(function (x) { return x.id === m.id; })[0];
     if (!p) return;
     const ref = p.slot | 0;
-    if (ref === myRef) return;
+    if (ref === myRef || !onField(m.x, m.y)) return;
     if (!heroes[ref]) heroes[ref] = makeHero(ref, p.name, m.x, m.y);
     const h = heroes[ref];
     h.x = m.x;
@@ -2425,7 +2567,10 @@
     if (!open) return;
     const gap = PERF.last ? ts - PERF.last : 0;
     PERF.last = ts;
+    // Asked for first: an error in one picture must not be the last picture.
+    raf = window.requestAnimationFrame(frame);
     step(ts);
+    if (!open) return;
     // Nothing to see (scrolled away, or a hidden tab): the game runs on, nothing is drawn.
     // Nobody walking and no game: the lanterns and spirits are fine at half the frames.
     skipped = !skipped && gap < 24 && !busyScene();
@@ -2434,7 +2579,6 @@
       draw();
       measure(gap, performance.now() - t0);
     }
-    raf = window.requestAnimationFrame(frame);
   }
   let skipped = false;
   let onScreen = true;
@@ -2533,7 +2677,8 @@
     els.input.placeholder = tx("romaji");
     els.input.setAttribute("aria-label", tx("romaji"));
     if (!typing) {
-      els.input.value = "";
+      typer.reset();
+      els.input.classList.remove("is-miss", "is-ready");
       showTip("");
     }
     else if (open) {
@@ -2802,13 +2947,25 @@
     if (typeof IntersectionObserver !== "undefined") {
       new IntersectionObserver(function (list) { onScreen = list[list.length - 1].isIntersecting; }).observe(els.canvas);
     }
-    els.input.addEventListener("input", function () {
-      if (game && game.eng.type) game.eng.type(game, els.input.value);
+    typer = makeTyper(els.input, {
+      touch: function () { return !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches; },
+      now: function () { return performance.now(); }
     });
+    const onInput = function (e) {
+      if (typer.read(e) && game && game.eng.type) {
+        const g = game;
+        if (!typer.unguess(function (v) { return !g.eng.fits || g.eng.fits(g, v); })) g.eng.type(g, typer.text());
+      }
+      // An input method may still have a word to say right after it ends one: the box waits for that.
+      if (e) typer.settle();
+      else setTimeout(typer.settle, 0);
+    };
+    els.input.addEventListener("input", onInput);
+    els.input.addEventListener("compositionend", function () { onInput(null); });
     els.input.addEventListener("keydown", function (e) {
       if (e.key === "Enter" && game && game.eng.enter) {
         e.preventDefault();
-        game.eng.enter(game, els.input.value);
+        game.eng.enter(game);
       }
     });
     els.root.addEventListener("keydown", function (e) {
@@ -2847,7 +3004,7 @@
       act: function (id, e, a) {
         if (!NET.isHost()) return;
         const ref = refOfId(id);
-        if (ref >= 0) onAct(ref, e, a);
+        if (ref >= 0) onAct(ref, e, numbers(a));
       }
     });
     window.addEventListener("rjca:langchange", function () {
@@ -2925,7 +3082,10 @@
     px: function (n) { return n / scale; },
     view: function () { return { x: cam.x * T, y: cam.y * T, w: cam.w * T, h: cam.h * T }; }, drawGlow: drawGlow,
     manualAt: function () { return held ? now : manualAt; },
+    // The typing box (its looks), and the text typed in it: games read and change only the latter.
     input: function () { return els && els.input; }, tip: showTip,
+    typed: function () { return typer ? typer.text() : ""; }, setTyped: function (v) { if (typer) typer.set(v || ""); },
+    clamp: clamp,
     t: function (key, vars) { return host && host.t ? host.t(key, vars) : key; }, renderInput: renderInput, mode: function () { return mode; },
     sfx: function (k) { if (host && host.sfx && !(host.muted && host.muted())) host.sfx(k); },
     TX: TX
@@ -2954,6 +3114,7 @@
     matAt: matAt,
     cleanCode: NET.cleanCode,
     validCode: NET.validCode,
+    makeTyper: makeTyper,
     // Play-tests point the grounds at a local relay (wrangler dev).
     configureRooms: NET.configure,
     net: NET

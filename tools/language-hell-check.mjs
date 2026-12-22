@@ -9,6 +9,8 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
 import { runWordChecks } from "./language-hell-words-check.mjs";
+import { runFestivalChecks } from "./language-hell-festival-check.mjs";
+import { runDealChecks } from "./language-hell-deal-check.mjs";
 import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -190,6 +192,20 @@ for (const npc of TOWN_NPCS) {
   check(!!src, "language-hell.js: fieldDiff (the phone Type field's diff) not found");
   if (src) {
     const fieldDiff = new Function(src + "; return fieldDiff;")();
+    // A line already done (its letters are 0 in took): the keyboard's later corrections of it send nothing.
+    const diff = (last, v, took) => { const d = fieldDiff(last, v, took); return [d.keep, d.back, d.gone, d.add.join(""), d.tail].join(); };
+    const done = (n, live) => Array(n).fill(0).concat(Array(live || 0).fill(true));
+    [
+      ["a capital and a full stop", "...evening", "...Evening. ", done(10), "10,0,0,. ,0"],
+      ["another word", "...evening", "...evenly ", done(10), "7,0,3,,0"],
+      ["another word, the next line begun", "...eveninghow", "...evenly how", done(10, 3), "7,0,3,,3"],
+      ["a space put between the lines", "...eveninghow", "...evening how", done(10, 3), "10,3,0, how,0"],
+      ["Backspace into a done line", "...evening", "...evenin", done(10), "9,0,0,,0"],
+      ["a capital in the line being typed", "...good", "...Good", Array(7).fill(true), "7,0,0,,0"]
+    ].forEach(([what, last, v, took, want]) => {
+      const got = diff(last, v, took);
+      check(got === want, "phone Type field: " + what + ": " + got + ", want " + want);
+    });
     const model = (line) => {
       const ja = /[\u3041-\u30ff]/.test(line);
       const goal = norm(line);
@@ -370,6 +386,8 @@ if (DATA_JA && DATA_JA.talks) {
   }
   const courseTop = lessonScene[lessonScene.length - 1];
   check(courseTop === lastScene, `language-hell.js: LESSON_SCENE ends at scene ${courseTop}, the last scene is ${lastScene}`);
+  // Playing Step by step, no player is ever stuck in a scene, however hard they hit.
+  runDealChecks(gameSrc, DATA, GEN, DATA_JA, check);
   if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
 }
@@ -1486,6 +1504,13 @@ if (DATA_JA && DATA_JA.talks) {
       check(miss.length === 0, `i18n ${l}: no text for ${miss.join(", ")}`);
     }
   }
+  // Korean particles after a filled-in word follow its last sound: Hangul, kana and romaji, also
+  // across a closing quote, bracket or full stop; after kanji and digits both forms stay written.
+  for (const [raw, want] of [["팔시온을(를)", "팔시온을"], ["사브르을(를)", "사브르를"], ["ねこ은(는)", "ねこ는"], ["ほん은(는)", "ほん은"],
+    ["コーヒー을(를)", "コーヒー를"], ["(hon)은(는)", "(hon)은"], ["shi을(를)", "shi를"], ["'안녕하세요.'은(는)", "'안녕하세요.'는"],
+    ["\"n\"(이)에요", "\"n\"이에요"], ["ka(이)라고", "ka라고"], ["こ(으)로", "こ로"], ["집(으)로", "집으로"], ["서울(으)로", "서울로"], ["本을(를)", "本을(를)"]]) {
+    check(I18N.krParticles(raw) === want, `kr particles: "${raw}" gives "${I18N.krParticles(raw)}", not "${want}"`);
+  }
   // Every base item and monster has a jp and kr name (I18N.names, keyed by data id).
   if (I18N && I18N.names) {
     const ids = [];
@@ -1729,6 +1754,13 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   K.ALL.map((u) => K.romajiOf(u)).concat(K.WORDS.map((w) => w[0]).concat(Object.values(K.TEST_SENT).flat(), K.kanjiList().flatMap((e) => e[4])).map((w) => K.wordRomaji(w))).forEach((r) => {
     check(Array.from(r).every((c) => c === " " || keys.includes(c)), `romaji keys: "${r}" needs a key that is not there`);
   });
+}
+
+// --- Festival rooms (what a host may send) and the typing box: language-hell-festival-check.mjs ---
+{
+  const f = runFestivalChecks();
+  checks += f.checks;
+  failures.push(...f.bad);
 }
 
 // --- Word school (Learn English): language-hell-words-check.mjs ---

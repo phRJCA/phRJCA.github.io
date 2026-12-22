@@ -10,8 +10,8 @@ export function runWordChecks() {
   const read = (f) => fs.readFileSync(new URL("../assets/js/" + f, import.meta.url), "utf8");
   const window = {};
   const box = vm.createContext({ window });
-  for (const f of ["language-hell-word-pics.js", "language-hell-gen.js", "language-hell-words.js"]) vm.runInContext(read(f), box, { filename: f });
-  const W = window.LANGUAGE_HELL_WORDS, P = window.LANGUAGE_HELL_WORD_PICS, GEN = window.LANGUAGE_HELL_GEN;
+  for (const f of ["language-hell-word-pics.js", "language-hell-gen.js", "language-hell-words.js", "language-hell-sounds.js"]) vm.runInContext(read(f), box, { filename: f });
+  const W = window.LANGUAGE_HELL_WORDS, P = window.LANGUAGE_HELL_WORD_PICS, GEN = window.LANGUAGE_HELL_GEN, S = window.LANGUAGE_HELL_SOUNDS;
   const bad = [];
   let checks = 0;
   const ok = (c, m) => { checks += 1; if (!c) bad.push("word school: " + m); };
@@ -43,8 +43,40 @@ export function runWordChecks() {
   ok(run(["ct", "cat"]) === "ct", "a correction inside the word is no key");
   ok(run(["bee", "beer"]) === "beer" && run(["b", "be", "bee"]) === "bee", "a double letter");
   ok(run(["teh", "the"]) === "teh", "an autocorrected word is no key");
+  // The field was emptied ("cat"), but the keyboard kept its word: only what is new counts.
+  ok(W.fresher("cat", "catd") === "d" && W.fresher("Cat", "cat") === "" && W.fresher("cat", "ca") === "", "an old word put back by the keyboard is no typing");
+  ok(W.fresher("cat", "d") === "d" && W.fresher("cat", "c") === "c" && W.fresher("cat", "do") === "do" && W.fresher("", "cat") === "cat", "new letters after an emptied field count");
   const cur = { w: "ice cream", at: 0 };
   ok([..."icecrea"].every((c) => W.key(cur, c) === "in") && W.key(cur, "x") === "no" && cur.at === 7 && W.key(cur, "m") === "done", "letters against a word with a space");
+
+  // --- Listening: a clip for every word and none besides; a round and its four pictures.
+  const words = Object.keys(W.WORD);
+  const clips = new URL("../assets/audio/language-hell/en-words/", import.meta.url);
+  const files = fs.existsSync(clips) ? fs.readdirSync(clips).filter((f) => f.endsWith(".mp3")).sort() : [];
+  ok(JSON.stringify(files) === JSON.stringify([...new Set(words.concat(Object.keys(S.WORD)))].map((w) => W.clipUrl(w).split("/").pop()).sort()), "the clips on disk are not the school's words and sounds");
+  files.forEach((f) => { const n = fs.statSync(new URL(f, clips)).size; ok(n > 2000 && n < 40000, `${f}: ${n} bytes`); });
+  for (const known of [words.slice(0, 4), words.slice(0, 7), words]) for (let i = 0; i < 60; i += 1) {
+    const list = W.listenList(known);
+    ok(list.length === 10 && list.every((w, k) => known.includes(w) && w !== list[k - 1]), "a listening round repeats a word at once: " + list);
+    const w = known[i % known.length];
+    const o = W.options(w, known);
+    ok(o.length === 4 && new Set(o).size === 4 && o.includes(w) && !o.some((x, k) => o.some((y, j) => j > k && W.alike(x, y))), `${w}: four pictures ${o}`);
+  }
+
+  // --- Sounds: pairs of two different words, each with its meanings, a tip a phone can show, and a picture.
+  const seenWord = new Set();
+  for (const g of S.GROUPS) {
+    ok(["en", "jp", "kr"].every((k) => g.tip[k] && g.tip[k].length <= 90), `sound ${g.id}: tip missing or long`);
+    ok(g.pairs.length === 4 && g.pairs.every((x) => x.length === 2 && x[0] !== x[1]), `sound ${g.id}: four pairs of two`);
+    for (const w of g.pairs.flat()) {
+      ok(!seenWord.has(w), `sound word ${w} twice`);
+      seenWord.add(w);
+      ok(/[\u3041-\u30ff\u4e00-\u9fff]/.test(S.WORD[w].jp) && /[가-힣]/.test(S.WORD[w].kr), `${w}: Japanese or Korean meaning missing`);
+      ok(!!S.svg(w) !== !!W.WORD[w], `${w}: one picture, its own or the school word's`);
+      ok(!/NaN|undefined/.test(S.svg(w)), `${w}: broken drawing`);
+    }
+    for (let i = 0; i < 40; i += 1) { const l = W.listenList(g.pairs.flat()); ok(l.length === 10 && new Set(l).size === 8, `sound ${g.id}: a round asks every word`); }
+  }
 
   // --- A learner who types everything right finishes every lesson, and never meets a new word blank.
   const hero = {};

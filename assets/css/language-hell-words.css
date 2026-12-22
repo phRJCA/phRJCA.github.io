@@ -10,7 +10,7 @@
 }
 
 .hell-words [hidden] {
-  display: none;
+  display: none !important;
 }
 
 .hell-words-head {
@@ -50,7 +50,57 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* Lessons: one row of small pictures, scrolled sideways. */
+/* Lessons: one row of small pictures, scrolled sideways; it fades, with an arrow, where more follow. */
+.hell-words-row {
+  position: relative;
+  flex: none;
+}
+
+.hell-words-row.has-more .hell-words-lessons {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 4.5rem), transparent calc(100% - 1rem));
+  mask-image: linear-gradient(90deg, #000 calc(100% - 4.5rem), transparent calc(100% - 1rem));
+}
+
+.hell-words-row.has-back .hell-words-lessons {
+  -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 4.5rem), transparent calc(100% - 1rem));
+  mask-image: linear-gradient(270deg, #000 calc(100% - 4.5rem), transparent calc(100% - 1rem));
+}
+
+.hell-words-row.has-back.has-more .hell-words-lessons {
+  -webkit-mask-image: linear-gradient(90deg, transparent 1rem, #000 4.5rem, #000 calc(100% - 4.5rem), transparent calc(100% - 1rem));
+  mask-image: linear-gradient(90deg, transparent 1rem, #000 4.5rem, #000 calc(100% - 4.5rem), transparent calc(100% - 1rem));
+}
+
+.hell-words .hell-words-go {
+  position: absolute;
+  top: 0;
+  right: -0.4rem;
+  bottom: 0;
+  display: none;
+  place-items: center;
+  width: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hell-words .hell-words-go.is-back {
+  right: auto;
+  left: -0.4rem;
+}
+
+.hell-words .hell-words-go svg {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+.has-back > .hell-words-go.is-back,
+.has-more > .hell-words-go.is-on {
+  display: grid;
+}
+
 .hell-words-lessons {
   position: relative;
   display: flex;
@@ -217,6 +267,32 @@
   animation: hell-words-lit 0.16s ease-out;
 }
 
+/* A wrong letter: the tile turns red and holds it in its corner until the right one comes. */
+.hell-words-l.is-wrong {
+  position: relative;
+  border-bottom-color: #ef4444;
+  background: rgba(239, 68, 68, 0.28);
+  color: #fff;
+}
+
+.hell-words-answer:focus-within .hell-words-l.is-wrong {
+  outline-color: #ef4444;
+}
+
+.hell-words-bad {
+  position: absolute;
+  top: -0.55rem;
+  right: -0.45rem;
+  display: grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 7px;
+  background: #b91c1c;
+  color: #fff;
+  font-size: 1.05rem;
+}
+
 .hell-words-letters.is-right .hell-words-l {
   box-shadow: 0 0 0.9rem rgba(255, 190, 50, 0.5);
 }
@@ -293,6 +369,371 @@
   margin: 0;
 }
 
+/* Sound: a speaker on the picture, and the listening round (language-hell-words.js startListen). */
+.hell-words-head {
+  flex-wrap: wrap;
+}
+
+.hell-words-tabs {
+  display: flex;
+  flex: 1 0 100%;
+  order: 3;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.hell-words .hell-words-tabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0 0.4rem;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--muted);
+  font: 600 0.92rem/1.1 "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  cursor: pointer;
+}
+
+.hell-words .hell-words-tabs button[aria-pressed="true"] {
+  background: #ffc53d;
+  color: #3b1500;
+}
+
+.hell-words-picbox {
+  position: relative;
+  display: flex;
+  flex: 0 1 15rem;
+  min-height: 0;
+}
+
+.hell-words-picbox .hell-words-pic {
+  flex: none;
+  height: 100%;
+}
+
+.hell-words .hell-words-hear {
+  position: absolute;
+  right: -0.7rem;
+  bottom: -0.7rem;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.6rem;
+  border: 3px solid #14141c;
+  border-radius: 50%;
+  background: #ffc53d;
+  color: #3b1500;
+  cursor: pointer;
+}
+
+.hell-words .hell-words-big {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 5rem;
+  height: 5rem;
+  padding: 1.2rem;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(#ffd75e, #ffb01f);
+  color: #3b1500;
+  cursor: pointer;
+}
+
+.hell-words .hell-words-big:active,
+.hell-words .hell-words-hear:active {
+  filter: brightness(0.9);
+}
+
+.hell-words-picks {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+  width: min(100%, 40rem);
+  min-height: 0;
+}
+
+.hell-words-picks .hell-words-pick {
+  aspect-ratio: 1;
+}
+
+.is-phone .hell-words-picks {
+  flex: 0 1 19rem;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  width: auto;
+  aspect-ratio: 1;
+}
+
+.is-phone .hell-words-pick {
+  aspect-ratio: auto;
+}
+
+.hell-words .hell-words-pick {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.7rem;
+  border: 0;
+  border-radius: 18px;
+  background: #f1e8d2;
+  cursor: pointer;
+  transition: opacity 0.2s, box-shadow 0.2s;
+}
+
+.hell-words .hell-words-pick:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hell-words .hell-words-pick.is-wrong {
+  box-shadow: 0 0 0 3px #ef4444;
+  opacity: 0.4;
+}
+
+.hell-words .hell-words-pick.is-right {
+  box-shadow: 0 0 0 3px #ffc53d, 0 0 2rem rgba(255, 190, 50, 0.65);
+}
+
+.hell-words .hell-words-pick.is-off {
+  opacity: 0.25;
+}
+
+.hell-words-num {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.6rem;
+  color: rgba(60, 40, 10, 0.55);
+  font: 700 0.85rem/1.2 "DM Sans", sans-serif;
+}
+
+/* The picked word and its meaning come up in the room kept for them. */
+.is-hidden-word .hell-words-answer {
+  visibility: hidden;
+}
+
+.is-picks .hell-words-main {
+  gap: 1.1rem;
+}
+
+.is-phone.is-picks .hell-words-main {
+  gap: 0.7rem;
+}
+
+.is-short.is-picks .hell-words-main {
+  gap: 0.35rem;
+  padding-top: 0.4rem;
+}
+
+.is-picks .hell-words-letters {
+  --l: 2rem;
+}
+
+.is-picks .hell-words-mean:empty {
+  display: block;
+  min-height: 1.5em;
+}
+
+/* The Sounds tab: the row of sounds, a sound's pairs, and a question of two. */
+.hell-words .hell-words-lesson.is-sound {
+  flex: 1 1 0;
+  align-content: center;
+  width: auto;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.1rem 0.6rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.hell-words-sounds {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  cursor: default;
+}
+
+.hell-words-tip {
+  margin: 0;
+  color: #fde68a;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.hell-words-tip span {
+  display: inline-block;
+}
+
+.hell-words-pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.hell-words-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: hidden;
+  border-radius: 16px;
+  background: #f1e8d2;
+}
+
+.hell-words .hell-words-say-it {
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: 0.6rem 0.4rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #2b1c0a;
+  font: 600 0.8rem/1.2 "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+
+.hell-words .hell-words-say-it + .hell-words-say-it {
+  border-left: 2px dashed rgba(60, 40, 10, 0.22);
+}
+
+.hell-words .hell-words-say-it:hover {
+  background: rgba(255, 176, 31, 0.18);
+}
+
+.hell-words .hell-words-say-it:active {
+  background: rgba(255, 176, 31, 0.45);
+}
+
+.hell-words .hell-words-say-it:focus-visible {
+  outline: 3px solid #0d8f73;
+  outline-offset: -3px;
+}
+
+.hell-words-say-it i {
+  width: 4.4rem;
+}
+
+.hell-words-say-it b,
+.hell-words-say-it small {
+  display: block;
+}
+
+.hell-words-say-it b {
+  font-size: 1.1rem;
+}
+
+.hell-words-say-it small {
+  color: #6b5636;
+  font-size: 0.78rem;
+}
+
+.is-pair .hell-words-picks,
+.is-phone.is-pair .hell-words-picks {
+  flex: 0 1 auto;
+  grid-template: auto / repeat(2, minmax(0, 1fr));
+  width: min(100%, 27rem);
+  aspect-ratio: auto;
+}
+
+.is-pair .hell-words-pick {
+  display: grid;
+  aspect-ratio: auto;
+  justify-items: center;
+  color: #2b1c0a;
+}
+
+.is-pair .hell-words-pick svg {
+  height: auto;
+  max-height: 9rem;
+}
+
+.is-pair .hell-words-pick b {
+  font: 700 1.4rem/1.3 "DM Sans", sans-serif;
+}
+
+.is-pair .hell-words-answer {
+  display: none;
+}
+
+.is-phone .hell-words-say-it {
+  grid-template-columns: 2.9rem minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  padding: 0.55rem 0.5rem;
+  text-align: left;
+}
+
+.is-phone .hell-words-say-it i {
+  width: 2.9rem;
+}
+
+.is-phone .hell-words-pairs {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+}
+
+.is-short.is-pair .hell-words-pick svg {
+  max-height: 5rem;
+}
+
+.is-short .hell-words-tabs {
+  flex: 1 1 0;
+  order: 0;
+}
+
+.is-short .hell-words-tabs button {
+  min-height: 2.2rem;
+  font-size: 0.82rem;
+}
+
+.is-short .hell-words-head h2 {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.hell-words-set.is-dots {
+  align-items: center;
+  min-height: 2.3rem;
+}
+
+.hell-words-set.is-dots i {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.hell-words-set.is-dots .is-known {
+  background: #ffc53d;
+}
+
+.hell-words-set.is-dots .is-cur {
+  outline: 2px solid rgba(255, 197, 61, 0.7);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .hell-words-num {
+    display: none;
+  }
+}
+
 /* A phone: the school takes the window, or what the keyboard leaves of it (--words-h). */
 html.hell-words-page,
 html.hell-words-page body {
@@ -324,17 +765,13 @@ html.hell-words-page body {
   padding-block: 0.4rem;
 }
 
-.is-short .hell-words-lessons,
+.is-short .hell-words-row,
 .is-short .hell-words-set {
   display: none;
 }
 
 .is-short .hell-words-main {
   gap: 0.35rem;
-}
-
-.is-short .hell-words-head h2 {
-  font-size: 1rem;
 }
 
 .is-short .hell-words-pic {
@@ -348,6 +785,12 @@ html.hell-words-page body {
 
 .is-short .hell-words-letters.is-long {
   --l: min(2rem, 8.2vw);
+}
+
+.is-short .hell-words-big {
+  width: 3.4rem;
+  height: 3.4rem;
+  padding: 0.8rem;
 }
 
 .is-short .hell-words-mean {

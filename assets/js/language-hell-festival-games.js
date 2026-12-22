@@ -39,7 +39,7 @@
       shrine: "Shrine",
       bossCome: "The big spirit carries a sentence: each hero types their own words!",
       bossYours: "Your words: {w}",
-      bossDone: "Your words are done: help with the others!",
+      bossDone: "Your words are done: wait for the others!",
       won: "The shrine stands! The spirits go home.",
       lost: "The shrine's lanterns went out…"
     },
@@ -55,7 +55,7 @@
       oniArmed: "正解！鬼のところへ走ろう。勇者が自分で追いかけます（矢印キーでも動けます）。",
       oniCloser: "まず鬼のとなりに行こう。",
       oniTagged: "{a}が{b}からお面をうばった！",
-      oniSafe: "新しい鬼は少しのあいだ安全です。",
+      oniSafe: "新しい鬼は少しのあいだ無敵！",
       timeLeft: "のこり {n} 秒",
       points: "ポイント {n}",
       bridgeHow: "みんな単語を1枚ずつ持っています。文の順番に板の上に立つと（1が最初の単語）、橋をわたれます。ほかの人の板に立たないで！",
@@ -64,7 +64,7 @@
       fellIn: "{name}がちがう板に立って、川に落ちた！",
       crossed: "わたれた！",
       bridgeHint: "日本語を読んでならべよう！",
-      bridgeBonus: "ヒントの前にわたれた：+2！",
+      bridgeBonus: "はやくわたれた：+2！",
       tooSlow: "ちょうちんが暗くなった…正しい順番は：",
       siegeHow: "精霊がおやしろに向かってくる！精霊が持つ単語をローマ字で入力すると、勇者がこうげきします。",
       siegeHowKanji: "精霊がおやしろに向かってくる！精霊が持つ単語の読みを入力しよう。漢字の精霊は手ごわいよ。",
@@ -83,18 +83,18 @@
       ready: "준비하세요…",
       score: "점수 {n}",
       oniHow: "오니 가면을 쓴 사람은 1초마다 1점. 오니 옆에서 읽기를 입력하면 가면을 빼앗아요!",
-      oniYou: "당신이 오니예요! 도망가세요 (방향키나 탭).",
+      oniYou: "내가 오니! 도망가세요 (방향키나 탭).",
       oniChase: "오니의 읽기를 입력하고 {name}을(를) 잡으세요!",
-      oniArmed: "정답! 이제 오니에게 달려가요. 용사가 알아서 쫓아가요(방향키로도 움직여요).",
+      oniArmed: "정답! 오니에게 달려가요. 영웅이 알아서 쫓아가요(방향키로도 움직여요).",
       oniCloser: "먼저 오니 옆으로 가세요.",
-      oniTagged: "{a} 님이 {b} 님의 가면을 빼앗았어요!",
-      oniSafe: "새 오니는 잠깐 안전해요.",
+      oniTagged: "{a}님이 {b}님의 가면을 빼앗았어요!",
+      oniSafe: "새 오니는 잠깐 무적이에요.",
       timeLeft: "{n}초 남음",
       points: "포인트 {n}",
       bridgeHow: "모두 단어 카드를 하나씩 들고 있어요. 문장 순서대로 판자 위에 서면(1이 첫 단어) 다리를 건너요. 다른 사람의 판자에 서지 마세요!",
       yourWord: "내 단어: {w}",
       noWord: "이번 라운드는 카드가 없어요. 강가에서 지켜보세요.",
-      fellIn: "{name} 님이 틀린 판자에 서서 강에 빠졌어요!",
+      fellIn: "{name}님이 틀린 판자에 서서 강에 빠졌어요!",
       crossed: "건넜어요!",
       bridgeHint: "일본어를 읽어 보세요! {n}초 뒤에 뜻이 나와요.",
       bridgeBonus: "힌트 전에 건넜어요: +2!",
@@ -114,7 +114,7 @@
     const l = A.lang();
     let s = (GX[l] && GX[l][key]) || GX.en[key] || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.split("{" + k + "}").join(vars[k]); });
-    return s;
+    return l === "kr" ? window.LANGUAGE_HELL_I18N.krParticles(s) : s;
   }
   const FONT_JA = "\"Noto Sans JP\", \"DM Sans\", sans-serif";
   // A kana or word centred on (x, cy) by its ink, whatever the font's own metrics: Noto Sans JP's
@@ -242,6 +242,7 @@
   // about 1.2 s). From round 5 the sound is on one tile only, ringed by look-alikes.
   function floorBeatMs(r) { return Math.max(1500, 3600 - r * 175); }
   const FLOOR_SINGLE_FROM = 5;
+  const FLOOR_BEAT_MAX = 10000;
   function floorCells() { return FLOOR.w * FLOOR.h; }
   function cellOf(x, y) {
     if (!A.inZone(FLOOR, x, y)) return -1;
@@ -304,6 +305,8 @@
   }
 
   const floor = {
+    // The most a hero can score (here and in the other corners): a host's "end" can't say more.
+    most: FLOOR_ROUNDS,
     // A small stage: the prompt gets its own strip above the tiles.
     view: function (goal, cw, ch) { return floorSmall(cw, ch) ? stripView(goal, cw, ch, 50) : false; },
     kanjiReady: function () { return twinRows().length >= 6; },
@@ -367,10 +370,10 @@
     ev: function (game, e, a) {
       const st = game.st;
       if (e === "round") {
-        st.r = a[0] | 0;
+        st.r = A.clamp(a[0], 1, FLOOR_ROUNDS);
         st.total = a[1] | 0;
         st.target = a[2] | 0;
-        st.beatMs = a[3] | 0;
+        st.beatMs = A.clamp(a[3], 1, FLOOR_BEAT_MAX);
         st.beatAt = A.now() + st.beatMs;
         st.cells = a.slice(4, 4 + floorCells());
         st.crumble = {};
@@ -572,6 +575,8 @@
     return from[Math.floor(Math.random() * from.length)];
   }
   const oni = {
+    // A point a second (and a second or two for a page that ticks slowly in the background).
+    most: ONI_MS / 1000 + 5,
     kanjiReady: function () { return knownKanjiIdx().length >= 3; },
     typing: function (game) {
       return game.st.oni !== A.myRef() && game.refs.indexOf(A.myRef()) >= 0;
@@ -593,12 +598,12 @@
     ev: function (game, e, a) {
       const st = game.st;
       if (e === "round") {
-        st.endAt = A.now() + (a[0] | 0);
+        st.endAt = A.now() + A.clamp(a[0], 0, ONI_MS);
       } else if (e === "tag") {
         const was = a[0] | 0;
         st.oni = a[1] | 0;
         st.id = a[2] | 0;
-        st.safeUntil = A.now() + (a[3] | 0);
+        st.safeUntil = A.now() + A.clamp(a[3], 0, ONI_SAFE_MS);
         const hs = A.heroes();
         if (was >= 0 && hs[was] && hs[st.oni]) A.say(gx("oniTagged", { a: A.heroName(hs[st.oni]), b: A.heroName(hs[was]) }), 3000);
         if (st.oni === A.myRef()) {
@@ -607,7 +612,7 @@
         }
         const inp = A.input();
         if (inp) {
-          inp.value = "";
+          A.setTyped("");
           inp.classList.remove("is-ready", "is-miss");
         }
         st.armed = -1;
@@ -674,6 +679,7 @@
       }
       oni.chase(game);
     },
+    fits: function (game, text) { return oniJudge(game.st, text) !== "no"; },
     // My ready reading: walk to the oni (unless I'm steering by hand) and tag it once in reach.
     chase: function (game) {
       const st = game.st;
@@ -698,7 +704,7 @@
     enter: function (game) {
       const inp = A.input();
       if (inp) {
-        inp.value = "";
+        A.setTyped("");
         inp.classList.remove("is-miss", "is-ready");
       }
       game.st.armed = -1;
@@ -921,6 +927,8 @@
     return x - PLANK0;
   }
   const bridge = {
+    // 3 a sentence, and 2 more before the hint.
+    most: BRIDGE_ROUNDS * 5,
     // Most sentences crossed: a win (fireworks).
     won: function (game) { return (game.st.crosses || 0) * 2 > BRIDGE_ROUNDS; },
     // Everyone crosses together: one team score in the results.
@@ -952,9 +960,10 @@
       const st = game.st;
       const hs = A.heroes();
       if (e === "cards") {
-        st.r = a[0] | 0;
+        st.r = A.clamp(a[0], 1, BRIDGE_ROUNDS);
         st.sent = a[2] | 0;
-        st.holders = a.slice(3);
+        // A word a plank, no more (a sentence this page does not have shows blank cards).
+        st.holders = a.slice(3, 3 + (SENTENCES[st.sent] ? SENTENCES[st.sent][0].length : A.RIVER.w));
         st.endAt = A.now() + BRIDGE_MS;
         st.hintAt = A.now() + BRIDGE_HINT_MS;
         st.phase = "go";
@@ -976,6 +985,7 @@
         }
       } else if (e === "miss") {
         const ref = a[0] | 0;
+        if (game.refs.indexOf(ref) < 0) return;
         const h = hs[ref];
         st.flash[a[1] | 0] = A.now();
         st.endAt -= BRIDGE_PENALTY_MS;
@@ -1336,6 +1346,12 @@
     { n: 14, every: 850, speed: 0.72 }
   ];
   const BOSS_SPEED = 0.16;
+  // More spirits than ever come at once (a wave and the big one).
+  const MOBS_MAX = 40;
+  // Where a spirit comes in (sent in tenths of a tile): in the courtyard.
+  function mobFrom(x, y) {
+    return { x: A.clamp(x, SIEGE.x * 10, (SIEGE.x + SIEGE.w) * 10) / 10, y: A.clamp(y, SIEGE.y * 10, (SIEGE.y + SIEGE.h) * 10) / 10 };
+  }
   const REACH = 1.25;
   // Kana words the player can read (2-5 kana); too few: the first words of the list.
   function siegeKanaWords() {
@@ -1362,6 +1378,11 @@
     });
     return out;
   }
+  // The words of the big spirit's sentence, as typed ([] for a sentence this page does not have).
+  function bossWords(st) {
+    const s = st.boss && SENTENCES[st.boss.sent];
+    return s ? s[0] : [];
+  }
   function mobWord(m) {
     if (m.kind === 1) return (K().kanjiList()[m.word] || [""])[0];
     return (K().WORDS[m.word] || [""])[0];
@@ -1384,7 +1405,7 @@
     });
     if (anyMob) return true;
     return bossCardsOf(st, me).some(function (c) {
-      return K().judgeWord(SENTENCES[st.boss.sent][0][c], text) !== "no";
+      return K().judgeWord(bossWords(st)[c], text) !== "no";
     });
   }
   // What a wrong key could have been aimed at, for its tip: the words nearest the shrine first,
@@ -1397,7 +1418,7 @@
         return { w: mobWord(m), rs: row ? row[4] : [mobWord(m)], kanji: !!row };
       })
       .concat(bossCardsOf(st, A.myRef()).map(function (c) {
-        return { w: SENTENCES[st.boss.sent][0][c], rs: [SENTENCES[st.boss.sent][0][c]], kanji: false };
+        return { w: bossWords(st)[c], rs: [bossWords(st)[c]], kanji: false };
       }));
   }
   function mobPos(m, now) {
@@ -1439,6 +1460,9 @@
     return all.length ? all[i % all.length] : refs[i];
   }
   const siege = {
+    // Every spirit a kanji one struck by the same hero (2 each), the big spirit's 5, and all its
+    // words (2 each).
+    most: WAVES.reduce(function (n, w) { return n + w.n; }, 0) * 2 + 5 + 2 * SENTENCES.reduce(function (n, s) { return Math.max(n, s[0].length); }, 0),
     // The big spirit driven off: a win (fireworks).
     won: function (game) { return !!game.st.won; },
     typing: function (game) { return game.refs.indexOf(A.myRef()) >= 0; },
@@ -1466,17 +1490,23 @@
       const hs = A.heroes();
       const now = A.now();
       if (e === "wave") {
-        st.wave = a[0] | 0;
+        st.wave = A.clamp(a[0], 1, WAVES.length);
         if (A.authority()) {
           st.queue = WAVES[st.wave - 1].n;
           st.spawnT = 1200;
         }
       } else if (e === "mob") {
-        st.mobs[a[0]] = { id: a[0] | 0, kind: a[1] | 0, word: a[2] | 0, sx: a[3] / 10, sy: a[4] / 10, speed: a[5] / 1000, born: now };
+        if (a.length < 6 || Object.keys(st.mobs).length >= MOBS_MAX) return;
+        const from = mobFrom(a[3], a[4]);
+        st.mobs[a[0]] = { id: a[0] | 0, kind: a[1] === 1 ? 1 : 0, word: a[2] | 0, sx: from.x, sy: from.y, speed: Math.max(0, a[5]) / 1000, born: now };
       } else if (e === "boss") {
+        if (a.length < 5) return;
         const id = a[0] | 0;
-        st.boss = { id: id, sent: a[1] | 0, refs: a.slice(5), done: {} };
-        st.mobs[id] = { id: id, kind: 2, word: a[1] | 0, sx: a[2] / 10, sy: a[3] / 10, speed: a[4] / 1000, born: now };
+        const from = mobFrom(a[2], a[3]);
+        st.boss = { id: id, sent: a[1] | 0, refs: [], done: {} };
+        // One hero a word. (With a sentence this page does not have, it still comes, without words.)
+        st.boss.refs = a.slice(5, 5 + bossWords(st).length);
+        st.mobs[id] = { id: id, kind: 2, word: a[1] | 0, sx: from.x, sy: from.y, speed: Math.max(0, a[4]) / 1000, born: now };
         A.say(gx("bossCome"), 5000);
       } else if (e === "kill") {
         const m = st.mobs[a[0]];
@@ -1487,7 +1517,7 @@
           if (h) st.bolts.push({ fx: h.px + 0.5, fy: h.py + 0.2, tx: p.x, ty: p.y, at: now });
           st.bolts.push({ puff: true, tx: p.x, ty: p.y, at: now });
           delete st.mobs[a[0]];
-          if (ref >= 0) game.scores[ref] = (game.scores[ref] || 0) + (m.kind === 1 ? 2 : 1);
+          if (game.refs.indexOf(ref) >= 0) game.scores[ref] = (game.scores[ref] || 0) + (m.kind === 1 ? 2 : 1);
           if (m.kind === 2) {
             // Won: every page says so itself.
             st.won = true;
@@ -1500,10 +1530,10 @@
       } else if (e === "word") {
         if (!st.boss || st.boss.id !== (a[0] | 0)) return;
         const c = a[1] | 0;
-        if (st.boss.done[c]) return;
+        if (st.boss.done[c] || st.boss.refs[c] == null) return;
         st.boss.done[c] = 1;
         const ref = a[2] | 0;
-        game.scores[ref] = (game.scores[ref] || 0) + 2;
+        if (game.refs.indexOf(ref) >= 0) game.scores[ref] = (game.scores[ref] || 0) + 2;
         const m = st.mobs[st.boss.id];
         const h = hs[ref];
         if (m && h) {
@@ -1512,7 +1542,7 @@
         }
         if (ref === A.myRef()) A.sfx("type");
       } else if (e === "hp") {
-        st.hp = a[0] | 0;
+        st.hp = A.clamp(a[0], 0, SIEGE_HP);
         const m = st.mobs[a[1]];
         if (m) st.bolts.push({ puff: true, red: true, tx: SHRINE.x, ty: SHRINE.y, at: now });
         delete st.mobs[a[1]];
@@ -1602,6 +1632,7 @@
         if (st.boss.refs[c] != null && bossRef(st, c) === ref && !st.boss.done[c]) A.emit("word", [st.boss.id, c, ref]);
       }
     },
+    fits: function (game, text) { return siegeFits(game.st, text); },
     type: function (game, text) {
       const st = game.st;
       const inp = A.input();
@@ -1612,12 +1643,11 @@
         if (text.length === 1) {
           // Wait for the next key: it says whether this n starts a word or was left over.
           if (inp) inp.classList.remove("is-miss");
-          st.typed = text;
           return;
         }
         if (!siegeFits(st, text)) {
           text = text.slice(1);
-          if (inp) inp.value = text;
+          A.setTyped(text);
         }
         st.nGrace = 0;
       } else if (text) {
@@ -1630,7 +1660,7 @@
         const m = st.mobs[k];
         if (m.kind === 2) return;
         const j = mobJudge(m, text);
-        if (m.kind === 1 && K().judgeKanji(K().kanjiList()[m.word], text) === "other") other = mobWord(m);
+        if (m.kind === 1 && K().kanjiList()[m.word] && K().judgeKanji(K().kanjiList()[m.word], text) === "other") other = mobWord(m);
         if (j === "part") part = true;
         if (j === "ok") {
           const left = mobPos(m, now).left;
@@ -1640,17 +1670,17 @@
       // My cards of the big spirit's sentence.
       let card = -1;
       bossCardsOf(st, A.myRef()).forEach(function (c) {
-        const w = SENTENCES[st.boss.sent][0][c];
+        const w = bossWords(st)[c];
         const j = K().judgeWord(w, text);
         if (j === "ok" && card < 0) card = c;
         if (j === "part") part = true;
       });
       if ((best || card >= 0) && /[^n]n$|^n$/.test(text)) st.nGrace = now + 2500;
       if (best) {
-        if (inp) inp.value = "";
+        A.setTyped("");
         A.act("hit", [best.m.id]);
       } else if (card >= 0) {
-        if (inp) inp.value = "";
+        A.setTyped("");
         A.act("word", [st.boss.id, card]);
       }
       const miss = !best && card < 0 && !part && !!text;
@@ -1659,12 +1689,11 @@
       else if (miss && !st.miss) A.tip(missTip(siegeAims(st, now), text));
       st.miss = miss;
       if (inp) inp.classList.toggle("is-miss", miss);
-      st.typed = inp ? inp.value : "";
     },
     enter: function (game) {
       const inp = A.input();
       if (inp) {
-        inp.value = "";
+        A.setTyped("");
         inp.classList.remove("is-miss");
       }
       game.st.miss = false;
@@ -1704,7 +1733,7 @@
       const st = game.st;
       const now = A.now();
       // The words, over heroes and names; the ones nearest the shrine last, on top.
-      const typed = (A.input() && A.input().value) || "";
+      const typed = A.typed();
       Object.keys(st.mobs).map(function (k) { return st.mobs[k]; }).map(function (m) { return { m: m, p: mobPos(m, now) }; })
         .sort(function (a, b) { return b.p.left - a.p.left; })
         .forEach(function (o) { drawMobWord(ctx, st, o.m, o.p, typed); });
@@ -1830,7 +1859,7 @@
     if (m.kind === 2) {
       if (!st.boss) return;
       // The sentence's cards in a row: typed ones dim, mine lit.
-      const cards = SENTENCES[st.boss.sent][0].map(function (_, i) { return card(st.boss.sent, i, st.kanji).w; });
+      const cards = bossWords(st).map(function (_, i) { return card(st.boss.sent, i, st.kanji).w; });
       const fs = Math.max(11, A.px(13));
       const pad = fs * 0.75;
       ctx.font = "700 " + fs + "px " + FONT_JA;
