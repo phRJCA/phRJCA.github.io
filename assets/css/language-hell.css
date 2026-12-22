@@ -6179,6 +6179,157 @@ html.hell-kana-page body {
   display: none;
 }
 
+/* Pictures for words and kanji (placePic in language-hell-kana.js). --pn drawings of --ps px. */
+/* A kanji card has its example sentence under the memory line: the block a little smaller, so the
+   set's progress still shows. */
+.hell-kana-drill:has(> .hell-kana-pic-line:not([hidden])):has(> .hell-kana-ex:not([hidden])) {
+  --kz-h: 3.7cqh;
+}
+
+.hell-kana-drill:has(> .hell-kana-pic-line:not([hidden]) > span + span):has(> .hell-kana-ex:not([hidden])) {
+  --kz-h: 3.4cqh;
+}
+
+.hell-kana-drill:has(> .hell-kana-pic-line:not([hidden]) > span + span + span):has(> .hell-kana-ex:not([hidden])) {
+  --kz-h: 3.1cqh;
+}
+
+.hell-kana-pic-line > span {
+  display: inline-block;
+  margin: 0 0.4em;
+}
+
+.hell-kana-picrun {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  translate: -50% -50%;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.hell-kana-picrun > span {
+  position: relative;
+  width: 1em;
+  height: 1em;
+  -webkit-text-fill-color: #1a1208;
+}
+
+.hell-kana-picrun svg {
+  position: absolute;
+  inset: -0.25em;
+  width: 1.5em;
+  height: 1.5em;
+}
+
+.hell-kana-pic-still:not([hidden]):has(> svg + svg) {
+  display: flex;
+}
+
+.hell-kana-pic-still:has(> svg + svg) > svg {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* The third id-free class keeps these over the kana pictures' own sizes at every width. */
+#overlay-kana:not(.is-wide) .hell-kana-drill > .hell-kana-pic.is-top:not([hidden]) {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  gap: 10px;
+  width: auto;
+  height: var(--ps);
+  margin: 0;
+}
+
+#overlay-kana:not(.is-wide) .hell-kana-drill > .hell-kana-pic.is-top > * {
+  position: static;
+  translate: none;
+}
+
+#overlay-kana:not(.is-wide) .hell-kana-drill > .hell-kana-pic.is-top > .hell-kana-pic-still {
+  flex: none;
+  width: calc(var(--ps) * var(--pn));
+  height: var(--ps);
+  aspect-ratio: auto;
+  border-radius: 14px;
+}
+
+#overlay-kana.is-fit .hell-kana-pic.is-top {
+  --ps: min(92px, (100vw - 84px) / var(--pn)) !important;
+}
+
+#overlay-kana.is-fit [data-tight="2"] .hell-kana-pic.is-top {
+  --ps: 60px !important;
+}
+
+#overlay-kana.is-fit :is([data-tight="3"], [data-tight="4"]) .hell-kana-pic.is-top {
+  --ps: 44px !important;
+}
+
+@media (min-height: 501px), (orientation: portrait) {
+  #overlay-kana:not(.is-fit) .hell-kana-drill > .hell-kana-pic.is-beside > .hell-kana-pic-still {
+    top: calc((var(--th) - var(--ps)) / 2);
+    right: calc(var(--tw) / 2 + 10px);
+    width: calc(var(--ps) * var(--pn));
+    height: var(--ps);
+    aspect-ratio: auto;
+    border-radius: 14px;
+  }
+
+  #overlay-kana:not(.is-fit) .hell-kana-drill > .hell-kana-pic.is-beside > .hell-kana-pic-btn {
+    top: calc(var(--th) / 2);
+    left: calc(var(--tw) / 2 + 10px);
+  }
+}
+
+/* A phone sideways: small, beside the lesson's name and the letters, so the help has the full width. */
+#overlay-kana.is-fit.is-wide .hell-kana-pic.is-own > .hell-kana-pic-still {
+  width: calc(46px * var(--pn));
+  height: 46px;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-pic.is-own > .hell-kana-pic-still:has(> svg + svg) {
+  width: calc(38px * var(--pn));
+  height: 38px;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-pic.is-own > .hell-kana-pic-still:has(> svg + svg):not([hidden]) + .hell-kana-pic-btn {
+  display: none;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-drill:has(> .hell-kana-pic.is-own:not([hidden])) > :is(.hell-kana-hint, .hell-kana-pic-line) {
+  padding-right: 0;
+}
+
+#overlay-kana.is-fit.is-wide .hell-kana-drill:has(> .hell-kana-pic.is-own:not([hidden])) > .hell-kana-lesson {
+  max-width: calc(100% - 170px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#overlay-kana.is-typing.is-wide:has(.hell-kana-swap.is-kana) .hell-kana-pic.is-own:not([hidden]) {
+  right: 78px;
+}
+
+/* A low window on a computer: bottom right, the help keeps clear of it. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #overlay-kana:not(.is-fit) .hell-kana-pic-still:has(> svg + svg) {
+    width: calc(38px * var(--pn));
+    height: 38px;
+  }
+
+  #overlay-kana:not(.is-fit) .hell-kana-drill:has(> .hell-kana-pic.is-own:not([hidden])) > :is(.hell-kana-hint, .hell-kana-meaning, .hell-kana-pic-line) {
+    padding-right: 8rem;
+  }
+}
+
 /* Touch screens: every control in the kana games is at least 44 px tall (finger size); a mouse
    keeps the compact sizes above. The checkbox's whole line is the target. */
 @media (pointer: coarse) {

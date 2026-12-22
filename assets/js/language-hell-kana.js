@@ -1131,6 +1131,8 @@
     drill.gain = "";
     drill.state = "ask";
     drill.pic = "";
+    prompts += 1;
+    drill.fresh = !!drill.words && newWords().some(function (x) { return x[0] === drill.cur; });
     runKey = "";
     if (els) {
       setAns("");
@@ -2358,6 +2360,8 @@
   let fitting = false;
   let keptScroll = 0;
   let openScroll = 0;
+  let prompts = 0;   // cards asked, so fit() knows its card
+  let fitted = null; // the size it gave the last one
   let fieldOwn = null;
   function layout() {
     if (!els) return;
@@ -2436,6 +2440,7 @@
       els.out.textContent = menu ? "☰" : "✕";
       els.out.setAttribute("aria-label", menu ? t("kanaMenu") : drill && drill.test && !drill.test.end ? t("kanaTestStop") : drill && (drill.listen || drill.trouble) ? t("kanaListenStop") : t("close"));
     }
+    placePic();
     if (on) fit();
     // Many tabs on a narrow screen: the open one is in sight.
     const tab = dock && Array.from(els.tabs).find(function (x) { return x.getAttribute("aria-selected") === "true"; });
@@ -2466,12 +2471,24 @@
       const room = wide ? W * 0.45 : one ? W * 0.5 : W - (text.length === 2 ? 60 : 4);
       cap = Math.min(cap, Math.floor(room / Math.max(1.5, w + 0.5)));
     }
+    // The readings over a kanji's example sentence come with the answer: their room is kept.
+    const rt = els.ex && !els.ex.hidden ? els.ex.querySelector("rt") : null;
+    const ruby = rt && !rt.textContent ? 6 : 0;
     const fits = function (g) {
       at(g);
       if (wide) d.style.setProperty("--tile-w", els.big.offsetWidth + "px");
-      const end = d.getBoundingClientRect().bottom - (wide ? 1 : 4);
+      const end = d.getBoundingClientRect().bottom - (wide ? 1 : 4) - ruby;
       return Array.prototype.every.call(d.children, function (x) { return !x.offsetHeight || x.getBoundingClientRect().bottom <= end; });
     };
+    // The card's answer came: the tile keeps its size while it still fits, and what is only nice to
+    // have goes first, so nothing jumps under the player's eyes.
+    const card = [prompts, W, d.clientHeight, wide].join("/");
+    if (fitted && fitted.card === card && fitted.g <= cap) {
+      for (let l = fitted.level; l < 4; l += 1) {
+        d.setAttribute("data-tight", String(l));
+        if (fits(fitted.g)) return;
+      }
+    }
     const want = Math.min(cap, test ? 28 : one ? 72 : 46);
     let level = 0;
     for (; level < 3; level += 1) {
@@ -2495,6 +2512,7 @@
       d.setAttribute("data-tight", "4");
       fits(lo);
     }
+    fitted = { card: card, g: lo, level: level };
   }
   // A tap in the lesson: the field takes focus inside the tap, so a phone opens its keyboard. Put
   // away with Back, Android keeps the focus and opens it only on a new one.
@@ -2886,28 +2904,70 @@
   const PIC_HOLD = 1500;
   const PIC_MORPH = 1000;
   const PIC_FADE = 260;
-  let picAsked = false;
+  // Words have a picture of what they mean (language-hell-word-pics.js), kanji one per character that
+  // carries one (language-hell-kanji-pics.js). Each file is fetched when it is first of use.
+  const picAsked = {};
   let picRun = null;
   function pics() { return window.LANGUAGE_HELL_KANA_PICS || null; }
-  function loadPics() {
-    if (picAsked || pics() || !/language-hell-kana\.js/.test(SELF)) return;
-    picAsked = true;
+  function loadPics(name) {
+    if (picAsked[name] || !/language-hell-kana\.js/.test(SELF)) return;
+    picAsked[name] = true;
     const s = document.createElement("script");
-    s.src = SELF.replace("language-hell-kana.js", "language-hell-kana-pics.js");
+    s.src = SELF.replace("language-hell-kana.js", "language-hell-" + name + "-pics.js");
     s.onload = function () { if (isOpen()) render(); };
     // Offline or refused: the school works without them; the next opening tries again.
-    s.onerror = function () { picAsked = false; s.remove(); };
+    s.onerror = function () { s.remove(); };
     document.head.appendChild(s);
   }
+  function wordPics() {
+    if (!window.LANGUAGE_HELL_WORD_PICS) loadPics("word");
+    return window.LANGUAGE_HELL_WORD_PICS || null;
+  }
+  function kanjiPics() {
+    if (!window.LANGUAGE_HELL_KANJI_PICS) loadPics("kanji");
+    return window.LANGUAGE_HELL_KANJI_PICS || null;
+  }
+  function langNow() { return host && host.lang ? host.lang() : window.RJCA_I18N ? window.RJCA_I18N.getLang() : "en"; }
   function picStill() {
     let calm = false;
     try { calm = window.localStorage.getItem(CALM_KEY) === "1"; } catch (err) { /* ignore */ }
     return calm || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
-  function picFor() {
-    if (!drill || !drill.cur || !pics() || drill.test || drill.listen || drill.words || drill.kanji) return "";
-    if (drill.trouble && drill.trouble.word) return "";
-    return UNIT[drill.cur] && pics().has(drill.cur) ? drill.cur : "";
+  // What kind of picture the card has: "kana", "kanji", "word" or "" for none.
+  function picKind() {
+    if (!drill || !drill.cur || drill.test) return "";
+    const u = drill.cur;
+    if (drill.words || (drill.trouble && drill.trouble.word) || (drill.listen && drill.listen.word)) {
+      const W = wordPics();
+      return W && W.has(u) ? "word" : "";
+    }
+    if (drill.listen) return "";
+    if (UNIT[u]) return pics() && pics().has(u) ? "kana" : "";
+    const J = kanjiOf(u) ? kanjiPics() : null;
+    return J && J.chars(u).length ? "kanji" : "";
+  }
+  function picFor() { return picKind() ? drill.cur : ""; }
+  // The drawing that turns into the tile's text. A word of several kanji: one per character, each on
+  // its own place; a character without a drawing just stands there.
+  function makePic(u) {
+    if (UNIT[u]) return pics().make(u);
+    const J = kanjiPics();
+    const chars = Array.from(u);
+    if (chars.length < 2) return J.make(u);
+    const box = el("span", "hell-kana-picrun");
+    box.setAttribute("aria-hidden", "true");
+    const parts = [];
+    chars.forEach(function (ch) {
+      const one = box.appendChild(el("span", ""));
+      const p = J.make(ch);
+      if (!p) {
+        one.textContent = ch;
+        return;
+      }
+      one.appendChild(p.el);
+      parts.push(p);
+    });
+    return { el: box, set: function (x) { parts.forEach(function (p) { p.set(x); }); } };
   }
   function stopPic() {
     if (!picRun) return;
@@ -2918,8 +2978,8 @@
   }
   function playPic(u) {
     stopPic();
-    if (picStill()) return;
-    const run = { u: u, pic: pics().make(u), t0: 0, raf: 0 };
+    if (picStill() || picKind() === "word") return;
+    const run = { u: u, pic: makePic(u), t0: 0, raf: 0 };
     picRun = run;
     els.big.classList.add("is-pic");
     els.big.appendChild(run.pic.el);
@@ -2949,8 +3009,12 @@
   function renderPic() {
     if (!els.pic) return;
     const u = picFor();
-    const shown = u && drill.state !== "right" ? (drill.missed ? "miss" : drill.intro ? "new" : drill.pic === "hint" ? "hint" : "") : "";
-    if (drill && drill.state === "right") stopPic();
+    const kind = picKind();
+    const right = !!drill && drill.state === "right";
+    let shown = u && !right ? (drill.missed ? "miss" : drill.intro || (kind === "word" && drill.fresh) ? "new" : drill.pic === "hint" ? "hint" : "") : "";
+    // A word's or a kanji's picture also comes with the right answer, as it is, without playing.
+    if (u && right && kind !== "kana" && !drill.pic) drill.pic = "after";
+    if (right) stopPic();
     else if (!shown || (picRun && picRun.u !== u)) stopPic();
     if (shown && drill.pic !== shown) {
       drill.pic = shown;
@@ -2965,24 +3029,66 @@
   // the memory line, once the answer is out.
   function renderPicSide() {
     const u = picFor();
+    const kind = picKind();
     const pic = u && drill.pic;
+    const word = kind === "word";
     els.pic.hidden = !u;
-    els.picLine.hidden = !(pic === "new" || pic === "miss");
-    els.picLine.textContent = els.picLine.hidden ? "" : pics().line(u, host && host.lang ? host.lang() : window.RJCA_I18N ? window.RJCA_I18N.getLang() : "en");
+    els.picLine.hidden = word || !(pic === "new" || pic === "miss");
+    els.picLine.textContent = "";
+    if (!els.picLine.hidden) picLines(u, kind).forEach(function (x) { els.picLine.appendChild(el("span", "", x + " ")); });
     if (!u) return;
-    const still = pic && !picRun ? u : "";
+    // The meaning is written on the card, but in Listen only once the answer is out.
+    const quiet = !word || !!els.meaning.textContent;
+    const still = pic && !picRun ? [kind, u, quiet, langNow()].join("/") : "";
+    const parts = kind === "kanji" ? kanjiPics().chars(u) : [u];
     if (els.picStill.getAttribute("data-u") !== still) {
       els.picStill.setAttribute("data-u", still);
       els.picStill.textContent = "";
-      if (still) els.picStill.appendChild(pics().make(u).el);
+      if (still && word) els.picStill.innerHTML = wordPics().get(u, langNow(), { quiet: quiet }).svg;
+      else if (still) parts.forEach(function (x) { els.picStill.appendChild((kind === "kanji" ? kanjiPics() : pics()).make(x).el); });
     }
+    if (quiet) els.picStill.setAttribute("aria-hidden", "true");
+    else els.picStill.removeAttribute("aria-hidden");
+    els.pic.style.setProperty("--pn", parts.length);
     els.picStill.hidden = !still;
-    els.picBtn.hidden = drill.state === "right" || (!!pic && picStill());
+    els.picBtn.hidden = drill.state === "right" || (!!pic && (word || picStill()));
     const say = t(pic ? "kanaPicAgain" : "kanaPicSee");
     els.picBtn.classList.toggle("is-again", !!pic);
     els.picBtn.textContent = pic ? "↻" : t("kanaPicHint");
     els.picBtn.title = say;
     els.picBtn.setAttribute("aria-label", say);
+  }
+  // A word of several kanji: one line for each, with its character in front.
+  function picLines(u, kind) {
+    if (kind === "kana") return [pics().line(u, langNow())];
+    const J = kanjiPics();
+    if (Array.from(u).length < 2) return [J.line(u, langNow())];
+    return J.chars(u).filter(function (x, i, all) { return all.indexOf(x) === i; }).map(function (x) { return x + " " + J.line(x, langNow()); });
+  }
+  // Where a word's or a kanji's picture goes: beside the tile where the lesson has the room, else in a
+  // place of its own above it. That place is kept from the start (first the button, then the picture),
+  // so nothing moves when it comes. A single kanji over our keys stands like a kana.
+  function placePic() {
+    const u = picFor();
+    const own = !!u && picKind() !== "kana";
+    const n = own ? +els.pic.style.getPropertyValue("--pn") || 1 : 1;
+    const single = own && picKind() === "kanji" && Array.from(u).length < 2;
+    let top = false;
+    let beside = false;
+    if (own && fitting) top = !single;
+    else if (own) {
+      const w = els.big.offsetWidth;
+      const h = els.big.offsetHeight;
+      const room = (els.drill.clientWidth - w) / 2 - 20;
+      beside = room >= Math.max(64, n * 52);
+      top = !beside;
+      els.pic.style.setProperty("--tw", w + "px");
+      els.pic.style.setProperty("--th", h + "px");
+      els.pic.style.setProperty("--ps", Math.floor(beside ? Math.min(h + 8, 110, room / n) : Math.min(88, (els.drill.clientWidth - 90) / n)) + "px");
+    }
+    els.pic.classList.toggle("is-own", own);
+    els.pic.classList.toggle("is-top", top);
+    els.pic.classList.toggle("is-beside", beside);
   }
   function askPic() {
     const u = picFor();
@@ -2990,6 +3096,7 @@
     if (!drill.pic) drill.pic = "hint";
     playPic(u);
     renderPicSide();
+    placePic();
   }
 
   // First meeting. Combined kana (きゃ) show how they are built; katakana point back to the
@@ -3450,7 +3557,8 @@
   function open(o) {
     if (!els) return;
     data();
-    if (!(o && o.games)) loadPics();
+    ["kana", "word", "kanji"].forEach(function (k) { if (!window["LANGUAGE_HELL_" + k.toUpperCase() + "_PICS"]) picAsked[k] = false; });
+    if (!(o && o.games) && !pics()) loadPics("kana");
     gamesOnly = !!(o && o.games);
     els.root.classList.toggle("is-games-only", gamesOnly);
     // Small screens (a phone, a short landscape window): the school fills the window, unless the
