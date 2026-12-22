@@ -3174,8 +3174,8 @@
   // beaten once, or SCENE_CLEAR of them), or at once up to a lesson with the Course setting.
   const SCENE_CLEAR = 8;
   const COURSE_KEY = "rjca-language-hell-course";
-  // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 5 -> 9-11).
-  const LESSON_SCENE = [0, 2, 4, 6, 8, 11];
+  // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 8 -> 16-17).
+  const LESSON_SCENE = [0, 2, 4, 6, 8, 11, 13, 15, 17];
   let courseLesson = 0;
   try {
     const cl = parseInt(localStorage.getItem(COURSE_KEY), 10);

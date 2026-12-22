@@ -357,19 +357,15 @@ if (DATA_JA && DATA_JA.talks) {
     }
   }
   // Every scene has a name in the three languages, and the Course setting's last lesson opens the
-  // last scene. The scenes of lessons 6-8 landed before both (another branch): a note until then.
+  // last scene.
   const uiText = window.LANGUAGE_HELL_I18N.ui;
   const lessonScene = JSON.parse((gameSrc.match(/const LESSON_SCENE = (\[[^\]]*\]);/) || [])[1] || "[]");
-  const unnamed = [];
   for (let sc = 1; sc <= lastScene; sc += 1) {
     const missing = ["en", "jp", "kr"].filter((l) => !(uiText[l] || {})["scene" + sc]);
-    if (missing.length === 3 && sc > 11) unnamed.push(sc);
-    else check(!missing.length, `i18n: scene${sc} has no name in ${missing.join(", ")}`);
+    check(!missing.length, `i18n: scene${sc} has no name in ${missing.join(", ")}`);
   }
-  if (unnamed.length) console.log(`note scenes: no i18n name yet for scene ${unnamed.join(", ")} (the "New talk opened" toast would show the key)`);
   const courseTop = lessonScene[lessonScene.length - 1];
-  if (lessonScene.length <= 6 && lastScene > courseTop) console.log(`note scenes: Course goes up to lesson ${lessonScene.length - 1} (scene ${courseTop}); LESSON_SCENE does not reach scene ${lastScene} yet`);
-  else check(courseTop === lastScene, `language-hell.js: LESSON_SCENE ends at scene ${courseTop}, the last scene is ${lastScene}`);
+  check(courseTop === lastScene, `language-hell.js: LESSON_SCENE ends at scene ${courseTop}, the last scene is ${lastScene}`);
   if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
 }
@@ -1419,7 +1415,7 @@ if (DATA_JA && DATA_JA.talks) {
 
 // --- Speak mode probe (ja-content): each line as a recognizer writes it ----------------
 // tools/language-hell-ja-written.json holds every talk/town line in ordinary kanji spelling. A missing
-// one fails; a written form the Speak matcher would not pass is a note for ja-speak (a reading to add).
+// one fails, and so does a written form the Speak matcher would not pass (a reading to add).
 if (DATA_JA && DATA_JA.talks) {
   const WRITTEN = JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "language-hell-ja-written.json"), "utf8")).lines;
   const jaLinesAll = new Set();
@@ -1441,7 +1437,7 @@ if (DATA_JA && DATA_JA.talks) {
         if (!r.pass) misses.push(`${heard} (read ${r.heard}, want ${r.want})`);
       }
     }
-    if (misses.length) console.log(`note speak-ja: ${misses.length} lines fail as a recognizer writes them: ` + misses.join("; "));
+    check(!misses.length, `speak-ja: ${misses.length} lines fail as a recognizer writes them (add readings to language-hell-speak-ja.js): ` + misses.join("; "));
   }
 }
 
