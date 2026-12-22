@@ -12920,6 +12920,13 @@
       lang: lang,
       hero: function () { return hero; },
       save: save,
+      playUrl: playUrl,
+      stopUrl: stopClipPlay,
+      muted: function () { return muted; },
+      unmute: function () {
+        unlockAudio();
+        setMute(false);
+      },
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       onClose: function (recap) {
         mode = "play";
