@@ -1,0 +1,559 @@
+/* Language Hell progress page (language-hell-progress.js): today's ring, then everything learned as
+   pictures and tiles. A tile's light says how well it is known: dark (not yet), outlined (started),
+   cream (learned), gold (strong). */
+.hell-prog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: min(46rem, 100%);
+  height: min(100%, 46rem);
+  overflow: hidden;
+  padding: 0.8rem;
+  text-align: left;
+}
+
+.hell-prog [hidden],
+.hell-prog-ring[hidden] {
+  display: none;
+}
+
+.hell-prog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hell-prog-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.hell-prog-x {
+  flex: none;
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.hell-prog-today {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem 0.9rem;
+  align-items: center;
+}
+
+.hell-prog-go {
+  grid-column: 1 / -1;
+  min-height: 3rem;
+  font-size: 1.1rem;
+}
+
+.hell-prog-go span {
+  margin-left: 0.5em;
+  opacity: 0.8;
+}
+
+.hell-prog-dial {
+  display: grid;
+  place-items: center;
+  width: 4.6rem;
+  height: 4.6rem;
+  border-radius: 50%;
+  background: conic-gradient(#f7b541 var(--f, 0%), rgba(255, 255, 255, 0.13) 0);
+}
+
+.hell-prog-dial span {
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 50%;
+  background: #15141b;
+  font-weight: 700;
+}
+
+.hell-prog-dial.is-done {
+  background: #6fbf73;
+}
+
+.hell-prog-dial span svg {
+  width: 2rem;
+  height: 2rem;
+  color: #8fe29a;
+}
+
+.hell-prog-when,
+.hell-prog-streak {
+  margin: 0;
+}
+
+.hell-prog-when {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.hell-prog-streak {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #fde68a;
+  font-size: 0.95rem;
+}
+
+.hell-prog-streak svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.hell-prog-tabs {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.hell-prog-tab {
+  flex: 1;
+  min-height: 2.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: 600 0.95rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  cursor: pointer;
+}
+
+.hell-prog-tab.is-on {
+  border-color: #fde68a;
+  background: rgba(253, 230, 138, 0.16);
+  color: #fde68a;
+}
+
+.hell-prog-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 2px 0.6rem;
+}
+
+.hell-prog-h {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.5rem 0 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.hell-prog-none {
+  opacity: 0.8;
+}
+
+.hell-prog-chart {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.3rem;
+  max-width: 24rem;
+  margin: 0 auto;
+}
+
+.hell-prog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3.9rem, 1fr));
+  gap: 0.35rem;
+}
+
+.hell-prog-tile {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 2.9rem;
+  padding: 0.2rem;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  font: 600 1.35rem/1.15 "Noto Sans JP", "DM Sans", sans-serif;
+  cursor: pointer;
+}
+
+.hell-prog-grid .hell-prog-tile {
+  aspect-ratio: 1;
+}
+
+.hell-prog-tile svg {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.hell-prog-grid .hell-prog-tile:not(.is-pic) {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.hell-prog-grid.is-kanji .hell-prog-tile {
+  font-size: 1.45rem;
+}
+
+.hell-prog-grid.is-kanji .hell-prog-tile.is-wide {
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+.hell-prog-tile.lv0 {
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.hell-prog-tile.lv1 {
+  border-color: rgba(253, 230, 138, 0.6);
+  background: rgba(253, 230, 138, 0.1);
+  color: #f1e8d2;
+}
+
+.hell-prog-tile.lv2 {
+  background: #f1e8d2;
+  color: #1a1208;
+}
+
+.hell-prog-tile.lv3 {
+  background: #f7c948;
+  color: #1a1208;
+  box-shadow: 0 0 10px rgba(247, 201, 72, 0.35);
+}
+
+.hell-prog-tile.lv0 svg {
+  filter: grayscale(1) brightness(0.8);
+  opacity: 0.34;
+}
+
+.hell-prog-tile.lv1 svg {
+  opacity: 0.8;
+}
+
+.hell-prog-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.hell-prog-tile.is-line {
+  font-size: 0.95rem;
+  padding: 0.45rem 0.8rem;
+  text-align: left;
+}
+
+/* The path of scenes. */
+.hell-prog-path {
+  list-style: none;
+  max-width: 18rem;
+  margin: 0.4rem auto;
+  padding: 0;
+}
+
+.hell-prog-path li {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 0.45rem 0;
+}
+
+.hell-prog-path li.p1 {
+  transform: translateX(-4.2rem);
+}
+
+.hell-prog-path li.p3 {
+  transform: translateX(4.2rem);
+}
+
+/* The dots lean back to the circle above (4.2rem to the side, 4.9rem up). */
+.hell-prog-path li + li::before {
+  content: "";
+  position: absolute;
+  top: -1.1rem;
+  left: calc(50% - 2.1rem - 1.5px);
+  height: 2.2rem;
+  border-left: 3px dotted rgba(253, 230, 138, 0.5);
+  transform: rotate(-40.6deg);
+}
+
+.hell-prog-path li.from-r::before {
+  left: calc(50% + 2.1rem - 1.5px);
+  transform: rotate(40.6deg);
+}
+
+.hell-prog-node {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: conic-gradient(#f7b541 var(--f, 0%), rgba(255, 255, 255, 0.16) 0);
+  cursor: pointer;
+}
+
+.hell-prog-node span {
+  display: grid;
+  place-items: center;
+  width: 3.1rem;
+  height: 3.1rem;
+  border-radius: 50%;
+  background: #f1e8d2;
+  color: #1a1208;
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+
+.hell-prog-node svg {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+
+.hell-prog-node.is-done {
+  background: #f7b541;
+}
+
+.hell-prog-node.is-done span {
+  background: #f7c948;
+}
+
+.hell-prog-node.is-shut {
+  background: rgba(255, 255, 255, 0.08);
+  cursor: default;
+}
+
+.hell-prog-node.is-shut span {
+  background: #1d1c25;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.hell-prog-node.is-here {
+  box-shadow: 0 0 0 4px rgba(247, 181, 65, 0.3);
+  animation: hell-prog-here 1.8s ease-in-out infinite;
+}
+
+@keyframes hell-prog-here {
+  50% { box-shadow: 0 0 0 9px rgba(247, 181, 65, 0.08); }
+}
+
+/* One thing, close up. */
+.hell-prog-card {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  max-height: 72%;
+  padding: 0.9rem 3.2rem 0.9rem 0.9rem;
+  border: 1px solid rgba(253, 230, 138, 0.4);
+  border-radius: 16px;
+  background: #201e29;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.55);
+}
+
+.hell-prog-x.is-card {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 2.3rem;
+  height: 2.3rem;
+}
+
+.hell-prog-big {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 6.2rem;
+  height: 6.2rem;
+  border-radius: 14px;
+  background: #f1e8d2;
+  color: #1a1208;
+  font: 600 2.6rem/1.15 "Noto Sans JP", "DM Sans", sans-serif;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.hell-prog-big.is-long {
+  font-size: 1.2rem;
+  padding: 0.3rem;
+}
+
+.hell-prog-big svg {
+  width: 90%;
+  height: 90%;
+}
+
+.hell-prog-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.hell-prog-info p {
+  margin: 0;
+}
+
+.hell-prog-word {
+  font: 600 1.6rem "Noto Sans JP", sans-serif;
+}
+
+.hell-prog-read {
+  color: #fde68a;
+  font-size: 1.05rem;
+}
+
+.hell-prog-lv {
+  margin-top: 0.3rem !important;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.hell-prog-hear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-end;
+  width: 2.8rem;
+  height: 2.8rem;
+  margin-right: -2.4rem;
+  border: 1px solid rgba(253, 230, 138, 0.5);
+  border-radius: 50%;
+  background: rgba(253, 230, 138, 0.1);
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.hell-prog-scene {
+  width: 100%;
+  max-height: 16rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.hell-prog-scene button {
+  display: block;
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: none;
+  color: inherit;
+  font: 600 1rem "Noto Sans JP", sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hell-prog-scene li.lv2 button > span {
+  color: #fde68a;
+}
+
+.hell-prog-scene small {
+  display: block;
+  font: 400 0.8rem "DM Sans", "Noto Sans KR", sans-serif;
+  opacity: 0.75;
+}
+
+/* The ring in the town's HUD. */
+.hell-prog-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: conic-gradient(#f7b541 var(--f, 0%), rgba(255, 255, 255, 0.22) 0);
+  color: #f7b541;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.hell-prog-ring-in {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: #15141b;
+}
+
+.hell-prog-ring-in svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.hell-prog-ring.is-done {
+  background: #6fbf73;
+  color: #8fe29a;
+}
+
+.hell-prog-ring-say {
+  position: absolute;
+  top: calc(100% + 0.3rem);
+  right: 0;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: #f1e8d2;
+  color: #1a1208;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.hell-prog-ring-say:empty {
+  display: none;
+}
+
+.hell-prog-ring.is-party {
+  animation: hell-prog-pop 0.7s ease-out 3;
+}
+
+@keyframes hell-prog-pop {
+  0% { box-shadow: 0 0 0 0 rgba(143, 226, 154, 0.8); transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { box-shadow: 0 0 0 16px rgba(143, 226, 154, 0); transform: scale(1); }
+}
+
+/* Wide and short (a phone on its side): today beside the lists. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .hell-prog {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    height: 100%;
+  }
+  .hell-prog-head {
+    grid-column: 1 / -1;
+  }
+  .hell-prog-today {
+    grid-row: 2 / 4;
+    align-content: start;
+  }
+  .hell-prog-tabs,
+  .hell-prog-body {
+    grid-column: 2;
+  }
+  .hell-prog-card {
+    max-height: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-prog-node.is-here,
+  .hell-prog-ring.is-party {
+    animation: none;
+  }
+}
