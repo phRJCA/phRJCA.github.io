@@ -405,13 +405,14 @@ html.hell-kana-page body {
   pointer-events: none;
   opacity: 0;
   background:
-    radial-gradient(circle at 50% 58%, transparent 28%, rgba(140, 0, 0, 0.22) 70%, rgba(90, 0, 0, 0.72) 100%);
-  box-shadow: inset 0 0 80px 24px rgba(90, 0, 0, 0.35);
-  transition: opacity 0.07s linear;
+    radial-gradient(circle at 50% 58%, transparent 48%, rgba(140, 0, 0, 0.16) 76%, rgba(110, 0, 0, 0.5) 100%);
+  transition: opacity 0.45s ease-out;
 }
 
+/* Red at the edges only, quickly there and slowly gone: a hint, not a flash. */
 .hell-hurt.is-on {
-  opacity: 1;
+  opacity: 0.8;
+  transition-duration: 0.07s;
 }
 
 .hell-hurt[hidden] {
@@ -680,7 +681,7 @@ html.hell-kana-page body {
 }
 
 .hell-orb-life.is-hit .hell-orb-fill {
-  filter: brightness(2.1);
+  filter: brightness(1.45);
 }
 
 @keyframes hell-orb-low {
@@ -912,6 +913,19 @@ html.hell-kana-page body {
 
 .hell-overlay[hidden] {
   display: none;
+}
+
+/* The title and the new hero card stand in front of the night view: no blur over it (it moves, and
+   a blur drawn anew for every frame is dear), only a little dark behind the card. */
+#overlay-title,
+#overlay-create {
+  background: radial-gradient(ellipse at center, rgba(4, 4, 12, 0.6) 20%, rgba(4, 4, 12, 0.12) 75%);
+  backdrop-filter: none;
+}
+
+#overlay-title > .hell-card,
+#overlay-create > .hell-card {
+  background: #14141d;
 }
 
 /* Modal cards (talk, pause, death...) sit above the HUD so orbs and buttons
