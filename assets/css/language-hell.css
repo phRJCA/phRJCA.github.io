@@ -1332,17 +1332,11 @@ html.hell-kana-page body {
   box-shadow: var(--shadow);
 }
 
-.hell-how,
-.hell-keys {
+.hell-how {
   margin: 0.45rem 0 0;
   font-size: 0.78rem;
   line-height: 1.45;
   color: var(--muted);
-}
-
-.hell-keys {
-  font-size: 0.7rem;
-  letter-spacing: 0.01em;
 }
 
 .hell-card-wide,
@@ -2441,7 +2435,6 @@ html.hell-kana-page body {
 #overlay-talk .quiz-actions,
 #overlay-summary .quiz-actions,
 #overlay-pause .quiz-actions,
-#overlay-create .quiz-actions,
 #overlay-dead .quiz-actions,
 #overlay-won .quiz-actions {
   position: sticky;
@@ -2451,93 +2444,6 @@ html.hell-kana-page body {
   /* Opaque by the top of the buttons: a fade reaching into them let the text behind (the
      name field) show through the Back button. */
   background: linear-gradient(to bottom, rgba(18, 18, 22, 0), rgba(18, 18, 22, 0.96) 0.85rem);
-}
-
-.hell-setting-row {
-  flex: 1 1 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.hell-setting-row .hell-setting {
-  flex: 0 0 auto;
-  min-width: 10.5rem;
-  text-align: left;
-}
-
-.hell-setting-help {
-  margin: 0;
-  font-size: 0.74rem;
-  line-height: 1.35;
-  color: var(--text-muted, #a8a29e);
-}
-
-@media (max-width: 560px) {
-  .hell-setting-row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.2rem;
-  }
-}
-
-/* Title screen: what the player is learning (English or Japanese). */
-.hell-study {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  margin: 0.7rem 0 0.2rem;
-}
-
-.hell-study-label {
-  margin-right: 0.2rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.hell-study .quiz-btn {
-  font-size: 0.85rem;
-}
-
-.hell-study .quiz-btn[aria-pressed="true"] {
-  border-color: #6ee7c5;
-  color: #6ee7c5;
-  background: rgba(110, 231, 197, 0.1);
-}
-
-.hell-settings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 1rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.hell-settings-head {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.hell-setting {
-  font-size: 0.8rem;
-}
-
-.hell-settings-note {
-  flex-basis: 100%;
-  margin: 0.15rem 0 0;
-  color: var(--muted);
-  font-size: 0.72rem;
-  line-height: 1.45;
 }
 
 .hell-calm-hint {
@@ -2644,10 +2550,6 @@ html.hell-kana-page body {
 }
 
 /* Create screen: stats in two columns, each with a plain-language line. */
-#overlay-create .hell-card {
-  width: min(32rem, 100%);
-}
-
 /* The meanings stay folded until asked for, so a new player first sees eight numbers, not a page of text. */
 /* Cards never run past the stage: they scroll instead. */
 .hell-overlay > .hell-card {
@@ -4125,7 +4027,6 @@ html.hell-kana-page body {
   visibility: hidden;
 }
 
-
 /* A 320 px phone: the five band buttons fit one row only a little smaller and tighter. */
 @media (max-width: 380px) {
   .hell-spell-wrap {
@@ -5441,6 +5342,295 @@ html.hell-kana-page body {
 
 .hell-kana-goal.is-done {
   color: var(--accent);
+}
+
+/* Settings (pause card, title card): one row each: icon, name, "?", choices. */
+.hell-pause-card {
+  width: min(29rem, 100%);
+}
+.hell-pause-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 0.8rem;
+}
+.hell-pause-head h2 {
+  margin: 0;
+}
+.hell-ui-lang {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+}
+.hell-ui-lang[hidden] {
+  display: none;
+}
+.hell-settings {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.7rem;
+}
+.hell-settings-head {
+  margin: 0 0 0.1rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.hell-set {
+  display: grid;
+  grid-template-columns: 1.6rem auto 1fr auto;
+  align-items: center;
+  min-height: 2.35rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.hell-set-ico {
+  display: flex;
+  color: #d4a017;
+}
+.hell-set-name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.hell-set-q {
+  justify-self: start;
+  position: relative;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0 0.35rem 0 0.45rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+/* A small mark with a finger-sized place to press. */
+.hell-set-q::after {
+  content: "";
+  position: absolute;
+  inset: -0.6rem;
+}
+.hell-set-q:hover,
+.hell-set-q[aria-expanded="true"] {
+  border-color: #6ee7c5;
+  color: #6ee7c5;
+}
+.hell-set-help {
+  grid-column: 2 / -1;
+  margin: 0 0 0.45rem;
+  color: #c9c5bd;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.hell-seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.hell-seg button {
+  min-height: 1.75rem;
+  padding: 0.15rem 0.6rem;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: #c9c5bd;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hell-seg button:hover {
+  color: #fff;
+}
+.hell-seg button[aria-checked="true"] {
+  background: #6ee7c5;
+  color: #10241e;
+}
+.hell-switch {
+  position: relative;
+  width: 2.9rem;
+  height: 1.65rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+}
+.hell-switch::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0.2rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: #c9c5bd;
+  transform: translateY(-50%);
+  transition: left 0.15s ease;
+}
+.hell-switch[aria-checked="true"] {
+  border-color: #6ee7c5;
+  background: #6ee7c5;
+}
+.hell-switch[aria-checked="true"]::before {
+  left: calc(100% - 1.35rem);
+  background: #10241e;
+}
+.hell-set-list {
+  max-width: 11rem;
+  min-height: 1.9rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  background: #24242c;
+  color: #f1ede4;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.hell-set-range {
+  width: 9.5rem;
+  accent-color: #6ee7c5;
+}
+.hell-seg button:focus-visible,
+.hell-switch:focus-visible,
+.hell-set-list:focus-visible,
+.hell-set-range:focus-visible,
+.hell-set-q:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+.hell-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.35rem 0.8rem;
+  padding-bottom: 0.4rem;
+}
+.hell-key {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+}
+.hell-key-caps {
+  display: flex;
+  gap: 0.15rem;
+}
+.hell-key kbd {
+  min-width: 1.5rem;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  background: #2b2b35;
+  color: #f1ede4;
+  font: 700 0.75rem/1.2 ui-monospace, Menlo, monospace;
+  text-align: center;
+}
+/* Resume is the big one, Back to main menu the quiet one. */
+#overlay-pause #pause-actions .quiz-btn {
+  white-space: nowrap;
+}
+#overlay-pause #btn-resume {
+  flex: 1 1 auto;
+  justify-content: center;
+  text-align: center;
+}
+#pause-keys {
+  margin-top: 0.55rem;
+  padding-top: 0;
+}
+#pause-keys .hell-settings-sum {
+  min-height: 2.1rem;
+}
+@media (pointer: coarse) {
+  .hell-set {
+    min-height: 2.6rem;
+  }
+  .hell-seg button {
+    min-height: 2.05rem;
+  }
+}
+@media (max-width: 420px) {
+  .hell-pause-card {
+    padding-left: 0.9rem;
+    padding-right: 0.9rem;
+  }
+  .hell-seg button {
+    padding: 0.15rem 0.45rem;
+    font-size: 0.76rem;
+  }
+  .hell-set-range {
+    width: 7.5rem;
+  }
+  .hell-set-list {
+    max-width: 9rem;
+  }
+}
+@media (max-width: 345px) {
+  .hell-set {
+    grid-template-columns: 1.4rem auto 1fr auto;
+  }
+  .hell-set-name {
+    font-size: 0.82rem;
+  }
+  .hell-settings {
+    gap: 0.3rem;
+    margin-top: 0.4rem;
+  }
+  .hell-set {
+    min-height: 2.35rem;
+  }
+  .hell-pause-card {
+    padding-top: 0.8rem;
+  }
+  .hell-seg button {
+    padding: 0.15rem 0.3rem;
+    font-size: 0.72rem;
+  }
+}
+/* A phone held sideways: the groups stand side by side. */
+@media (max-height: 520px) and (min-width: 700px) {
+  .hell-pause-card {
+    width: min(50rem, 100%);
+    padding-top: 0.8rem;
+  }
+  .hell-pause-card > .hell-settings {
+    display: block;
+    columns: 2;
+    column-gap: 1.6rem;
+    margin-top: 0.4rem;
+  }
+  .hell-pause-card .hell-set {
+    min-height: 2rem;
+    break-inside: avoid;
+  }
+  .hell-pause-card .hell-seg button {
+    min-height: 1.65rem;
+  }
+  .hell-pause-card .hell-set-list {
+    min-height: 1.75rem;
+    padding-block: 0.1rem;
+  }
+  .hell-pause-card .hell-set-group {
+    break-inside: avoid;
+    margin-bottom: 0.1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hell-switch::before {
+    transition: none;
+  }
 }
 
 /* Title card: settings fold away under one Settings line until opened. */
