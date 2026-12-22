@@ -25,6 +25,18 @@
       left: ["#6b7069", "#61675f", "#757a70"], right: ["#474d49", "#3f4541", "#505651"], trim: "#8a8e80",
       top: "#3a403d", ambient: [24, 44, 46], hero: [255, 230, 192], torch: [255, 142, 58], flame: "amber", speck: "170,230,190"
     },
+    // Floor 3: the night garden. Violet stone gone soft with moss, glass lanterns, glowing mushrooms.
+    garden: {
+      stone: ["#7d74a0", "#736a96", "#877dab", "#6b638d"], gap: "#191430", moss: "#3f9a8c",
+      left: ["#6d6296", "#63588b", "#776ba1"], right: ["#453c69", "#3e355f", "#4d4474"], trim: "#a294c9",
+      top: "#352d55", ambient: [40, 32, 84], hero: [240, 226, 255], torch: [120, 226, 214], flame: "glass", speck: "170,255,226"
+    },
+    // Mimo's parlour on it: plum and rose, warm lanterns.
+    parlor: {
+      stone: ["#96708f", "#8b6685", "#a17a98", "#825e7c"], gap: "#26132a", moss: "#d6a5bd",
+      left: ["#8a5f86", "#7f567b", "#956a90"], right: ["#573857", "#4e324f", "#613f60"], trim: "#d9ae9f",
+      top: "#48304c", ambient: [66, 38, 72], hero: [255, 228, 214], torch: [255, 190, 128], flame: "glass", speck: "255,222,170"
+    },
     // The boss's chamber: black-red stone round an old seal.
     boss: {
       stone: ["#75666a", "#6a5c61", "#7f6e6f", "#61555b"], gap: "#1c1013", moss: "#5a2c30",
@@ -299,6 +311,46 @@
           g.stroke();
           return;
         }
+        if (kind === "shrooms") {
+          // Glowing mushrooms (their light is in the plan, their shine in air()).
+          SHROOMS[n % SHROOMS.length].forEach(function (m) {
+            const x = m[0];
+            const y = m[1];
+            const s = m[2];
+            g.fillStyle = "rgba(8,4,20,0.42)";
+            g.beginPath();
+            g.ellipse(x + 1, y + 0.3, s * 1.1, s * 0.45, 0, 0, 7);
+            g.fill();
+            g.fillStyle = "#d9d2f0";
+            poly(g, [[x - s * 0.24, y], [x - s * 0.17, y - s * 1.3], [x + s * 0.17, y - s * 1.3], [x + s * 0.24, y]], "#d9d2f0");
+            const gr = g.createLinearGradient(0, y - s * 2.3, 0, y - s);
+            gr.addColorStop(0, "#c8fff0");
+            gr.addColorStop(1, "#3fb8ac");
+            g.fillStyle = gr;
+            g.beginPath();
+            g.moveTo(x - s, y - s * 1.15);
+            g.bezierCurveTo(x - s, y - s * 2.6, x + s, y - s * 2.6, x + s, y - s * 1.15);
+            g.quadraticCurveTo(x, y - s * 0.8, x - s, y - s * 1.15);
+            g.fill();
+            g.fillStyle = "rgba(255,255,255,0.75)";
+            g.beginPath();
+            g.arc(x - s * 0.35, y - s * 1.75, s * 0.14, 0, 7);
+            g.arc(x + s * 0.3, y - s * 1.55, s * 0.11, 0, 7);
+            g.fill();
+          });
+          return;
+        }
+        if (kind === "petals") {
+          for (let i = 0; i < 8; i += 1) {
+            g.fillStyle = ["#f3c9de", "#e7aecb", "#fbe6f0"][i % 3];
+            g.globalAlpha = 0.8;
+            g.beginPath();
+            g.ellipse((rnd() - 0.5) * 34, 16 + (rnd() - 0.5) * 14, 1.7, 0.85, rnd() * 3, 0, 7);
+            g.fill();
+          }
+          g.globalAlpha = 1;
+          return;
+        }
         const bones = kind === "bones";
         for (let i = 0; i < (bones ? 5 : 11); i += 1) {
           const x = (rnd() - 0.5) * 30;
@@ -347,6 +399,43 @@
         }
       });
     }
+    const SHROOMS = [
+      [[-5, 15, 3.4], [2, 19, 4.4], [7, 14, 2.4]],
+      [[-3, 18, 4.6], [5, 16, 3]],
+      [[-7, 17, 2.6], [-1, 14, 3.2], [4, 20, 3.8], [10, 17, 2.2]]
+    ];
+    // Bright dust gathering on a tile; k: how near it is to bursting (0 to 1).
+    function dustTile(x, y, k) {
+      const X = sx(x, y);
+      const Y = sy(x, y) + TH / 2;
+      const edge = function (r) {
+        ctx.beginPath();
+        ctx.moveTo(X, Y - TH / 2 * r);
+        ctx.lineTo(X + TW / 2 * r, Y);
+        ctx.lineTo(X, Y + TH / 2 * r);
+        ctx.lineTo(X - TW / 2 * r, Y);
+        ctx.closePath();
+      };
+      ctx.save();
+      // Fills from the middle: full is when it bursts.
+      edge(0.94);
+      ctx.fillStyle = "rgba(255,196,110,0.2)";
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "rgba(255,232,178,0.95)";
+      ctx.stroke();
+      edge(0.94 * Math.max(0.05, k));
+      ctx.fillStyle = "rgba(255,205,120,0.55)";
+      ctx.fill();
+      if (!v.still) {
+        ctx.globalCompositeOperation = "lighter";
+        for (let n = 0; n < 7; n += 1) {
+          const fall = (v.t * 0.7 + hash(n, x, y)) % 1;
+          glow("255,222,150", X + (hash(n, y, x) - 0.5) * TW * 0.6, Y - (1 - fall) * 46, 1.8, fall * 0.9);
+        }
+      }
+      ctx.restore();
+    }
     // A worn carpet, w x h tiles, lying from the corner of its first tile.
     function rug(w, h) {
       return sprite("rug" + w + "x" + h, (w + h) * TW / 2, (w + h) * TH / 2, h * TW / 2, 0, function (g) {
@@ -393,6 +482,63 @@
           g.fill();
         }
       }, 0.7);
+    }
+    // Mimo's floor: a round flower of eight petals laid in the stone.
+    function rosette(lit) {
+      return sprite("rosette" + lit, 5 * TW, 5 * TH, 2.5 * TW, 2.5 * TH, function (g) {
+        g.transform(TW / 2, TH / 2, -TW / 2, TH / 2, 0, 0);
+        const col = lit ? "rgba(255,206,150," : "rgba(58,24,62,";
+        g.strokeStyle = col + "0.8)";
+        [[2.3, 0.08], [2.14, 0.03], [0.42, 0.05]].forEach(function (r) {
+          g.lineWidth = r[1];
+          g.beginPath();
+          g.arc(0, 0, r[0], 0, 7);
+          g.stroke();
+        });
+        g.lineWidth = 0.05;
+        for (let i = 0; i < 8; i += 1) {
+          g.save();
+          g.rotate(i * Math.PI / 4);
+          g.beginPath();
+          g.moveTo(0.46, 0);
+          g.bezierCurveTo(0.9, -0.62, 1.7, -0.5, 2.05, 0);
+          g.bezierCurveTo(1.7, 0.5, 0.9, 0.62, 0.46, 0);
+          g.fillStyle = col + (lit ? "0.07)" : "0.2)");
+          g.fill();
+          g.stroke();
+          g.restore();
+        }
+      }, 0.6);
+    }
+    // The grate over the stairs down while the boss keeps them shut.
+    function lid() {
+      return sprite("lid", TW + 8, TH + 20, TW / 2 + 4, 14, function (g) {
+        [["#121016", 3.4, 0], ["#8a8490", 1.5, -0.7]].forEach(function (s) {
+          g.strokeStyle = s[0];
+          g.lineWidth = s[1];
+          g.lineCap = "round";
+          g.beginPath();
+          for (let i = 0; i < 5; i += 1) {
+            const at = 0.14 + i * 0.18;
+            [[P(at, 0.1, 4), P(at, 0.9, 4)], [P(0.1, at, 4), P(0.9, at, 4)]].forEach(function (e) {
+              g.moveTo(e[0][0], e[0][1] + s[2]);
+              g.lineTo(e[1][0], e[1][1] + s[2]);
+            });
+          }
+          g.stroke();
+        });
+        // A lock in the middle.
+        const m = P(0.5, 0.5, 4);
+        g.strokeStyle = "#b08a45";
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.arc(m[0], m[1] - 3.5, 3.2, Math.PI, 0);
+        g.stroke();
+        g.fillStyle = "#d4a33a";
+        g.fillRect(m[0] - 5, m[1] - 3.6, 10, 8);
+        g.fillStyle = "#3a2508";
+        g.fillRect(m[0] - 0.9, m[1] - 1.4, 1.8, 3.8);
+      });
     }
     // The seal on the floor of the boss's chamber, 5 x 5 tiles.
     function seal(lit) {
@@ -576,7 +722,57 @@
         const M = MOODS[mood];
         const iron = "#1d1a20";
         onFace(g, side);
-        if (kind === "torch") {
+        if (kind === "torch" && M.flame === "glass") {
+          // A round glass lantern on a hook (its light is drawn over it, in air()).
+          g.strokeStyle = iron;
+          g.lineWidth = 0.05;
+          g.beginPath();
+          g.moveTo(0.5, -23.5);
+          g.lineTo(0.5, -20.5);
+          g.stroke();
+          g.fillStyle = "#b9a4d8";
+          g.fillRect(0.42, -20.8, 0.16, 1.5);
+          g.fillStyle = "rgba(" + M.torch.join(",") + ",0.55)";
+          g.beginPath();
+          g.ellipse(0.5, -15.6, 0.13, 4.1, 0, 0, 7);
+          g.fill();
+          g.fillStyle = "rgba(255,255,255,0.5)";
+          g.beginPath();
+          g.ellipse(0.45, -17, 0.03, 1.2, 0, 0, 7);
+          g.fill();
+          g.fillStyle = "#b9a4d8";
+          g.fillRect(0.43, -11.9, 0.14, 1.1);
+        } else if (kind === "ivy") {
+          // Ivy over the top of the wall, with small pale flowers.
+          const rnd = rngOf(side * 5 + 11);
+          [[0.1, 9], [0.26, 16], [0.42, 11], [0.6, 19], [0.77, 12], [0.92, 8]].forEach(function (c, i) {
+            g.strokeStyle = "#2c6a5c";
+            g.lineWidth = 0.022;
+            g.beginPath();
+            g.moveTo(c[0], -25);
+            g.quadraticCurveTo(c[0] + 0.05, -25 + c[1] / 2, c[0] - 0.02, -25 + c[1]);
+            g.stroke();
+            for (let t = 0; t < c[1]; t += 1.9) {
+              g.fillStyle = ["#3f9a7c", "#2f8070", "#58b48c"][Math.floor(rnd() * 3)];
+              g.beginPath();
+              g.ellipse(c[0] + (rnd() - 0.4) * 0.09, -24.6 + t, 0.045, 1.05, 0.5, 0, 7);
+              g.fill();
+            }
+            if (i % 2) {
+              const y = -25 + c[1];
+              g.fillStyle = "#f6dcec";
+              [[0, -1.1], [0.034, -0.3], [0.02, 0.8], [-0.02, 0.8], [-0.034, -0.3]].forEach(function (p) {
+                g.beginPath();
+                g.ellipse(c[0] - 0.02 + p[0], y + p[1], 0.022, 0.7, 0, 0, 7);
+                g.fill();
+              });
+              g.fillStyle = "#f2b84e";
+              g.beginPath();
+              g.ellipse(c[0] - 0.02, y, 0.015, 0.5, 0, 0, 7);
+              g.fill();
+            }
+          });
+        } else if (kind === "torch") {
           g.fillStyle = iron;
           g.fillRect(0.45, -17, 0.1, 8);
           g.fillStyle = "#3b353c";
@@ -1039,10 +1235,11 @@
       const k = kindAt(x, y);
       return k === KIND.wall || k === KIND.building || k === KIND.pillar || k === KIND.grate || k === KIND.door;
     }
+    function floorMood() { return level.dlvl === 3 ? "garden" : level.dlvl === 2 ? "crypt" : "nave"; }
     function moodAt(x, y) {
       const b = level.bossRoom;
-      if (b && b.x0 != null && x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.h) return "boss";
-      return level.dlvl === 2 ? "crypt" : "nave";
+      if (b && b.x0 != null && x >= b.x0 && x < b.x0 + b.w && y >= b.y0 && y < b.y0 + b.h) return level.dlvl === 3 ? "parlor" : "boss";
+      return floorMood();
     }
     function makePlan(objects) {
       const W = level.w;
@@ -1073,7 +1270,12 @@
             });
           } else if (k === KIND.floor && !taken[x + "," + y]) {
             const r = hash(x, y, seed + 40);
-            if (r < 0.018) p.floor[y * W + x] = ["rubble", Math.floor(r * 400)];
+            if (level.dlvl === 3) {
+              if (r < 0.03) {
+                p.floor[y * W + x] = ["shrooms", Math.floor(r * 100) % 3];
+                light(p, x, y, 2.8, [96, 220, 196], 0.55);
+              } else if (r < 0.065) p.floor[y * W + x] = ["petals", Math.floor(r * 1000) % 4];
+            } else if (r < 0.018) p.floor[y * W + x] = ["rubble", Math.floor(r * 400)];
             else if (level.dlvl === 2 && r < 0.045) p.floor[y * W + x] = ["bones", Math.floor(r * 100) % 4];
             else if (level.dlvl === 2 && r < 0.06) p.floor[y * W + x] = ["puddle", Math.floor(r * 1000) % 3];
             const corner = solid(x - 1, y) && solid(x, y - 1);
@@ -1102,6 +1304,7 @@
         const r = hash(s.x, s.y, seed + 90);
         const mood = moodAt(s.fx, s.fy);
         if (mood === "nave") { if (r < 0.5) add(s, "window"); else if (r < 0.72) add(s, "banner"); }
+        else if (mood === "garden" || mood === "parlor") { if (r < 0.75) add(s, "ivy"); }
         else if (mood === "boss") { if (r < 0.7) add(s, "banner"); }
         else if (r < 0.34) add(s, "niche");
         else if (r < 0.52) add(s, "chains");
@@ -1772,7 +1975,8 @@
       const d = mapImg.data;
       const W = level.w;
       const ease = now ? 1 : Math.min(1, v.dt * 7);
-      const nave = MOODS[level.dlvl === 2 ? "crypt" : "nave"];
+      const nave = MOODS[floorMood()];
+      const room = MOODS[level.dlvl === 3 ? "parlor" : "boss"];
       let j = 0;
       for (let y = y0; y <= y1; y += 1) {
         for (let x = x0; x <= x1; x += 1) {
@@ -1780,7 +1984,7 @@
           const see = v.lit[y][x] > 0 ? 1 : 0;
           vis[i] += (see - vis[i]) * ease;
           known[i] += ((v.explored[y][x] ? 1 : 0) - known[i]) * ease;
-          const M = level.bossRoom && moodAt(x, y) === "boss" ? MOODS.boss : nave;
+          const M = level.bossRoom && MOODS[moodAt(x, y)] === room ? room : nave;
           const dx = x - v.hx;
           const dy = y - v.hy;
           const f = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy) / (v.radius + 0.5));
@@ -1853,7 +2057,8 @@
       });
       const b = level.bossRoom;
       const sealOn = b && b.x0 != null && v.explored[b.y] && v.explored[b.y][b.x];
-      if (sealOn) put(seal(0), sx(b.x + 0.5, b.y + 0.5), sy(b.x + 0.5, b.y + 0.5));
+      const mark = level.dlvl === 3 ? rosette : seal;
+      if (sealOn) put(mark(0), sx(b.x + 0.5, b.y + 0.5), sy(b.x + 0.5, b.y + 0.5));
       each(function (x, y) {
         const k = level.kind[y][x];
         if (k === KIND.dirt || k === KIND.wall || k === KIND.building) return;
@@ -1881,9 +2086,10 @@
       });
       if (sealOn) {
         ctx.globalAlpha = known[b.y * W + b.x] * (v.still ? 0.4 : 0.38 + 0.12 * Math.sin(v.t * 1.3));
-        put(seal(1), sx(b.x + 0.5, b.y + 0.5), sy(b.x + 0.5, b.y + 0.5));
+        put(mark(1), sx(b.x + 0.5, b.y + 0.5), sy(b.x + 0.5, b.y + 0.5));
       }
       ctx.restore();
+      (v.dust || []).forEach(function (d) { dustTile(d.x, d.y, 1 - d.left / d.all); });
     }
 
     // A face's light at both its ends, from the floor in front of it.
@@ -1959,7 +2165,10 @@
         const side = acrossOf(x, y);
         piece("gate" + mood + side + what, gate(mood, side, what), x, y, b);
       } else if (k === KIND.stairsUp) piece("up" + mood, stairsUp(mood), x, y, Math.max(b, 0.45));
-      else if (k === KIND.stairsDown) piece("down" + mood, stairsDown(mood), x, y, Math.max(b, 0.45));
+      else if (k === KIND.stairsDown) {
+        piece("down" + mood, stairsDown(mood), x, y, Math.max(b, 0.45));
+        if (v.shut) piece("lid", lid(), x, y, Math.max(b, 0.45));
+      }
       else if (plan.candles[y * W + x]) {
         const X = sx(x, y);
         const Y = sy(x, y) + 9;
@@ -1990,6 +2199,7 @@
         }
       });
       flames.forEach(function (f) {
+        if (f[3].flame === "glass") return; // a lantern: only its glow
         const s = flame(f[3].flame, frameOf(f[4]));
         ctx.globalAlpha = known[f[2]];
         put(s, f[0], f[1]);
@@ -1999,7 +2209,7 @@
       flames.forEach(function (f) {
         const a = known[f[2]] * (0.5 + (v.still ? 0 : 0.05 * Math.sin(v.t * 6 + f[4])));
         glow(f[3].torch.join(","), f[0], f[1] - 4, 40, a);
-        if (!v.quality) return;
+        if (!v.quality || f[3].flame === "glass") return;
         glow(f[3].torch.join(","), f[0], f[1] - 5, 11, a * 1.1);
         if (v.still) return;
         // Sparks going up.
@@ -2010,6 +2220,10 @@
         }
       });
       each(function (x, y) {
+        const lying = plan.floor[y * W + x];
+        if (lying && lying[0] === "shrooms") {
+          glow("120,240,214", sx(x, y), sy(x, y) + 11, 20, known[y * W + x] * (0.34 + (v.still ? 0 : 0.07 * Math.sin(v.t * 1.4 + x * 2 + y))));
+        }
         if (plan.candles[y * W + x]) glow("255,178,96", sx(x, y), sy(x, y) + 3, 19, 0.34 * known[y * W + x]);
         const k = level.kind[y][x];
         if (k === KIND.stairsUp) glow("255,226,168", sx(x, y) + 13, sy(x, y) - 16, 36, 0.36 * known[y * W + x]);

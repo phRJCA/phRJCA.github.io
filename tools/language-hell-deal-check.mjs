@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Can every player hear, and clear, every Japanese scene? Simulated players (Step by step) go down
-// floors 1 and 2 of their one map again and again and beat every monster. The dealing is the game's
+// the floors of their one map again and again and beat every monster. The dealing is the game's
 // own code, lifted out of language-hell.js, so a change there is what gets tested here. It fails if a
 // player is still short of the last scene after MAX_TRIPS trips.
 // Then many floor 2 maps for scenes 12-17: the newest scene's own kind must be on every one, the floor
@@ -17,7 +17,7 @@ const JS = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const HITS = [4, 6, 9];
 const MAPS = 12;
 const MAX_TRIPS = 30;
-const REAL = ["talkScript", "sceneScript", "shuffled", "sceneCleared", "sceneTop", "noteScene", "freshTalk", "setLine", "byId", "spawnMonsters", "accOf", "withWeakLine", "chebyshev", "withSceneKind"];
+const REAL = ["packFloor", "talkScript", "bossBeaten", "sceneScript", "shuffled", "sceneCleared", "sceneTop", "noteScene", "freshTalk", "setLine", "byId", "spawnMonsters", "accOf", "withWeakLine", "chebyshev", "withSceneKind"];
 const KIND_MAPS = 200;
 
 function random(seed) {
@@ -57,7 +57,7 @@ function dealer(src, DATA, DATA_JA, without) {
   return new Function("DATA", "TALKS", "JA_SCENE", "SCENE_LINES", "SCENE_MAX", "Math", "avg", `
     "use strict";
     const T = DATA.tuning;
-    const hero = { name: "Hero", phrasebook: {}, bossDefeated: false };
+    const hero = { name: "Hero", phrasebook: {}, bossDefeated: false, beaten: {} };
     let level = null, monsters = [], target = null, picked = null, courseLesson = 0;
     ${line(/const SCENE_CLEAR = \d+;/)}
     ${line(/const LESSON_SCENE = \[[^\]]*\];/)}
@@ -89,7 +89,8 @@ function dealer(src, DATA, DATA_JA, without) {
             noteScene();
             if (!m.type.boss) m.hp -= avg * (0.6 + 0.8 * Math.random());
           }
-          if (m.type.boss) hero.bossDefeated = true;
+          if (m.type.id === "bub") hero.bossDefeated = true;
+          else if (m.type.boss) hero.beaten[m.type.id] = true;
         }
       }
     };`).bind(null, DATA, talks, scenes, sceneLines, last);
@@ -99,7 +100,7 @@ export function runDealChecks(src, DATA, GEN, DATA_JA, check) {
   const make = dealer(src, DATA, DATA_JA);
   const last = Math.max(...Object.values(DATA_JA.talks).flatMap((p) => Object.values(p).flat().map((e) => e.scene || 1)));
   const maps = [];
-  for (let i = 1; i <= MAPS; i += 1) maps.push([1, 2].map((f) => GEN.createLevel(f, i * 7919, DATA)));
+  for (let i = 1; i <= MAPS; i += 1) maps.push([1, 2, 3].map((f) => GEN.createLevel(f, i * 7919, DATA)));
   const trips = {};
   for (const avg of HITS) {
     const short = [];
@@ -117,7 +118,55 @@ export function runDealChecks(src, DATA, GEN, DATA_JA, check) {
     });
     check(!short.length, `dealing: hitting for ${avg}, ${short.length} of ${MAPS} players never open scene ${last} in ${MAX_TRIPS} trips (they stop at scene ${[...new Set(short)].join(", ")})`);
   }
-  return { trips, kinds: runKindChecks(src, DATA, GEN, DATA_JA, check) };
+  return { trips, floors: runFloorChecks(DATA, GEN, check), kinds: runKindChecks(src, DATA, GEN, DATA_JA, check) };
+}
+
+// What each floor asks of a hero, over many maps: monster health, lines to type, damage taken if no
+// blow is dodged, experience. A line takes LINE_S seconds (20 words a minute); monsters standing
+// together come together, and each strikes until its turn to fall. Heroes as they get there: level by
+// the experience of the floors before, with the sword and armour their gold buys by then.
+const LINE_S = 8;
+const HEROES = { 1: { lvl: 1, hit: 4.3, ac: 1 }, 2: { lvl: 2, hit: 5, ac: 4 }, 3: { lvl: 3, hit: 7, ac: 6 } };
+const FLOOR_MAPS = 150;
+function runFloorChecks(DATA, GEN, check) {
+  const rng = random(33);
+  const type = Object.fromEntries(DATA.monsters.map((m) => [m.id, m]));
+  const ask = (floor, hero) => {
+    const mul = Object.assign({ hp: 1, dmg: 1, exp: 1 }, DATA.themes[floor]);
+    const r = { floor, lvl: hero.lvl, n: 0, health: 0, lines: 0, damage: 0, xp: 0, groups: [] };
+    for (let i = 1; i <= FLOOR_MAPS; i += 1) {
+      const left = GEN.createLevel(floor, i * 7919, DATA).monsters.filter((m) => !type[m.type].boss);
+      while (left.length) {
+        const group = [left.pop()];
+        for (let k = left.length - 1; k >= 0; k -= 1) if (Math.max(Math.abs(left[k].x - group[0].x), Math.abs(left[k].y - group[0].y)) <= 5) group.push(...left.splice(k, 1));
+        let time = 0, hurt = 0;
+        for (const m of group) {
+          const t = type[m.type];
+          const hp = Math.max(1, Math.floor((t.hpMin + rng() * (t.hpMax - t.hpMin + 1)) / 2)) * DATA.tuning.hpMul * mul.hp;
+          const lines = Math.ceil(hp / hero.hit);
+          time += lines * LINE_S;
+          hurt += time / DATA.tuning.meleeCooldown * Math.max(15, 30 + t.toHit + 2 * (t.level - hero.lvl) - hero.ac) / 100 * (t.dmgMin + t.dmgMax) / 2 * mul.dmg;
+          r.n += 1;
+          r.health += hp;
+          r.lines += lines;
+          r.xp += t.exp * mul.exp * (1 + (t.level - hero.lvl) / 10);
+        }
+        r.damage += hurt;
+        r.groups.push(hurt);
+      }
+    }
+    for (const k of ["n", "health", "lines", "damage", "xp"]) r[k] = Math.round(r[k] / FLOOR_MAPS);
+    r.groups.sort((a, b) => a - b);
+    r.hard = Math.round(r.groups[Math.floor(r.groups.length * 0.95)]);
+    return r;
+  };
+  // As met, and floor 2 again with the hero who has beaten Bub: the same hero must find floor 3 harder.
+  const out = [ask(1, HEROES[1]), ask(2, HEROES[2]), ask(3, HEROES[3])];
+  const again = ask(2, HEROES[3]);
+  check(out[2].damage > again.damage * 1.15 && out[2].health > again.health * 1.15, `floor 3 is not clearly harder than floor 2 for the same hero (damage ${out[2].damage} to ${again.damage}, health ${out[2].health} to ${again.health})`);
+  check(out[2].damage < out[1].damage * 1.25 && out[2].hard < out[1].hard * 1.25, `floor 3 asks too much of a hero fresh from Bub: damage ${out[2].damage}, a hard group ${out[2].hard}; floor 2 asked ${out[1].damage} and ${out[1].hard}`);
+  check(out[2].xp > out[1].xp, `floor 3 gives less experience (${out[2].xp}) than floor 2 (${out[1].xp})`);
+  return { met: out, again };
 }
 
 // Scenes 12-17 on floor 2, with withSceneKind() and as it was without it.
@@ -193,10 +242,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const f of ["data", "gen", "romaji", "ja-data"]) vm.runInContext(fs.readFileSync(path.join(JS, `language-hell-${f}.js`), "utf8"), box);
   const bad = [];
   let n = 0;
-  const { trips, kinds } = runDealChecks(fs.readFileSync(process.argv[2] || path.join(JS, "language-hell.js"), "utf8"),
+  const { trips, floors, kinds } = runDealChecks(fs.readFileSync(process.argv[2] || path.join(JS, "language-hell.js"), "utf8"),
     window.LANGUAGE_HELL_DATA, window.LANGUAGE_HELL_GEN, window.LANGUAGE_HELL_DATA_JA, (ok, msg) => { n += 1; if (!ok) bad.push(msg); });
   bad.forEach((m) => console.log("FAIL " + m));
   console.log(bad.length ? `${bad.length} of ${n} dealing checks failed.` : `ok: ${n} dealing checks (most trips to the last scene: ${HITS.map((h) => `${trips[h]} hitting for ${h}`).join(", ")}).`);
+  const row = (f, who) => console.log(`floor ${f.floor}, ${who} level ${f.lvl}: ${f.n} monsters, health ${f.health}, ${f.lines} lines, damage ${f.damage} (a hard group ${f.hard}), experience ${f.xp}`);
+  floors.met.forEach((f) => row(f, "as met at"));
+  row(floors.again, "again at");
   const pct = (x) => Math.round((100 * x) / KIND_MAPS) + "%";
   const plus = (a) => ((a[1] / a[0] - 1) * 100).toFixed(1) + "%";
   for (const k of kinds) console.log(`scene ${k.scene} (${k.own}): missing on ${pct(k.missing)} of floor 2 maps; heard whole ${pct(k.whole[0])} -> ${pct(k.whole[1])}; on those maps health ${plus(k.health)}, damage ${plus(k.damage)}`);

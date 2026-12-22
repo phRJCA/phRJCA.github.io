@@ -1044,6 +1044,8 @@
     warrior: { rate: 0.92, pitch: 0.9, want: "male" },
     zombie: { rate: 0.52, pitch: 0.08, monster: true, growl: 48, phonon: "thing", names: ["whisper", "bad news", "albert", "grandpa", "gordon"] },
     bub: { rate: 0.34, pitch: 0.01, monster: true, growl: 28, phonon: "azgorath", names: ["whisper", "bad news", "grandpa", "gordon"], vol: 0.72 },
+    // Mimo's English lines are Bub's for now: his clips say them.
+    mimo: { rate: 0.86, pitch: 1.3, monster: true, growl: 90, phonon: "azgorath", names: ["samantha", "karen", "kathy"], vol: 0.72, enClips: "bub" },
     ghoul: { rate: 0.58, pitch: 0.18, monster: true, growl: 58, phonon: "thing", names: ["whisper", "albert", "bad news", "grandpa"] },
     fallen: { rate: 1.18, pitch: 1.55, monster: true, growl: 110, phonon: "thing", names: ["junior", "kathy", "princess", "samantha"] },
     carver: { rate: 0.72, pitch: 0.28, monster: true, growl: 62, phonon: "grub", names: ["albert", "rocko", "ralph", "grandpa"] },
@@ -1241,7 +1243,7 @@
     }
     const slug = clipSlug(text);
     if (!who || !slug) return "";
-    return CLIP_BASE + who + "/" + slug + ".mp3";
+    return CLIP_BASE + ((VOICE[who] && VOICE[who].enClips) || who) + "/" + slug + ".mp3";
   }
 
   function stopClipPlay() {
@@ -2213,7 +2215,8 @@
       bestiary: {},
       sawHint: false,
       tutorialDone: false,
-      bossDefeated: false,
+      bossDefeated: false, // Bub
+      beaten: {}, // the bosses after him, by id
       stats: { lines: 0, kills: 0, spoken: 0 },
       phrasebook: {},
       dlvl: 0,
@@ -2409,7 +2412,7 @@
         ring1: hero.ring1, ring2: hero.ring2, amulet: hero.amulet,
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
-        tutorialDone: !!hero.tutorialDone, fresh: hero.fresh, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
+        tutorialDone: !!hero.tutorialDone, fresh: hero.fresh, bossDefeated: !!hero.bossDefeated, beaten: hero.beaten, stats: hero.stats, phrasebook: hero.phrasebook,
         dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji, fest: hero.fest,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       });
@@ -2524,6 +2527,7 @@
       h.tutorialDone = raw.tutorialDone !== undefined ? !!raw.tutorialDone : true;
       if (raw.fresh) h.fresh = 1; // not been in the cathedral yet: a shorter HUD
       h.bossDefeated = !!raw.bossDefeated;
+      if (raw.beaten && raw.beaten.mimo === true) h.beaten.mimo = true;
       if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
       if (raw.kana && typeof raw.kana === "object") h.kana = raw.kana;
       if (raw.kanji && typeof raw.kanji === "object") h.kanji = raw.kanji;
@@ -3224,12 +3228,19 @@
     return shown.slice(0, i);
   }
 
+  // Which floor's lines a kind says on a floor: that floor's own, else those of the nearest one above
+  // that has some. 0: none.
+  function packFloor(pack, dlvl) {
+    for (let f = dlvl; f > 0; f -= 1) if (pack[f] && pack[f].length) return f;
+    return 0;
+  }
+
   function talkScript(type, want) {
     const talks = talksSrc();
     const talk = (type && type.talk) || (type && type.id);
     const pack = talks[talk] || {};
     const dlvl = (level && level.dlvl) || 1;
-    const floor = pack[dlvl] && pack[dlvl].length ? dlvl : (pack[1] && pack[1].length ? 1 : 0);
+    const floor = packFloor(pack, dlvl);
     if (!floor) return [isJa() ? "こんにちは。" : "Hello."];
     if (isJa() && JA_SCENE[talk] && JA_SCENE[talk][floor]) return sceneScript(pack[floor], JA_SCENE[talk][floor], type, want);
     return pack[floor];
@@ -3379,7 +3390,8 @@
     if (!isJa() || !level || !(level.dlvl > 0)) return list;
     const top = sceneTop();
     const own = DATA.monsters.filter(function (d) {
-      const at = (JA_SCENE[d.talk] || {})[level.dlvl] || [];
+      const packs = JA_SCENE[d.talk] || {};
+      const at = packs[packFloor(packs, level.dlvl)] || [];
       return !d.boss && d.text === "sentence" && d.minDun <= level.dlvl && d.maxDun >= level.dlvl && at.indexOf(top) >= 0;
     });
     const talks = own.map(function (d) { return d.talk; });
@@ -3398,14 +3410,19 @@
     return list.map(function (m) { return turn.indexOf(m) >= 0 ? { type: own[0].id, x: m.x, y: m.y } : m; });
   }
 
+  function bossBeaten(id) {
+    return !!hero && (id === "bub" ? !!hero.bossDefeated : !!(hero.beaten && hero.beaten[id]));
+  }
+
   function spawnMonsters(list) {
     sceneNext = {};
-    if (hero && hero.bossDefeated) list = list.filter(function (m) { return !byId(m.type).boss; });
+    list = list.filter(function (m) { return !(byId(m.type).boss && bossBeaten(m.type)); });
+    const theme = DATA.themes[level.dlvl] || {};
     list = withSceneKind(list);
     monsters = list.map(function (m, i) {
       const type = byId(m.type);
       const roll = type.hpMin + Math.random() * (type.hpMax - type.hpMin + 1);
-      const hp = Math.max(1, Math.floor(type.unique || type.boss ? roll : roll / 2)) * T.hpMul;
+      const hp = Math.max(1, Math.floor(type.unique || type.boss ? roll : roll / 2)) * T.hpMul * (type.boss ? 1 : theme.hp || 1);
       const want = Math.max(1, Math.ceil(hp / Math.max(1, avgHit(hero))));
       const script = talkScript(type, want);
       const n = type.boss ? script.length : Math.min(script.length, want);
@@ -3427,7 +3444,7 @@
         awake: false,
         cooldown: 0.4 + Math.random(),
         swap: type.text === "word" ? 0
-          : (type.swap != null ? type.swap : ((DATA.themes[level.dlvl] || {}).swap || 0)),
+          : (type.swap != null ? type.swap : (theme.swap || 0)),
         swapLeft: 0,
         hurt: 0,
         flee: 0,
@@ -3563,6 +3580,7 @@
     if (dlvl === 0) {
       dungeonMem = {};
       drops = [];
+      dust = [];
       // Learn English: the games hall (the kana school's party games) at the end of its own road.
       level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, WORDS && !isJa() ? { school: true } : null, { hall: !!PARTY && !isJa(), fest: !!FEST && isJa() }));
       hero.dlvl = 0;
@@ -3618,6 +3636,7 @@
       spawnMonsters(level.monsters);
       spawnObjects(level.objects);
     }
+    dust = [];
     delete hero.fresh;
     if (guide) endGuide();
     hero.dlvl = dlvl;
@@ -4159,7 +4178,8 @@
 
   function kill(mon) {
     hero.stats.kills += 1;
-    const gained = Math.round(mon.type.exp * (1 + (mon.type.level - hero.level) / 10));
+    const theme = (level && DATA.themes[level.dlvl]) || {};
+    const gained = Math.round(mon.type.exp * (mon.type.boss ? 1 : theme.exp || 1) * (1 + (mon.type.level - hero.level) / 10));
     grantXp(gained);
     sfx.kill();
     addFx("fall", mon.px, mon.py, "", { mon: mon, level: level });
@@ -4172,14 +4192,27 @@
     if (picked === mon) picked = null;
     srCombat(t("srKill", { name: srMonName(mon), xp: gained }), true);
     typed = "";
-    const won = mon.type.boss && !hero.bossDefeated;
-    if (won) hero.bossDefeated = true;
+    const won = mon.type.boss && !bossBeaten(mon.type.id);
+    if (won) {
+      dust = [];
+      if (mon.type.id === "bub") hero.bossDefeated = true;
+      else hero.beaten[mon.type.id] = true;
+    }
     save();
     refreshHud();
-    if (won) showWon();
+    if (won) showWon(mon.type.id);
   }
 
-  function showWon() {
+  let wonOver = ""; // the boss the victory card is about
+  function fillWon() {
+    const last = wonOver !== "bub";
+    els.won.querySelector("h2").textContent = t(last ? "wonTitle" : "wonBubTitle");
+    els.won.querySelector(".hell-card-lead").textContent = t(last ? "wonLead" : "wonBubLead");
+    els.won.querySelector(".hell-won-next").textContent = t(last ? "wonNext" : "wonBubNext");
+  }
+  function showWon(id) {
+    wonOver = id;
+    fillWon();
     mode = "won";
     hold = false;
     path = [];
@@ -5379,8 +5412,12 @@
   // Learn Japanese: a floor stays shut until the kana school says the player can read it
   // (a toast and a step back); kana not learned yet past that only warn, once per floor and visit.
   const floorWarned = {};
+  // The stairs down from Bub's floor stay shut until he is beaten.
+  function stairsShut() {
+    return !!level && level.dlvl === 2 && !bossBeaten("bub");
+  }
   function stairsBlocked(dlvl, go) {
-    const lock = KANA && KANA.floorLock ? KANA.floorLock(dlvl) : "";
+    const lock = stairsShut() ? t("stairsShut") : KANA && KANA.floorLock ? KANA.floorLock(dlvl) : "";
     if (lock) {
       toast(lock);
       sfx.blocked();
@@ -5451,15 +5488,16 @@
       if (level.dlvl === 1) {
         enterLevel(0, { x: hero.townX, y: hero.townY });
         if (run.lines > 0) showSummary();
-      } else if (level.dlvl === 2) enterLevel(1, "down", hero.seed);
+      } else enterLevel(level.dlvl - 1, "down", hero.seed);
       return;
     }
     if (kind === KIND.stairsDown) {
-      if (level.dlvl === 1) {
-        if (!checked && stairsBlocked(2, function () { useStairs(kind, true); })) return;
+      if (level.dlvl < T.maxDlvl) {
+        const next = level.dlvl + 1;
+        if (!checked && stairsBlocked(next, function () { useStairs(kind, true); })) return;
         sfx.stairs();
-        enterLevel(2, "up", hero.seed);
-      } else if (level.dlvl >= T.maxDlvl) {
+        enterLevel(next, "up", hero.seed);
+      } else {
         toast(t("trial"));
         sfx.blocked();
         const step = neighborsWalk(hero.x, hero.y);
@@ -7868,7 +7906,9 @@
       return;
     }
     speakMon(mon);
-    let dmg = mon.type.dmgMin + Math.floor(Math.random() * (mon.type.dmgMax - mon.type.dmgMin + 1));
+    const theme = DATA.themes[level.dlvl] || {};
+    let dmg = (mon.type.dmgMin + Math.floor(Math.random() * (mon.type.dmgMax - mon.type.dmgMin + 1))) * (theme.dmg || 1);
+    dmg = Math.round(dmg);
     dmg += gearSum(hero, "getHit");
     // Armor durability only ticks on stun (DevilutionX DoGotHit → DamageArmor).
     // A stun already cost a bow user a word; otherwise the hit itself does.
@@ -7945,7 +7985,49 @@
     fill(ringTiles(2));
   }
 
+  // Mimo's attack: dust gathers over a few tiles, the hero's own among them, and bursts after a while.
+  // Whoever has stepped off is not touched. One tile that is next to both her and the hero always
+  // stays clear, so a step is enough and the line can be typed on from there.
+  const DUST_TIME = 3.4; // seconds to step away (Calm mode: longer)
+  let dust = []; // { x, y, left, all, mon }
+  let dustSaid = null; // the level its one hint was shown on
+  function dustSpots(m) {
+    const near = ringTiles(1).filter(function (p) { return !unitBlocked(p.x, p.y) && !objectAt(p.x, p.y); });
+    const safe = near.filter(function (p) { return chebyshev(p.x, p.y, m.x, m.y) <= 1 && walkStep(hero.x, hero.y, p.x, p.y, m); });
+    const keep = safe.length ? safe[Math.floor(Math.random() * safe.length)] : null;
+    const more = shuffled(near.filter(function (p) { return p !== keep; })).slice(0, keep ? 3 : 0);
+    return [{ x: hero.x, y: hero.y }].concat(more);
+  }
+  function dropDust(m) {
+    m.atk = ATK_TIME;
+    const all = DUST_TIME / (calm ? CALM_FACTOR : 1);
+    dustSpots(m).forEach(function (p) { dust.push({ x: p.x, y: p.y, left: all, all: all, mon: m }); });
+    if (dustSaid !== level) {
+      dustSaid = level;
+      toast(t("dustHint"));
+    }
+  }
+  function stepDust(dt) {
+    if (!dust.length) return;
+    let hit = null;
+    dust = dust.filter(function (d) {
+      if (monsters.indexOf(d.mon) < 0) return false;
+      d.left -= dt;
+      if (d.left > 0) return true;
+      addFx("ring", d.x, d.y, "", { rgb: "255,214,150" });
+      if (d.x === hero.x && d.y === hero.y) hit = d.mon;
+      return false;
+    });
+    if (!hit) return;
+    speakMon(hit);
+    const ty = hit.type;
+    const dmg = ty.dmgMin + Math.floor(Math.random() * (ty.dmgMax - ty.dmgMin + 1)) + gearSum(hero, "getHit");
+    if (!hurtHero(Math.max(1, dmg)) && usingBow(hero)) interruptTyped();
+  }
+
   function stepMonsters(dt) {
+    stepDust(dt);
+    if (mode !== "play") return; // the dust was the last of the hero
     claimSlots();
     const nbs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
     monsters.forEach(function (m) {
@@ -7994,6 +8076,14 @@
         return;
       }
       const range = chebyshev(m.x, m.y, hero.x, hero.y);
+      if (m.type.attack === "dust") {
+        if (m.cooldown <= 0 && range <= 7 && los(m.x, m.y, hero.x, hero.y)) {
+          dropDust(m);
+          m.cooldown = attackCooldown(m);
+        }
+        // She stays where she is while it falls: the clear tile stays next to her.
+        if (dust.length) return;
+      }
       if (m.type.ai === "ranged" && range <= 8 && range > 1 && los(m.x, m.y, hero.x, hero.y)) {
         if (m.cooldown <= 0) {
           monsterHitHero(m);
@@ -8001,7 +8091,7 @@
         }
         return;
       }
-      if (range <= 1 && m.cooldown <= 0) {
+      if (range <= 1 && m.cooldown <= 0 && m.type.attack !== "dust") {
         monsterHitHero(m);
         m.cooldown = attackCooldown(m);
       }
@@ -8667,14 +8757,14 @@
 
   // Monster figures. Each family has its own painter, drawn in local space with
   // the feet at y=18 and the face toward +x; drawMonster flips it to face the
-  // hero, scales it, and feeds it the walk, attack and hurt pose. On floor 2 the
+  // hero, scales it, and feeds it the walk, attack and hurt pose. From floor 2 on the
   // monsters wear the job their lines talk about (tie, white coat, chef hat...).
   const MON_FAMILY = {
-    bub: "bub", zombie: "zombie", ghoul: "ghoul", scavenger: "beast", fiend: "fiend",
+    bub: "bub", mimo: "moth", zombie: "zombie", ghoul: "ghoul", scavenger: "beast", fiend: "fiend",
     skeleton: "skeleton", "skeleton-bow": "archer", captain: "knight", "corpse-axe": "axe",
     "fallen-spear": "imp", "fallen-sword": "imp", "carver-spear": "goblin", "carver-sword": "goblin"
   };
-  const MON_SCALE = { imp: 0.8, goblin: 0.95, bub: 1.85 };
+  const MON_SCALE = { imp: 0.8, goblin: 0.95, bub: 1.85, moth: 1.7 };
   const ATK_TIME = 0.28;
 
   function tint(hex, k) {
@@ -9043,6 +9133,72 @@
     mEll(hx + 0.6, hy + 0.4, 2.3, 2.3, 0, P.body);
   }
 
+  // Mimo: a moth in a long robe, her wings open behind her, a cup of tea in her hand. When she
+  // lets her dust fall the wings go up.
+  function paintMoth(P, o) {
+    const beat = Math.sin(o.t * 2.6) * 0.07 + o.a * 0.34;
+    const robe = P.k("#5b3a6e");
+    const fur = P.k("#f3ead9");
+    [-1, 1].forEach(function (d) {
+      ctx.save();
+      ctx.translate(d * 2.5, 5);
+      ctx.scale(d, 1);
+      // The lower wing, then the upper one over it.
+      ctx.save();
+      ctx.rotate(0.42 - beat * 0.6);
+      mEll(7, 3.6, 7.2, 4.3, 0.25, P.dark);
+      mEll(7.2, 3.4, 5.9, 3.2, 0.25, P.k("#e3b9c9"));
+      ctx.restore();
+      ctx.rotate(-0.42 - beat);
+      ctx.beginPath();
+      ctx.moveTo(0, 1.6);
+      ctx.bezierCurveTo(3, -7.5, 13, -8.5, 16.4, -3.6);
+      ctx.bezierCurveTo(16.6, 1.4, 10, 4.8, 0, 2.6);
+      ctx.closePath();
+      ctx.fillStyle = P.body;
+      ctx.fill();
+      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = P.dark;
+      ctx.stroke();
+      mEll(10.6, -2, 2.7, 2.5, 0, P.k("#f3dba2"));
+      mEll(10.6, -2, 1.5, 1.4, 0, P.k("#4a2d5e"));
+      mEll(10.2, -2.5, 0.45, 0.45, 0, P.k("#fff8e6"));
+      ctx.restore();
+    });
+    const s = o.sw * 0.9;
+    mPoly([-3.8, 5, 3.8, 5, 7 + s, 17.6, -7 + s, 17.6], robe);
+    mPoly([-1.1, 5, 1.1, 5, 2.4 + s, 17.6, -2.4 + s, 17.6], P.k("#7d5590"));
+    mEll(s, 17.4, 7, 1.5, 0, P.k("#e9c67f"));
+    // The free arm, then the one with the cup.
+    mLimb(-3.6, 7, -5.6, 11.4 - o.a * 7, 2, fur);
+    const hx = 7.4;
+    const hy = 9.6 - o.a * 2;
+    mLimb(3.4, 7, hx, hy, 2, fur);
+    mPoly([hx - 0.4, hy - 2.7, hx + 4, hy - 2.7, hx + 3.3, hy + 0.6, hx + 0.3, hy + 0.6], P.k("#f8f3e8"));
+    mEll(hx + 1.8, hy - 2.7, 2.2, 0.65, 0, P.k("#b7793a"));
+    // A thick collar of fur, the head, two feathers of antennae.
+    [[-3.6, 4.6], [3.6, 4.6], [-1.8, 5.7], [1.8, 5.7], [0, 6]].forEach(function (c) { mEll(c[0], c[1], 2.4, 1.9, 0, fur); });
+    [-1, 1].forEach(function (d) {
+      const w = o.moving ? 0 : Math.sin(o.t * 1.7) * 0.3;
+      mLimb(d * 1.6, -3.4, d * 5 + w, -8.6, 0.7, P.k("#8a6a4a"));
+      for (let i = 1; i <= 4; i += 1) {
+        const x = d * (1.6 + i * 0.85) + w * i / 4;
+        const y = -3.4 - i * 1.3;
+        mLimb(x, y, x + d * 1.7, y + 0.5, 0.5, P.k("#8a6a4a"));
+      }
+    });
+    mEll(0, 0, 4.7, 4.3, 0, fur);
+    if (P.eye) {
+      mEll(2.5, 0, 1.35, 1.8, 0, P.k("#2a1838"));
+      mEll(-1.8, 0, 1.35, 1.8, 0, P.k("#2a1838"));
+      mEll(2.9, -0.7, 0.45, 0.5, 0, "#ffffff");
+      mEll(-1.4, -0.7, 0.45, 0.5, 0, "#ffffff");
+      mEll(3.7, 1.9, 0.8, 0.45, 0, P.k("#eab0b4"));
+      mEll(-3, 1.9, 0.8, 0.45, 0, P.k("#eab0b4"));
+      mLimb(0, 2.3, 0.9, 2.3, 0.45, P.k("#7a4654"));
+    }
+  }
+
   function paintMonster(type, P, o, job) {
     const fam = MON_FAMILY[type.id] || "skeleton";
     const kind = (type.id || "").indexOf("spear") >= 0 ? "spear" : "sword";
@@ -9053,6 +9209,7 @@
     else if (fam === "beast") paintBeast(P, o, job);
     else if (fam === "fiend") paintFiend(P, o, job);
     else if (fam === "bub") paintBub(P, o);
+    else if (fam === "moth") paintMoth(P, o);
     else paintSkeleton(P, o, job, fam);
   }
 
@@ -9121,7 +9278,7 @@
     // A hit throws it back and tips it over a little; a wrong key only makes it shrug.
     const hit = m.hurt > 0 && !stillScene() ? Math.min(1, m.hurt / HIT_TIME) : 0;
     const knock = -6 * hit * hit + (m.slip > 0 && !stillScene() ? Math.sin(m.slip * 90) * 1.2 : 0);
-    const job = !!(level && level.dlvl === 2);
+    const job = !!(level && level.dlvl >= 2);
     const P = monsterPalette(m, light);
     SCENE.shadow(m.px, m.py, Math.min(1.7, sc) * 1.05, 0.7);
     ctx.save();
@@ -9136,9 +9293,11 @@
       ctx.font = "700 11px DM Sans, sans-serif";
       ctx.textAlign = "center";
       const bossName = localName(m.type.id, m.type.name || "Bub");
-      ctx.fillText(bossName, s.x, s.y - 36);
+      // Mimo is less tall: her name sits lower, which leaves room for her line above it on a phone.
+      const nameY = s.y - (m.type.id === "mimo" ? 30 : 36);
+      ctx.fillText(bossName, s.x, nameY);
       const bw = ctx.measureText(bossName).width;
-      worldTags.push({ x: s.x - bw / 2 - 2, y: s.y - 47, w: bw + 4, h: 14 });
+      worldTags.push({ x: s.x - bw / 2 - 2, y: nameY - 11, w: bw + 4, h: 14 });
     }
     if (target === m && light) {
       ctx.beginPath();
@@ -9164,7 +9323,7 @@
     ctx.rotate(-1.35 * drop * drop);
     ctx.scale(1, 1 - 0.25 * drop);
     ctx.translate(0, -18);
-    paintMonster(m.type, monsterPalette({ type: m.type, hurt: 0 }, 1), { t: 0, moving: false, sw: 0, a: 0 }, level.dlvl === 2);
+    paintMonster(m.type, monsterPalette({ type: m.type, hurt: 0 }, 1), { t: 0, moving: false, sw: 0, a: 0 }, level.dlvl >= 2);
     ctx.restore();
   }
 
@@ -10123,7 +10282,7 @@
     }
     const under = level.dlvl !== 0;
     SCENE.begin({
-      level: level, objects: objects, lit: lit, explored: explored, hx: hero.px, hy: hero.py, camX: cam.x, camY: cam.y,
+      level: level, objects: objects, dust: dust, shut: stairsShut(), lit: lit, explored: explored, hx: hero.px, hy: hero.py, camX: cam.x, camY: cam.y,
       zoom: zoom, t: performance.now() / 1000, dt: frameDt, still: stillScene(), quality: look.quality, radius: T.lightRadius, english: !isJa()
     });
     // Only the tiles in view, back to front.
@@ -10456,8 +10615,9 @@
     } else {
       // In the cathedral, point to the stairs down once the hero has seen them
       // (not on the last trial floor, where they are blocked).
-      const d = level.dlvl < T.maxDlvl ? level.down : null;
-      if (d && explored[d.y] && explored[d.y][d.x]) e = d;
+      // (nor on Bub's while he keeps them shut). Bub beaten, they are shown wherever they are.
+      const d = level.dlvl < T.maxDlvl && !stairsShut() ? level.down : null;
+      if (d && ((explored[d.y] && explored[d.y][d.x]) || level.dlvl === 2)) e = d;
       label = t("stairsNext");
     }
     if (!e) return null;
@@ -11222,9 +11382,7 @@
     els.dead.querySelector(".hell-card-lead").textContent =
       t("diedLead") + (deathLoss > 0 ? " " + t("diedGold", { n: deathLoss }) : "");
     fillCalmHint();
-    els.won.querySelector("h2").textContent = t("wonTitle");
-    els.won.querySelector(".hell-card-lead").textContent = t("wonLead");
-    els.won.querySelector(".hell-won-next").textContent = t("wonNext");
+    fillWon();
     document.getElementById("btn-keep").textContent = t("keepPlaying");
     els.summary.querySelector("h2").textContent = t("sumTitle");
     document.getElementById("btn-summary").textContent = t("okBtn");
@@ -13371,6 +13529,7 @@
       get mode() { return mode; },
       get run() { return run; },
       get level() { return level; },
+      get dust() { return dust; },
       talkTo: talkTo,
       openKana: openKanaSchool,
       showSummary: showSummary,
@@ -13548,7 +13707,7 @@
       }
     };
   }
-  if (qLvl >= 1 && qLvl <= 2) {
+  if (qLvl >= 1 && qLvl <= T.maxDlvl) {
     // The saved hero keeps its own slot (a new one only for a stand-in).
     if (saved) useSlot(currentSlot());
     hero = saved || newHero("Hero");

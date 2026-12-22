@@ -447,9 +447,14 @@
     return n;
   }
 
-  // Bub's chamber: a walled 9x9 room on open floor far from the up stairs. The
+  // The boss of a floor (DATA.monsters), or null.
+  function bossOf(dlvl, data) {
+    return data.monsters.filter(function (m) { return m.boss && m.minDun <= dlvl && m.maxDun >= dlvl; })[0] || null;
+  }
+
+  // The boss's chamber: a walled 9x9 room on open floor far from the up stairs. The
   // door goes on whichever side opens onto reachable floor, and a spot is only
-  // kept if Bub, the down stairs and everything reachable before still are.
+  // kept if the boss, the down stairs and everything reachable before still are.
   function placeBossChamber(kind, rng, stairs) {
     const dist = bfs(kind, stairs.up.x, stairs.up.y);
     const size = 9;
@@ -539,7 +544,7 @@
       guard += 1;
       const type = types[rng.rnd(types.length)];
       let n = 1;
-      if (dlvl === 2) n = rng.flip() ? 1 : rng.rnd(2) + 2;
+      if (dlvl >= 2) n = rng.flip() ? 1 : rng.rnd(2) + 2;
       const origin = far[rng.rnd(far.length)];
       if (!origin) break;
       for (let i = 0; i < n; i += 1) {
@@ -629,7 +634,8 @@
       const stairs = placeStairs(kind, rng, tuning.stairMinDist);
       if (!stairs) continue;
       let bossRoom = null;
-      if (dlvl === 2) {
+      const boss = bossOf(dlvl, data);
+      if (boss) {
         bossRoom = placeBossChamber(kind, rng, stairs);
         if (!bossRoom) continue;
       }
@@ -639,7 +645,7 @@
         monsters = monsters.filter(function (m) {
           return !inBossRoom(bossRoom, m.x, m.y);
         });
-        monsters.push({ type: "bub", x: bossRoom.x, y: bossRoom.y });
+        monsters.push({ type: boss.id, x: bossRoom.x, y: bossRoom.y });
       }
       const objects = placeObjects(rng, kind, stairs, monsters, dlvl).filter(function (o) {
         return !bossRoom || !inBossRoom(bossRoom, o.x, o.y);
@@ -674,13 +680,14 @@
     kind[down.y][down.x] = KIND.stairsDown;
     const types = pickTypes(rng, dlvl, data);
     const stairs = { up: up, down: down };
-    const bossRoom = dlvl === 2 ? placeBossChamber(kind, rng, stairs) : null;
+    const boss = bossOf(dlvl, data);
+    const bossRoom = boss ? placeBossChamber(kind, rng, stairs) : null;
     let monsters = placeMonsters(rng, kind, stairs, types, dlvl, data.tuning);
     if (bossRoom) {
       monsters = monsters.filter(function (m) {
         return !inBossRoom(bossRoom, m.x, m.y);
       });
-      monsters.push({ type: "bub", x: bossRoom.x, y: bossRoom.y });
+      monsters.push({ type: boss.id, x: bossRoom.x, y: bossRoom.y });
     }
     return {
       w: WALK,

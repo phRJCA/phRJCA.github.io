@@ -40,7 +40,8 @@
             floors[line] = {};
             order.push(line);
           }
-          floors[line][f] = 1;
+          // Floor 3 repeats lines of floor 2 for now: they are still floor 2's.
+          if (+f <= 2 || !Object.keys(floors[line]).length) floors[line][f] = 1;
         });
       });
     });
