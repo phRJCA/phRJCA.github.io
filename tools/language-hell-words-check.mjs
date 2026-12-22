@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Word school (assets/js/language-hell-words.js): every word has its picture and both meanings, typing
 // counts letters the way keyboards send them, a lesson can be finished, and the English town is walkable.
+// The Sentences tab: its tiles, orders, words, articles and pictures.
 // Run: node tools/language-hell-words-check.mjs   (language-hell-check.mjs runs it too)
 import fs from "node:fs";
 import vm from "node:vm";
@@ -11,8 +12,8 @@ export function runWordChecks() {
   const read = (f) => fs.readFileSync(new URL("../assets/js/" + f, import.meta.url), "utf8");
   const window = {};
   const box = vm.createContext({ window });
-  for (const f of ["language-hell-word-pics.js", "language-hell-gen.js", "language-hell-words.js", "language-hell-sounds.js"]) vm.runInContext(read(f), box, { filename: f });
-  const W = window.LANGUAGE_HELL_WORDS, P = window.LANGUAGE_HELL_WORD_PICS, GEN = window.LANGUAGE_HELL_GEN, S = window.LANGUAGE_HELL_SOUNDS;
+  for (const f of ["language-hell-word-pics.js", "language-hell-gen.js", "language-hell-words.js", "language-hell-sounds.js", "language-hell-sentences.js"]) vm.runInContext(read(f), box, { filename: f });
+  const W = window.LANGUAGE_HELL_WORDS, P = window.LANGUAGE_HELL_WORD_PICS, GEN = window.LANGUAGE_HELL_GEN, S = window.LANGUAGE_HELL_SOUNDS, T = window.LANGUAGE_HELL_SENTENCES;
   const bad = [];
   let checks = 0;
   const ok = (c, m) => { checks += 1; if (!c) bad.push("word school: " + m); };
@@ -78,6 +79,68 @@ export function runWordChecks() {
     }
     for (let i = 0; i < 40; i += 1) { const l = W.listenList(g.pairs.flat()); ok(l.length === 10 && new Set(l).size === 8, `sound ${g.id}: a round asks every word`); }
   }
+
+  // --- Sentences: the tiles make the sentence, in one order (or a listed other one), from known words.
+  const draw = (w) => { const k = W.WORD[w] && P.all.find((x) => P.get(x, "en").name === W.WORD[w].pic); return k ? P.get(k, "en", { quiet: true }).svg : ""; };
+  const said = new Set();
+  ok(T.PATTERNS.length === 8 && new Set(T.PATTERNS.map((p) => p.id)).size === 8, "sentences: eight patterns");
+  for (const p of T.PATTERNS) {
+    ok(["en", "jp", "kr"].every((k) => p.tip[k] && p.tip[k].length <= 90), `pattern ${p.id}: tip missing or long`);
+    ok(/[\u3041-\u30ff]/.test(p.tip.jp) && /[가-힣]/.test(p.tip.kr), `pattern ${p.id}: tip in the wrong language`);
+    ok(p.list.length === 6, `pattern ${p.id}: not six sentences`);
+    for (const s of p.list) {
+      const at = `"${s.en}"`;
+      ok(!said.has(s.en), `${at} twice`);
+      said.add(s.en);
+      ok(/[\u3041-\u30ff].*。$/.test(s.jp) && /[가-힣].*[.?]$/.test(s.kr) && s.kr.endsWith(s.end), `${at}: Japanese or Korean meaning missing`);
+      ok(s.jp.endsWith("か。") === (s.end === "?") && /^[.?]$/.test(s.end), `${at}: a question in one language only`);
+      const line = s.tiles.join(" ");
+      ok(line[0].toUpperCase() + line.slice(1) + s.end === s.en, `${at}: its tiles say "${line}"`);
+      ok(s.tiles.length >= 3 && s.tiles.length <= 7 && s.extra.length <= 2, `${at}: ${s.tiles.length} tiles, ${s.extra.length} extra`);
+      for (const w of s.tiles.concat(s.extra)) ok(T.SMALL.includes(w) || W.WORD[w] || W.WORD[w.replace(/s$/, "")], `${at}: "${w}" is not known to the school`);
+      ok(s.extra.every((w) => T.SMALL.includes(w) && !s.tiles.includes(w)), `${at}: an extra tile that belongs, or is no small word`);
+      // a / an by sound: "university" starts like "you".
+      s.tiles.forEach((w, i) => { if (w === "a" || w === "an") ok((w === "an") === (/^[aeiou]/.test(s.tiles[i + 1]) && s.tiles[i + 1] !== "university"), `${at}: ${w} ${s.tiles[i + 1]}`); });
+      // Every order of the tiles, the extra ones too: only the listed ones are right.
+      const right = new Set([s.tiles, ...s.also].map((x) => x.join("|")));
+      ok(right.size === 1 + s.also.length && s.also.every((x) => [...x].sort().join() === [...s.tiles].sort().join()), `${at}: another order with other tiles`);
+      const found = new Set();
+      const all = s.tiles.concat(s.extra);
+      const walk = (line, left) => {
+        if (line.length === s.tiles.length) { if (T.judge(s, line).ok) found.add(line.join("|")); return; }
+        // Only what can still be right, or its first wrong step, needs a look.
+        left.forEach((w, i) => {
+          const next = line.concat(w), key = next.join("|");
+          if ([...right].some((x) => (x + "|").startsWith(key + "|"))) walk(next, left.filter((y, j) => j !== i));
+          else ok(!T.judge(s, next.concat(left.filter((y, j) => j !== i)).slice(0, s.tiles.length)).ok, `${at}: "${next.join(" ")}..." taken as right`);
+        });
+      };
+      walk([], all);
+      ok(found.size === right.size && [...found].every((x) => right.has(x)), `${at}: right orders ${[...found]}`);
+      const hits = T.judge(s, [s.tiles[1], s.tiles[0], ...s.tiles.slice(2)]);
+      ok(!hits.ok && hits.hits.length === s.tiles.length && hits.hits.some((x) => !x), `${at}: two tiles changed over`);
+      for (let i = 0; i < 20; i += 1) { const d = T.deal(s); ok([...d].sort().join() === [...all].sort().join() && !T.judge(s, d).ok, `${at}: dealt ${d}`); }
+      const pic = T.scene(s, draw);
+      ok(pic.startsWith("<svg") && !/NaN|undefined/.test(pic) && (pic.match(/<svg/g) || []).length === 1, `${at}: no picture, or a broken one`);
+      // Typed with spaces or without, every tile lands in its place.
+      for (const text of [s.en.slice(0, -1), s.en.slice(0, -1).replace(/ /g, "")]) {
+        const free = all.slice(), put = [];
+        let buf = "", bad1 = 0;
+        for (const ch of (text.toLowerCase() + " ").replace(/'/g, "")) {
+          const r = T.type(free, buf, ch === " " ? "" : ch);
+          buf = r.buf;
+          if (r.no) bad1 += 1;
+          if (r.put) { put.push(r.put); free.splice(free.indexOf(r.put), 1); }
+        }
+        // Without spaces "a" runs into the next word; only "an", "in" and "is" may then be read another way.
+        if (text.includes(" ") || !bad1) ok(put.join(" ") === s.tiles.join(" "), `${at}: typed "${text}" gives "${put.join(" ")}"`);
+        if (text.includes(" ")) ok(!bad1, `${at}: a typed letter was refused`);
+      }
+    }
+    for (let i = 0; i < 20; i += 1) { const r = T.round(p); ok(r.length === 6 && new Set(r).size === 6, `pattern ${p.id}: a round asks each sentence once`); }
+  }
+  ok(T.type(["a", "an", "cat"], "a", "c").put === "a" && T.type(["a", "an", "cat"], "a", "c").buf === "c", "a word typed without a space");
+  ok(T.type(["a", "cat"], "", "x").no === true && T.type(["ice cream"], "ice", "").put === "", "typing: a letter that fits nothing, a space inside a tile");
 
   // --- A learner who types everything right finishes every lesson, and never meets a new word blank.
   const hero = {};

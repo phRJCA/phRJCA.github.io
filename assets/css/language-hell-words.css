@@ -387,7 +387,7 @@
 .hell-words .hell-words-tabs button {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0 0.4rem;
   border: 0;
   border-radius: 11px;
@@ -695,7 +695,6 @@
 }
 
 .is-short .hell-words-tabs button {
-  min-height: 2.2rem;
   font-size: 0.82rem;
 }
 
@@ -726,6 +725,260 @@
 .hell-words-set.is-dots .is-cur {
   outline: 2px solid rgba(255, 197, 61, 0.7);
   outline-offset: 2px;
+}
+
+/* The Sentences tab: a pattern's examples; the line of places and the word tiles under it. */
+.hell-words .hell-words-lesson.is-sent {
+  flex: 1 0 5.1rem;
+  width: auto;
+}
+
+.is-sent .hell-words-ico {
+  width: 3.4rem;
+  height: 2.27rem;
+}
+
+.is-sents .hell-words-main {
+  cursor: default;
+}
+
+.is-sents .hell-words-pairs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.is-sents .hell-words-picbox {
+  flex: 0 1 14rem;
+}
+
+.is-sents .hell-words-pic {
+  aspect-ratio: 3 / 2;
+}
+
+/* As high empty as with text, so the tiles stay where they are. */
+.is-sents .hell-words-say {
+  line-height: 1.3;
+}
+
+.is-sents .hell-words-mean:empty {
+  display: none;
+}
+
+.hell-words-example {
+  display: grid;
+  gap: 0.3rem;
+  align-content: start;
+  padding: 0.8rem;
+  border-radius: 16px;
+  background: #f1e8d2;
+  color: #2b1c0a;
+  text-align: center;
+}
+
+.hell-words-example i {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+}
+
+.hell-words-example b,
+.hell-words-example small {
+  display: block;
+}
+
+.hell-words-example b {
+  font-size: 1.1rem;
+}
+
+.hell-words-example small {
+  color: #6b5636;
+  font-size: 0.85rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.hell-words-build {
+  display: grid;
+  flex: none;
+  gap: 1rem;
+  width: 100%;
+  margin-top: 0.4rem;
+  outline: none;
+}
+
+.hell-words-line,
+.hell-words-pool {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.hell-words-line {
+  align-content: flex-start;
+}
+
+.hell-words-last {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+}
+
+.hell-words-last b {
+  font-size: 1.6rem;
+  line-height: 1.5;
+}
+
+.hell-words .hell-words-tile {
+  min-width: 2.9rem;
+  height: 2.9rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-bottom: 3px solid #cbbd9c;
+  border-radius: 11px;
+  background: #f1e8d2;
+  color: #2b1c0a;
+  font: 700 1.15rem/1 "DM Sans", sans-serif;
+  white-space: nowrap;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.hell-words .hell-words-tile:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.hell-words .hell-words-tile:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hell-words .hell-words-tile.is-empty {
+  border-bottom-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.07);
+  cursor: default;
+}
+
+.hell-words .hell-words-tile.is-empty.is-next {
+  border-bottom-color: #ffc53d;
+}
+
+.hell-words .hell-words-tile.is-lit {
+  border-bottom-color: #c2410c;
+  background: linear-gradient(#ffd75e, #ffb01f);
+  color: #5a1c00;
+}
+
+.hell-words .hell-words-tile.is-wrong {
+  border-bottom-color: #ef4444;
+  background: #5b2226;
+  color: #fff;
+}
+
+.hell-words .hell-words-tile.is-used {
+  border-bottom-color: transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: transparent;
+}
+
+.hell-words .hell-words-tile.is-hint {
+  outline: 3px solid #ffc53d;
+  outline-offset: 2px;
+}
+
+.hell-words-tile u {
+  color: #c2410c;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* The meaning comes up where the tiles were, so nothing moves. */
+.hell-words-under {
+  display: grid;
+  align-items: center;
+}
+
+.hell-words-pool,
+.hell-words-told {
+  grid-area: 1 / 1;
+}
+
+.hell-words-told {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.hell-words-build.is-right .hell-words-pool {
+  visibility: hidden;
+}
+
+.is-phone .hell-words-tabs button {
+  flex: 1 1 auto;
+  padding: 0 0.15rem;
+  font-size: 0.86rem;
+}
+
+.is-phone.is-sents .hell-words-pairs {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.is-phone .hell-words-example {
+  grid-template-columns: 6.6rem minmax(0, 1fr);
+  gap: 0.7rem;
+  align-items: center;
+  align-content: center;
+  padding: 0.5rem 0.7rem;
+  text-align: left;
+}
+
+.is-short.is-sents .hell-words-row:not([hidden]) {
+  display: block;
+}
+
+.is-short .is-sent .hell-words-ico {
+  display: none;
+}
+
+.is-short .hell-words-lesson.is-sent {
+  align-content: center;
+  min-height: 2.75rem;
+}
+
+.is-short .hell-words-build {
+  gap: 0.5rem;
+  margin-top: 0;
+}
+
+.is-short.is-sents .hell-words-pic {
+  padding: 0.3rem 0.5rem;
+}
+
+.is-short.is-sents .hell-words-picbox {
+  min-height: 2.8rem;
+}
+
+.is-short .hell-words-build .hell-words-tile {
+  height: 2.75rem;
+}
+
+.is-short .hell-words-tabs button {
+  min-width: 2.75rem;
+}
+
+/* Upright with a keyboard open: the four tabs take the count's place. */
+@media (max-width: 480px) {
+  .is-short .hell-words-head {
+    flex-wrap: nowrap;
+    gap: 0.3rem;
+  }
+
+  .is-short .hell-words-count {
+    display: none;
+  }
 }
 
 @media (pointer: coarse) {
