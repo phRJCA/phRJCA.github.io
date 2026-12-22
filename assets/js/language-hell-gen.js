@@ -13,7 +13,8 @@
     pillar: 6,
     building: 7,
     grate: 8,
-    grass: 9
+    grass: 9,
+    water: 10
   };
 
   const Tile = { VWall: 1, HWall: 2, Corner: 3, DWall: 4, Floor: 13, Dirt: 22, HArch: 12, VArch: 11, HDoor: 26, VDoor: 25, Pillar: 15 };
@@ -705,6 +706,71 @@
     }
   }
 
+  // --- The town's brook ----------------------------------------------------------
+  // It runs from tile to tile between these corners: in from the forest, round the houses, out to
+  // the lake (the first and last tiles lie beyond the map). On grass its tiles are water, which
+  // nobody walks on; where a road crosses, the road stays and is a bridge.
+  // Only straight runs and true diagonals: between those a tile's middle would lie near the shore.
+  const BROOK = [
+    [22, -8], [22, 0], [24, 2], [24, 5], [21, 8], [21, 12], [18, 15], [15, 15], [12, 18], [12, 26], [15, 29],
+    [19, 29], [21, 31], [30, 31], [42, 43]
+  ];
+  const BROOK_W = 0.62; // half its width, in tiles
+  function brookTiles() {
+    const out = [{ x: BROOK[0][0], y: BROOK[0][1] }];
+    for (let i = 1; i < BROOK.length; i += 1) {
+      const a = BROOK[i - 1];
+      const b = BROOK[i];
+      const dx = Math.abs(b[0] - a[0]);
+      const dy = Math.abs(b[1] - a[1]);
+      let x = a[0];
+      let y = a[1];
+      let ix = 0;
+      let iy = 0;
+      // One side at a time, so that the water never touches only at its corners.
+      while (ix < dx || iy < dy) {
+        if ((ix + 0.5) * dy < (iy + 0.5) * dx) {
+          ix += 1;
+          x += b[0] > a[0] ? 1 : -1;
+        } else {
+          iy += 1;
+          y += b[1] > a[1] ? 1 : -1;
+        }
+        out.push({ x: x, y: y });
+      }
+    }
+    return out;
+  }
+  // The line the brook is drawn along: through the middles of its tiles, with the corners taken off.
+  // What is drawn as water and what blocks the way come from the same tiles (language-hell-town-check).
+  function brookLine(tiles) {
+    const at = function (i) { return tiles[Math.max(0, Math.min(tiles.length - 1, i))]; };
+    const out = [];
+    for (let i = 0; i < tiles.length - 1; i += 1) {
+      for (let h = 0; h < 2; h += 1) {
+        const c = i + h / 2;
+        let sum = 0;
+        let x = 0;
+        let y = 0;
+        for (let j = Math.floor(c) - 4; j <= Math.floor(c) + 5; j += 1) {
+          const w = Math.exp(-(j - c) * (j - c) / 2.6);
+          sum += w;
+          x += at(j).x * w;
+          y += at(j).y * w;
+        }
+        out.push({ x: x / sum + 0.5, y: y / sum + 0.5 });
+      }
+    }
+    return out;
+  }
+  function layBrook(kind) {
+    const tiles = brookTiles();
+    tiles.forEach(function (q) {
+      if (kind[q.y] && kind[q.y][q.x] === KIND.grass) kind[q.y][q.x] = KIND.water;
+    });
+    return tiles;
+  }
+
   // opts.school: add the school hut and its scribe (kana school, or the word school of Learn English).
   // opts.hall: the games hall and its jester in the same place (Learn English); with opts.school too,
   // the school keeps that place and the hall stands west of the herbalist, over the brook.
@@ -814,6 +880,8 @@
       buildings.push({ x: hx + 3, y: hy - 1, w: 1, h: 1, label: "hallProp", nosign: true });
     }
     const extra = fest ? festTown(kind, npcs, trees) : null;
+    // Last: every road is laid by now.
+    const brook = layBrook(kind);
     return {
       w: w,
       h: h,
@@ -824,6 +892,7 @@
       npcs: npcs,
       buildings: buildings,
       trees: trees,
+      brook: brook,
       lanterns: extra ? extra.lanterns : null,
       torii: extra ? extra.torii : null,
       sign: extra ? extra.sign || null : null,
@@ -864,6 +933,8 @@
     bfs: bfs,
     createLevel: createLevel,
     createTown: createTown,
+    brookLine: brookLine,
+    BROOK_W: BROOK_W,
     Rng: Rng
   };
 })();

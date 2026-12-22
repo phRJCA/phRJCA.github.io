@@ -552,13 +552,16 @@ html.hell-kana-page body {
   50% { transform: translateY(3px); box-shadow: 0 1px 0 #8a6414; }
 }
 
+/* language-hell.js placeGuideBar() puts it in a corner where it covers nobody. */
 .hell-guide-bar {
   position: absolute;
-  right: 0.85rem;
-  bottom: 0.85rem;
-  left: 0.85rem;
+  top: 0;
+  left: 0;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  width: max-content;
+  max-width: calc(100% - 26px);
   gap: 0.5rem;
 }
 

@@ -1,5 +1,6 @@
 /* Language Hell: how the village looks. An evening village between a forest and a lake, with a
-   brook round it. Only drawing: the map, what blocks the way and the saves are not touched.
+   brook round it. Only drawing: the map says where the brook runs (language-hell-gen.js) and what
+   blocks the way.
 
    The ground is painted in large pieces, once, and then copied; every house and tree is one
    picture. Two villages on the same map: the Japanese one (tiled roofs, paper windows, cherry
@@ -14,13 +15,6 @@
   const CW = 128; // a piece of ground, in units
   const CH = 128;
 
-  // Where the brook runs, in tiles: in from the forest, round the houses, out to the lake.
-  const BROOK = [
-    [22.6, -7], [21.9, -1], [22.5, 5], [21.4, 10], [21.7, 13.6], [19.2, 15.2], [15.4, 15.1], [13, 16.2],
-    [12.4, 18.6], [12.7, 21.4], [12.3, 24.6], [12.8, 27.4], [15.4, 29.3], [19.6, 29.2], [23.6, 30.6], [27.4, 30.2],
-    [31, 32.6], [34, 35.4], [37.4, 38.4], [42.5, 41.5]
-  ];
-  const BROOK_W = 0.42;
   const WATER = [92, 146, 164];
   const BANK = [84, 92, 84];
 
@@ -40,13 +34,15 @@
     }
   };
   // Three flower beds, where the way passes: by the cathedral road, by the square, by the lake.
-  const BEDS = [[12.2, 11.4, 0.75], [25.6, 14.6, 0.75], [31.6, 30.4, 0.9]];
+  const BEDS = [[12.2, 11.4, 0.75], [25.6, 14.6, 0.75], [33, 30, 0.9]];
 
   function create(k) {
     const ctx = k.ctx;
     const canvas = k.canvas;
     const KIND = k.KIND;
     const hash = k.hash;
+    const GEN = window.LANGUAGE_HELL_GEN;
+    const BROOK_W = GEN.BROOK_W;
     const rngOf = k.rngOf;
     const poly = k.poly;
     const tone = k.tone;
@@ -91,26 +87,12 @@
 
     // --- The brook -----------------------------------------------------------------------------
     function makeBrook() {
-      const out = [];
-      const p = BROOK;
+      const out = GEN.brookLine(level.brook);
       let len = 0;
-      for (let i = 0; i < p.length - 1; i += 1) {
-        const a = p[Math.max(0, i - 1)];
-        const b = p[i];
-        const c = p[i + 1];
-        const d = p[Math.min(p.length - 1, i + 2)];
-        const n = 8;
-        for (let j = 0; j < n; j += 1) {
-          const t = j / n;
-          const f = function (q) {
-            return 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t);
-          };
-          const q = { x: f(0), y: f(1), len: 0 };
-          if (out.length) len += Math.hypot(q.x - out[out.length - 1].x, q.y - out[out.length - 1].y);
-          q.len = len;
-          out.push(q);
-        }
-      }
+      out.forEach(function (q, i) {
+        if (i) len += Math.hypot(q.x - out[i - 1].x, q.y - out[i - 1].y);
+        q.len = len;
+      });
       brook = { p: out, len: len };
       // The ducks keep to the water below the bridges.
       ducks = 0;
@@ -178,24 +160,34 @@
       }
       return near9[key];
     }
-    // How deep inside the paving (tiles from its nearest edge, up to 1).
+    // How deep inside the paving (tiles from its edge, up to 1; below 0: outside). The edge runs
+    // straight along the tiles and takes every corner in a gentle bend: it is where half of what
+    // lies round a point is paved. Houses count as neither.
+    const BEND = 0.9;
     function pathDeep(x, y) {
       const ix = Math.floor(x);
       const iy = Math.floor(y);
       const at9 = around(ix, iy);
       if (!at9) return -9;
       if (at9 === 2) return 1;
-      if (!paved(ix, iy)) return -pathDist(x, y);
-      let d = 1;
+      const fx = x - ix;
+      const fy = y - iy;
+      const wx = [Math.max(0, BEND - fx), 0, Math.max(0, BEND - 1 + fx)];
+      const wy = [Math.max(0, BEND - fy), 0, Math.max(0, BEND - 1 + fy)];
+      wx[1] = 2 * BEND - wx[0] - wx[2];
+      wy[1] = 2 * BEND - wy[0] - wy[2];
+      let on = 0;
+      let all = 0;
       for (let j = -1; j <= 1; j += 1) {
+        if (!wy[j + 1]) continue;
         for (let i = -1; i <= 1; i += 1) {
-          if (paved(ix + i, iy + j) || kindAt(ix + i, iy + j) === KIND.building) continue;
-          const dx = i < 0 ? x - ix : i > 0 ? ix + 1 - x : 0;
-          const dy = j < 0 ? y - iy : j > 0 ? iy + 1 - y : 0;
-          d = Math.min(d, Math.hypot(dx, dy));
+          const w = wx[i + 1] * wy[j + 1];
+          if (!w || kindAt(ix + i, iy + j) === KIND.building) continue;
+          all += w;
+          if (paved(ix + i, iy + j)) on += w;
         }
       }
-      return d;
+      return all ? (on / all - 0.5) * 2 * BEND : -9;
     }
     // The ground's colours (meadow, paving, lake) for a small picture whose dot [i, j] lies at
     // X0 + i * D, Y0 + j * D. From one row to another.
@@ -218,7 +210,7 @@
           // The forest floor beyond the fence.
           const out = smooth(2.2, -1.5, Math.min(x, y)) * 0.65;
           if (out) { r = lerp(r, 34, out); gg = lerp(gg, 58, out); bb = lerp(bb, 52, out); }
-          const p = smooth(-0.03, 0.05, pathDeep(x, y) + (noise(x * 1.3, y * 1.3, 3) - 0.5) * 0.26);
+          const p = smooth(-0.03, 0.05, pathDeep(x, y));
           if (p) {
             const h = 0.95 + f * 0.08;
             r = lerp(r, P[0] * h, p); gg = lerp(gg, P[1] * h, p); bb = lerp(bb, P[2] * h, p);
@@ -293,38 +285,26 @@
           }
         }
       };
-      // 2. Paving: only the joints of large flat stones, fainter towards the edge.
-      const N = 2;
-      const corner = function (i, j) {
-        const row = ja ? 0 : (j & 1) * 0.5;
-        return at((i + row + (hash(i, j, 21) - 0.5) * 0.36) / N, (j + (hash(i, j, 22) - 0.5) * 0.36) / N);
-      };
-      const joints = [new Path2D(), new Path2D()];
-      const joint = function (a, e, mx, my) {
-        const deep = pathDeep(mx, my);
-        if (deep < 0.12) return;
-        const path = joints[deep < 0.6 ? 0 : 1];
-        path.moveTo(a[0], a[1]);
-        path.lineTo(e[0], e[1]);
+      // 2. Paving: large flat stones in even rows, only a hint of their joints, none at the edge.
+      const joints = new Path2D();
+      const joint = function (x0, y0, x1, y1) {
+        if (pathDeep(x0, y0) < 0.3 || pathDeep(x1, y1) < 0.3) return;
+        const a = at(x0, y0);
+        const e = at(x1, y1);
+        joints.moveTo(a[0], a[1]);
+        joints.lineTo(e[0], e[1]);
       };
       each(function (x, y) {
         if (!paved(x, y)) return;
-        for (let j = 0; j < N; j += 1) {
-          for (let i = 0; i < N; i += 1) {
-            const I = x * N + i;
-            const J = y * N + j;
-            const a = corner(I, J);
-            joint(a, corner(I + 1, J), x + (i + 0.5) / N, y + j / N);
-            joint(a, corner(I, J + 1), x + i / N, y + (j + 0.5) / N);
-          }
-        }
+        const shift = !ja && (y & 1) ? 0.5 : 0;
+        joint(x, y, x + 0.5, y);
+        joint(x + 0.5, y, x + 1, y);
+        joint(x + shift, y, x + shift, y + 1);
       });
       g.strokeStyle = L.joint;
       g.lineWidth = 0.9;
-      joints.forEach(function (path, n) {
-        g.globalAlpha = n ? 0.26 : 0.14;
-        g.stroke(path);
-      });
+      g.globalAlpha = 0.2;
+      g.stroke(joints);
       g.globalAlpha = 1;
       yield;
       // 3. The brook: its bank, then the water, drawn along its line.
@@ -343,7 +323,7 @@
       // 4. A few stones and reeds on its banks.
       near.forEach(function (i) {
         const r = hash(i, 0, 41);
-        if (r > 0.3) return;
+        if (r > 0.2) return;
         const a = brook.p[i];
         const e = brook.p[i + 1];
         const l = Math.hypot(e.x - a.x, e.y - a.y) || 1;
@@ -352,7 +332,7 @@
         const fy = a.y + (e.x - a.x) / l * off;
         if (lakeAt(fx, fy) > -0.2 || pathDist(fx, fy) < 0.3) return;
         const q = at(fx, fy);
-        if (r < 0.09) {
+        if (r < 0.06) {
           [[0, 0, 5], [6, 2.4, 3]].forEach(function (m) {
             g.fillStyle = "rgba(16,24,34,0.25)";
             g.beginPath();
@@ -376,7 +356,7 @@
         const fx = x + 0.25 + hash(x, y, 46) * 0.5;
         const fy = y + 0.25 + hash(x, y, 47) * 0.5;
         const d = pathDist(fx, fy);
-        if (d < 0.2 || d > 0.7 || (near.length && brookNear(fx, fy, near) < BROOK_W + 0.2)) return;
+        if (d < 0.34 || d > 0.8 || (near.length && brookNear(fx, fy, near) < BROOK_W + 0.2)) return;
         const q = at(fx, fy);
         clump(g, q[0], q[1], x * 41 + y, 1);
       });
@@ -462,12 +442,12 @@
       [[0, y - 1], [1, y + 1]].forEach(function (s) {
         if (kindAt(x, s[1]) === KIND.floor) return;
         const yy = y + s[0];
-        const x0 = 12.5 - 0.85;
-        if (x !== 12) return;
+        const x0 = x + 0.5 - 0.95;
+        if (!level.brook.some(function (q) { return q.x === x && q.y === y; })) return;
         const col = ja ? "#b23a2c" : "#7a5436";
         const dark = ja ? "#6e2018" : "#4a3020";
         for (let i = 0; i <= 3; i += 1) {
-          const px = x0 + i * 0.57;
+          const px = x0 + i * 0.633;
           const p = at(px, yy);
           g.fillStyle = dark;
           g.fillRect(p[0] - 1.6, p[1] - 13, 3.6, 14);
@@ -477,7 +457,7 @@
           g.fillRect(p[0] - 1.8, p[1] - 14.5, 3.6, 2);
         }
         [11, 6].forEach(function (z) {
-          poly(g, [at(x0, yy, z), at(x0 + 1.71, yy, z), at(x0 + 1.71, yy, z - 2), at(x0, yy, z - 2)], col);
+          poly(g, [at(x0, yy, z), at(x0 + 1.9, yy, z), at(x0 + 1.9, yy, z - 2), at(x0, yy, z - 2)], col);
         });
       });
     }
@@ -2184,7 +2164,7 @@
         const y = p.y + p.dx / l * off;
         const q = [X(x, y), Y(x, y)];
         if (q[0] < v.x0 - 10 || q[0] > v.x1 + 10 || q[1] < v.y0 - 10 || q[1] > v.y1 + 10) continue;
-        if (lakeAt(x, y) > 0 || (p.x > 11.6 && p.x < 13.2 && paved(Math.floor(x), Math.floor(y)))) continue;
+        if (lakeAt(x, y) > 0 || paved(Math.floor(x), Math.floor(y))) continue;
         const len = 0.1 + hash(i, 4, 91) * 0.22;
         const e = [X(x + p.dx / l * len, y + p.dy / l * len), Y(x + p.dx / l * len, y + p.dy / l * len)];
         ctx.moveTo(q[0], q[1]);
@@ -2256,26 +2236,6 @@
         ctx.fillRect(8.4, -6.2, 3, 1.5);
         ctx.restore();
       });
-    }
-    // Rings round the hero's feet while they wade.
-    function wade() {
-      if (!wet(v.hx + 0.5, v.hy + 0.75)) return;
-      const x = X(v.hx + 0.5, v.hy + 0.5);
-      const y = Y(v.hx + 0.5, v.hy + 0.5) + 2;
-      ctx.fillStyle = "rgba(84,136,160,0.72)";
-      ctx.beginPath();
-      ctx.ellipse(x, y, 9, 3.4, 0, 0, 7);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(235,246,255,0.75)";
-      ctx.lineWidth = 0.9;
-      for (let i = 0; i < 2; i += 1) {
-        const l = v.still ? 0.3 + i * 0.4 : (v.t * 0.8 + i * 0.5) % 1;
-        ctx.globalAlpha = 1 - l;
-        ctx.beginPath();
-        ctx.ellipse(x, y, 8 + l * 12, 3 + l * 5, 0, 0, 7);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
     }
     // 1 on the square, 0 out by the fields: petals fly there, fireflies here.
     function square() { return smooth(13, 7, Math.hypot(v.hx - 20, v.hy - 22)); }
@@ -2352,7 +2312,7 @@
     return {
       begin: begin, warm: warm, rest: rest, backdrop: backdrop, ground: ground, painted: function () { return paintMs; }, water: water, forest: forest, border: border, tree: townTree, house: house,
       lantern: lantern,
-      lamp: lamp, torii: torii, cords: cords, cordLights: cordLights, wade: wade, petals: petals, square: square, mist: mist
+      lamp: lamp, torii: torii, cords: cords, cordLights: cordLights, petals: petals, square: square, mist: mist
     };
   }
 

@@ -1290,7 +1290,6 @@
     }
     // Over everything but the writing: the dusk, the lamps' glow, fireflies over the grass.
     function townAir() {
-      village.wade();
       layLight();
       village.mist();
       if (v.quality) village.petals();
