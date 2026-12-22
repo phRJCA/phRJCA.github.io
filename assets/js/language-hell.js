@@ -2235,7 +2235,7 @@
   // Save slots. Slot "1" is the original single save's own key (SAVE), so an existing save is
   // slot 1 as it stands: nothing to copy, and an older page still open reads and writes the same
   // hero. Other slots are SAVE + ":" + n. Each save carries when it was last played (at) and the
-  // language being learned (study), which never changes. SLOT_KEY remembers the slot played last,
+  // language being learned (study), which only the Saves card changes (moveSlot). SLOT_KEY remembers the slot played last,
   // SLOT_KEY + "-ja" / "-en" the one played last in each course.
   // The slots are found by their keys, so no list can fall out of step with them.
   const SLOT_KEY = "rjca-language-hell-slot";
@@ -2252,19 +2252,66 @@
       return null;
     }
   }
-  // The course a save belongs to. Saves from before slots don't say: Japanese when they hold kana
-  // or kanji progress, or lines met in Japanese script; "" when nothing tells (it is then shown
-  // under both, until it is played once and written with its course).
+  // The course a save was played in, by what is in it: lines met and beaten, kana, kanji and words
+  // learned, in Japanese and in English. One must have at least twice the other's; "" when not.
+  function learnedIn(raw) {
+    let ja = 0;
+    let en = 0;
+    const each = function (o, fn) { if (o && typeof o === "object") Object.keys(o).forEach(function (k) { fn(k, o[k]); }); };
+    const line = function (text, n) {
+      if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(text)) ja += n;
+      else if (/[a-z]/i.test(text)) en += n;
+    };
+    // A kana, kanji or word of the schools. (An entry without an answer says nothing.)
+    const card = function (s) { return !s ? 0 : s.k ? 2 : s.s > 0 || s.r > 0 || s.w > 0 || s.b > 0 ? 1 : 0; };
+    each(raw.phrasebook, function (k, e) { line(k, e && e.n > 0 ? 2 : 1); });
+    each(raw.bestiary, function (k, e) { if (e && Array.isArray(e.seen)) e.seen.forEach(function (x) { line(String(x), 1); }); });
+    const kana = raw.kana && typeof raw.kana === "object" ? raw.kana : {};
+    each(kana.p, function (k, s) { ja += card(s); });
+    each(kana.w, function (k, n) { if (n > 0) ja += 1; });
+    each(raw.kanji, function (k, r) { if (r) ja += r.ok > 0 ? 2 : r.met ? 1 : 0; });
+    each(kana.en && kana.en.sch && kana.en.sch.p, function (k, s) { en += card(s); });
+    if (raw.name === JA_HERO) ja += 1; // only the Japanese course names a hero so
+    return ja && ja >= en * 2 ? "ja" : en && en >= ja * 2 ? "en" : "";
+  }
+  // Saves from before slots don't say their course, and the page they were made with went by the
+  // course setting. That is noted once, before playing changes it, for the ones that don't tell.
+  const STUDY_WAS_KEY = "rjca-language-hell-study-was";
+  let studyWas = "";
+  function noteOldStudy() {
+    try {
+      const was = localStorage.getItem(STUDY_WAS_KEY);
+      studyWas = was !== null ? was : localStorage.getItem(STUDY_KEY) || "";
+      if (was === null && listSlots().some(function (s) { return STUDIES.indexOf(s.raw.study) < 0; })) localStorage.setItem(STUDY_WAS_KEY, studyWas);
+    } catch (err) { /* ignore */ }
+  }
+  // The course a save belongs to: as written in it, else as it was played, else by the old setting;
+  // "" when nothing tells (it is then shown under both).
   function studyOf(raw) {
     if (STUDIES.indexOf(raw.study) >= 0) return raw.study;
-    const any = function (o) { return !!o && typeof o === "object" && Object.keys(o).length > 0; };
-    if (raw.kana && (raw.kana.u > 0 || any(raw.kana.p)) || any(raw.kanji)) return "ja";
-    const met = Object.keys(raw.phrasebook || {});
-    Object.keys(raw.bestiary || {}).forEach(function (k) {
-      const e = raw.bestiary[k];
-      if (e && Array.isArray(e.seen)) met.push(e.seen.join(" "));
-    });
-    return /[\u3040-\u30ff\u4e00-\u9fff]/.test(met.join(" ")) ? "ja" : "";
+    return learnedIn(raw) || (STUDIES.indexOf(studyWas) >= 0 ? studyWas : "");
+  }
+  // What a save writes as its course. One that never said (unsure) goes on saying nothing until
+  // what was learned tells: opening it under a course moves it nowhere.
+  function studyToSave(h) {
+    if (h.unsure && learnedIn(h) === h.study) h.unsure = false;
+    return h.unsure ? undefined : h.study || study;
+  }
+  // Puts a save in the other course. Only that changes: all it holds stays, for both languages.
+  // The course it goes to still goes on with the hero played last there.
+  function moveSlot(id, course) {
+    const raw = slotRaw(id);
+    if (!raw || STUDIES.indexOf(course) < 0) return false;
+    raw.study = course;
+    try {
+      localStorage.setItem(slotKey(id), JSON.stringify(raw));
+      STUDIES.forEach(function (c) {
+        if (c !== course && localStorage.getItem(SLOT_KEY + "-" + c) === id) localStorage.removeItem(SLOT_KEY + "-" + c);
+      });
+    } catch (err) {
+      return false;
+    }
+    return true;
   }
   function inCourse(raw, course) {
     const of = studyOf(raw);
@@ -2348,7 +2395,7 @@
     }
     try {
       const text = JSON.stringify({
-        at: Date.now(), study: hero.study || study,
+        at: Date.now(), study: studyToSave(hero),
         name: hero.name,
         str: hero.str, mag: hero.mag, dex: hero.dex, vit: hero.vit,
         level: hero.level, xp: hero.xp, points: hero.points,
@@ -2417,6 +2464,8 @@
     if (e.key !== null && e.key !== slotKey(activeSlot)) return;
     if (storedText(activeSlot) !== slotText) stopElsewhere();
   });
+
+  noteOldStudy();
 
   // The hero in a slot (by default the one Continue loads), or null.
   function loadSave(id) {
@@ -12433,12 +12482,14 @@
     } else dy = r.top - inset;
     if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: "smooth" });
   }
-  // The save picker: five saves a page, last played first. A row loads its save; the red bin asks
-  // before deleting (it can't be undone); New save makes a hero in a new slot. ◀ ▶ (and the Left
+  // The save picker: five saves a page, last played first. A row loads its save; the flag moves it to
+  // the other course and the red bin deletes it, both after a question (deleting can't be undone); New save makes a hero in a new slot. ◀ ▶ (and the Left
   // and Right keys) turn the pages when there are more than five.
   const SAVES_PER_PAGE = 5;
   let savesPage = 0;
   let savesDel = null; // the slot whose delete is being asked about
+  let savesMove = null; // the slot whose move to the other course is
+  const MOVE_SVG = '<svg class="hell-save-to" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2 8h11M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const TRASH_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 7h16M9.5 7V4.8c0-.4.3-.8.8-.8h3.4c.5 0 .8.4.8.8V7M6.5 7l.9 12.2c.1.9.8 1.8 1.8 1.8h5.6c1 0 1.7-.9 1.8-1.8L17.5 7M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function playedAgo(at) {
     if (!(at > 0) || typeof Intl === "undefined" || !Intl.RelativeTimeFormat) return "";
@@ -12485,7 +12536,9 @@
     document.getElementById("btn-saves-back").textContent = t("back");
     document.getElementById("btn-saves-new").textContent = "+ " + t("newHero");
     document.getElementById("btn-saves-keep").textContent = t("saveDelNo");
-    document.getElementById("btn-saves-del").textContent = t("saveDelYes");
+    const to = savesStudy === "ja" ? "en" : "ja";
+    const toName = t(to === "ja" ? "studyJaShort" : "studyEnShort");
+    document.getElementById("btn-saves-del").textContent = t(savesMove ? "saveMoveYes" : "saveDelYes");
     const cur = currentSlot(savesStudy);
     const list = document.getElementById("saves-list");
     list.innerHTML = "";
@@ -12512,8 +12565,19 @@
       del.innerHTML = TRASH_SVG;
       del.setAttribute("aria-label", t("saveDelete", { name: saveName(sl.raw, sl.id) }));
       del.title = t("saveDelete", { name: saveName(sl.raw, sl.id) });
-      del.addEventListener("click", function () { askDeleteSave(sl.id); });
+      del.addEventListener("click", function () { askSave(sl.id, false); });
       li.appendChild(go);
+      if (canStudy(to)) {
+        const mv = el("button", "hell-save-move");
+        mv.type = "button";
+        mv.dataset.slot = sl.id;
+        mv.innerHTML = MOVE_SVG + flagSvg(to, true);
+        mv.appendChild(el("span", "", t("saveMove", { lang: toName })));
+        mv.title = t("saveMove", { lang: toName });
+        mv.setAttribute("aria-label", saveName(sl.raw, sl.id) + ariaColon() + t("saveMove", { lang: toName }));
+        mv.addEventListener("click", function () { askSave(sl.id, true); });
+        li.appendChild(mv);
+      }
       li.appendChild(del);
       list.appendChild(li);
     });
@@ -12531,11 +12595,13 @@
     prev.title = t("pagePrev");
     next.title = t("pageNext");
     const confirm = document.getElementById("saves-confirm");
-    confirm.hidden = !savesDel;
-    list.classList.toggle("is-asking", !!savesDel);
-    if (savesDel) {
-      const raw = slotRaw(savesDel);
-      document.getElementById("saves-confirm-text").textContent = t("saveDelAsk", { name: raw ? saveName(raw, savesDel) : "" });
+    const asked = savesDel || savesMove;
+    confirm.hidden = !asked;
+    confirm.classList.toggle("is-move", !!savesMove);
+    list.classList.toggle("is-asking", !!asked);
+    if (asked) {
+      const raw = slotRaw(asked);
+      document.getElementById("saves-confirm-text").textContent = t(savesMove ? "saveMoveAsk" : "saveDelAsk", { name: raw ? saveName(raw, asked) : "", lang: toName });
     }
   }
   function focusSaves(sel, scroll) {
@@ -12544,16 +12610,16 @@
       try { el.focus({ preventScroll: !scroll }); } catch (err) { /* ignore */ }
     }
   }
-  function openSaves(course) {
-    savesDel = null;
+  // at: the save to open on; else the one the title card goes on with.
+  function openSaves(course, at) {
+    savesDel = savesMove = null;
     savesStudy = course;
-    // Open on the page with the save the title card goes on with.
-    const cur = currentSlot(course);
+    const cur = at || currentSlot(course);
     const i = listSlots(course).findIndex(function (x) { return x.id === cur; });
     savesPage = i > 0 ? Math.floor(i / SAVES_PER_PAGE) : 0;
     showOverlay("saves");
     renderSaves();
-    focusSaves(".hell-save-row.is-current .hell-save-load, .hell-save-load");
+    focusSaves(at ? '.hell-save-load[data-slot="' + at + '"]' : ".hell-save-row.is-current .hell-save-load, .hell-save-load");
   }
   function turnSavesPage(d) {
     const pages = Math.max(1, Math.ceil(listSlots(savesStudy).length / SAVES_PER_PAGE));
@@ -12562,22 +12628,33 @@
     savesPage = p;
     renderSaves();
   }
-  function askDeleteSave(id) {
+  function askSave(id, move) {
     if (!slotRaw(id)) return;
-    savesDel = id;
+    savesDel = move ? null : id;
+    savesMove = move ? id : null;
     renderSaves();
     // The question sits under the list: on a short phone screen, bring it into view.
     focusSaves("#btn-saves-keep", true);
   }
-  function cancelDeleteSave() {
-    const id = savesDel;
-    savesDel = null;
+  function cancelAskSave() {
+    const back = savesMove ? '.hell-save-move[data-slot="' + savesMove + '"]' : '.hell-save-del[data-slot="' + savesDel + '"]';
+    savesDel = savesMove = null;
     renderSaves();
-    focusSaves('.hell-save-del[data-slot="' + id + '"]');
+    focusSaves(back);
   }
   // Delete for good. The picker stays (deleting the save Continue would load included), unless
   // no save is left: then the title card.
-  function confirmDeleteSave() {
+  function confirmAskSave() {
+    if (savesMove) {
+      // The picker goes along: the save is seen where it is now.
+      const moved = savesMove;
+      const to = savesStudy === "ja" ? "en" : "ja";
+      const ok = moveSlot(moved, to);
+      refreshTitleSaves();
+      if (ok) openSaves(to, moved);
+      else cancelAskSave();
+      return;
+    }
     const id = savesDel;
     savesDel = null;
     if (id) deleteSlot(id);
@@ -12597,22 +12674,22 @@
   }
   document.getElementById("btn-saves-new").addEventListener("click", function () { startHero(savesStudy); });
   document.getElementById("btn-saves-back").addEventListener("click", function () {
-    savesDel = null;
+    savesDel = savesMove = null;
     showOverlay("title");
     refreshTitleSaves();
     focusTitle("btn-saves-" + savesStudy);
   });
   document.getElementById("btn-saves-prev").addEventListener("click", function () { turnSavesPage(-1); });
   document.getElementById("btn-saves-next").addEventListener("click", function () { turnSavesPage(1); });
-  document.getElementById("btn-saves-keep").addEventListener("click", cancelDeleteSave);
-  document.getElementById("btn-saves-del").addEventListener("click", confirmDeleteSave);
+  document.getElementById("btn-saves-keep").addEventListener("click", cancelAskSave);
+  document.getElementById("btn-saves-del").addEventListener("click", confirmAskSave);
   document.addEventListener("keydown", function (e) {
     if (!els.saves || els.saves.hidden || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Escape") {
       e.preventDefault();
-      if (savesDel) cancelDeleteSave();
+      if (savesDel || savesMove) cancelAskSave();
       else document.getElementById("btn-saves-back").click();
-    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !savesDel) {
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !savesDel && !savesMove) {
       e.preventDefault();
       turnSavesPage(e.key === "ArrowLeft" ? -1 : 1);
     }
@@ -12640,6 +12717,7 @@
     useSlot(id);
     hero = sv;
     hero.study = study;
+    hero.unsure = STUDIES.indexOf(slotRaw(id).study) < 0;
     // Scenes already open are not news: without this the first line beaten after every Continue
     // said "New talk opened" for a scene opened long ago.
     hero.sceneTop = sceneTop();
@@ -13431,6 +13509,7 @@
     if (saved) useSlot(currentSlot());
     hero = saved || newHero("Hero");
     hero.study = study;
+    hero.unsure = !!saved && STUDIES.indexOf(slotRaw(activeSlot).study) < 0;
     hero.seed = qSeed ? (Number(qSeed) >>> 0) : hero.seed;
     enterLevel(qLvl, "up", hero.seed);
   }

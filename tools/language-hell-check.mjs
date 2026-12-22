@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
 import { runWordChecks } from "./language-hell-words-check.mjs";
 import { runFestivalChecks } from "./language-hell-festival-check.mjs";
+import { runSavesChecks } from "./language-hell-saves-check.mjs";
 import { runDealChecks } from "./language-hell-deal-check.mjs";
 import { createRequire } from "node:module";
 
@@ -1821,6 +1822,13 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   K.ALL.map((u) => K.romajiOf(u)).concat(K.WORDS.map((w) => w[0]).concat(Object.values(K.TEST_SENT).flat(), K.kanjiList().flatMap((e) => e[4])).map((w) => K.wordRomaji(w))).forEach((r) => {
     check(Array.from(r).every((c) => c === " " || keys.includes(c)), `romaji keys: "${r}" needs a key that is not there`);
   });
+}
+
+// --- Save slots and the course of old saves: language-hell-saves-check.mjs ---
+{
+  const f = runSavesChecks();
+  checks += f.checks;
+  failures.push(...f.bad);
 }
 
 // --- Festival rooms (what a host may send) and the typing box: language-hell-festival-check.mjs ---
