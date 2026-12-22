@@ -29,7 +29,7 @@ const window = {};
 // code looks up through an interceptor, about a third of the time the floors take.
 const sandbox = vm.createContext(vm.constants && vm.constants.DONT_CONTEXTIFY);
 sandbox.window = window;
-for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-chars.js", "language-hell-kana-games.js", "language-hell-party.js"]) {
+for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-chars.js", "language-hell-word-pics.js", "language-hell-kana-games.js", "language-hell-party.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }
 const DATA = window.LANGUAGE_HELL_DATA;
