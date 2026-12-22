@@ -9161,3 +9161,23 @@ body:has(.is-round) .hell-bar-title {
     min-height: 1.2em;
   }
 }
+
+/* The English hall, narrow and low: the question gives a little back, so the answers stay whole. */
+@container kg (max-width: 480px) and (max-height: 430px) {
+  .is-round .is-en.is-live > .hell-kg-ask,
+  .is-round .is-en.is-live > .hell-kg-call,
+  .is-round .is-en.is-live > .hell-kg-chain-word {
+    padding-block: 0.1em;
+    font-size: clamp(1.2rem, 5.4cqh, 1.5rem);
+    line-height: 1.2;
+  }
+
+  .is-round .is-en.is-live > .hell-kg-bingo:not(.hell-kg-search) {
+    --g: 3px;
+    --c: 2.55rem;
+  }
+
+  .is-round .is-en.is-live .is-list > .hell-kg-choice {
+    min-height: 2.7rem;
+  }
+}
