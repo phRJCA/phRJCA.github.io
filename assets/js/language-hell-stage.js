@@ -1613,7 +1613,10 @@ void main() {
   function stones(list) {
     if (!S) return;
     const had = S.stones || [];
-    if (!list.length && !had.length) return;
+    if (list.length === had.length && list.every(function (s, i) {
+      const o = had[i];
+      return Math.abs(s.x - o.x) < 0.3 && Math.abs(s.y - o.y) < 0.3 && Math.abs(s.w - o.w) < 0.3 && s.sink === o.sink;
+    })) return;
     S.stones = list;
     S.dirty = true;
   }
