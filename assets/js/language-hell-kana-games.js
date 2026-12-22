@@ -2095,7 +2095,7 @@
     const d = g && g.calm ? g.drops[0] : null;
     if (!d) return;
     redoCalm(d.u);
-    els.tip.textContent = t("kgPracIs", { k: d.u, r: unitLabel(d.u) }) + (g.redo[d.u] === 1 ? " " + t("kgPracAgain") : "");
+    els.tip.textContent = (src ? d.u + " = " + unitLabel(d.u) : t("kgPracIs", { k: d.u, r: unitLabel(d.u) })) + (g.redo[d.u] === 1 ? " " + t("kgPracAgain") : "");
     const url = clipOf(d.u);
     if (url && !(host.muted && host.muted())) host.playUrl(url);
     els.input.focus({ preventScroll: true });

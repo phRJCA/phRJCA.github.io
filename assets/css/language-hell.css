@@ -7975,7 +7975,7 @@ button.hell-kg-miss:focus-visible {
 }
 
 @container kg (min-width: 760px) {
-  .is-round .hell-kana-games > .hell-kg-result {
+  .has-gl ~ .hell-kana-body .hell-kana-games > .hell-kg-result {
     margin-left: 34%;
   }
 
@@ -8091,4 +8091,18 @@ button.hell-kg-miss:focus-visible {
 body:has(.is-round) .hell-bar-title {
   opacity: 0;
   pointer-events: none;
+}
+
+/* English practice: a whole sentence, on one wide paper lantern of two or three lines at most. */
+.is-round .is-en .hell-kg-drop.is-calm {
+  top: 50%;
+  width: max-content;
+  max-width: min(92%, 40rem);
+  height: auto;
+  min-height: 0;
+  padding: 1.4rem 1.8rem;
+  font-size: clamp(1.3rem, min(7cqh, 5.5cqw), 2.8rem);
+  line-height: 1.25;
+  white-space: normal;
+  transform: translate(-50%, -50%);
 }
