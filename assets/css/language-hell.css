@@ -2877,6 +2877,98 @@ html.hell-kana-page body {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
+/* Picture hints (language-hell-kana-pics.js): the drawing covers the tile's kana while it plays (the
+   text stays for screen readers); 1.5em is the drawing's box around the glyph's 1em. */
+.hell-kana-big.is-pic {
+  -webkit-text-fill-color: transparent;
+}
+
+.hell-kana-big > svg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1.5em;
+  height: 1.5em;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.hell-kana-pic {
+  position: relative;
+  width: 0;
+}
+
+/* A banner and a memory line at once (the very first kana): the lesson block a little smaller, so
+   the chips under the answer box still fit without scrolling. */
+.hell-kana-drill:has(> .hell-kana-banner:not([hidden])):has(> .hell-kana-pic-line:not([hidden])) {
+  --kz-h: 4.1cqh;
+}
+
+.hell-kana-pic[hidden],
+.hell-kana-pic [hidden],
+.hell-kana-pic-line[hidden] {
+  display: none;
+}
+
+.hell-kana-pic-still {
+  position: absolute;
+  width: 3.6rem;
+  height: 3.6rem;
+  overflow: hidden;
+  border-radius: 14%;
+  background: #f1e8d2;
+  opacity: 0.92;
+}
+
+.hell-kana-pic-still svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hell-kana .hell-kana-pic-btn {
+  position: absolute;
+  min-width: 2.2rem;
+  min-height: 2.2rem;
+  margin: 0;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid rgba(253, 230, 138, 0.45);
+  border-radius: 999px;
+  background: rgba(8, 8, 12, 0.6);
+  color: #fde68a;
+  font-family: inherit;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hell-kana .hell-kana-pic-btn.is-again {
+  padding: 0;
+  font-size: 1.15rem;
+}
+
+.hell-kana .hell-kana-pic-btn:hover {
+  background: rgba(253, 230, 138, 0.16);
+}
+
+@media (pointer: coarse) {
+  .hell-kana .hell-kana-pic-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.hell-kana-pic-line {
+  margin: 0;
+  max-width: 30rem;
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
 /* Speaker icon on the lesson / review tile when its kana has a baked clip (.has-clip, set by the
    school): a tap already says it; the icon shows that it does. A mask, so it takes the text colour. */
 .hell-kana-big {
@@ -4695,6 +4787,33 @@ html.hell-kana-page body {
     width: 100%;
     scroll-margin-bottom: 3.6rem;
   }
+
+  /* The picture hint's still and button: the right side, past the answer box. */
+  .hell-kana-drill {
+    position: relative;
+  }
+
+  .hell-kana-drill > .hell-kana-pic {
+    position: absolute;
+    bottom: 3.4rem; /* clear of the sheet's Close bar */
+    right: 0.6rem;
+    width: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .hell-kana-drill > .hell-kana-pic[hidden] {
+    display: none;
+  }
+
+  .hell-kana .hell-kana-pic > * {
+    position: static;
+  }
+
+  .hell-kana-drill > .hell-kana-pic-line {
+    text-align: left;
+  }
 }
 
 /* The lesson block (row label, kana tile, hint, answer box, kana chips) grows with the window's
@@ -4714,7 +4833,8 @@ html.hell-kana-page body {
     --kz-word: 2.6;
     --kz-word-h: var(--kz-tile);
     --kz-hint: 0.95;
-    gap: clamp(0.25rem, (100vh - 15rem) * 0.016, 0.9rem);
+    --kz-gap: clamp(0.25rem, (100vh - 15rem) * 0.016, 0.9rem);
+    gap: var(--kz-gap);
     padding: clamp(0.6rem, (100vh - 15rem) * 0.025, 1.5rem) 0.6rem;
   }
 
@@ -4729,7 +4849,7 @@ html.hell-kana-page body {
 
   #overlay-kana.is-full .hell-kana-drill,
   #overlay-kana.is-screen .hell-kana-drill {
-    --kz: clamp(0.8rem, min(4.6cqh, 5.5cqi), 1.6rem);
+    --kz: clamp(0.8rem, min(var(--kz-h, 4.6cqh), 5.5cqi), 1.6rem);
   }
 
   .hell-kana-drill .hell-kana-lesson {
@@ -4797,6 +4917,31 @@ html.hell-kana-page body {
     gap: calc(var(--kz) * 0.25);
   }
 
+  /* Picture hints: beside the tile, level with its middle, in a row of no height of its own. */
+  .hell-kana-drill .hell-kana-pic {
+    --kp: calc(var(--kz) * var(--kz-tile));
+    height: 0;
+    margin-bottom: calc(-1 * var(--kz-gap));
+  }
+
+  .hell-kana-drill .hell-kana-pic-still {
+    top: calc(var(--kp) * 0.14);
+    right: calc(var(--kp) * 0.5 + 0.6rem);
+    width: calc(var(--kp) * 0.72);
+    height: calc(var(--kp) * 0.72);
+  }
+
+  .hell-kana-drill .hell-kana-pic-btn {
+    top: calc(var(--kp) * 0.5);
+    left: calc(var(--kp) * 0.5 + 0.6rem);
+    translate: 0 -50%;
+    font-size: calc(var(--kz) * 0.82);
+  }
+
+  .hell-kana-drill .hell-kana-pic-line {
+    font-size: calc(var(--kz) * 0.85);
+  }
+
   .hell-kana-drill .hell-kana-dot {
     min-width: calc(var(--kz) * 1.7);
     padding: calc(var(--kz) * 0.1) calc(var(--kz) * 0.25);
@@ -4839,7 +4984,7 @@ html.hell-kana-page body {
   }
 
   .hell-kana-drill {
-    --kz: clamp(0.8rem, min(4.6cqh, 5.5cqi), 1.6rem);
+    --kz: clamp(0.8rem, min(var(--kz-h, 4.6cqh), 5.5cqi), 1.6rem);
   }
 }
 

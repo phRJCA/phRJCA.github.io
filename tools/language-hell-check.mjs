@@ -1486,6 +1486,26 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   }
 }
 
+// Kana picture hints: only basic hiragana, each stroke's picture and kana with as many points (they
+// morph point to point), and a memory line in every language.
+{
+  const file = "language-hell-kana-pics.js";
+  const src = fs.readFileSync(path.join(JS, file), "utf8");
+  vm.runInContext(src, sandbox, { filename: file });
+  const P = window.LANGUAGE_HELL_KANA_PICS;
+  const basic = window.LANGUAGE_HELL_KANA.ROWS.filter((r) => r.script === "hira" && r.group === "basic").flatMap((r) => r.units);
+  check(P.all.length > 0, "kana pictures: none");
+  P.all.forEach((k) => {
+    check(basic.includes(k), `kana picture ${k}: not a basic hiragana`);
+    const said = ["en", "jp", "kr"].map((l) => P.line(k, l));
+    check(said.every(Boolean) && new Set(said).size === 3, `kana picture ${k}: a memory line is missing in one language`);
+  });
+  for (const m of src.matchAll(/k: \[([^\]]*)\],\s*p: \[([^\]]*)\]/g)) {
+    const [a, b] = [m[1], m[2]].map((x) => x.split(",").map(Number));
+    check(a.length === b.length && a.length % 2 === 0 && a.concat(b).every(Number.isFinite), `kana picture stroke "${m[1].slice(0, 24)}...": points do not pair up`);
+  }
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));

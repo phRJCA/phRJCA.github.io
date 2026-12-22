@@ -4,6 +4,9 @@
 // The data and logic run without a page (tools/language-hell-check.mjs loads this file
 // in node); the overlay is wired only when the game calls init().
 (function () {
+  // This file's own address, to load the picture hints beside it (same ?v=) when the school opens.
+  const SELF = typeof document !== "undefined" && document.currentScript ? document.currentScript.src || "" : "";
+  const CALM_KEY = "rjca-language-hell-calm";
   const STUDY_KEY = "rjca-language-hell-study";
   // The player's full-screen choice for the school ("1" on, "0" off; unset: on for small screens).
   const FULL_KEY = "rjca-language-hell-kana-full";
@@ -1127,6 +1130,7 @@
     drill.typed = "";
     drill.gain = "";
     drill.state = "ask";
+    drill.pic = "";
     if (els) {
       els.input.value = "";
       els.input.readOnly = false;
@@ -2233,6 +2237,7 @@
     chartShown = false;
     renderRows();
     renderDrill();
+    renderPic();
     renderTestOffer();
   }
 
@@ -2295,6 +2300,121 @@
     } catch (err) {
       return parts[0] + " " + parts[1] + (parts[0] === 1 ? "" : "s");
     }
+  }
+
+  // --- Picture hints (language-hell-kana-pics.js): a little drawing on the tile turns into the kana.
+  // On its own for a new kana and after a miss, when the answer is shown anyway, with its memory
+  // line. While a kana is still being asked, only the Hint button shows it, and then without the
+  // line (it says the sound). Never in a test or by ear. It is only paint over the tile: the answer
+  // box is never held up, and a right answer ends it at once. Afterwards a small still of the
+  // drawing stays beside the tile; with reduced motion or Calm mode the still is all there is.
+  const PIC_HOLD = 1500;
+  const PIC_MORPH = 1000;
+  const PIC_FADE = 260;
+  let picAsked = false;
+  let picRun = null;
+  function pics() { return window.LANGUAGE_HELL_KANA_PICS || null; }
+  function loadPics() {
+    if (picAsked || pics() || !/language-hell-kana\.js/.test(SELF)) return;
+    picAsked = true;
+    const s = document.createElement("script");
+    s.src = SELF.replace("language-hell-kana.js", "language-hell-kana-pics.js");
+    s.onload = function () { if (isOpen()) render(); };
+    // Offline or refused: the school works without them; the next opening tries again.
+    s.onerror = function () { picAsked = false; s.remove(); };
+    document.head.appendChild(s);
+  }
+  function picStill() {
+    let calm = false;
+    try { calm = window.localStorage.getItem(CALM_KEY) === "1"; } catch (err) { /* ignore */ }
+    return calm || !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }
+  function picFor() {
+    if (!drill || !drill.cur || !pics() || drill.test || drill.listen || drill.words || drill.kanji) return "";
+    if (drill.trouble && drill.trouble.word) return "";
+    return UNIT[drill.cur] && pics().has(drill.cur) ? drill.cur : "";
+  }
+  function stopPic() {
+    if (!picRun) return;
+    cancelAnimationFrame(picRun.raf);
+    picRun.pic.el.remove();
+    els.big.classList.remove("is-pic");
+    picRun = null;
+  }
+  function playPic(u) {
+    stopPic();
+    if (picStill()) return;
+    const run = { u: u, pic: pics().make(u), t0: 0, raf: 0 };
+    picRun = run;
+    els.big.classList.add("is-pic");
+    els.big.appendChild(run.pic.el);
+    const step = function (ts) {
+      if (picRun !== run) return;
+      if (!isOpen()) { stopPic(); return; }
+      if (!run.t0) run.t0 = ts;
+      const at = ts - run.t0 - PIC_HOLD;
+      if (at > PIC_MORPH + PIC_FADE) {
+        stopPic();
+        renderPicSide();
+        return;
+      }
+      if (at > PIC_MORPH) {
+        // The strokes give way to the tile's own text: the kana itself, in its own font.
+        run.pic.set(1);
+        els.big.classList.remove("is-pic");
+        run.pic.el.style.opacity = String(1 - (at - PIC_MORPH) / PIC_FADE);
+      } else if (at > 0) {
+        const x = at / PIC_MORPH;
+        run.pic.set(x * x * (3 - 2 * x));
+      }
+      run.raf = requestAnimationFrame(step);
+    };
+    run.raf = requestAnimationFrame(step);
+  }
+  function renderPic() {
+    if (!els.pic) return;
+    const u = picFor();
+    const shown = u && drill.state !== "right" ? (drill.missed ? "miss" : drill.intro ? "new" : drill.pic === "hint" ? "hint" : "") : "";
+    if (drill && drill.state === "right") stopPic();
+    else if (!shown || (picRun && picRun.u !== u)) stopPic();
+    if (shown && drill.pic !== shown) {
+      drill.pic = shown;
+      playPic(u);
+    } else if (picRun) {
+      // The tile's text was just written again, which took the drawing off it.
+      els.big.appendChild(picRun.pic.el);
+    }
+    renderPicSide();
+  }
+  // Beside the tile: the button, and the still once the drawing has become the kana. Under the hint:
+  // the memory line, once the answer is out.
+  function renderPicSide() {
+    const u = picFor();
+    const pic = u && drill.pic;
+    els.pic.hidden = !u;
+    els.picLine.hidden = !(pic === "new" || pic === "miss");
+    els.picLine.textContent = els.picLine.hidden ? "" : pics().line(u, host && host.lang ? host.lang() : window.RJCA_I18N ? window.RJCA_I18N.getLang() : "en");
+    if (!u) return;
+    const still = pic && !picRun ? u : "";
+    if (els.picStill.getAttribute("data-u") !== still) {
+      els.picStill.setAttribute("data-u", still);
+      els.picStill.textContent = "";
+      if (still) els.picStill.appendChild(pics().make(u).el);
+    }
+    els.picStill.hidden = !still;
+    els.picBtn.hidden = drill.state === "right" || (!!pic && picStill());
+    const say = t(pic ? "kanaPicAgain" : "kanaPicSee");
+    els.picBtn.classList.toggle("is-again", !!pic);
+    els.picBtn.textContent = pic ? "↻" : t("kanaPicHint");
+    els.picBtn.title = say;
+    els.picBtn.setAttribute("aria-label", say);
+  }
+  function askPic() {
+    const u = picFor();
+    if (!u || drill.state === "right") return;
+    if (!drill.pic) drill.pic = "hint";
+    playPic(u);
+    renderPicSide();
   }
 
   // First meeting. Combined kana (きゃ) show how they are built; katakana point back to the
@@ -2755,6 +2875,7 @@
   function open(o) {
     if (!els) return;
     data();
+    if (!(o && o.games)) loadPics();
     gamesOnly = !!(o && o.games);
     els.root.classList.toggle("is-games-only", gamesOnly);
     // Small screens (a phone, a short landscape window): the school fills the window, unless the
@@ -2845,6 +2966,7 @@
     clearTimeout(busy);
     if (games()) games().stop();
     stopExample();
+    stopPic();
     lastRecap = drill ? recapText(drill) : "";
     if (speaking) {
       // Closed mid-press: let the recognizer go, drop what it heard.
@@ -2945,6 +3067,26 @@
     els.toLessons.hidden = true;
     els.hint.parentNode.insertBefore(els.toLessons, els.hint.nextSibling);
     els.toLessons.addEventListener("click", toLessons);
+    // Picture hints: a zero-height row above the tile holds the still (left) and the button (right);
+    // the memory line goes under the hint.
+    els.pic = document.createElement("div");
+    els.pic.className = "hell-kana-pic";
+    els.pic.hidden = true;
+    els.picStill = els.pic.appendChild(document.createElement("span"));
+    els.picStill.className = "hell-kana-pic-still";
+    els.picStill.setAttribute("aria-hidden", "true");
+    els.picBtn = els.pic.appendChild(document.createElement("button"));
+    els.picBtn.type = "button";
+    els.picBtn.className = "hell-kana-pic-btn";
+    // The answer box keeps focus (and a phone its keyboard).
+    els.picBtn.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    els.picBtn.addEventListener("click", askPic);
+    els.big.parentNode.insertBefore(els.pic, els.big);
+    els.picLine = document.createElement("p");
+    els.picLine.className = "hell-kana-pic-line";
+    els.picLine.setAttribute("aria-live", "polite");
+    els.picLine.hidden = true;
+    els.hint.parentNode.insertBefore(els.picLine, els.hint.nextSibling);
     // Listen (optional): beside Practice/Review, made here so index.html needs no change.
     els.listen = document.createElement("button");
     els.listen.type = "button";
