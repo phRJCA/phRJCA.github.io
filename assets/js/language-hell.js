@@ -26,16 +26,7 @@
     try { ja = isJa(); } catch (err) { /* before the study setting loads */ }
     let s = (ja && (pack[key + "Ja"] || UI.en[key + "Ja"])) || pack[key] || UI.en[key] || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.replace("{" + k + "}", vars[k]); });
-    return lang() === "kr" ? krParticles(s) : s;
-  }
-  // Korean "을(를)" / "이(가)" after a name: pick the one the last syllable takes (받침 or not),
-  // "사브르를", "팔시온을". After a non-Hangul letter (romaji) both stay written.
-  // A particle also stays on the line of the quoted word before it (「계속하기」로, not 「계속하기」 / 로).
-  function krParticles(s) {
-    return String(s).replace(/([\uac00-\ud7a3])(['\u2019\u201d"」)]?)(을\(를\)|이\(가\)|은\(는\)|과\(와\))/g, function (all, ch, q, p) {
-      const final = (ch.charCodeAt(0) - 0xac00) % 28 !== 0;
-      return ch + q + (final ? p.charAt(0) : p.charAt(2));
-    }).replace(/([\u300d\u300f\u201d])(?=[\uac00-\ud7a3])/g, "$1\u2060");
+    return lang() === "kr" ? I18N.krParticles(s) : s;
   }
 
   // Floor theme in the interface language; DATA.themes holds the English name.
@@ -2266,7 +2257,8 @@
   // Save slots. Slot "1" is the original single save's own key (SAVE), so an existing save is
   // slot 1 as it stands: nothing to copy, and an older page still open reads and writes the same
   // hero. Other slots are SAVE + ":" + n. Each save carries when it was last played (at) and the
-  // language being learned (study); SLOT_KEY remembers the slot played last (Continue loads it).
+  // language being learned (study), which never changes. SLOT_KEY remembers the slot played last,
+  // SLOT_KEY + "-ja" / "-en" the one played last in each course.
   // The slots are found by their keys, so no list can fall out of step with them.
   const SLOT_KEY = "rjca-language-hell-slot";
   const SLOT_PREFIX = SAVE + ":";
@@ -2282,8 +2274,26 @@
       return null;
     }
   }
-  // Every save, last played first: [{ id, raw }].
-  function listSlots() {
+  // The course a save belongs to. Saves from before slots don't say: Japanese when they hold kana
+  // or kanji progress, or lines met in Japanese script; "" when nothing tells (it is then shown
+  // under both, until it is played once and written with its course).
+  function studyOf(raw) {
+    if (STUDIES.indexOf(raw.study) >= 0) return raw.study;
+    const any = function (o) { return !!o && typeof o === "object" && Object.keys(o).length > 0; };
+    if (raw.kana && (raw.kana.u > 0 || any(raw.kana.p)) || any(raw.kanji)) return "ja";
+    const met = Object.keys(raw.phrasebook || {});
+    Object.keys(raw.bestiary || {}).forEach(function (k) {
+      const e = raw.bestiary[k];
+      if (e && Array.isArray(e.seen)) met.push(e.seen.join(" "));
+    });
+    return /[\u3040-\u30ff\u4e00-\u9fff]/.test(met.join(" ")) ? "ja" : "";
+  }
+  function inCourse(raw, course) {
+    const of = studyOf(raw);
+    return !of || of === course;
+  }
+  // Every save, or those of one course, last played first: [{ id, raw }].
+  function listSlots(course) {
     const ids = [];
     try {
       for (let i = 0; i < localStorage.length; i += 1) {
@@ -2298,20 +2308,25 @@
     const out = [];
     ids.forEach(function (id) {
       const raw = slotRaw(id);
-      if (raw) out.push({ id: id, raw: raw });
+      if (raw && (!course || inCourse(raw, course))) out.push({ id: id, raw: raw });
     });
     out.sort(function (a, b) {
       return (Number(b.raw.at) || 0) - (Number(a.raw.at) || 0) || Number(a.id) - Number(b.id);
     });
     return out;
   }
-  // The slot Continue loads: the one played last, if it is still there, else the newest.
-  function currentSlot() {
-    if (activeSlot && slotRaw(activeSlot)) return activeSlot;
-    let id = null;
-    try { id = localStorage.getItem(SLOT_KEY); } catch (err) { /* ignore */ }
-    if (id && slotRaw(id)) return id;
-    const all = listSlots();
+  // The save a course goes on with: the one played last in it, if it is still there, else its newest.
+  function currentSlot(course) {
+    const c = course || study;
+    const good = function (id) {
+      const raw = id ? slotRaw(id) : null;
+      return raw && inCourse(raw, c) ? id : null;
+    };
+    let id = good(activeSlot);
+    if (id) return id;
+    try { id = good(localStorage.getItem(SLOT_KEY + "-" + c)) || good(localStorage.getItem(SLOT_KEY)); } catch (err) { /* ignore */ }
+    if (id) return id;
+    const all = listSlots(c);
     return all.length ? all[0].id : null;
   }
   function newSlotId() {
@@ -2328,13 +2343,16 @@
   function useSlot(id) {
     activeSlot = id;
     slotText = storedText(id);
-    try { localStorage.setItem(SLOT_KEY, id); } catch (err) { /* ignore */ }
+    storeSetting(SLOT_KEY, id);
+    storeSetting(SLOT_KEY + "-" + study, id);
   }
   function deleteSlot(id) {
     try { localStorage.removeItem(slotKey(id)); } catch (err) { /* ignore */ }
     if (activeSlot === id) activeSlot = null;
     try {
-      if (localStorage.getItem(SLOT_KEY) === id) localStorage.removeItem(SLOT_KEY);
+      [SLOT_KEY].concat(STUDIES.map(function (c) { return SLOT_KEY + "-" + c; })).forEach(function (k) {
+        if (localStorage.getItem(k) === id) localStorage.removeItem(k);
+      });
     } catch (err) { /* ignore */ }
   }
 
@@ -2352,7 +2370,7 @@
     }
     try {
       const text = JSON.stringify({
-        at: Date.now(), study: study,
+        at: Date.now(), study: hero.study || study,
         name: hero.name,
         str: hero.str, mag: hero.mag, dex: hero.dex, vit: hero.vit,
         level: hero.level, xp: hero.xp, points: hero.points,
@@ -5136,7 +5154,7 @@
 
   // The word school (Learn English), in the same mode.
   function openWordSchool(known) {
-    if (guide) endGuide();
+    endGuide();
     pendingTalk = null;
     showMap = false;
     mode = "kana";
@@ -7053,7 +7071,8 @@
     }
     const npc = npcAt(tx, ty);
     if (npc) {
-      goToNpc(npc);
+      // During the first steps a stray arrow key opens no shop: only the place shown.
+      if (!guide || (guide.step === "go" && guide.goal.x === npc.x && guide.goal.y === npc.y)) goToNpc(npc);
       return true;
     }
     if (!tileWalkable(tx, ty, false) || unitBlocked(tx, ty)) {
@@ -10634,7 +10653,8 @@
     applyLabels();
   }
 
-  // Title card: two pictures, one per language to learn. Each starts a new hero in one press.
+  // Title card: two pictures, one per language to learn. Each goes on with its own course's hero
+  // (name, level and place under it), or starts the first one; other saves are behind Saves.
   const START_PIC = { ja: "あ", en: "Abc" };
   function canStudy(id) {
     return id !== "ja" || !!(ROMAJI && DATA_JA);
@@ -10642,33 +10662,65 @@
   function fillStarts(box) {
     if (!box) return;
     const ae = document.activeElement;
-    const at = ae && box.contains(ae) ? ae.getAttribute("data-study") : "";
+    const at = ae && box.contains(ae) ? ae.id : "";
     box.innerHTML = "";
     box.setAttribute("aria-label", t("studyLabel"));
-    ["ja", "en"].filter(canStudy).forEach(function (id) {
+    const ids = ["ja", "en"].filter(canStudy);
+    const saves = {};
+    ids.forEach(function (id) { saves[id] = listSlots(id); });
+    const some = ids.some(function (id) { return saves[id].length; });
+    const last = lastCourse();
+    ids.forEach(function (id) {
       const name = t(id === "ja" ? "studyJaShort" : "studyEnShort");
-      const b = document.createElement("button");
+      const cur = currentSlot(id);
+      const raw = cur ? slotRaw(cur) : null;
+      const col = el("div", "hell-course");
+      const b = el("button", "hell-start is-" + id + (raw && id === last ? " is-last" : ""));
       b.type = "button";
-      b.className = "hell-start is-" + id;
+      b.id = "btn-start-" + id;
       b.setAttribute("data-study", id);
-      b.setAttribute("aria-label", t("startAs", { lang: name }));
-      const pic = document.createElement("span");
-      pic.className = "hell-start-pic";
+      const pic = el("span", "hell-start-pic", START_PIC[id]);
       pic.lang = id;
-      pic.textContent = START_PIC[id];
-      const nm = document.createElement("span");
-      nm.className = "hell-start-name";
-      nm.textContent = name;
       b.appendChild(pic);
-      b.appendChild(nm);
-      b.addEventListener("click", function () { startHero(id); });
-      box.appendChild(b);
-      if (at === id) b.focus({ preventScroll: true });
+      b.appendChild(el("span", "hell-start-name", name));
+      if (raw) {
+        const line = saveName(raw, cur) + " · " + saveSubLine(raw, true);
+        const who = el("span", "hell-start-who");
+        who.appendChild(el("span", "hell-start-hero", "▶ " + saveName(raw, cur)));
+        who.appendChild(el("span", "", saveSubLine(raw, true)));
+        b.appendChild(who);
+        b.setAttribute("aria-label", t("goOnAs", { lang: name, line: line }));
+      } else {
+        b.setAttribute("aria-label", t("startAs", { lang: name }));
+        if (some) b.appendChild(el("span", "hell-start-who", "+ " + t("newHero")));
+      }
+      b.addEventListener("click", function () {
+        // Looked up when pressed: another tab may have made or deleted a save since.
+        const now = currentSlot(id);
+        if (now) continueSlot(now, id);
+        else startHero(id);
+      });
+      col.appendChild(b);
+      if (raw) {
+        const sb = el("button", "hell-title-saves", t("savesBtn", { n: saves[id].length }));
+        sb.type = "button";
+        sb.id = "btn-saves-" + id;
+        sb.setAttribute("aria-label", name + ariaColon() + t("savesBtn", { n: saves[id].length }));
+        sb.addEventListener("click", function () { openSaves(id); });
+        col.appendChild(sb);
+      }
+      box.appendChild(col);
     });
+    const again = at && document.getElementById(at);
+    if (again) again.focus({ preventScroll: true });
+  }
+  // The course of the save played last.
+  function lastCourse() {
+    const all = listSlots();
+    return all.length ? studyOf(all[0].raw) || study : study;
   }
   function fillStudy() {
     fillStarts(document.getElementById("title-starts"));
-    fillStarts(document.getElementById("saves-starts"));
     // Which language the mini games are in.
     const box = document.getElementById("title-games-study");
     if (!box) return;
@@ -10732,8 +10784,15 @@
       box.appendChild(row);
     });
   }
+  // The kana school and Speak mode read the course from the setting, which another tab with the
+  // other course may have changed since: this tab's comes back when it is used again.
+  window.addEventListener("focus", function () {
+    if (hero && !gamesOnly && hero.study) storeSetting(STUDY_KEY, hero.study);
+  });
   function setStudy(id) {
     if (STUDIES.indexOf(id) < 0 || id === study) return;
+    // A hero in play stays in its course: the other one is reached from the title card.
+    if (hero && hero.study && !gamesOnly) return;
     if (id === "ja" && (!ROMAJI || !DATA_JA)) return;
     study = id;
     storeSetting(STUDY_KEY, id);
@@ -10772,7 +10831,6 @@
       els.restart.title = t("restartTip");
     }
     speakIndicator();
-    document.getElementById("title-continue-label").textContent = t("continue");
     document.getElementById("btn-char-close").setAttribute("aria-label", t("close"));
     document.getElementById("btn-inv-close").setAttribute("aria-label", t("close"));
     ["btn-book-close", "btn-bestiary-close"].forEach(function (id) {
@@ -12122,55 +12180,31 @@
     const twin = id && listSlots().some(function (s) { return s.id !== id && own(s.raw) === name; });
     return twin ? name + " " + id : name;
   }
-  function saveSubLine(raw) {
+  function saveSubLine(raw, short) {
     const n = Math.max(0, raw.dlvl | 0);
     const place = n > 0 ? t("floor", { n: n, theme: themeName(n) }) : t("town");
     const parts = [t("saveSub", { n: Math.max(1, raw.level | 0), place: place })];
-    if (raw.study === "ja" || raw.study === "en") parts.push(t(raw.study === "ja" ? "studyJaShort" : "studyEnShort"));
+    if (short) return parts[0];
     const ago = playedAgo(Number(raw.at));
     if (ago) parts.push(ago);
     return parts.join(lang() === "jp" ? "・" : " · ");
   }
-  // The title card's Continue (the save played last), its line, and the Saves button.
   function refreshTitleSaves() {
-    const all = listSlots();
-    const has = all.length > 0;
-    const cont = document.getElementById("btn-continue");
-    if (cont) cont.hidden = !has;
-    const st = document.getElementById("title-starts");
-    if (st) st.classList.toggle("is-small", has);
-    const stl = document.getElementById("title-new");
-    if (stl) {
-      stl.hidden = !has;
-      stl.textContent = t("newHero");
-    }
-    const sb = document.getElementById("btn-saves");
-    if (sb) {
-      sb.hidden = !has;
-      sb.textContent = t("savesBtn", { n: all.length });
-    }
-    const saveInfo = document.getElementById("title-save");
-    if (saveInfo) {
-      const sv = has ? loadSave() : null;
-      saveInfo.hidden = !sv;
-      if (sv) {
-        const place = sv.dlvl > 0 ? t("floor", { n: sv.dlvl, theme: themeName(sv.dlvl) }) : t("town");
-        saveInfo.textContent = t("saveLine", { name: saveName(sv, currentSlot()), n: sv.level, place: place });
-      }
-    }
+    fillStarts(document.getElementById("title-starts"));
   }
+  let savesStudy = "ja"; // whose saves the picker shows
   function renderSaves() {
     const card = els.saves;
     if (!card) return;
-    const all = listSlots();
+    const all = listSlots(savesStudy);
     const pages = Math.max(1, Math.ceil(all.length / SAVES_PER_PAGE));
     savesPage = Math.max(0, Math.min(savesPage, pages - 1));
-    document.getElementById("saves-title").textContent = t("savesTitle");
+    document.getElementById("saves-title").textContent = t("savesTitle") + " · " + t(savesStudy === "ja" ? "studyJaShort" : "studyEnShort");
     document.getElementById("btn-saves-back").textContent = t("back");
-    document.getElementById("saves-new").textContent = t("newSave");
+    document.getElementById("btn-saves-new").textContent = "+ " + t("newHero");
     document.getElementById("btn-saves-keep").textContent = t("saveDelNo");
     document.getElementById("btn-saves-del").textContent = t("saveDelYes");
-    const cur = currentSlot();
+    const cur = currentSlot(savesStudy);
     const list = document.getElementById("saves-list");
     list.innerHTML = "";
     all.slice(savesPage * SAVES_PER_PAGE, (savesPage + 1) * SAVES_PER_PAGE).forEach(function (sl) {
@@ -12188,7 +12222,7 @@
       sub.textContent = saveSubLine(sl.raw);
       go.appendChild(nm);
       go.appendChild(sub);
-      go.addEventListener("click", function () { continueSlot(sl.id); });
+      go.addEventListener("click", function () { continueSlot(sl.id, savesStudy); });
       const del = document.createElement("button");
       del.type = "button";
       del.className = "hell-save-del";
@@ -12228,21 +12262,19 @@
       try { el.focus({ preventScroll: !scroll }); } catch (err) { /* ignore */ }
     }
   }
-  function openSaves(page) {
+  function openSaves(course) {
     savesDel = null;
-    if (typeof page === "number") savesPage = page;
-    else {
-      // Open on the page with the save Continue loads.
-      const cur = currentSlot();
-      const i = listSlots().findIndex(function (x) { return x.id === cur; });
-      savesPage = i > 0 ? Math.floor(i / SAVES_PER_PAGE) : 0;
-    }
+    savesStudy = course;
+    // Open on the page with the save the title card goes on with.
+    const cur = currentSlot(course);
+    const i = listSlots(course).findIndex(function (x) { return x.id === cur; });
+    savesPage = i > 0 ? Math.floor(i / SAVES_PER_PAGE) : 0;
     showOverlay("saves");
     renderSaves();
     focusSaves(".hell-save-row.is-current .hell-save-load, .hell-save-load");
   }
   function turnSavesPage(d) {
-    const pages = Math.max(1, Math.ceil(listSlots().length / SAVES_PER_PAGE));
+    const pages = Math.max(1, Math.ceil(listSlots(savesStudy).length / SAVES_PER_PAGE));
     const p = Math.max(0, Math.min(pages - 1, savesPage + d));
     if (p === savesPage) return;
     savesPage = p;
@@ -12268,27 +12300,25 @@
     savesDel = null;
     if (id) deleteSlot(id);
     refreshTitleSaves();
-    if (!listSlots().length) {
+    if (!listSlots(savesStudy).length) {
       showOverlay("title");
-      const nb = document.querySelector("#title-starts button");
-      if (nb) {
-        try { nb.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
-      }
+      focusTitle("btn-start-" + savesStudy);
       return;
     }
     renderSaves();
     focusSaves(".hell-save-load");
   }
-  document.getElementById("btn-saves").addEventListener("click", function () { openSaves(); });
+  function focusTitle(id) {
+    const b = document.getElementById(id);
+    if (!b) return;
+    try { b.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
+  }
+  document.getElementById("btn-saves-new").addEventListener("click", function () { startHero(savesStudy); });
   document.getElementById("btn-saves-back").addEventListener("click", function () {
     savesDel = null;
     showOverlay("title");
     refreshTitleSaves();
-    focusSaves("#btn-saves");
-    const sb = document.getElementById("btn-saves");
-    if (sb) {
-      try { sb.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
-    }
+    focusTitle("btn-saves-" + savesStudy);
   });
   document.getElementById("btn-saves-prev").addEventListener("click", function () { turnSavesPage(-1); });
   document.getElementById("btn-saves-next").addEventListener("click", function () { turnSavesPage(1); });
@@ -12311,24 +12341,23 @@
     setStudy(id);
     useSlot(newSlotId());
     hero = newHero(isJa() ? JA_HERO : "Hero");
+    hero.study = study;
     hero.fresh = 1;
     run = newRun();
     enterLevel(0);
     startGuide();
     fitStage();
   }
-  document.getElementById("btn-continue").addEventListener("click", function () {
-    continueSlot(currentSlot());
-  });
-  // Play a save: it becomes the slot everything saves to, and its study (English or Japanese) is set.
-  function continueSlot(id) {
+  // Play a save: it becomes the slot everything saves to, in its own course (course: the one it was
+  // chosen under, for an old save that doesn't tell).
+  function continueSlot(id, course) {
     unlockAudio();
     const sv = id ? loadSave(id) : null;
     if (!sv) return;
+    setStudy(studyOf(slotRaw(id)) || course || study);
     useSlot(id);
-    const raw = slotRaw(id);
-    if (raw && STUDIES.indexOf(raw.study) >= 0 && raw.study !== study) setStudy(raw.study);
     hero = sv;
+    hero.study = study;
     // Scenes already open are not news: without this the first line beaten after every Continue
     // said "New talk opened" for a scene opened long ago.
     hero.sceneTop = sceneTop();
@@ -12784,6 +12813,13 @@
       lang: lang,
       hero: function () { return hero; },
       save: save,
+      playUrl: playUrl,
+      stopUrl: stopClipPlay,
+      muted: function () { return muted; },
+      unmute: function () {
+        unlockAudio();
+        setMute(false);
+      },
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       onClose: function (recap) {
         mode = "play";
@@ -12795,20 +12831,14 @@
   }
 
   const saved = loadSave();
-  // With a saved hero, Continue is the one filled button; New hero steps back to a plain one.
   refreshTitleSaves();
-  // Back from Pause > Back to main menu: the keyboard starts on Saves (switch or start a save).
+  // Back from Pause > Back to main menu: the keyboard starts on the course just played.
   try {
     if (sessionStorage.getItem("rjca-language-hell-menu") === "1") {
       sessionStorage.removeItem("rjca-language-hell-menu");
-      const sb = document.getElementById("btn-saves");
-      const first = sb && !sb.hidden ? sb : document.getElementById("btn-continue");
-      if (first && !first.hidden) window.setTimeout(function () { first.focus({ preventScroll: true }); }, 0);
+      window.setTimeout(function () { focusTitle("btn-start-" + lastCourse()); }, 0);
     }
   } catch (err) { /* ignore */ }
-  // How to play starts open for a new player and folded for one coming back.
-  const howFold = document.getElementById("title-how-fold");
-  if (howFold) howFold.open = !saved;
   const params = new URLSearchParams(window.location.search);
   const qLvl = Number(params.get("dlvl") || 0);
   const qSeed = params.get("seed");
@@ -12820,10 +12850,10 @@
     last = ts;
     window.requestAnimationFrame(loop);
   });
-  // ?kana=1 (a bookmark or its own browser tab): a saved hero studying Japanese goes straight
-  // into the kana school.
-  if (params.get("kana") === "1" && saved && KANA && KANA.active && KANA.active()) {
-    document.getElementById("btn-continue").click();
+  // ?kana=1 (a bookmark or its own browser tab): the Japanese course's hero, if there is one, goes
+  // straight into the kana school, whichever course was played last.
+  if (params.get("kana") === "1" && KANA && canStudy("ja") && currentSlot("ja")) {
+    continueSlot(currentSlot("ja"), "ja");
     if (hero && mode === "play") openKanaSchool();
   }
   // ?games=1 (or ?games=ja / ?games=en, which also pick what is learned): straight into the mini
@@ -13022,6 +13052,7 @@
     // The saved hero keeps its own slot (a new one only for a stand-in).
     if (saved) useSlot(currentSlot());
     hero = saved || newHero("Hero");
+    hero.study = study;
     hero.seed = qSeed ? (Number(qSeed) >>> 0) : hero.seed;
     enterLevel(qLvl, "up", hero.seed);
   }

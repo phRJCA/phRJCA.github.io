@@ -10,7 +10,7 @@
 }
 
 .hell-words [hidden] {
-  display: none;
+  display: none !important;
 }
 
 .hell-words-head {
@@ -369,6 +369,201 @@
   margin: 0;
 }
 
+/* Sound: a speaker on the picture, and the listening round (language-hell-words.js startListen). */
+.hell-words .hell-words-listen {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.5rem;
+  margin: -0.3rem 0 -0.3rem auto;
+  padding: 0 0.85rem 0 0.6rem;
+  border: 1px solid rgba(255, 197, 61, 0.5);
+  border-radius: 999px;
+  background: none;
+  color: #ffd75e;
+  font: 600 0.88rem/1 "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hell-words .hell-words-listen svg {
+  width: 1.3rem;
+  height: 1.3rem;
+}
+
+.hell-words .hell-words-listen[aria-pressed="true"] {
+  background: #ffc53d;
+  color: #3b1500;
+}
+
+.hell-words-listen:not([hidden]) + .hell-words-count {
+  margin-left: 0;
+}
+
+.hell-words-picbox {
+  position: relative;
+  display: flex;
+  flex: 0 1 15rem;
+  min-height: 0;
+}
+
+.hell-words-picbox .hell-words-pic {
+  flex: none;
+  height: 100%;
+}
+
+.hell-words .hell-words-hear {
+  position: absolute;
+  right: -0.7rem;
+  bottom: -0.7rem;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.6rem;
+  border: 3px solid #14141c;
+  border-radius: 50%;
+  background: #ffc53d;
+  color: #3b1500;
+  cursor: pointer;
+}
+
+.hell-words .hell-words-big {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 5rem;
+  height: 5rem;
+  padding: 1.2rem;
+  border: 0;
+  border-radius: 50%;
+  background: linear-gradient(#ffd75e, #ffb01f);
+  color: #3b1500;
+  cursor: pointer;
+}
+
+.hell-words .hell-words-big:active,
+.hell-words .hell-words-hear:active {
+  filter: brightness(0.9);
+}
+
+.hell-words-picks {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+  width: min(100%, 40rem);
+  min-height: 0;
+}
+
+.hell-words-picks .hell-words-pick {
+  aspect-ratio: 1;
+}
+
+.is-phone .hell-words-picks {
+  flex: 0 1 19rem;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  width: auto;
+  aspect-ratio: 1;
+}
+
+.is-phone .hell-words-pick {
+  aspect-ratio: auto;
+}
+
+.hell-words .hell-words-pick {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.7rem;
+  border: 0;
+  border-radius: 18px;
+  background: #f1e8d2;
+  cursor: pointer;
+  transition: opacity 0.2s, box-shadow 0.2s;
+}
+
+.hell-words .hell-words-pick:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hell-words .hell-words-pick.is-wrong {
+  box-shadow: 0 0 0 3px #ef4444;
+  opacity: 0.4;
+}
+
+.hell-words .hell-words-pick.is-right {
+  box-shadow: 0 0 0 3px #ffc53d, 0 0 2rem rgba(255, 190, 50, 0.65);
+}
+
+.hell-words .hell-words-pick.is-off {
+  opacity: 0.25;
+}
+
+.hell-words-num {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.6rem;
+  color: rgba(60, 40, 10, 0.55);
+  font: 700 0.85rem/1.2 "DM Sans", sans-serif;
+}
+
+/* The picked word and its meaning come up in the room kept for them. */
+.is-hidden-word .hell-words-answer {
+  visibility: hidden;
+}
+
+.is-picks .hell-words-main {
+  gap: 1.1rem;
+}
+
+.is-phone.is-picks .hell-words-main {
+  gap: 0.7rem;
+}
+
+.is-short.is-picks .hell-words-main {
+  gap: 0.35rem;
+  padding-top: 0.4rem;
+}
+
+.is-picks .hell-words-letters {
+  --l: 2rem;
+}
+
+.is-picks .hell-words-mean:empty {
+  display: block;
+  min-height: 1.5em;
+}
+
+.hell-words-set.is-dots {
+  align-items: center;
+  min-height: 2.3rem;
+}
+
+.hell-words-set.is-dots i {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.hell-words-set.is-dots .is-known {
+  background: #ffc53d;
+}
+
+.hell-words-set.is-dots .is-cur {
+  outline: 2px solid rgba(255, 197, 61, 0.7);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .hell-words-num {
+    display: none;
+  }
+}
+
 /* A phone: the school takes the window, or what the keyboard leaves of it (--words-h). */
 html.hell-words-page,
 html.hell-words-page body {
@@ -424,6 +619,12 @@ html.hell-words-page body {
 
 .is-short .hell-words-letters.is-long {
   --l: min(2rem, 8.2vw);
+}
+
+.is-short .hell-words-big {
+  width: 3.4rem;
+  height: 3.4rem;
+  padding: 0.8rem;
 }
 
 .is-short .hell-words-mean {

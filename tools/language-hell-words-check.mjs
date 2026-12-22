@@ -49,6 +49,20 @@ export function runWordChecks() {
   const cur = { w: "ice cream", at: 0 };
   ok([..."icecrea"].every((c) => W.key(cur, c) === "in") && W.key(cur, "x") === "no" && cur.at === 7 && W.key(cur, "m") === "done", "letters against a word with a space");
 
+  // --- Listening: a clip for every word and none besides; a round and its four pictures.
+  const words = Object.keys(W.WORD);
+  const clips = new URL("../assets/audio/language-hell/en-words/", import.meta.url);
+  const files = fs.existsSync(clips) ? fs.readdirSync(clips).filter((f) => f.endsWith(".mp3")).sort() : [];
+  ok(JSON.stringify(files) === JSON.stringify(words.map((w) => W.clipUrl(w).split("/").pop()).sort()), "the clips on disk are not the school's words");
+  files.forEach((f) => { const n = fs.statSync(new URL(f, clips)).size; ok(n > 2000 && n < 40000, `${f}: ${n} bytes`); });
+  for (const known of [words.slice(0, 4), words.slice(0, 7), words]) for (let i = 0; i < 60; i += 1) {
+    const list = W.listenList(known);
+    ok(list.length === 10 && list.every((w, k) => known.includes(w) && w !== list[k - 1]), "a listening round repeats a word at once: " + list);
+    const w = known[i % known.length];
+    const o = W.options(w, known);
+    ok(o.length === 4 && new Set(o).size === 4 && o.includes(w) && !o.some((x, k) => o.some((y, j) => j > k && W.alike(x, y))), `${w}: four pictures ${o}`);
+  }
+
   // --- A learner who types everything right finishes every lesson, and never meets a new word blank.
   const hero = {};
   W.init({ hero: () => hero });
