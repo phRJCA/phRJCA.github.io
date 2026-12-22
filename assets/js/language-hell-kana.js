@@ -1131,6 +1131,7 @@
     drill.gain = "";
     drill.state = "ask";
     drill.pic = "";
+    runKey = "";
     if (els) {
       els.input.value = "";
       els.input.readOnly = false;
@@ -1319,7 +1320,7 @@
     const u = drill.cur;
     const kj = tr.word ? null : kanjiOf(u);
     els.lesson.textContent = t(tr.look ? "kanaLookHead" : "kanaTroubleHead", { i: tr.i, m: tr.list.length });
-    els.big.textContent = u;
+    setBig(u, tr.word ? tokens(u) : [u]);
     els.big.classList.toggle("is-word", !!kj || tr.word);
     els.big.classList.toggle("is-combo", !kj && !tr.word && u.length > 1);
     els.big.classList.toggle("is-right", drill.state === "right");
@@ -1461,7 +1462,8 @@
     els.big.classList.toggle("is-combo", !L.word && shown && !!u && u.length > 1);
     els.big.classList.toggle("is-right", drill.state === "right");
     els.big.classList.toggle("is-wrong", drill.state === "miss");
-    els.big.textContent = shown && u ? u : "🔊";
+    if (shown && u) setBig(u, L.word ? tokens(u) : [u]);
+    else setBig("🔊", ["🔊"]);
     els.big.title = t("kanaListenAgain");
     els.big.setAttribute("aria-label", (shown && u ? u + " · " : "") + t("kanaListenAgain"));
     els.meaning.textContent = shown && L.word ? meaningOf(u) : "";
@@ -1966,80 +1968,173 @@
     return key;
   }
 
-  // --- The kana being typed lights up ---------------------------------------------
-  // A lone kana or a kanji word: the whole tile (and its chip under the box). A word or a test line:
-  // the unit being typed, with the ones before it marked done. Only while letters are in the box.
-  let run = null;  // spans of the word on the tile: [{ el, from, to }]
-  // The kana word or test line on the tile, or "" (a lone kana, a kanji word, not shown yet).
-  function runText() {
-    if (!drill) return "";
-    if (drill.test) return drill.test.end || kanjiOf(drill.test.items[drill.test.i]) ? "" : drill.test.items[drill.test.i];
-    if (drill.listen && drill.state !== "right" && !drill.missed) return "";
-    const word = drill.listen ? drill.listen.word : drill.trouble ? drill.trouble.word : drill.words;
-    return word && drill.cur ? drill.cur : "";
-  }
-  // The spans are made with the tile's text, and typing only changes their classes: the tile is a
-  // live region, and new text in it would be read out again at every key.
-  function splitBig() {
+  // --- The kana fills with light as it is typed ------------------------------------
+  // There is no answer box to look at: each kana on the tile fills from the left by how much of its
+  // romaji is in (も: "m" half, "mo" all), a word's kana one after the other, a kanji word by its
+  // reading. The letters themselves stand small under the tile, over the real (unseen) text field.
+  // Filling is only a variable per kana (--p), so a key never waits for it.
+  let run = null;  // the units on the tile: [{ el, u }], or null for ✓ and …
+  let runKey = "";
+  // Text on the tile. toks: the units that fill one after the other. The same text again keeps its
+  // elements: the fill goes on from where it is, and a screen reader does not read the tile again.
+  function setBig(text, toks) {
+    const key = (toks ? toks.join("|") : "-") + "/" + text;
+    if (run && runKey === key && els.big.querySelector(":scope > .hell-kana-run")) return;
+    runKey = key;
     run = null;
-    const text = runText();
-    if (!text) return;
+    els.big.textContent = toks ? "" : text;
+    if (!toks) return;
     run = [];
     const box = el("span", "hell-kana-run");
     let at = 0;
-    tokens(text).forEach(function (u) {
+    toks.forEach(function (u) {
       const from = text.indexOf(u, at);
       if (from > at) box.appendChild(document.createTextNode(text.slice(at, from)));
       at = from + u.length;
-      run.push({ el: box.appendChild(el("span", "hell-kana-u", u)), from: from, to: at });
+      const one = box.appendChild(el("span", "hell-kana-u", u));
+      one.setAttribute("data-u", u);
+      run.push({ el: one, u: u });
     });
     if (at < text.length) box.appendChild(document.createTextNode(text.slice(at)));
-    els.big.textContent = "";
     els.big.appendChild(box);
   }
-  // How many sounds the letters spell, whatever the question is. A test says right or wrong only on
-  // Enter, so there the light keeps the player's place and must not move by whether it is right.
+  function lettersOf(v) { return String(v || "").toLowerCase().replace(/[^a-z'-]/g, ""); }
+  // How far into a sound n letters are when the answer must not show in it (a test, Listen).
+  function blind(n) { return n / (n + 1); }
+  // How much of one sound is typed, by the shortest spelling that still fits: "s" is half of si,
+  // "sh" two thirds of shi.
+  function part(v, spellings) {
+    const fit = spellings.filter(function (a) { return a.indexOf(v) === 0; }).map(function (a) { return a.length; });
+    return fit.length ? v.length / Math.min.apply(null, fit) : blind(v.length);
+  }
+  // Units of a kana word that are typed, the last one in part: "kit" of きって is 2 (き and っ).
+  function wordAt(word, v) {
+    const R = window.LANGUAGE_HELL_ROMAJI;
+    const m = R ? R.matchPrefix(word, lettersOf(v)) : null;
+    if (!m || !m.ok) return 0;
+    const toks = tokens(word);
+    let n = tokens(m.doneKana).length;
+    let rest = m.pendingRomaji;
+    // The matcher takes っ with the kana after it: its own letter fills it, the rest goes on.
+    if (/^[っッ]/.test(m.nextKana) && rest && !/^[xl]/.test(rest)) {
+      n += 1;
+      rest = rest.slice(1);
+    }
+    return n >= toks.length || !rest ? n : n + part(rest, unitAlts(toks, n));
+  }
+  // The same place in a test line, from the letters alone: a test says right or wrong only when the
+  // line is checked, so the fill moves the same way for a wrong one.
   function soundsTyped(typed) {
-    let v = String(typed || "").toLowerCase().replace(/[^a-z'-]/g, "");
+    let v = lettersOf(typed);
     let n = 0;
     for (;;) {
       const small = /^[xl](?:y[auo]|[aiueo])/.exec(v);
       const m = small || /^(?:-|n'|nn(?![aiueoy])|n(?=[^aiueoy'])|t(?=ch)|([bcdfghjkmpqrstvwz])(?=\1)|[b-df-hj-np-tv-z]*[aiueo])/.exec(v);
-      if (!m) return n;
+      if (!m) return { n: n, rest: v };
       v = v.slice(m[0].length);
       if (!small) n += 1;
     }
   }
+  function testAt(v, units) {
+    const at = soundsTyped(v);
+    // A line that ends in ん is done with its single n: no letter comes to settle it.
+    if (at.rest === "n" && at.n === units.length - 1 && /^[んン]$/.test(units[at.n])) return units.length;
+    return Math.min(units.length, at.n + (at.rest ? blind(at.rest.length) : 0));
+  }
+  // A kanji word (0 to 1) by the reading the letters fit: one that is right here first.
+  function kanjiAt(kj, v, ctx) {
+    const reads = kanjiRight(kj, ctx).concat(kj[4], KANJI_OTHER[kj[0]] || []);
+    for (let i = 0; i < reads.length; i += 1) {
+      if (judgeReading(reads[i], v) === "no") continue;
+      const h = hiraOf(v);
+      if (/[\u3041-\u3096\u30fc]/.test(h)) return Math.min(1, h.length / reads[i].length);
+      return wordAt(reads[i], v) / tokens(reads[i]).length;
+    }
+    return 0;
+  }
+  // Units filled on the tile for these letters.
+  function filled(v) {
+    if (!run || !v.trim()) return 0;
+    if (drill.test) return kanjiOf(drill.test.items[drill.test.i]) ? blind(v.trim().length) : testAt(v, run.map(function (x) { return x.u; }));
+    if (!drill.cur) return 0;
+    if (drill.listen && !drill.missed) return blind(v.trim().length);
+    const word = drill.listen ? drill.listen.word : drill.trouble ? drill.trouble.word : drill.words;
+    if (word) return wordAt(drill.cur, v);
+    const kj = kanjiOf(drill.cur);
+    if (kj) return kanjiAt(kj, v, exReading());
+    return judge(drill.cur, v) === "no" ? 0 : part(lettersOf(v), accepts(drill.cur));
+  }
+  // The unit a miss happened in: where its last good letters led.
+  function slipUnit(v) {
+    const kj = kanjiOf(drill.cur);
+    if (run.length < 2 || kj) return 0;
+    let n = v.length;
+    while (n > 0 && judgeWord(drill.cur, v.slice(0, n)) === "no") n -= 1;
+    return Math.min(run.length - 1, Math.floor(wordAt(drill.cur, v.slice(0, n)) + 1e-6));
+  }
   function light() {
     if (!els || !drill) return;
+    renderTyped();
     const v = els.input.value;
-    const typing = !!v.trim() && drill.state !== "right" && !(drill.test && drill.test.end);
-    let tile = false;
-    let done = -1;
-    let cur = -1;
-    if (typing && run) {
-      if (drill.test) {
-        done = Math.min(soundsTyped(v), run.length);
-        cur = done;
-      } else if (judgeWord(drill.cur, v) === "part" && window.LANGUAGE_HELL_ROMAJI) {
-        const m = window.LANGUAGE_HELL_ROMAJI.matchPrefix(drill.cur, v);
-        done = run.filter(function (x) { return x.to <= m.doneKana.length; }).length;
-        // The matcher takes っ with the kana after it: "t" of って is on っ, "tt" on て.
-        done += Math.min(soundsTyped(m.pendingRomaji), Math.max(0, tokens(m.nextKana).length - 1));
-        cur = done;
+    let to = 0;
+    let slip = -1;
+    if (run) {
+      if (!drill.test && drill.state === "right") to = run.length;
+      else if (v.trim()) to = filled(v);
+      else if (!drill.test && drill.cur && drill.typed) {
+        // Just missed: the box is empty again, and the kana it went wrong on stands full in red.
+        slip = slipUnit(drill.typed);
+        to = slip + 1;
       }
-    } else if (typing && drill.test) tile = true;
-    else if (typing && drill.cur && !(drill.listen && !drill.missed)) {
-      const kj = kanjiOf(drill.cur);
-      tile = (kj ? judgeKanji(kj, v, exReading()) : UNIT[drill.cur] ? judge(drill.cur, v) : "no") === "part";
+      run.forEach(function (x, i) {
+        x.el.style.setProperty("--p", Math.round(100 * Math.max(0, Math.min(1, to - i))) + "%");
+        x.el.classList.toggle("is-slip", i === slip);
+      });
     }
-    (run || []).forEach(function (x, i) {
-      x.el.classList.toggle("is-done", i < done);
-      x.el.classList.toggle("is-now", i === cur);
-    });
-    els.big.classList.toggle("is-now", tile);
-    const dot = els.dots.querySelector(".is-cur");
-    if (dot) dot.classList.toggle("is-now", tile);
+    // A test line sent and not right: all of it, until a letter changes.
+    const sent = !!(drill.test && !drill.test.end && drill.test.sent && drill.test.sent === v);
+    els.big.classList.toggle("is-sent", sent);
+    els.big.classList.toggle("is-full-on", !!run && slip < 0 && !sent && to >= run.length);
+    // Words and lines: how many kana are in, for a screen reader (the field itself says the letters).
+    const say = run && run.length > 1 && slip < 0 && to >= 1 && drill.state !== "right" ? t("kanaFilled", { n: Math.floor(to + 1e-6), m: run.length }) : "";
+    if (els.filled.textContent !== say) els.filled.textContent = say;
+  }
+  // The letters under the tile with the caret where it is (a slip in a test line can be mended), or
+  // on a phone whose keyboard is away, what to do.
+  function renderTyped() {
+    if (!els.typed) return;
+    const v = els.input.value;
+    const on = document.activeElement === els.input;
+    let at = v.length;
+    try { if (els.input.selectionStart != null) at = els.input.selectionStart; } catch (err) { /* ignore */ }
+    const off = els.input.hidden || els.input.disabled;
+    const tap = !off && !v && touch() && !keysUp() && !(drill && drill.state === "right" && !drill.test);
+    els.answer.hidden = els.input.hidden;
+    els.answer.classList.toggle("is-tap", tap);
+    els.typed.textContent = tap ? t("kanaTap") : v.slice(0, at);
+    if (tap || off) return;
+    if (on) els.typed.appendChild(el("i", "hell-kana-caret"));
+    if (at < v.length) els.typed.appendChild(document.createTextNode(v.slice(at)));
+  }
+  // Is a phone's keyboard up? The window (or its visible part) is then well short of its full height.
+  let fullH = 0;
+  let fullW = 0;
+  function keysUp() {
+    if (document.activeElement !== els.input) return false;
+    const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    if (fullW !== window.innerWidth) {
+      fullW = window.innerWidth;
+      fullH = 0;
+    }
+    fullH = Math.max(fullH, h, window.innerHeight);
+    return h < fullH * 0.8;
+  }
+  // A tap in the lesson: the field takes focus inside the tap, so a phone opens its keyboard. Put
+  // away with Back, Android keeps the focus and opens it only on a new one.
+  function tapType() {
+    if (!drill || els.input.hidden || els.input.disabled) return;
+    if (touch() && document.activeElement === els.input && !keysUp()) els.input.blur();
+    focusInput();
   }
 
   // --- Checkpoint test (drill.test) ---------------------------------------------
@@ -2082,6 +2177,8 @@
     if (ok) {
       tt.i += 1;
       tt.tries = 0;
+      tt.sent = "";
+      runKey = "";
       if (host && host.sfx) host.sfx("right");
       if (tt.i >= tt.items.length) {
         passTest(tt.kind);
@@ -2090,6 +2187,7 @@
       }
     } else {
       tt.tries += 1;
+      tt.sent = v;
       if (host && host.sfx) host.sfx("miss");
       shake();
       if (tt.tries >= 2) {
@@ -2139,7 +2237,7 @@
       els.goOn.textContent = t("kanaTestNext");
     }
     if (tt.end === "pass") {
-      els.big.textContent = "✓";
+      setBig("✓");
       els.big.classList.add("is-right");
       // A kanji set's name is quoted as in the offer ("「動詞など」はもう読める？"): bare, 時間とお金
       // or 動詞など ran into the sentence ("動詞などを覚えた…"). Hiragana/Katakana stay bare.
@@ -2147,12 +2245,12 @@
       const shown = !kanji ? name : l === "jp" ? "「" + name + "」" : l === "kr" ? "'" + name + "'" : "\u201c" + name + "\u201d";
       hint = t("kanaTestPass", { name: shown });
     } else if (tt.end === "fail") {
-      els.big.textContent = "…";
+      setBig("…");
       els.big.classList.add("is-wrong");
       hint = t("kanaTestFail", { w: whenText(TEST_WAIT) });
     } else {
       const item = tt.items[tt.i];
-      els.big.textContent = item;
+      setBig(item, kanji ? [item] : tokens(item));
       els.big.classList.add(kanji ? "is-word" : "is-test");
       hint = tt.tries ? t("kanaTestRetry") : t((kanji ? "kanjiTestAsk" : "kanaTestAsk") + (check ? "Touch" : ""));
     }
@@ -2204,8 +2302,9 @@
     const b = { top: box.top, bottom: box.bottom };
     const acts = body.querySelector(":scope > .quiz-actions");
     if (acts && getComputedStyle(acts).position === "sticky") b.bottom = Math.min(b.bottom, acts.getBoundingClientRect().top);
-    const i = els.input.getBoundingClientRect();
     const big = els.big.getBoundingClientRect();
+    // The tile shows what is typed, so it counts too (beside the letters it may reach lower).
+    const i = { bottom: Math.max(els.input.getBoundingClientRect().bottom, big.bottom) };
     // Scroll down to the input, but never so far that the kana's top leaves the view.
     if (i.bottom + 6 > b.bottom) body.scrollTop += Math.max(0, Math.min(i.bottom + 6 - b.bottom, big.top - b.top - 4));
     // The kana's top always shows (an input a few px short of the edge still works).
@@ -2315,9 +2414,9 @@
       return;
     }
     chartShown = false;
+    els.root.classList.toggle("is-still", picStill());
     renderRows();
     renderDrill();
-    splitBig();
     renderPic();
     renderTestOffer();
     light();
@@ -2613,7 +2712,7 @@
     els.big.removeAttribute("title");
     els.big.removeAttribute("aria-label");
     if (!u) {
-      els.big.textContent = "…";
+      setBig("…");
       els.big.classList.remove("is-right", "is-wrong");
       els.meaning.textContent = "";
       const at = unlockAt("words");
@@ -2623,7 +2722,7 @@
       return;
     }
     const r = wordRomaji(u);
-    els.big.textContent = u;
+    setBig(u, tokens(u));
     els.big.classList.toggle("is-right", drill.state === "right");
     els.big.classList.toggle("is-wrong", drill.state === "miss");
     els.meaning.textContent = meaningOf(u);
@@ -2642,13 +2741,13 @@
     if (els.ex) els.ex.hidden = true;
     els.big.classList.remove("is-word", "is-test");
     els.meaning.textContent = "";
-    // The answer box takes a whole test line; otherwise index.html's own cap stands.
+    // The field takes a whole test line; otherwise index.html's own cap stands.
     if (els.inputMax == null) els.inputMax = els.input.maxLength;
     if (drill.test) els.input.maxLength = Math.max(TEST_MAX, els.inputMax);
     else if (els.inputMax >= 0) els.input.maxLength = els.inputMax;
     else els.input.removeAttribute("maxlength");
-    // A hiragana/katakana test line is a whole sentence: the box widens to fit it (kanji tests ask single words).
-    els.input.classList.toggle("is-long", !!drill.test && drill.test.kind.charAt(0) !== "j");
+    // A hiragana/katakana test line is a whole sentence: its letters stand smaller (kanji tests ask single words).
+    els.answer.classList.toggle("is-long", !!drill.test && drill.test.kind.charAt(0) !== "j");
     if (drill.test) {
       renderTest();
       return;
@@ -2686,7 +2785,7 @@
     }
     if (!u) {
       // Kanji tab before any kanji's reading is known.
-      els.big.textContent = "…";
+      setBig("…");
       els.big.classList.remove("is-right", "is-wrong", "is-combo");
       const at = unlockAt("kanji");
       els.hint.textContent = at ? t("kanjiAt", at) : t("kanjiLocked");
@@ -2700,7 +2799,7 @@
     const info = kj ? { romaji: wordRomaji(ctx) } : UNIT[u];
     // Kanji: the answer shows its reading in kana with the romaji ("やま yama"), the sentence's first.
     const ansText = kj ? kanjiAnswer(kj, exReading()) : altText(u);
-    els.big.textContent = u;
+    setBig(u, [u]);
     if (kj) {
       els.big.removeAttribute("title");
       els.big.removeAttribute("aria-label");
@@ -3222,11 +3321,25 @@
     });
     // Screen readers: the answer box reads the meaning, the hint and (kanji) the example with it.
     els.input.setAttribute("aria-describedby", "kana-meaning kana-hint kana-ex");
-    // The mic sits inline after the answer box (one row, also on phones).
+    // The typed letters under the tile, and the mic after them (one row, also on phones).
     const row = document.createElement("span");
     row.className = "hell-kana-answer";
-    els.input.parentNode.insertBefore(row, els.input);
+    els.big.parentNode.insertBefore(row, els.big.nextSibling);
+    els.answer = row;
+    // What is typed, small, with the real field over it unseen: a tap on it opens a phone's keyboard.
+    els.typed = row.appendChild(document.createElement("span"));
+    els.typed.className = "hell-kana-typed";
+    els.typed.setAttribute("aria-hidden", "true");
     row.appendChild(els.input);
+    els.filled = row.appendChild(document.createElement("span"));
+    els.filled.className = "hell-kana-sr";
+    els.filled.setAttribute("role", "status");
+    ["focus", "blur", "keyup", "select"].forEach(function (k) { els.input.addEventListener(k, renderTyped); });
+    (window.visualViewport || window).addEventListener("resize", function () {
+      if (!isOpen() || !drill) return;
+      renderTyped();
+      if (document.activeElement === els.input) keepInputInView();
+    });
     els.mic = document.createElement("button");
     els.mic.type = "button";
     els.mic.className = "hell-kana-mic";
@@ -3299,10 +3412,26 @@
       try { els.input.setSelectionRange(n, n); } catch (err) { /* ignore */ }
       boxKey(e);
     });
-    els.big.addEventListener("click", function () { if (drill && !drill.test && drill.cur) hear(drill.cur); });
-    // A tap on the card (or its speaker icon) only says the kana: the answer box keeps its focus,
-    // so a phone's keyboard stays up and the letters typed so far stay where they are.
+    // The tile says its kana. On a phone only its speaker corner does (all of it in Listen): the rest
+    // of the tile, and of the lesson, opens the keyboard.
+    els.big.addEventListener("click", function (e) {
+      if (!drill) return;
+      const b = els.big.getBoundingClientRect();
+      const icon = Math.min(44, b.width * 0.45);
+      const corner = els.big.classList.contains("has-clip") && e.clientX > b.right - icon && e.clientY < b.top + icon;
+      const say = !e.detail || !touch() || drill.listen || corner;
+      if (say && !drill.test && drill.cur) hear(drill.cur);
+      if (e.detail && !corner) tapType();
+    });
+    els.drill.addEventListener("click", function (e) {
+      if (!e.target.closest("button, a, input, [role=button]")) tapType();
+    });
+    // A press on the tile (or, on a phone, beside it) leaves the field its focus: the keyboard stays
+    // up and the letters typed so far stay where they are.
     els.big.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    els.drill.addEventListener("mousedown", function (e) {
+      if (touch() && !e.target.closest("button, a, input, [role=button]")) e.preventDefault();
+    });
     loadClips();
     if (els.ex) {
       const hearEx = function (e) {
@@ -3547,7 +3676,8 @@
     WORDS: WORDS,
     tokens: tokens,
     judgeWord: judgeWord,
-    soundsTyped: soundsTyped,
+    wordAt: wordAt,
+    testAt: testAt,
     judgeKanji: judgeKanji,
     kanjiAnswer: kanjiAnswer,
     KANJI_OTHER: KANJI_OTHER,

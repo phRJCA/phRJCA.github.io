@@ -1542,28 +1542,31 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   }
 }
 
-// The kana school's light on the kana being typed. A test counts sounds without looking at the answer
-// (so the light says nothing about right or wrong): on a right answer it must sit where the matcher is.
+// The kana school fills the kana being typed. A test line's fill counts sounds without looking at the
+// answer (it must say nothing about right or wrong): on a right line it must sit where a word's does.
 {
   const K = window.LANGUAGE_HELL_KANA;
   const R = window.LANGUAGE_HELL_ROMAJI;
   Object.values(K.TEST_SENT).flat().concat(K.WORDS.map((w) => w[0])).forEach((text) => {
     const units = K.tokens(text);
-    const spelled = [K.wordRomaji(text), K.wordRomaji(text).replace(/shi/g, "si").replace(/tsu/g, "tu").replace(/chi/g, "ti").replace(/fu/g, "hu").replace(/ji/g, "zi")];
-    spelled.forEach((full) => {
+    const canon = K.wordRomaji(text);
+    [canon, canon.replace(/shi/g, "si").replace(/tsu/g, "tu").replace(/chi/g, "ti").replace(/fu/g, "hu").replace(/ji/g, "zi")].forEach((full) => {
+      let last = 0;
       for (let n = 1; n <= full.length; n += 1) {
         const typed = full.slice(0, n);
-        const m = R.matchPrefix(text, typed);
-        if (!m.ok) continue;
-        // The matcher takes っ with the kana after it; a doubled letter is past the っ.
-        const inside = Math.max(0, K.tokens(m.nextKana).length - 1);
-        const at = K.tokens(m.doneKana).length + Math.min(K.soundsTyped(m.pendingRomaji), inside);
-        const got = K.soundsTyped(typed);
-        // A last single n may still be ん or the start of な: the light waits on it.
-        check(got === at || (got === at - 1 && /n$/.test(typed)), `kana light "${text}" typed "${typed}": on unit ${got}, the matcher is on ${at} of ${units.length}`);
+        if (!R.matchPrefix(text, typed).ok) continue;
+        const at = K.wordAt(text, typed);
+        const blind = K.testAt(typed, units);
+        check(at > last - 1e-9 && at <= units.length, `kana fill "${text}" typed "${typed}": ${last} went to ${at}`);
+        last = at;
+        // A last n may still be ん or the start of な, and a っ is settled one letter later.
+        check(Math.floor(blind) === Math.floor(at) || (blind < at && at - blind <= 1), `kana test fill "${text}" typed "${typed}": ${blind}, a word's is ${at}`);
       }
+      if (R.isComplete(text, full)) check(last === units.length && K.testAt(full, units) === units.length, `kana fill "${text}": "${full}" fills ${last} / ${K.testAt(full, units)} of ${units.length}`);
     });
   });
+  [["も", "m", 0.5], ["し", "s", 0.5], ["し", "sh", 2 / 3], ["あ", "a", 1], ["きゃ", "ky", 2 / 3], ["きって", "kit", 2], ["きって", "kitt", 2.5]].forEach(([w, v, want]) =>
+    check(Math.abs(K.wordAt(w, v) - want) < 1e-9, `kana fill ${w} "${v}": ${K.wordAt(w, v)}, want ${want}`));
 }
 
 if (failures.length) {
