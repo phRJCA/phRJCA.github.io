@@ -7169,19 +7169,33 @@
     refreshTutor();
   }
 
-  // Arrow keys walk one tile per press (held, they keep walking): without them a keyboard-only
-  // player could not move at all.
+  // Arrow keys walk the hero across the screen: one arrow goes straight up, down, left or right (a
+  // diagonal of the grid), two together go along the grid, so every tile can be reached. A tap is
+  // one step; held, the hero walks on from the game's own loop (stepWalk asks arrowNext for the
+  // next tile), not from the keyboard's repeat, which waits after the first step.
   // Walking into a townsperson talks to them, onto stairs uses them, over loot picks it up.
   const ARROW_DIR = { ArrowUp: [-1, -1], ArrowDown: [1, 1], ArrowLeft: [-1, 1], ArrowRight: [1, -1] };
   const arrowsHeld = {};
-  let arrowFlip = 0;
-  function arrowWalk(e) {
-    const d0 = ARROW_DIR[e.key];
-    if (!d0) return false;
-    if (e.target && e.target.closest && e.target.closest("input, select, textarea") && e.target !== els.typeIn) return false;
-    e.preventDefault();
-    if (mode !== "play" || !level) return true;
-    arrowsHeld[e.key] = true;
+  // Presses still to be walked: made while a step was under way (at most two).
+  let arrowTaps = [];
+  // The step the arrows are walking (a click's path is another), and how long ago it began.
+  let arrowPath = null;
+  let arrowAge = 1;
+  let arrowFace = 0;
+  let arrowSlide = null;
+  // Whom an arrow last talked to from the tile beside them: the next press there walks on.
+  let arrowMet = null;
+  // A second arrow this soon after the first (in seconds) was meant together with it.
+  const ARROW_PAIR = 0.09;
+  // Nobody lets go of two arrows at the same moment: for this long (ms) the one still down is not
+  // taken for a new way to go.
+  const ARROW_LOOSE = 70;
+  let arrowLoose = -1e9;
+  function dropArrows() {
+    Object.keys(arrowsHeld).forEach(function (k) { arrowsHeld[k] = false; });
+    arrowTaps = [];
+  }
+  function arrowDir() {
     let dx = 0;
     let dy = 0;
     Object.keys(arrowsHeld).forEach(function (k) {
@@ -7189,80 +7203,109 @@
       dx += ARROW_DIR[k][0];
       dy += ARROW_DIR[k][1];
     });
-    dx = Math.sign(dx);
-    dy = Math.sign(dy);
-    if (!dx && !dy) return true;
-    // Mid-step, the next tile counts from the last one queued, so quick taps each count and a
-    // held key walks smoothly; at most two queued tiles, so a turn answers at once.
-    if (path.length > 2) path = path.slice(0, 2);
-    const from = path.length ? path[path.length - 1] : { x: hero.x, y: hero.y };
-    // One arrow is a screen direction, a diagonal on the grid: steps alternate between its two
-    // grid sides (up = up-left, up-right, ...), so every tile can be reached, a townsperson
-    // included; if one side is blocked the other is tried.
-    let opts = [[dx, dy]];
-    if (dx && dy) {
-      arrowFlip = 1 - arrowFlip;
-      opts = arrowFlip ? [[dx, 0], [0, dy]] : [[0, dy], [dx, 0]];
-      // In town, an arrow held down on a road or path: if only one of the two sides stays on
-      // that ground, take it, so a road running along the grid is followed instead of
-      // zig-zagging off it (the festival road west, say). Single taps still alternate, so a tap
-      // steps off the road; on open ground both sides match and steps alternate as before.
-      if (e.repeat && level.dlvl === 0 && level.kind[from.y]) {
-        const here = level.kind[from.y][from.x];
-        const same = function (o) {
-          const row = level.kind[from.y + o[1]];
-          return !!row && row[from.x + o[0]] === here && tileWalkable(from.x + o[0], from.y + o[1], false);
-        };
-        const a = same(opts[0]);
-        const b = same(opts[1]);
-        if (a !== b) opts = a ? [opts[0], opts[1]] : [opts[1], opts[0]];
-      }
+    return dx || dy ? [Math.sign(dx), Math.sign(dy)] : null;
+  }
+  // The step from (x, y) for an arrow direction, or null to stand still. walk: ground; busy: someone
+  // on it; door: a closed one; last: the side taken before. When the way is shut the hero slides
+  // along the one side that is free. Every step goes some way in the direction pressed, so there
+  // is no walking back and forth.
+  function arrowStep(x, y, dx, dy, walk, busy, door, last) {
+    const free = function (ax, ay) { return walk(ax, ay) && !busy(ax, ay); };
+    if (!dx || !dy) return free(x + dx, y + dy) ? [dx, dy] : null;
+    if (free(x + dx, y + dy) && walk(x + dx, y) && walk(x, y + dy)) return [dx, dy];
+    // A closed door beside the wall walked along: stop at it. (The next press goes on past.)
+    if (door(x + dx, y) || door(x, y + dy)) return null;
+    const a = free(x + dx, y);
+    const b = free(x, y + dy);
+    if (a !== b) return a ? [dx, 0] : [0, dy];
+    if (!a) return null;
+    // Both sides are free: the one that gets past what is in the way (round the end of a wall, through
+    // an open door), then into a gap in the wall rather than along it, then on as before.
+    const pastA = walk(x + 2 * dx, y + dy);
+    const pastB = walk(x + dx, y + 2 * dy);
+    if (pastA !== pastB) return pastA ? [dx, 0] : [0, dy];
+    const gapA = !walk(x + dx, y - dy);
+    const gapB = !walk(x - dx, y + dy);
+    if (gapA !== gapB) return gapA ? [dx, 0] : [0, dy];
+    return last && !last[0] ? [0, dy] : [dx, 0];
+  }
+  // The next tile for the arrows: into path, or a talk with who stands there. again: a step begun
+  // a moment ago is being aimed anew.
+  function arrowNext(again) {
+    const tap = arrowTaps.shift();
+    const d = arrowDir() || tap;
+    if (arrowDir()) arrowTaps = [];
+    if (d && !tap && performance.now() - arrowLoose < ARROW_LOOSE) return false;
+    if (!d) {
+      arrowSlide = null;
+      return false;
     }
-    let tx = from.x + opts[0][0];
-    let ty = from.y + opts[0][1];
-    hold = false;
-    pendingLoot = null;
-    for (let i = 0; i < opts.length; i += 1) {
-      const ox = from.x + opts[i][0];
-      const oy = from.y + opts[i][1];
-      if (npcAt(ox, oy) || (tileWalkable(ox, oy, false) && !unitBlocked(ox, oy))) {
-        tx = ox;
-        ty = oy;
-        break;
-      }
+    const x = hero.x;
+    const y = hero.y;
+    const dx = d[0];
+    const dy = d[1];
+    // During the first steps a stray arrow key opens no shop: only the place shown.
+    const who = function (ax, ay) {
+      const n = npcAt(ax, ay);
+      return n && (!guide || (guide.step === "go" && guide.goal.x === n.x && guide.goal.y === n.y)) ? n : null;
+    };
+    const beside = function () { return dx && dy ? who(x + dx, y) || who(x, y + dy) : null; };
+    const step = arrowStep(x, y, dx, dy, function (ax, ay) { return tileWalkable(ax, ay, false); }, unitBlocked,
+      function (ax, ay) {
+        return !tap && ax >= 0 && ay >= 0 && ay < level.h && ax < level.w && level.kind[ay][ax] === KIND.door && !tileWalkable(ax, ay, false);
+      }, arrowSlide);
+    let npc = who(x + dx, y + dy) || (step ? null : beside());
+    // Pressed left or right towards someone at the hero's side (up and down pass them by).
+    if (!npc && tap && dx === -dy) {
+      const n = beside();
+      if (n && !(arrowMet && arrowMet.npc === n && arrowMet.x === x && arrowMet.y === y)) npc = n;
     }
-    const npc = npcAt(tx, ty);
     if (npc) {
-      // During the first steps a stray arrow key opens no shop: only the place shown.
-      if (!guide || (guide.step === "go" && guide.goal.x === npc.x && guide.goal.y === npc.y)) goToNpc(npc);
-      return true;
+      if (again) return false;
+      arrowMet = { npc: npc, x: x, y: y };
+      goToNpc(npc);
+      return false;
     }
-    if (!tileWalkable(tx, ty, false) || unitBlocked(tx, ty)) {
-      // A closed door ahead opens the way pathTo would (it walks up to it); walls stop.
-      if (level.kind[ty] && level.kind[ty][tx] === KIND.door && !path.length) {
-        path = pathTo(tx, ty);
-        hero.moving = path.length > 0;
-      }
-      return true;
-    }
+    if (!step) return false;
     pendingTalk = null;
-    path.push({ x: tx, y: ty });
+    path = [{ x: x + step[0], y: y + step[1] }];
     arrowPath = path;
+    arrowAge = tap ? 0 : 1;
+    arrowFace = Math.sign(dx - dy);
+    arrowSlide = dx && dy && !(step[0] && step[1]) ? step : null;
     hero.moving = true;
     return true;
   }
-  // The path the arrows queued (to stop it when they are let go; a click's path is another).
-  let arrowPath = null;
+  function arrowWalk(e) {
+    if (!ARROW_DIR[e.key]) return false;
+    if (e.target && e.target.closest && e.target.closest("input, select, textarea") && e.target !== els.typeIn) return false;
+    e.preventDefault();
+    if (e.repeat || mode !== "play" || !level) return true;
+    arrowsHeld[e.key] = true;
+    const d = arrowDir();
+    if (!d) return true;
+    hold = false;
+    pendingLoot = null;
+    if (arrowTaps.length > 1) arrowTaps.shift();
+    arrowTaps.push(d);
+    if (path.length && path !== arrowPath) {
+      // A click's way ends here: only the step under way is finished.
+      path = hero.px !== hero.x || hero.py !== hero.y ? path.slice(0, 1) : [];
+      pendingTalk = null;
+    } else if (path.length && arrowAge < ARROW_PAIR && Object.keys(arrowsHeld).filter(function (k) { return arrowsHeld[k]; }).length > 1) {
+      arrowNext(true);
+    }
+    return true;
+  }
   window.addEventListener("keyup", function (e) {
     if (!ARROW_DIR[e.key]) return;
+    const was = arrowDir();
     arrowsHeld[e.key] = false;
-    // All arrows up: finish the step under way, drop the tiles queued ahead (no sliding on).
-    const any = Object.keys(arrowsHeld).some(function (k) { return arrowsHeld[k]; });
-    if (!any && path === arrowPath && path.length > 1) path = path.slice(0, 1);
+    if (was && !(was[0] && was[1])) arrowLoose = performance.now();
   });
-  window.addEventListener("blur", function () {
-    Object.keys(arrowsHeld).forEach(function (k) { arrowsHeld[k] = false; });
-  });
+  // A Mac sends no keyup for an arrow let go while Command is down.
+  window.addEventListener("keydown", function (e) { if (e.key === "Meta") dropArrows(); });
+  window.addEventListener("blur", dropArrows);
 
   function onKey(e) {
     if (elsewhere) return;
@@ -7302,6 +7345,7 @@
       toggleMap();
       return;
     }
+    if (arrowWalk(e)) return;
     if (stunned()) {
       if (e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter" || e.key === "Backspace") e.preventDefault();
       const typing =
@@ -7322,7 +7366,6 @@
       }
       return;
     }
-    if (arrowWalk(e)) return;
     if (guideKey(e)) return;
     if (e.key === "Tab" || e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter") e.preventDefault();
     // Japanese lines skip spaces (words run together in romaji); "-" types the long mark ー.
@@ -7499,63 +7542,89 @@
     return isKanaLine(raw) && /n$/.test(typedText) && !/nn$/.test(typedText) && /[んン][^ぁ-んァ-ヶー]*$/.test(displayOf(raw, hero.name));
   }
 
+  // Tiles a second towards (dx, dy): the same speed on the screen whichever way the hero goes. (By
+  // tiles alone, straight up the screen took twice as long as straight across it.)
+  function walkRate(dx, dy) {
+    const p = iso(dx, dy);
+    const side = iso(1, 0);
+    return T.walkSpeed * Math.hypot(side.x, side.y) * Math.hypot(dx, dy) / Math.hypot(p.x, p.y);
+  }
+  // How far the hero has walked, for the bob of the figure.
+  let stride = 0;
   function stepWalk(dt) {
     if (stunned()) {
       path = [];
+      arrowTaps = [];
       hero.moving = false;
       return;
     }
-    if (!path.length) {
-      hero.moving = false;
-      return;
-    }
-    const next = path[0];
-    if (!tileWalkable(next.x, next.y, false) || unitBlocked(next.x, next.y)) {
-      path = [];
-      hero.moving = false;
-      hero.px = hero.x;
-      hero.py = hero.y;
-      return;
-    }
-    const dx = next.x - hero.px;
-    const dy = next.y - hero.py;
-    if (dx || dy) hero.face = (dx - dy) >= 0 ? 1 : -1;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    const step = T.walkSpeed * dt;
-    if (dist <= step || dist < 0.02) {
-      const stepDx = next.x - hero.x;
-      const stepDy = next.y - hero.y;
-      if (stepDx || stepDy) {
-        hero.aimDx = stepDx;
-        hero.aimDy = stepDy;
-      }
-      hero.px = next.x;
-      hero.py = next.y;
-      path.shift();
-      const changed = hero.x !== next.x || hero.y !== next.y;
-      hero.x = next.x;
-      hero.y = next.y;
-      if (changed) {
-        sfx.walk();
-        updateLight();
-        rebuildDist();
-        const k = level.kind[hero.y][hero.x];
-        if (k === KIND.stairsUp || k === KIND.stairsDown) useStairs(k);
-        else {
-          tryPickup();
-          if (pendingLoot && pendingLoot.x === hero.x && pendingLoot.y === hero.y) pendingLoot = null;
-          maybeTalk();
-        }
-      }
-      if (!path.length) {
+    arrowAge += dt;
+    // What is left of the frame when a tile is reached goes into the next one: no hitch at each tile.
+    let left = dt;
+    for (let n = 0; n < 6; n += 1) {
+      if (!path.length) arrowNext();
+      if (!path.length || mode !== "play") {
         hero.moving = false;
-        maybeTalk();
+        return;
       }
-    } else {
-      hero.px += (dx / dist) * step;
-      hero.py += (dy / dist) * step;
+      const next = path[0];
+      if (!tileWalkable(next.x, next.y, false) || unitBlocked(next.x, next.y)) {
+        path = [];
+        hero.moving = false;
+        hero.px = hero.x;
+        hero.py = hero.y;
+        return;
+      }
+      const dx = next.x - hero.px;
+      const dy = next.y - hero.py;
+      // Straight up and down the hero keeps looking the way they did.
+      const face = path === arrowPath ? arrowFace : Math.abs(dx - dy) > 0.01 ? Math.sign(dx - dy) : 0;
+      if (face) hero.face = face;
+      const dist = Math.hypot(dx, dy);
+      const step = dist < 0.02 ? 1 : walkRate(dx, dy) * left;
       hero.moving = true;
+      if (dist > step) {
+        hero.px += (dx / dist) * step;
+        hero.py += (dy / dist) * step;
+        stride += T.walkSpeed * left;
+        return;
+      }
+      const used = dist < 0.02 ? 0 : left * (dist / step);
+      left -= used;
+      stride += T.walkSpeed * used;
+      if (reachTile(next)) return;
     }
+  }
+  // The hero stands on the next tile of the path. True when it took them somewhere else.
+  function reachTile(next) {
+    const stepDx = next.x - hero.x;
+    const stepDy = next.y - hero.y;
+    if (stepDx || stepDy) {
+      hero.aimDx = stepDx;
+      hero.aimDy = stepDy;
+    }
+    hero.px = next.x;
+    hero.py = next.y;
+    path.shift();
+    hero.x = next.x;
+    hero.y = next.y;
+    if (stepDx || stepDy) {
+      sfx.walk();
+      updateLight();
+      rebuildDist();
+      const k = level.kind[hero.y][hero.x];
+      if (k === KIND.stairsUp || k === KIND.stairsDown) {
+        // A key still held must not walk straight back.
+        dropArrows();
+        if (!path.length) hero.moving = false;
+        useStairs(k);
+        return true;
+      }
+      tryPickup();
+      if (pendingLoot && pendingLoot.x === hero.x && pendingLoot.y === hero.y) pendingLoot = null;
+    }
+    maybeTalk();
+    return false;
   }
 
   const DIR8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
@@ -8399,7 +8468,7 @@
       hurt: hero.hurt > 0,
       face: hero.face || 1,
       // One soft step a tile. (Quicker, it looked as if the ground were bumpy.)
-      bob: hero.moving ? -Math.abs(Math.sin((hero.px + hero.py) * Math.PI)) * 0.9 : 0,
+      bob: hero.moving ? -Math.abs(Math.sin(stride * Math.PI)) * 0.9 : 0,
       body: hero.armor ? "#5c6a48" : "#6a8a4a",
       pants: "#3a4a30",
       belt: "#c9a227",
@@ -12108,6 +12177,7 @@
       if (toastTimer <= 0) els.toast.hidden = true;
       else placeToast();
     }
+    if (mode !== "play" || elsewhere) dropArrows();
     if (guide) guideTick();
     if (mode === "tutor" && tutorStep === 1 && tutorTyped && tipStallAt !== tutorKeyAt && ts - tutorKeyAt > TIP_STALL * 1000) {
       tipStallAt = tutorKeyAt;

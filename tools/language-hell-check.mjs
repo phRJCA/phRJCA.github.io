@@ -182,6 +182,73 @@ for (const npc of TOWN_NPCS) {
     check(/function tutorKey[\s\S]*?e\.key === "-" \? " "/.test(game), 'tutorial: "-" should type the space of a hyphen in English, as in a fight');
   }
 }
+// Arrow keys: the step the hero takes from a tile (arrowStep). One arrow goes straight across the
+// screen; a shut way is slid along, never back; two arrows reach the tiles one arrow cannot.
+{
+  const game = fs.readFileSync(path.join(ROOT, "assets/js/language-hell.js"), "utf8");
+  const src = (game.match(/\n  function arrowStep\([^)]*\) \{[\s\S]*?\n  \}\n/) || [])[0];
+  check(!!src, "language-hell.js: arrowStep (the arrow keys' next tile) not found");
+  if (src) {
+    const arrowStep = new Function(src + "; return arrowStep;")();
+    const ONE = { up: [-1, -1], down: [1, 1], left: [-1, 1], right: [1, -1] };
+    // # wall, D closed door, N someone, the rest ground. Returns every tile walked, the first included.
+    const walk = (map, from, d, n) => {
+      const at = (x, y) => (map[y] || "")[x] || "#";
+      const out = [from];
+      let last = null;
+      for (let i = 0; i < n; i += 1) {
+        const [x, y] = out[out.length - 1];
+        const s = arrowStep(x, y, d[0], d[1], (a, b) => !"#D".includes(at(a, b)), (a, b) => at(a, b) === "N", (a, b) => at(a, b) === "D", last);
+        if (!s) break;
+        last = d[0] && d[1] && !(s[0] && s[1]) ? s : null;
+        out.push([x + s[0], y + s[1]]);
+      }
+      return out;
+    };
+    const open = Array(9).fill(".........");
+    Object.entries(ONE).forEach(([k, d]) => {
+      check(JSON.stringify(walk(open, [4, 4], d, 3)) === JSON.stringify([0, 1, 2, 3].map((i) => [4 + d[0] * i, 4 + d[1] * i])), "arrow " + k + ": not straight across open ground");
+    });
+    [
+      ["along a wall", ["#######", ".......", "......."], [5, 1], "up", 9, "0,1"],
+      ["into a corner", ["####", "#...", "#...", "#..."], [3, 3], "up", 9, "1,1"],
+      ["round a post", [".....", ".....", "..#..", ".....", "....."], [3, 3], "up", 2, "1,3"],
+      ["past the corner of a wall", ["....", "##..", "...."], [2, 2], "up", 2, "2,0"],
+      ["through a gap in a wall, from beside it", ["#.###", "#.###", ".....", "....."], [3, 2], "up", 4, "1,0"],
+      ["up to a closed door", ["#.###", "#D###", ".....", "....."], [3, 2], "up", 9, "1,2"],
+      ["a passage along the grid", ["#####", ".....", "#####"], [4, 1], "left", 9, "0,1"],
+      ["round someone in the way", [".....", ".....", "..N..", ".....", "....."], [3, 3], "up", 3, "0,1"]
+    ].forEach(([what, map, from, k, n, want]) => {
+      const got = walk(map, from, ONE[k], n);
+      check(got[got.length - 1].join() === want, "arrow " + k + ", " + what + ": ends at " + got[got.length - 1].join() + ", want " + want + " (" + got.join(" ") + ")");
+    });
+    // On real floors: no step goes back, none cuts a corner, and taps of one or two arrows reach
+    // every tile a click can (doors open).
+    const DIRS = Object.values(ONE).concat([[1, 0], [-1, 0], [0, 1], [0, -1]]);
+    const levels = [["town", GEN.createTown({ school: true, fest: true })]];
+    for (let seed = 1; seed <= 12; seed += 1) [1, 2].forEach((f) => levels.push(["seed " + seed + " floor " + f, GEN.createLevel(f, seed, DATA)]));
+    levels.forEach(([name, L]) => {
+      const ok = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h && GEN.walkable(L.kind[y][x]);
+      const none = () => false;
+      const flood = (next) => {
+        const from = L.start || L.up;
+        const seen = new Set([from.y * L.w + from.x]);
+        for (const k of seen) next(k % L.w, Math.floor(k / L.w)).forEach(([x, y]) => { if (ok(x, y)) seen.add(y * L.w + x); });
+        return seen;
+      };
+      const all = flood((x, y) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]);
+      let bad = 0;
+      const byArrow = flood((x, y) => DIRS.map((d) => {
+        const s = arrowStep(x, y, d[0], d[1], ok, none, none, null);
+        if (!s) return [x, y];
+        if (s[0] * d[0] + s[1] * d[1] <= 0 || (s[0] && s[1] && (!ok(x + s[0], y) || !ok(x, y + s[1])))) bad += 1;
+        return [x + s[0], y + s[1]];
+      }));
+      check(byArrow.size === all.size && all.size > 50, "arrows on " + name + ": reach " + byArrow.size + " tiles of " + all.size);
+      check(!bad, "arrows on " + name + ": " + bad + " steps go back or cut a corner");
+    });
+  }
+}
 // The phone's Type field (touchType): its input events, diffed by fieldDiff into Backspaces and
 // letters, must leave a line where the same keys typed on a keyboard would. A model game takes a
 // key when the line still fits (English: norm prefix, "-" as space; Japanese: the romaji matcher)
