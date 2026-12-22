@@ -12366,24 +12366,50 @@
   // took[i] says whether the game took the field's i-th character (the dots of the baseline count
   // as taken: a Backspace past them deletes the last letter typed, as a key would). A letter the
   // game refused (a miss) is still in the field while a keyboard composes a word; when the keyboard
-  // then corrects that word, removing the refused letter must not delete a good one. Smart
-  // punctuation folds to what a key would type: ’ ‘ ʼ to ', – — to -.
+  // then corrects that word, removing the refused letter must not delete a good one. took[i] is 0
+  // for a letter of a line already done (see spendField): the keyboard may still correct that word
+  // (evening -> Evenings), and none of it may reach the next line. Smart punctuation folds to what
+  // a key would type: ’ ‘ ʼ to ', – — to -. A capital alone is no change.
+  // keep, then gone (corrected letters of a done line), then add, then tail is the field's new text.
   function fieldDiff(last, v, took) {
+    const fold = function (s) {
+      return s.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u2010-\u2015]/g, "-").replace(/[A-Z]/g, function (c) { return c.toLowerCase(); });
+    };
+    const a = fold(last);
+    const b = fold(v);
     let p = 0;
-    while (p < v.length && p < last.length && v.charAt(p) === last.charAt(p)) p += 1;
+    while (p < b.length && p < a.length && b.charAt(p) === a.charAt(p)) p += 1;
+    const spent = took.lastIndexOf(0) + 1;
+    let tail = 0;
+    if (p < spent) {
+      const most = Math.min(a.length - spent, b.length - p);
+      while (tail < most && a.charAt(a.length - 1 - tail) === b.charAt(b.length - 1 - tail)) tail += 1;
+    }
     let back = 0;
-    for (let i = p; i < last.length; i += 1) if (took[i] !== false) back += 1;
-    const add = v.slice(p).replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u2010-\u2015]/g, "-").split("");
-    return { keep: p, back: back, add: add };
+    for (let i = p; i < a.length - tail; i += 1) if (took[i] !== false && took[i] !== 0) back += 1;
+    return {
+      keep: p,
+      back: back,
+      gone: p < spent ? b.length - tail - p : 0,
+      add: p < spent ? [] : b.slice(p).split(""),
+      tail: tail
+    };
   }
-  // Length of the line being typed now (whichever it is): a key that leaves it unchanged was refused.
+  // Nothing of a line is typed any more: the letters the game took belong to a line that is over.
+  function spendField(took) {
+    const end = took.lastIndexOf(true);
+    return took.map(function (x, i) { return i <= end ? 0 : x; });
+  }
+  // The line being typed now (whichever it is): a key that leaves it unchanged was refused. Letters
+  // held while the hero is stunned count: a Backspace takes them back too.
   function typedNow() {
     if (pbPractice) return "p" + pbPractice.typed;
     if (mode === "tutor") return "t" + tutorTyped;
     if (guide && guide.step === "word") return "w" + guide.typed;
     if (casting) return "c" + chant;
-    return "g" + typed + "|" + (target && target.typed || "") + "|" + (objTarget && objTarget.typed || "");
+    return "g" + typed + "|" + (target && target.typed || "") + "|" + (objTarget && objTarget.typed || "") + "|" + stunQueue.join("");
   }
+  function nothingTyped() { return /^[a-z]\|*$/.test(typedNow()); }
   (function touchType() {
     const btn = els.typeBtn;
     const inp = els.typeIn;
@@ -12454,15 +12480,24 @@
     if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
     inp.addEventListener("input", function (e) {
       const v = inp.value;
+      if (nothingTyped()) took = spendField(took);
       const d = fieldDiff(last, v, took);
       for (let i = 0; i < d.back; i += 1) send("Backspace");
-      const now = took.slice(0, d.keep);
+      const end = took.slice(took.length - d.tail, took.length);
+      let now = took.slice(0, d.keep);
+      for (let i = 0; i < d.gone; i += 1) now.push(0);
       d.add.forEach(function (ch) {
+        // The space a keyboard adds after a word: no line starts with one.
+        if (ch === " " && nothingTyped()) {
+          now.push(false);
+          return;
+        }
         const before = typedNow();
         send(ch);
         now.push(typedNow() !== before);
+        if (nothingTyped()) now = spendField(now);
       });
-      took = now;
+      took = now.concat(end);
       last = v;
       if (!e.isComposing) reset();
     });
