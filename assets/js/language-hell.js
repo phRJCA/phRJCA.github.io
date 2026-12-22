@@ -6526,6 +6526,21 @@
       return false;
     });
   }
+  // "I know ..." pressed by mistake: the school is closed again with nothing learned, and the way
+  // there is shown as before.
+  let guideKept = null;
+  function guideKnown() {
+    const k = hero.kana || {};
+    return Object.keys(k.p || {}).length + Object.keys((k.en && k.en.sch && k.en.sch.p) || {}).length;
+  }
+  function resumeGuide() {
+    const kept = guideKept;
+    guideKept = null;
+    if (!kept || guide || !level || level.dlvl !== 0 || guideKnown() !== kept.known || !guideGoal()) return;
+    guide = kept.guide;
+    guide.goal = guideGoal();
+    guide.barStep = "";
+  }
   function endGuide() {
     if (!guide) return;
     guide = null;
@@ -6660,33 +6675,107 @@
     });
     placeGuide();
   }
+  // Where something in the town is on the stage, in page pixels from its corner: from "left" to
+  // "right" of the tile's middle and from "up" over it to "down" under it (the town's own units).
+  function stageBox(rect, x, y, left, up, right, down) {
+    const k = zoom * (rect.width / canvas.width);
+    const p = iso(x, y);
+    const at = { x: rect.width / 2 + (p.x - cam.x) * k, y: rect.height / 2 + (p.y - cam.y) * k };
+    return { l: at.x - left * k, t: at.y - up * k, r: at.x + right * k, b: at.y + down * k };
+  }
+  function boxesMeet(a, b, room) {
+    return a.l < b.r + room && a.r > b.l - room && a.t < b.b + room && a.b > b.t - room;
+  }
+  // The hero, the lantern and the place shown now: what the guide's own buttons must never cover.
+  function guideKeepsFree(rect) {
+    const out = [stageBox(rect, hero.px, hero.py, 24, 58, 24, 26)];
+    if (guide.step === "go") out.push(stageBox(rect, guide.goal.x, guide.goal.y, 36, 62, 36, 36));
+    else {
+      out.push(stageBox(rect, guide.lamp.x, guide.lamp.y, 14, 62, 30, 24));
+      if (guide.step === "walk") out.push(stageBox(rect, guide.stand.x, guide.stand.y, 36, 10, 36, 48));
+    }
+    return out;
+  }
   // The word stands over the lantern, inside what is seen of the stage (a phone's keyboard covers
-  // the lower half).
+  // the lower half). Where there is no height for that (a phone held sideways), beside it.
   function placeGuide() {
     const box = document.getElementById("hell-guide");
-    if (!guide || box.hidden) return;
+    if (!guide) return;
     const rect = canvas.getBoundingClientRect();
-    const s = rect.width / canvas.width;
-    const p = screenOf(guide.lamp.x, guide.lamp.y);
-    const x = (canvas.width / 2 + zoom * (p.x - canvas.width / 2)) * s;
-    const y = (canvas.height / 2 + zoom * (p.y - 62 - canvas.height / 2)) * s;
-    const vv = window.visualViewport;
-    const low = Math.min(rect.height, (vv ? vv.offsetTop + vv.height : window.innerHeight) - rect.top);
-    const w = box.offsetWidth / 2;
-    const left = Math.max(w + 8, Math.min(rect.width - w - 8, x));
-    const top = Math.max(48, Math.min(low - box.offsetHeight - 8, y - box.offsetHeight));
-    box.style.transform = "translate(" + Math.round(left - w) + "px," + Math.round(top) + "px)";
+    const free = guideKeepsFree(rect);
+    let word = null;
+    if (!box.hidden) {
+      const lamp = stageBox(rect, guide.lamp.x, guide.lamp.y, 0, 62, 0, 0);
+      const vv = window.visualViewport;
+      const low = Math.min(rect.height, (vv ? vv.offsetTop + vv.height : window.innerHeight) - rect.top);
+      const w = box.offsetWidth;
+      const h = box.offsetHeight;
+      const at = function (x, y) {
+        const l = Math.max(8, Math.min(rect.width - w - 8, x));
+        const t0 = Math.max(48, Math.min(low - h - 8, y));
+        return { l: l, t: t0, r: l + w, b: t0 + h };
+      };
+      const l = Math.min.apply(null, free.map(function (f) { return f.l; }));
+      const r = Math.max.apply(null, free.map(function (f) { return f.r; }));
+      const places = [at(lamp.l - w / 2, lamp.t - h), at(l - w - 10, lamp.t - h / 2), at(r + 10, lamp.t - h / 2)];
+      word = places.filter(function (q) { return !free.some(function (f) { return boxesMeet(q, f, -4); }); })[0] || places[0];
+      box.style.transform = "translate(" + Math.round(word.l) + "px," + Math.round(word.t) + "px)";
+      free.push(word);
+    }
+    placeGuideBar(rect, free);
+  }
+  // The guide's buttons wait in the lower right corner. When what they must not cover comes near,
+  // they go to another corner, and stay there until that one is needed.
+  let guideCorner = "";
+  let guideBarMoved = 0;
+  function placeGuideBar(rect, free) {
+    const bar = document.getElementById("hell-guide-bar");
+    const w = bar.offsetWidth;
+    const h = bar.offsetHeight;
+    const pad = 13;
+    let top = 0;
+    [".hell-top", ".hell-view"].forEach(function (sel) {
+      const el = document.querySelector(sel);
+      const q = el && el.getBoundingClientRect();
+      if (q && q.height) top = Math.max(top, q.bottom - rect.top);
+    });
+    const at = function (corner) {
+      const l = corner.charAt(1) === "r" ? rect.width - pad - w : pad;
+      const t0 = corner.charAt(0) === "b" ? rect.height - pad - h : top + 10;
+      return { l: l, t: t0, r: l + w, b: t0 + h };
+    };
+    const clear = function (corner, room) { return !free.some(function (f) { return boxesMeet(at(corner), f, room); }); };
+    // Footprints under it are no harm, but another corner is better.
+    const steps = guide.step === "go" ? guide.way.slice(0, 12).map(function (q) { return stageBox(rect, q.x, q.y, 12, 0, 12, 26); }) : [];
+    const on = function (corner) { return steps.filter(function (f) { return boxesMeet(at(corner), f, 0); }).length; };
+    const fresh = guide.barStep !== guide.step;
+    if (fresh || !guideCorner || !clear(guideCorner, 4)) {
+      const corners = ["br", "bl", "tr", "tl"];
+      const good = corners.filter(function (c) { return clear(c, 20); });
+      const best = (good.length ? good : corners.filter(function (c) { return clear(c, 4); })).sort(function (a, b) { return on(a) - on(b); })[0];
+      if (best && best !== guideCorner) {
+        guideCorner = best;
+        guideBarMoved = performance.now();
+      }
+      if (fresh) guideBarMoved = performance.now();
+      guide.barStep = guide.step;
+    }
+    const q = at(guideCorner || "br");
+    bar.style.transform = "translate(" + Math.round(q.l) + "px," + Math.round(q.t) + "px)";
   }
   document.getElementById("hell-guide-walk").addEventListener("click", guideWalk);
   document.getElementById("hell-guide-skip").addEventListener("click", endGuide);
   // Someone who reads hiragana already: the school, on its test, which opens the cathedral.
-  document.getElementById("hell-guide-know").addEventListener("click", function () {
+  document.getElementById("hell-guide-know").addEventListener("click", function (e) {
+    // Just come under the finger (e.detail: a real press, not a key): that tap was for the town.
+    if (e.detail && performance.now() - guideBarMoved < 400) return;
     unlockAudio();
-    if (!isJa()) {
-      openWordSchool(true);
-      return;
-    }
-    openKanaSchool();
+    const kept = guide;
+    const known = guideKnown();
+    if (!isJa()) openWordSchool(true);
+    else openKanaSchool();
+    guideKept = kept && { guide: kept, known: known };
+    if (!isJa()) return;
     const test = document.querySelector("#overlay-kana .hell-kana-test");
     if (test && !test.hidden && !test.disabled) test.click();
   });
@@ -10137,7 +10226,8 @@
     // On screen (even near an edge): its own sign/name pill shows where it is, and an arrow at
     // the inset edge would land right on top of it (a phone's narrow stage).
     const e0 = 10 * s;
-    if (X > e0 && X < cw - e0 && Y > e0 && Y < ch - 120 * s) return null;
+    // (The lower 120 px are a phone's buttons, which are away during the first steps.)
+    if (X > e0 && X < cw - e0 && Y > e0 && Y < ch - (guide ? 10 : 120) * s) return null;
     const dx = X - cw / 2;
     const dy = Y - ch / 2;
     const len = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -12782,6 +12872,7 @@
           return;
         }
         mode = "play";
+        resumeGuide();
         showOverlay(null);
         refreshHud();
         const recap = KANA.recap ? KANA.recap() : "";
@@ -12897,6 +12988,7 @@
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       onClose: function (recap) {
         mode = "play";
+        resumeGuide();
         showOverlay(null);
         refreshHud();
         if (recap) toast(recap);
@@ -12978,6 +13070,8 @@
       setStudy: setStudy,
       get target() { return target; },
       get look() { return look; },
+      get guide() { return guide; },
+      get zoom() { return zoom; },
       speakScore: function (text, goal) {
         const want = goalWords(norm(goal, hero.name));
         const heard = spokenWords(text);
