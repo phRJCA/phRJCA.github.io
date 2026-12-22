@@ -9528,6 +9528,76 @@ html.hell-full-page .hell-update {
   justify-self: center;
 }
 
+/* Listen & Look: the word's drawing on a cream card. */
+.hell-kg-pic {
+  display: block;
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.hell-kg-pic svg {
+  display: block;
+}
+
+.is-round .is-live:has(> .is-pics) > .hell-kg-hear {
+  padding: min(2.2cqh, 1rem) 1.8rem;
+  font-size: clamp(1.05rem, 4cqh, 1.5rem);
+}
+
+.is-round .is-live:has(> .is-pics) .hell-kg-hear-ic {
+  width: clamp(2rem, 10cqh, 4.6rem);
+}
+
+.is-round .is-live > .hell-kg-choices.is-pics {
+  --gp: min(2.4cqh, 0.9rem);
+  --w: min(40cqh, calc((100cqw - 3 * var(--gp)) / var(--n, 3)), 17rem);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+  gap: var(--gp);
+}
+
+.is-round .is-live .is-pics > .hell-kg-choice {
+  flex: 0 0 var(--w);
+  width: var(--w);
+  height: var(--w);
+  min-height: 0;
+  padding: 0;
+  background: #f6ecd4;
+}
+
+.is-round .is-live .is-pics > .hell-kg-choice .hell-kg-pic {
+  width: calc(var(--w) * 0.8);
+}
+
+.is-round .is-live .is-pics > .hell-kg-choice.is-right {
+  border-color: #3fbf5f;
+  background: #c4f3cb;
+  box-shadow: 0 0 0 3px #3fbf5f, 0 0 calc(var(--w) * 0.25) rgba(110, 240, 150, 0.6);
+}
+
+.is-round .is-live .is-pics > .hell-kg-choice.is-wrong {
+  border-color: #d95050;
+  background: #ecc5bd;
+}
+
+/* A phone upright: two in a row, the third below them. */
+@container kg (max-width: 560px) and (min-height: 431px) {
+  .is-round .is-live > .hell-kg-choices.is-pics {
+    --w: min(27cqh, calc((100cqw - var(--gp)) / 2 - 2px), 14rem);
+  }
+}
+
+/* The missed words on the score screen, with their drawings. */
+.hell-kg-miss .hell-kg-pic {
+  width: 3.4rem;
+}
+
+.hell-kg-miss.is-pic b {
+  font-size: 1.05rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hell-kg-hear.is-saying {
     animation: none;
