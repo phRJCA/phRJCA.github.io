@@ -6185,23 +6185,6 @@ html.hell-kana-page body {
 }
 
 /* The school full-window on a phone has room: Bingo's card and Kana Pop's holes at full size. */
-#overlay-kana.is-full .hell-kg-bingo {
-  grid-template-columns: repeat(3, 4rem);
-  gap: 0.4rem;
-}
-
-#overlay-kana.is-full .hell-kg-bcell {
-  height: 4rem;
-}
-
-#overlay-kana.is-full .hell-kg-bcell .hell-kg-kana {
-  font-size: 2.2rem;
-}
-
-#overlay-kana.is-full .hell-kg-bcell.is-two .hell-kg-kana {
-  font-size: 1.5rem;
-}
-
 /* Party (every game at random) in a box of its own: alone on top with a short line under it in the
    window; a floating box to the left of the games when the school fills the screen. */
 .hell-kg-pick {
@@ -6472,19 +6455,6 @@ html.hell-kana-page body {
   }
 }
 
-#overlay-kana.is-full .hell-kg-search {
-  grid-template-columns: repeat(4, 3.4rem);
-  gap: 0.35rem;
-}
-
-#overlay-kana.is-full .hell-kg-search .hell-kg-bcell {
-  height: 3.4rem;
-}
-
-#overlay-kana.is-full .hell-kg-search .hell-kg-bcell .hell-kg-kana {
-  font-size: 1.8rem;
-}
-
 /* Kana school games: a tapped game opens its own window (rules, options, Start) over the picker. */
 .has-kg-sheet {
   position: relative;
@@ -6601,8 +6571,7 @@ html.hell-kana-page body {
   white-space: nowrap;
 }
 
-.hell-kg-bcell.is-word .hell-kg-kana,
-#overlay-kana.is-full .hell-kg-bcell.is-word .hell-kg-kana {
+.hell-kg-bcell.is-word .hell-kg-kana {
   font-size: 0.86rem;
   letter-spacing: -0.08em;
   white-space: nowrap;
@@ -7207,4 +7176,1085 @@ html.hell-full-page .hell-update {
     padding-right: 0.7rem;
     font-size: 0.82rem;
   }
+}
+
+/* The mini games' stage (language-hell-stage.js): a lantern festival on a night river behind the
+   whole window while a round, a party or a score screen is up (.is-round). The window fills its
+   frame; its title, tabs and buttons step aside; the game floats on the scene. */
+.hell-overlay:has(> .hell-kana.is-round) {
+  padding: 0;
+  backdrop-filter: none;
+}
+
+.hell-card.hell-sheet.hell-kana.is-round {
+  position: relative;
+  isolation: isolate;
+  align-self: start;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: 100%;
+  padding: 0.7rem 0.9rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #0b1020;
+}
+
+.hell-kana.is-round .hell-kana-tabs,
+.hell-kana.is-round .hell-kana-count,
+.hell-kana.is-round .hell-kana-bar,
+.hell-kana.is-round .hell-kana-goal,
+.hell-kana.is-round .hell-kana-test,
+.hell-kana.is-round .hell-kana-listen,
+.hell-kana.is-round .hell-kana-more-rail,
+.hell-kana.is-round > .quiz-actions {
+  display: none !important;
+}
+
+/* The title stays for screen readers; the Fill tab and Full screen buttons float at the corner. */
+.hell-kana.is-round .hell-kana-head {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.9rem;
+  z-index: 3;
+  margin: 0;
+}
+
+.hell-kana.is-round .hell-kana-head h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hell-kana.is-round .hell-kana-full:not([aria-pressed="true"]) {
+  background: rgba(9, 12, 28, 0.72);
+}
+
+.hell-kana.is-round .hell-kana-body {
+  display: flex;
+  align-items: stretch;
+  overflow: visible;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  container-type: normal;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.hell-kana.is-round .hell-kana-games {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(0.3rem, 1.6vh, 0.8rem);
+  min-width: 0;
+}
+
+/* A round in play measures everything by its own window (cqh, cqw), as the lesson block does. */
+.hell-kana.is-round .hell-kana-games.is-live {
+  container: kg / size;
+  min-height: 9rem;
+}
+
+.hell-kg-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* The still backdrop when there is no WebGL: moon, hills, river, and lights that come on by step. */
+  background:
+    radial-gradient(circle at 36% 13%, #fbf0d2 0 1.5rem, rgba(190, 205, 255, 0.22) 1.6rem, transparent 9rem),
+    radial-gradient(60% 26% at 12% 54%, #131c3a 0 98%, transparent),
+    radial-gradient(56% 34% at 92% 56%, #10182f 0 98%, transparent),
+    linear-gradient(#0c1330, #27305c 52%, #17223f 53%, #0a1022);
+}
+
+.hell-kg-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle, #ffb457 0 0.45rem, rgba(255, 120, 50, 0.4) 0.6rem, transparent 1.7rem) 0 23% / 11% 4rem repeat-x,
+    radial-gradient(70% 34% at 50% 58%, rgba(255, 132, 62, 0.42), transparent);
+  opacity: 0;
+  transition: opacity 0.9s;
+}
+
+.hell-kg-stage[data-mult="2"]::after { opacity: 0.4; }
+.hell-kg-stage[data-mult="3"]::after { opacity: 0.6; }
+.hell-kg-stage[data-mult="4"]::after { opacity: 0.8; }
+.hell-kg-stage[data-mult="5"]::after { opacity: 1; }
+
+.hell-kg-stage.has-gl {
+  background: #0b1020;
+}
+
+.hell-kg-stage.has-gl::after {
+  content: none;
+}
+
+.hell-stage .hell-kana > .hell-kg-stage > canvas {
+  visibility: hidden;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  background: none;
+  cursor: default;
+}
+
+.hell-stage .hell-kana > .hell-kg-stage.has-gl > canvas {
+  visibility: visible;
+}
+
+/* The character's place in the scene. */
+.hell-kg-actor {
+  position: absolute;
+  right: clamp(0.6rem, 5%, 4rem);
+  bottom: 0.4rem;
+  width: 4rem;
+  height: clamp(3.4rem, 19vh, 9rem);
+  pointer-events: none;
+}
+
+/* The score line: dark glass pills, so they read over any light. */
+.is-round .hell-kg-hud {
+  flex: none;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  min-height: 2.1rem;
+  font-size: clamp(0.85rem, 2.6cqh, 1.15rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.is-round:has(.hell-kana-fullbtns) .hell-kana-games > :first-child {
+  margin-right: 5.2rem;
+}
+
+.is-round .hell-kg-hud > span {
+  position: relative;
+  padding: 0.2em 0.75em;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(9, 12, 28, 0.76);
+  color: #fdf6e6;
+}
+
+.is-round .hell-kg-hud > .hell-kg-lives,
+.is-round .hell-kg-hud > .hell-kg-time.is-low {
+  color: #ff8f8f;
+}
+
+.is-round .hell-kg-hud > .hell-kg-streak::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ff9a3c, #ffd45a);
+  transform: scaleX(var(--to-next, 0));
+  transform-origin: left;
+  transition: transform 0.25s ease-out;
+}
+
+.is-round .hell-kg-hud > .hell-kg-streak.is-hot {
+  border-color: rgba(255, 196, 90, 0.6);
+  color: #ffd45a;
+}
+
+.is-round .hell-kg-hud > .hell-kg-streak.is-max {
+  border-color: #ffd45a;
+  background: linear-gradient(90deg, #6b2410, #94420f);
+  color: #fff1c4;
+  box-shadow: 0 0 1.1rem rgba(255, 160, 60, 0.6);
+}
+
+/* Lines that stand on the scene itself: dark glass behind the words, nothing when empty. */
+.is-round .hell-kg-tip:not(:empty),
+.is-round .hell-kg-sort-note:not(:empty) {
+  align-self: center;
+  max-width: 100%;
+  padding: 0.3rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(9, 12, 28, 0.84);
+  color: #fdf6e6;
+}
+
+.is-round .hell-kg-tip,
+.is-round .hell-kg-sort-note {
+  flex: none;
+  text-align: center;
+}
+
+.is-round .hell-kg-trap:first-child {
+  margin-top: 0;
+}
+
+.is-round .quiz-btn:not(.primary) {
+  background: rgba(9, 12, 28, 0.8);
+}
+
+.is-round .hell-kg-ask,
+.is-round .hell-kg-truth,
+.is-round .hell-kg-call,
+.is-round .hell-kg-clue,
+.is-round .hell-kg-kanji,
+.is-round .hell-kg-chain-word,
+.is-round .hell-kg-chain-mean:not(:empty),
+.is-round .hell-kg-chain-next:not(:empty) {
+  flex: none;
+  align-self: center;
+  max-width: 100%;
+  padding: 0.12em 0.6em 0.18em;
+  border-radius: 14px;
+  background: rgba(9, 12, 28, 0.86);
+}
+
+.is-round .hell-kg-chain-mean {
+  color: #efe6d2;
+}
+
+.is-round .hell-kg-call-or,
+.is-round .hell-kg-truth-eq {
+  color: #cfc6b2;
+}
+
+.is-round .hell-kg-sort-card,
+.is-round .hell-kg-bingo {
+  align-self: center;
+}
+
+.is-round .hell-kg-bin {
+  background: rgba(9, 12, 28, 0.86);
+}
+
+.is-round .hell-kg-pop .hell-kg-bcell:not(.is-up):not(.is-hit):not(.is-wrong) {
+  background: rgba(9, 12, 28, 0.6);
+}
+
+/* The cards between rounds, the countdown and the score screen: one panel of dark glass. */
+.is-round .hell-kg-menu {
+  position: relative;
+  align-self: center;
+  width: min(34rem, 100%);
+  max-height: 100%;
+  padding: 1rem 1.2rem;
+  overflow: auto;
+  border: 1px solid rgba(255, 214, 150, 0.22);
+  border-radius: 18px;
+  background: rgba(9, 12, 28, 0.82);
+  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.4);
+}
+
+/* Kana Rain: the field is the river itself; each kana is a paper lantern coming down to it. */
+.is-round .hell-kg-field {
+  flex: 1 1 auto;
+  align-self: center;
+  width: min(100%, 64rem);
+  height: auto;
+  min-height: 5rem;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.is-round .hell-kg-field::after {
+  height: 2px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, rgba(255, 190, 120, 0.75) 20% 80%, transparent);
+  opacity: 0.8;
+}
+
+.is-round .hell-kg-field.is-hit {
+  animation: none;
+}
+
+.is-round .hell-kg-field.is-hit::after {
+  animation: hell-kg-line-hit 0.6s ease-out;
+}
+
+@keyframes hell-kg-line-hit {
+  0% { background-color: #ff6b6b; height: 5px; }
+}
+
+.is-round .hell-kg-drop {
+  --d: clamp(2.6rem, min(14cqh, 15cqw), 5.6rem);
+  min-width: var(--d);
+  height: var(--d);
+  padding: 0 calc(var(--d) * 0.14);
+  border-radius: calc(var(--d) * 0.24);
+  background: radial-gradient(ellipse at 50% 45%, #fffaf0 30%, #ffe6b8 78%, #ffcf8a);
+  box-shadow: 0 0 calc(var(--d) * 0.3) rgba(255, 176, 84, 0.65);
+  color: #1a1208;
+  font-size: calc(var(--d) * 0.66);
+}
+
+.is-round .hell-kg-drop.is-combo {
+  font-size: calc(var(--d) * 0.5);
+}
+
+.is-round .hell-kg-drop.is-word {
+  font-size: calc(var(--d) * 0.42);
+}
+
+/* The lantern's dark rims. */
+.is-round .hell-kg-drop::before,
+.is-round .hell-kg-drop::after {
+  content: "";
+  position: absolute;
+  left: 24%;
+  right: 24%;
+  top: calc(var(--d) * -0.075);
+  height: calc(var(--d) * 0.1);
+  border-radius: 3px;
+  background: #3a1a10;
+}
+
+.is-round .hell-kg-drop::after {
+  top: auto;
+  bottom: calc(var(--d) * -0.075);
+}
+
+.is-round .hell-kg-drop.is-near {
+  background: radial-gradient(ellipse at 50% 45%, #fffaf0 30%, #ffd9c2 78%, #ff9f80);
+  box-shadow: 0 0 0 3px #ff6b6b, 0 0 calc(var(--d) * 0.35) rgba(255, 90, 60, 0.75);
+}
+
+.is-round .hell-kg-drop.is-aim {
+  box-shadow: 0 0 0 4px #57e6bd, 0 0 calc(var(--d) * 0.4) rgba(255, 190, 100, 0.8);
+}
+
+.is-round .hell-kg-drop.is-caught {
+  background: #fff6d8;
+}
+
+.is-round .hell-kg-drop.is-landed {
+  background: #ffb3a6;
+  box-shadow: none;
+  font-size: calc(var(--d) * 0.4);
+}
+
+.is-round .hell-kg-play,
+.is-round .hell-kg-actions {
+  flex: none;
+  align-self: center;
+  z-index: 1;
+}
+
+.is-round .hell-kg-play {
+  width: min(30rem, 100%);
+}
+
+.is-round .hell-kg-play .hell-kg-input {
+  border-color: rgba(255, 214, 150, 0.55);
+  background: rgba(9, 12, 28, 0.86);
+  font-size: clamp(1.1rem, 4cqh, 1.7rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-stage::after,
+  .is-round .hell-kg-hud > .hell-kg-streak::after {
+    transition: none;
+  }
+
+  .is-round .hell-kg-field.is-hit::after {
+    animation-duration: 0.01s;
+  }
+}
+
+/* Room to play: every game takes the window's height. Sizes are shares of the play area (kg, the
+   games panel while a round runs), so a laptop, Fill tab, full screen and a phone with its keyboard
+   open all use what they have. --len is the text's width in kana (kana-games.js measures it), so a
+   long word shrinks to fit instead of running out. The score line stays on top, Stop at the foot. */
+.is-round .is-live > .hell-kg-hud {
+  margin-bottom: auto;
+}
+
+.is-round .is-live > .hell-kg-actions {
+  align-items: flex-end;
+  margin-top: auto;
+}
+
+.is-round .is-live > .hell-kg-qbar {
+  flex: none;
+  align-self: center;
+  width: min(100%, 110cqh);
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(9, 12, 28, 0.7);
+}
+
+.is-round .is-live > .hell-kg-ask {
+  min-width: 26cqh;
+  font-size: min(10cqh, 17cqw);
+}
+
+.is-round .is-live > .hell-kg-choices {
+  flex: none;
+  align-self: center;
+  width: min(100%, 96cqh);
+  gap: min(2.4cqh, 0.9rem);
+}
+
+.is-round .is-live > .hell-kg-choices.is-three {
+  width: min(100%, 124cqh);
+}
+
+.is-round .is-live .hell-kg-choice {
+  min-height: min(38cqh, 46cqw);
+}
+
+.is-round .is-live .hell-kg-choice .hell-kg-kana {
+  font-size: min(22cqh, calc(36cqw / var(--len, 1)), calc(38cqh / var(--len, 1)));
+}
+
+.is-round .is-live .is-three > .hell-kg-choice {
+  min-height: min(34cqh, 40cqw);
+}
+
+.is-round .is-live .is-three > .hell-kg-choice .hell-kg-kana {
+  font-size: min(20cqh, calc(26cqw / var(--len, 1)), calc(34cqh / var(--len, 1)));
+}
+
+.is-round .is-live .is-four > .hell-kg-choice {
+  min-height: min(23cqh, 30cqw);
+}
+
+.is-round .is-live .is-four > .hell-kg-choice .hell-kg-kana {
+  font-size: min(12cqh, calc(38cqw / var(--len, 1)), calc(38cqh / var(--len, 1)));
+}
+
+/* Word Chain and Flash Read: answers in a list. */
+.is-round .is-live > .hell-kg-choices.is-list {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 100cqh);
+  gap: min(1.8cqh, 0.7rem);
+}
+
+.is-round .is-live .is-list > .hell-kg-choice,
+.is-round .is-live .is-list > .hell-kg-choice:nth-child(3) {
+  grid-column: auto;
+  min-height: min(13cqh, 5.6rem);
+  padding: 0.2rem 1rem;
+}
+
+.is-round .is-live .is-list > .hell-kg-choice .hell-kg-kana {
+  font-size: min(7.5cqh, calc(66cqw / var(--len, 1)), 3.4rem);
+}
+
+.is-round .is-live .is-list > .hell-kg-choice .hell-kg-romaji {
+  position: static;
+  font-size: min(3.4cqh, 1.1rem);
+}
+
+.is-round .is-live .hell-kg-mean-txt {
+  font-size: clamp(0.95rem, 4.6cqh, 1.9rem);
+}
+
+.is-round .is-live > .hell-kg-chain-word {
+  font-size: min(13cqh, calc(96cqw / (var(--len, 1) + 1.5)));
+}
+
+.is-round .is-live > .hell-kg-chain-mean {
+  font-size: clamp(0.8rem, 3.4cqh, 1.3rem);
+}
+
+.is-round .is-live > .hell-kg-chain-next {
+  font-size: clamp(0.85rem, 3.8cqh, 1.4rem);
+}
+
+.is-round .is-live > .hell-kg-pick-odd {
+  color: #efe6d2;
+  font-size: clamp(1rem, 4.6cqh, 1.7rem);
+  white-space: normal;
+}
+
+.is-round .is-live > .hell-kg-pick-sentence {
+  max-width: min(100%, 120cqh);
+  font-size: clamp(1.1rem, min(7.4cqh, 6.4cqw), 3rem);
+  line-height: 1.95;
+  white-space: normal;
+}
+
+/* Pair Up: three rows of four. */
+.is-round .is-live > .hell-kg-board:not(.is-live) {
+  flex: none;
+  align-self: center;
+  width: min(100%, 116cqh);
+}
+
+.is-round .is-live .hell-kg-grid,
+.is-round .is-live .hell-kg-row {
+  gap: min(1.8cqh, 0.7rem);
+}
+
+.is-round .is-live .hell-kg-row > .hell-kg-cell > .hell-kg-card {
+  min-height: min(21cqh, 27cqw);
+  font-size: 8cqh;
+}
+
+.is-round .is-live .hell-kg-card.is-open .hell-kg-face {
+  /* A long reading breaks over two lines rather than going under 12 px. */
+  font-size: max(0.75rem, min(12cqh, calc(17cqw / var(--len, 1)), calc(24cqh / var(--len, 1))));
+}
+
+/* Tile Scramble. */
+.is-round .is-live > .hell-kg-kanji {
+  font-size: min(15cqh, calc(96cqw / (var(--len, 1) + 1.5)));
+}
+
+.is-round .is-live > .hell-kg-clue {
+  font-size: clamp(0.95rem, 4.8cqh, 1.8rem);
+}
+
+.is-round .is-live > .hell-kg-slots,
+.is-round .is-live > .hell-kg-tiles {
+  --s: clamp(2.2rem, min(14cqh, 17cqw), 6.4rem);
+  flex: none;
+  align-self: center;
+  max-width: min(100%, 130cqh);
+  gap: calc(var(--s) * 0.13);
+  min-height: 0;
+}
+
+.is-round .is-live .hell-kg-slot {
+  min-width: calc(var(--s) * 0.86);
+  height: calc(var(--s) * 0.86);
+  border-bottom-color: rgba(255, 255, 255, 0.6);
+  border-radius: 10px 10px 4px 4px;
+  background: rgba(9, 12, 28, 0.82);
+  font-size: calc(var(--s) * 0.55);
+}
+
+.is-round .is-live .hell-kg-tile {
+  min-width: var(--s);
+  min-height: var(--s);
+}
+
+.is-round .is-live .hell-kg-tile .hell-kg-kana {
+  font-size: calc(var(--s) * 0.58);
+}
+
+.is-round .is-live > .hell-kg-tiles + .hell-kg-play {
+  margin-top: auto;
+}
+
+/* Sort Rush. */
+.is-round .is-live > .hell-kg-sort-card {
+  flex: none;
+  width: min(36cqh, 52cqw);
+  height: min(36cqh, 52cqw);
+  font-size: min(23cqh, 33cqw);
+}
+
+.is-round .is-live > .hell-kg-bins {
+  flex: none;
+  align-self: center;
+  width: min(100%, 110cqh);
+}
+
+.is-round .is-live .hell-kg-bin {
+  min-height: min(17cqh, 7rem);
+  font-size: clamp(0.95rem, 4cqh, 1.6rem);
+}
+
+/* True or False. */
+.is-round .is-live > .hell-kg-truth {
+  gap: 0.35em;
+  padding: 1.5cqh 5cqh;
+  font-size: min(18cqh, calc(66cqw / var(--len, 3)));
+}
+
+.is-round .is-live .hell-kg-truth-kana,
+.is-round .is-live .hell-kg-truth.is-kanji .hell-kg-truth-romaji {
+  font-size: 1em;
+}
+
+.is-round .is-live .hell-kg-truth-romaji {
+  font-size: 0.8em;
+}
+
+.is-round .is-live .hell-kg-truth-eq {
+  font-size: 0.5em;
+}
+
+.is-round .is-live .hell-kg-tf > .hell-kg-choice {
+  min-height: min(26cqh, 34cqw);
+}
+
+.is-round .is-live .hell-kg-mark {
+  font-size: min(13cqh, 20cqw);
+}
+
+.is-round .is-live .hell-kg-mark-name {
+  font-size: clamp(0.8rem, 3.2cqh, 1.2rem);
+}
+
+/* Kana Bingo, Kana Pop (3 x 3) and Word Search (4 x 4): the square takes the height there is. */
+.is-round .is-live > .hell-kg-call {
+  min-height: 0;
+  margin: 0;
+  font-size: clamp(1.15rem, min(6.6cqh, 9cqw), 3rem);
+}
+
+.is-round .is-live .hell-kg-call-or {
+  font-size: 0.62em;
+}
+
+.is-round .is-live > .hell-kg-bingo {
+  --g: min(1.6cqh, 0.65rem);
+  --c: calc((min(64cqh, 96cqw) - 2 * var(--g)) / 3);
+  flex: none;
+  grid-template-columns: repeat(3, var(--c));
+  gap: var(--g);
+}
+
+.is-round .is-live > .hell-kg-search {
+  --c: calc((min(64cqh, 96cqw) - 3 * var(--g)) / 4);
+  grid-template-columns: repeat(4, var(--c));
+}
+
+.is-round .is-live > .hell-kg-bingo > .hell-kg-bcell {
+  height: var(--c);
+}
+
+.is-round .is-live > .hell-kg-bingo > .hell-kg-bcell .hell-kg-kana {
+  font-size: min(calc(var(--c) * 0.62), calc(var(--c) * 0.88 / var(--len, 1)));
+  letter-spacing: normal;
+}
+
+/* English phrases (the games hall) wrap inside their card instead of shrinking to one line. */
+.is-round .is-en.is-live .hell-kg-kana {
+  font-family: "DM Sans", "Noto Sans JP", sans-serif;
+}
+
+.is-round .is-en.is-live .hell-kg-choice .hell-kg-kana {
+  font-size: clamp(1rem, min(6cqh, 5.4cqw), 2.3rem);
+  white-space: normal;
+}
+
+.is-round .is-en.is-live .hell-kg-choice {
+  min-height: min(22cqh, 34cqw);
+}
+
+.is-round .is-en.is-live .is-list > .hell-kg-choice {
+  min-height: min(13cqh, 5.6rem);
+}
+
+.is-round .is-en.is-live .hell-kg-card.is-open .hell-kg-face {
+  font-size: clamp(0.72rem, min(4.2cqh, 3.5cqw), 1.7rem);
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.is-round .is-en.is-live > .hell-kg-sort-card {
+  width: min(70cqh, 92cqw);
+  height: auto;
+  min-height: 26cqh;
+  font-size: clamp(1.3rem, min(8cqh, 7.4cqw), 3.2rem);
+}
+
+.is-round .is-en.is-live > .hell-kg-truth {
+  max-width: min(100%, 130cqh);
+  font-size: clamp(1.2rem, min(7.4cqh, 6.6cqw), 3rem);
+}
+
+.is-round .is-en.is-live > .hell-kg-ask,
+.is-round .is-en.is-live > .hell-kg-call {
+  font-size: clamp(1.1rem, min(6.4cqh, 6.4cqw), 2.8rem);
+}
+
+.is-round .is-en.is-live > .hell-kg-chain-word {
+  font-size: clamp(1.1rem, min(8cqh, 6.8cqw), 3.2rem);
+  white-space: normal;
+}
+
+.is-round .is-en.is-live > .hell-kg-bingo:not(.hell-kg-search) {
+  --cw: calc((min(110cqh, 100cqw) - 2 * var(--g)) / 3);
+  --c: calc((min(62cqh, 110cqw) - 2 * var(--g)) / 3);
+  grid-template-columns: repeat(3, var(--cw));
+  width: auto;
+}
+
+.is-round .is-en.is-live > .hell-kg-bingo:not(.hell-kg-search) > .hell-kg-bcell .hell-kg-kana {
+  font-size: clamp(0.8rem, min(4.4cqh, 3.7cqw), 1.8rem);
+}
+
+.is-round .is-en.is-live .hell-kg-drop {
+  max-width: 24%;
+  height: auto;
+  min-height: 2.6rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 14px;
+  font-size: clamp(0.85rem, min(3.8cqh, 3.2cqw), 1.6rem);
+}
+
+.is-round .is-en.is-live .hell-kg-slot {
+  min-width: calc(var(--s) * 0.6);
+  font-size: calc(var(--s) * 0.4);
+}
+
+.is-round .is-en.is-live .hell-kg-tile .hell-kg-kana {
+  font-size: calc(var(--s) * 0.4);
+}
+
+/* Phones upright: the character stands at the end of the Stop row, or by the water above the answer box. */
+@container kg (max-width: 700px) {
+  .is-round .hell-kg-actor {
+    right: 0.2rem;
+    bottom: 0;
+    width: 3rem;
+    height: clamp(3rem, 11cqh, 5rem);
+  }
+
+  .is-round .is-live > .hell-kg-actions {
+    min-height: clamp(3rem, 11cqh, 5rem);
+  }
+
+  .is-round .is-live:has(> .hell-kg-play) > .hell-kg-actor {
+    bottom: 4.6rem;
+  }
+}
+
+/* Short windows (a phone on its side, a keyboard open): Stop sits in the corner beside the play
+   area and answers in a list go side by side, so nothing has to scroll. */
+@container kg (max-height: 430px) {
+  .is-round .is-live > .hell-kg-actions {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    min-height: 0;
+  }
+
+  .is-round .hell-kg-actor {
+    height: clamp(2.6rem, 24cqh, 5rem);
+  }
+
+  /* The play area sits between the score line and the foot, not on the foot. */
+  .is-round .is-live:not(:has(> .hell-kg-play))::after {
+    content: "";
+    margin-top: auto;
+  }
+
+  .is-round .is-live .hell-kg-row > .hell-kg-cell > .hell-kg-card {
+    min-height: 20cqh;
+  }
+
+  .is-round .is-live > .hell-kg-board .hell-kg-note {
+    /* Beside the cards, never on one. */
+    top: 0;
+    left: calc(100% + 0.5rem);
+    transform: none;
+  }
+
+  .is-round .is-live > .hell-kg-tip:empty,
+  .is-round .is-live > .hell-kg-sort-note:empty {
+    min-height: 0;
+  }
+
+  .is-round .is-live > .hell-kg-choices.is-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .is-round .is-live .is-list > .hell-kg-choice {
+    padding: 0.15rem 0.5rem;
+    gap: 0.3rem;
+  }
+
+  .is-round .is-live .is-list > .hell-kg-choice .hell-kg-kana {
+    font-size: min(9cqh, calc(32cqw / var(--len, 1)));
+  }
+}
+
+/* Phones upright: the whole score line on one row (Fill tab and Full screen are on the menu). */
+@media (max-width: 480px) {
+  .hell-kana.is-round .hell-kana-fullbtns {
+    display: none;
+  }
+
+  .is-round:has(.hell-kana-fullbtns) .hell-kana-games > :first-child {
+    margin-right: 0;
+  }
+
+  .is-round .hell-kg-hud {
+    gap: 0.3rem;
+    font-size: min(0.86rem, 3.7vw);
+  }
+
+  .is-round .hell-kg-hud > span {
+    padding: 0.25em 0.6em;
+  }
+}
+
+/* The score screen: the character stands large in the scene beside the panel (above it on a phone). */
+.is-round .hell-kana-games:has(> .hell-kg-result) {
+  container: kg / size;
+}
+
+.is-round .hell-kana-games > .hell-kg-result {
+  gap: 0.5rem;
+}
+
+.is-round .hell-kana-games:has(> .hell-kg-result) > .hell-kg-actor {
+  width: 8rem;
+  height: min(44cqh, 21rem);
+}
+
+.has-gl ~ .hell-kana-body .hell-kg-result-char {
+  display: none;
+}
+
+.is-round .hell-kg-big-score {
+  color: #fff6de;
+  font-size: clamp(1.9rem, 8cqh, 3.6rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.is-newbest .hell-kg-big-score {
+  color: #ffd45a;
+}
+
+.is-round .hell-kg-newbest {
+  padding: 0.2rem 1.1rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b8481a, #e08a1e);
+  color: #fff8e2;
+  font-size: 1.15rem;
+}
+
+.is-round .hell-kg-result .hell-kg-how,
+.is-round .hell-kg-between .hell-kg-how {
+  color: #d9d2c2;
+}
+
+.hell-kg-pracdone {
+  margin: 0;
+  color: #8ee0b0;
+  font-weight: 600;
+}
+
+.hell-kg-missed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.hell-kg-miss {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.15rem;
+  min-width: 4.4rem;
+  min-height: 4.4rem;
+  padding: 0.35rem 0.7rem;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #f1e8d2;
+  color: #1a1208;
+  font: 600 0.85rem/1.15 "DM Sans", "Noto Sans JP", sans-serif;
+}
+
+button.hell-kg-miss {
+  padding-right: 1.5rem;
+  padding-left: 1.5rem;
+  cursor: pointer;
+}
+
+.hell-kg-miss b {
+  font: 600 1.9rem/1.15 "Noto Sans JP", "DM Sans", sans-serif;
+  white-space: nowrap;
+}
+
+.is-en .hell-kg-miss b {
+  font: 600 1rem/1.25 "DM Sans", sans-serif;
+  white-space: normal;
+}
+
+button.hell-kg-miss:hover,
+button.hell-kg-miss:focus-visible {
+  border-color: var(--accent);
+}
+
+.hell-kg-miss.has-clip::after {
+  content: "";
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  opacity: 0.6;
+  -webkit-mask: var(--hell-speaker) center / contain no-repeat;
+  mask: var(--hell-speaker) center / contain no-repeat;
+}
+
+.is-round .hell-kg-result .hell-kg-actions {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.is-round .hell-kg-result .hell-kg-practise {
+  border-color: rgba(255, 212, 90, 0.7);
+  color: #ffd45a;
+}
+
+/* Practise these: one big lantern that waits. */
+.is-round .hell-kg-drop.is-calm {
+  --d: clamp(5rem, min(38cqh, 52cqw), 15rem);
+  top: calc(50% - var(--d) / 2);
+  max-width: 100%;
+  transform: translate(-50%, 0);
+}
+
+.is-round .hell-kg-drop.is-calm.is-word {
+  font-size: calc(var(--d) * 0.36);
+}
+
+@container kg (min-width: 760px) {
+  .has-gl ~ .hell-kana-body .hell-kana-games > .hell-kg-result {
+    margin-left: 34%;
+  }
+
+  .is-round .hell-kana-games:has(> .hell-kg-result) > .hell-kg-actor {
+    right: auto;
+    left: 10%;
+    bottom: 9cqh;
+  }
+}
+
+@container kg (max-width: 759px) {
+  .is-round .hell-kana-games:has(> .hell-kg-result) > .hell-kg-actor {
+    right: 14%;
+    bottom: 2cqh;
+    width: 6rem;
+    height: min(20cqh, 11rem);
+  }
+
+  .is-round .hell-kana-games > .hell-kg-result {
+    max-height: 76cqh;
+    margin-bottom: auto;
+  }
+}
+
+/* A phone on its side: the panel needs the height. */
+@container kg (max-width: 759px) and (max-height: 420px) {
+  .is-round .hell-kana-games:has(> .hell-kg-result) > .hell-kg-actor {
+    display: none;
+  }
+
+  .is-round .hell-kana-games > .hell-kg-result {
+    max-height: 100%;
+  }
+}
+
+@container kg (max-width: 480px) {
+  .is-round .hell-kg-result {
+    padding: 0.7rem 0.6rem;
+  }
+
+  .is-round .hell-kg-result .hell-kg-actions {
+    gap: 0.35rem;
+  }
+
+  .is-round .hell-kg-result .hell-kg-actions .quiz-btn {
+    padding: 0.5rem 0.65rem;
+    font-size: min(0.82rem, 4cqw);
+  }
+
+  .is-round .hell-kg-miss {
+    min-width: 3.9rem;
+    min-height: 3.9rem;
+    padding-right: 1.25rem;
+    padding-left: 1.25rem;
+  }
+
+  .is-round .is-live:has(.is-calm) > .hell-kg-actor {
+    bottom: 7rem;
+  }
+}
+
+/* The menu's game cards: a night picture with cream tiles like the real games', and your best. */
+.hell-kg-thumb {
+  background: linear-gradient(#1a2348, #2d2a55 62%, #1c2a4a 63%, #131b36);
+}
+
+.hell-kg-card > .hell-kg-card-pick {
+  align-content: start;
+  height: 100%;
+}
+
+.hell-kg-card-best {
+  color: #ffd45a;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.hell-kg-svg text { fill: #fff6e2; }
+.hell-kg-svg .t-roma { fill: #d6dcf5; }
+.hell-kg-svg .t-typed,
+.hell-kg-svg .t-hot { fill: var(--accent); }
+.hell-kg-svg .t-ok { fill: #7be0a6; }
+.hell-kg-svg .t-bad { fill: #ff8f8f; }
+.hell-kg-svg .t-line { stroke: #ffb768; stroke-width: 2; }
+.hell-kg-svg .t-card { fill: #f6ecd4; stroke: #c9b78c; }
+.hell-kg-svg .t-slot { fill: rgba(8, 12, 30, 0.5); stroke: rgba(255, 255, 255, 0.5); }
+.hell-kg-svg .t-card + text { fill: #1a1208; }
+
+@keyframes t-win { 0%, 45% { fill: #f6ecd4; } 55%, 90% { fill: #8fe3ae; stroke: #3fbf5f; } }
+@keyframes t-mark { 0%, 20% { fill: #f6ecd4; } 30%, 90% { fill: #8fe3ae; stroke: #3fbf5f; } }
+
+/* Only the card you point at (or have chosen) moves: fifteen pictures moving at once kept the
+   machine busier than the 3D stage does. The others hold a telling moment of theirs. */
+.hell-kg-card:not(:hover, :focus-within, .is-on) .hell-kg-svg * {
+  animation-play-state: paused;
+}
+
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-fall { animation-delay: -0.75s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-fall.t-d1 { animation-delay: -1.75s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-fall.t-d2 { animation-delay: -1.2s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-pop,
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-swap-a,
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-swap-b { animation-delay: -1s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-tile-a { animation-delay: -1.5s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-tile-b { animation-delay: -0.5s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-mark,
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-win { animation-delay: -1.9s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-bingo { animation-delay: -2.7s; }
+
+/* Scrolled down, the site's bar title floats at the top left, over the score line: gone while a
+   round is open (still there for a screen reader). */
+body:has(.is-round) .hell-bar-title {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* English practice: a whole sentence, on one wide paper lantern of two or three lines at most. */
+.is-round .is-en .hell-kg-drop.is-calm {
+  top: 50%;
+  width: max-content;
+  max-width: min(92%, 40rem);
+  height: auto;
+  min-height: 0;
+  padding: 1.4rem 1.8rem;
+  font-size: clamp(1.3rem, min(7cqh, 5.5cqw), 2.8rem);
+  line-height: 1.25;
+  white-space: normal;
+  transform: translate(-50%, -50%);
 }
