@@ -8,6 +8,7 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
+import { runSceneChecks } from "./language-hell-en-scenes-check.mjs";
 import { runWordChecks } from "./language-hell-words-check.mjs";
 import { runFestivalChecks } from "./language-hell-festival-check.mjs";
 import { runSavesChecks } from "./language-hell-saves-check.mjs";
@@ -1821,6 +1822,14 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   });
   [["も", "m", 0.5], ["し", "s", 0.5], ["し", "sh", 2 / 3], ["あ", "a", 1], ["きゃ", "ky", 2 / 3], ["きって", "kit", 2], ["きって", "kitt", 2.5]].forEach(([w, v, want]) =>
     check(Math.abs(K.wordAt(w, v) - want) < 1e-9, `kana fill ${w} "${v}": ${K.wordAt(w, v)}, want ${want}`));
+}
+
+// --- English scenes: language-hell-en-scenes-check.mjs. A line without its clips is not ready to ship. ---
+{
+  const s = runSceneChecks();
+  checks += s.checks + 1;
+  failures.push(...s.bad);
+  if (s.missing.length) failures.push(`en scenes: ${s.missing.length} voice clips to record (node tools/language-hell-en-scenes-check.mjs --to-record)`);
 }
 
 // The school's own romaji keys: every kana, word, reading and test line can be typed on them, as it is shown.

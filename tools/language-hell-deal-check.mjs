@@ -54,13 +54,15 @@ function dealer(src, DATA, DATA_JA, without) {
       }
     }
   }
-  return new Function("DATA", "TALKS", "JA_SCENE", "SCENE_LINES", "SCENE_MAX", "Math", "avg", `
+  return new Function("DATA", "TALKS", "JA_SCENE", "SCENE_LINES", "SCENE_LAST", "Math", "avg", `
     "use strict";
     const T = DATA.tuning;
     const hero = { name: "Hero", phrasebook: {}, bossDefeated: false, beaten: {} };
-    let level = null, monsters = [], target = null, picked = null, courseLesson = 0;
+    let level = null, monsters = [], target = null, picked = null, lesson = 0;
     ${line(/const SCENE_CLEAR = \d+;/)}
     ${line(/const LESSON_SCENE = \[[^\]]*\];/)}
+    const SET = { map: JA_SCENE, lines: SCENE_LINES, max: SCENE_LAST, lesson: LESSON_SCENE };
+    const sceneSet = () => SET, courseLesson = () => lesson, sceneName = () => "";
     ${line(/let sceneNext = \{\};/)}
     ${line(/const SCENE_KIND_N = \d+;/)}
     ${line(/const SCENE_KIND_FAR = \d+;/)}
@@ -73,7 +75,7 @@ function dealer(src, DATA, DATA_JA, without) {
       visit(lv, n) {
         level = lv;
         LESSON_SCENE[1] = n;
-        courseLesson = 1;
+        lesson = 1;
         spawnMonsters(lv.monsters);
         return monsters;
       },

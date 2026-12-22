@@ -227,10 +227,17 @@
   const JA_TALKS = {};
   const JA_INDEX = {};
   // Scenes (DATA_JA talks entries' scene: n, in course order): JA_SCENE[talk][floor] runs beside
-  // JA_TALKS with each line's scene; SCENE_LINES[n] lists every line of scene n once.
+  // JA_TALKS with each line's scene (SCENES below lists every line of a scene once).
   const JA_SCENE = {};
-  const SCENE_LINES = {};
-  let SCENE_MAX = 1;
+  // The scenes of each study: map (talk, floor: each line's scene), lines (scene: its lines), max,
+  // and lesson (what each step of the Course setting opens).
+  const SCENES = { ja: { map: JA_SCENE, lines: {}, max: 1 }, en: { map: {}, lines: {}, max: 1 } };
+  function noteLine(set, n, raw) {
+    set.max = Math.max(set.max, n);
+    const list = set.lines[n] = set.lines[n] || [];
+    if (list.indexOf(raw) < 0) list.push(raw);
+    return n;
+  }
   (function indexJa() {
     if (!DATA_JA) return;
     function add(e) { if (e && e.ja && !JA_INDEX[e.ja]) JA_INDEX[e.ja] = e; }
@@ -241,11 +248,7 @@
       Object.keys(pack).forEach(function (floor) {
         JA_TALKS[talk][floor] = (pack[floor] || []).map(function (e) { add(e); return e.ja; });
         JA_SCENE[talk][floor] = (pack[floor] || []).map(function (e) {
-          const n = e.scene | 0 || 1;
-          SCENE_MAX = Math.max(SCENE_MAX, n);
-          const list = SCENE_LINES[n] = SCENE_LINES[n] || [];
-          if (list.indexOf(e.ja) < 0) list.push(e.ja);
-          return n;
+          return noteLine(SCENES.ja, e.scene | 0 || 1, e.ja);
         });
       });
     });
@@ -253,6 +256,31 @@
     Object.keys(DATA_JA.town || {}).forEach(function (key) { add(DATA_JA.town[key]); });
     Object.keys(DATA_JA.words || {}).forEach(function (w) { add(DATA_JA.words[w]); });
   })();
+  // English: DATA.talks is scene 1, then the scenes of language-hell-en-scenes.js.
+  const EN_SCENES = window.LANGUAGE_HELL_EN_SCENES || null;
+  const EN_TALKS = {};
+  (function indexEn() {
+    const map = SCENES.en.map;
+    Object.keys(DATA.talks || {}).forEach(function (talk) {
+      EN_TALKS[talk] = {};
+      map[talk] = {};
+      Object.keys(DATA.talks[talk]).forEach(function (floor) {
+        EN_TALKS[talk][floor] = DATA.talks[talk][floor].slice();
+        map[talk][floor] = EN_TALKS[talk][floor].map(function (raw) { return noteLine(SCENES.en, 1, raw); });
+      });
+    });
+    if (EN_SCENES) EN_SCENES.each(function (l, talk, floor, n) {
+      if (!EN_TALKS[talk] || !EN_TALKS[talk][floor]) return;
+      EN_TALKS[talk][floor].push(l[0]);
+      map[talk][floor].push(noteLine(SCENES.en, n, l[0]));
+    });
+  })();
+  function sceneSet() { return isJa() ? SCENES.ja : SCENES.en; }
+  function sceneName(n) {
+    if (isJa()) return t("scene" + n);
+    const x = EN_SCENES && EN_SCENES.names[n];
+    return x ? x[lang()] || x.en : "";
+  }
   const SPEAK = window.LANGUAGE_HELL_SPEAK || null;
   // Kana school (Learn Japanese only): see language-hell-kana.js.
   const KANA = window.LANGUAGE_HELL_KANA || null;
@@ -2874,7 +2902,7 @@
   }
   // Talk packs for the current study (kana strings for ja, English for en).
   function talksSrc() {
-    return isJa() ? JA_TALKS : (DATA.talks || {});
+    return isJa() ? JA_TALKS : EN_TALKS;
   }
   // An object word ("Open", "Smash", a shrine's "Pray") in the current study.
   function objWord(en) {
@@ -3242,11 +3270,12 @@
     const dlvl = (level && level.dlvl) || 1;
     const floor = packFloor(pack, dlvl);
     if (!floor) return [isJa() ? "こんにちは。" : "Hello."];
-    if (isJa() && JA_SCENE[talk] && JA_SCENE[talk][floor]) return sceneScript(pack[floor], JA_SCENE[talk][floor], type, want);
+    const map = sceneSet().map[talk];
+    if (map && map[floor]) return sceneScript(pack[floor], map[floor], type, want);
     return pack[floor];
   }
 
-  // Japanese talk by scene: a monster says one unlocked scene's lines (in order: they pair up
+  // Talk by scene: a monster says one unlocked scene's lines (in order: they pair up
   // into a small exchange), the newest scene half the time; the other unlocked lines follow for
   // the monsters that need more lines. A boss says every unlocked line, in order.
   // want: how many lines this monster will say. The next one of its kind goes on in the scene where
@@ -3292,32 +3321,37 @@
   const COURSE_KEY = "rjca-language-hell-course";
   // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 8 -> 16-17).
   const LESSON_SCENE = [0, 2, 4, 6, 8, 11, 13, 15, 17];
-  let courseLesson = 0;
-  try {
-    const cl = parseInt(localStorage.getItem(COURSE_KEY), 10);
-    if (cl > 0 && cl < LESSON_SCENE.length) courseLesson = cl;
-  } catch (err) { /* ignore */ }
+  SCENES.ja.lesson = LESSON_SCENE;
+  SCENES.en.lesson = [0]; // English: one step a scene
+  for (let n = 2; n <= SCENES.en.max; n += 1) SCENES.en.lesson.push(n);
+  function courseKey() { return isJa() ? COURSE_KEY : COURSE_KEY + "-en"; }
+  function courseLesson() {
+    let cl = 0;
+    try { cl = parseInt(localStorage.getItem(courseKey()), 10); } catch (err) { /* ignore */ }
+    return cl > 0 && cl < sceneSet().lesson.length ? cl : 0;
+  }
   function sceneCleared(n) {
-    const list = SCENE_LINES[n] || [];
+    const list = sceneSet().lines[n] || [];
     const pb = (hero && hero.phrasebook) || {};
     const beaten = list.filter(function (raw) { return pb[raw] && pb[raw].n > 0; }).length;
     return beaten >= Math.min(SCENE_CLEAR, list.length);
   }
   function sceneTop() {
     if (!hero) return 1;
+    const set = sceneSet();
     // From the Course setting's scene on: a player who started there never cleared the ones before.
-    let top = Math.max(1, LESSON_SCENE[courseLesson] || 0);
-    while (top < SCENE_MAX && sceneCleared(top)) top += 1;
-    return Math.min(SCENE_MAX, top);
+    let top = Math.max(1, set.lesson[courseLesson()] || 0);
+    while (top < set.max && sceneCleared(top)) top += 1;
+    return Math.min(set.max, top);
   }
   // After a beaten line: a toast when it opened a new scene.
   function noteScene() {
-    if (!isJa() || !hero) return;
+    if (!hero) return;
     const top = sceneTop();
     if (top <= (hero.sceneTop || 1)) return;
     hero.sceneTop = top;
     freshTalk();
-    toast(t("sceneNew", { name: t("scene" + top) }));
+    toast(t("sceneNew", { name: sceneName(top) }));
   }
   // Lines are dealt when a floor is entered, so a scene opened there was announced and then not
   // heard until the next trip. Monsters the hero has not met yet (never lit, nothing typed) are
@@ -6533,7 +6567,7 @@
         setSoundVol(v);
         if (muted && v > 0.001) setMute(false);
       });
-    } else if (o.opts.length > 4) {
+    } else if (o.list || o.opts.length > 4) {
       ctl = el("select", "hell-set-list");
       o.opts.forEach(function (v) {
         const op = el("option", "", v[1]);
@@ -6618,10 +6652,11 @@
           pick: function (v) { romajiMode = v; storeSetting(ROMAJI_HINT_KEY, v === "off" ? "0" : v); } });
         read.push({ id: "furigana", name: t("furiganaLabel"), help: t("furiganaHelp"), value: furiganaMode, opts: auto,
           pick: function (v) { furiganaMode = v; storeSetting(FURIGANA_KEY, v); } });
-        play.push({ id: "course", name: t("courseLabel"), help: t("courseHelp"), value: String(courseLesson),
-          opts: LESSON_SCENE.map(function (x, i) { return [String(i), i ? t("courseLesson", { n: i }) : t("courseOff")]; }),
-          pick: function (v) { courseLesson = parseInt(v, 10); storeSetting(COURSE_KEY, v); noteScene(); } });
       }
+      // Learn Japanese: by lesson of the course; Learn English: by scene, with its name.
+      play.push({ id: "course", name: t("courseLabel"), help: t(isJa() ? "courseHelpJa" : "courseHelp"), value: String(courseLesson()), list: true,
+        opts: sceneSet().lesson.map(function (n, i) { return [String(i), !i ? t("courseOff") : isJa() ? t("courseLesson", { n: i }) : sceneName(n)]; }),
+        pick: function (v) { storeSetting(courseKey(), v); noteScene(); } });
       sound.push({ id: "volume", name: t("setVolume"), help: t("setVolumeHelp"), range: true });
       sound.push({ id: "voice", name: t("voiceLabel"), help: t("voiceHelp"), on: voiceOnTarget,
         flip: function () { voiceOnTarget = !voiceOnTarget; storeSetting(VOICE_KEY, voiceOnTarget ? "1" : "0"); } });
@@ -6665,10 +6700,15 @@
   function guideWord() {
     return GUIDE_WORD[isJa() ? "ja" : "en"];
   }
-  // The first place to go: the kana school until its hiragana are known (Learn English: the word
-  // school until one lesson is learned), else the cathedral.
+  // The study's school while a new hero should go there first, or null.
+  function schoolGuide() {
+    if (WORDS && !isJa()) return WORDS.guide(level);
+    return KANA ? KANA.guide(level) : null;
+  }
+  // The first place to go: the kana school until its hiragana are known (English: the word school
+  // until one lesson is learned), else the cathedral.
   function guideGoal() {
-    const school = WORDS && !isJa() ? WORDS.guide(level) : KANA ? KANA.guide(level) : null;
+    const school = schoolGuide();
     return school || (level.down ? { x: level.down.x, y: level.down.y, label: t("cathedral") } : null);
   }
   function startGuide() {
@@ -10607,7 +10647,7 @@
       e = level.guideEntry;
       label = t("cathedral");
       // Learn Japanese: new players are pointed to the kana school first.
-      const school = WORDS && !isJa() ? WORDS.guide(level) : KANA ? KANA.guide(level) : null;
+      const school = schoolGuide();
       if (school) {
         e = school;
         label = school.label;
@@ -13153,7 +13193,7 @@
       const g = norm(raw);
       if (g && out.indexOf(g) < 0) out.push(g);
     };
-    const talks = DATA.talks || {};
+    const talks = EN_TALKS;
     Object.keys(talks).forEach(function (k) {
       Object.keys(talks[k]).forEach(function (f) { (talks[k][f] || []).forEach(add); });
     });
@@ -13449,11 +13489,12 @@
       scenes: function () {
         const pb = (hero && hero.phrasebook) || {};
         const top = sceneTop();
-        return Object.keys(SCENE_LINES).map(Number).sort(function (a, b) { return a - b; }).map(function (n) {
+        const lines = sceneSet().lines;
+        return Object.keys(lines).map(Number).sort(function (a, b) { return a - b; }).map(function (n) {
           return {
             n: n,
-            lines: SCENE_LINES[n],
-            done: SCENE_LINES[n].filter(function (raw) { return pb[raw] && pb[raw].n > 0; }).length,
+            lines: lines[n],
+            done: lines[n].filter(function (raw) { return pb[raw] && pb[raw].n > 0; }).length,
             open: n <= top,
             cleared: sceneCleared(n)
           };
