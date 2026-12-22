@@ -463,6 +463,28 @@
   opacity: 0.75;
 }
 
+/* The way in from the pause card's title row. */
+.hell-prog-open {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.9rem; /* no taller than the title beside it */
+  margin: 0 0.5rem 0 auto;
+  padding: 0 0.75rem;
+  border: 1px solid rgba(247, 181, 65, 0.55);
+  border-radius: 999px;
+  background: rgba(247, 181, 65, 0.1);
+  color: #fde68a;
+  font: 600 0.85rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hell-prog-open svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
 /* The ring in the town's HUD. */
 .hell-prog-ring {
   position: relative;

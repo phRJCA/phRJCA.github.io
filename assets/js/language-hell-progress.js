@@ -478,18 +478,21 @@
       });
       view.insertBefore(ring, menu && menu.parentNode === view ? menu : null);
     }
-    const actions = host.stage.querySelector("#pause-actions");
-    if (actions) {
-      const b = el("button", "quiz-btn hell-prog-open");
+    // In the pause card's title row: a row of its own would make the card scroll in a low window.
+    const title = host.stage.querySelector("#overlay-pause .hell-pause-head");
+    if (title) {
+      const b = el("button", "hell-prog-open");
       b.type = "button";
       b.id = "btn-progress";
+      b.innerHTML = SPARK;
+      b.appendChild(el("span", "", ""));
       b.addEventListener("click", open);
-      actions.insertBefore(b, actions.firstChild);
+      title.insertBefore(b, title.querySelector(".hell-ui-lang"));
     }
     clearInterval(timer);
     timer = setInterval(function () {
       const b = document.getElementById("btn-progress");
-      if (b && b.textContent !== t("title")) b.textContent = t("title");
+      if (b && b.lastChild.textContent !== t("title")) b.lastChild.textContent = t("title");
       tick();
     }, 500);
   }
