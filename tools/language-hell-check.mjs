@@ -8,17 +8,24 @@ import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
+import { runWordChecks } from "./language-hell-words-check.mjs";
 import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const JS = path.join(ROOT, "assets", "js");
+// Whether a kana or word clip is baked, from the manifests (kana.js reads the same ones).
+const KANA_CLIPS = Object.fromEntries([["kana", "sounds"], ["kana-words", "words"]].map(([d, k]) => [d, JSON.parse(fs.readFileSync(path.join(ROOT, "assets", "audio", "language-hell", d, "manifest.json"), "utf8"))[k]]));
+const bakedClip = (u) => { const m = /([^/]+)\/([^/]+)\.mp3$/.exec(u || ""); return !!(m && KANA_CLIPS[m[1]] && Object.hasOwn(KANA_CLIPS[m[1]], m[2])); };
 const CLIPS = path.join(ROOT, "assets", "audio", "language-hell", "voice-lines");
 const SEEDS = Number(process.argv[2]) || 500;
 const TRIAL_FLOORS = [1, 2];
 const TOWN_NPCS = ["smith", "healer", "herbalist", "inn", "chronicler"];
 
 const window = {};
-const sandbox = vm.createContext({ window });
+// A plain context where Node has one: the usual kind sends every Math, String or window the game
+// code looks up through an interceptor, about a third of the time the floors take.
+const sandbox = vm.createContext(vm.constants && vm.constants.DONT_CONTEXTIFY);
+sandbox.window = window;
 for (const f of ["language-hell-data.js", "language-hell-gen.js", "language-hell-i18n.js", "language-hell-romaji.js", "language-hell-ja-data.js", "language-hell-kana.js", "language-hell-chars.js", "language-hell-kana-games.js", "language-hell-party.js"]) {
   vm.runInContext(fs.readFileSync(path.join(JS, f), "utf8"), sandbox, { filename: f });
 }
@@ -334,6 +341,35 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
   }
+  // Scenes run 1..n without a gap, and each floor has enough lines of every scene to open the
+  // next one there (SCENE_CLEAR lines beaten).
+  const gameSrc = fs.readFileSync(path.join(JS, "language-hell.js"), "utf8");
+  const clearN = Number((gameSrc.match(/const SCENE_CLEAR = (\d+);/) || [])[1]);
+  check(clearN > 0, "language-hell.js: SCENE_CLEAR not found");
+  const sceneLines = {};
+  for (const pack of Object.values(DATA_JA.talks)) {
+    for (const [fl, list] of Object.entries(pack)) {
+      for (const e of list || []) ((sceneLines[e.scene || 1] = sceneLines[e.scene || 1] || {})[fl] = sceneLines[e.scene || 1][fl] || new Set()).add(e.ja);
+    }
+  }
+  const lastScene = Math.max(...Object.keys(sceneLines).map(Number));
+  check(lastScene >= 17, `DATA_JA: the last scene is ${lastScene}, want the 17 scenes of lessons 1-8`);
+  for (let sc = 1; sc <= lastScene; sc += 1) {
+    for (const fl of TRIAL_FLOORS) {
+      const n = ((sceneLines[sc] || {})[fl] || new Set()).size;
+      check(n >= clearN, `DATA_JA scene ${sc}: ${n} lines on floor ${fl}, fewer than the ${clearN} that open the next scene`);
+    }
+  }
+  // Every scene has a name in the three languages, and the Course setting's last lesson opens the
+  // last scene.
+  const uiText = window.LANGUAGE_HELL_I18N.ui;
+  const lessonScene = JSON.parse((gameSrc.match(/const LESSON_SCENE = (\[[^\]]*\]);/) || [])[1] || "[]");
+  for (let sc = 1; sc <= lastScene; sc += 1) {
+    const missing = ["en", "jp", "kr"].filter((l) => !(uiText[l] || {})["scene" + sc]);
+    check(!missing.length, `i18n: scene${sc} has no name in ${missing.join(", ")}`);
+  }
+  const courseTop = lessonScene[lessonScene.length - 1];
+  check(courseTop === lastScene, `language-hell.js: LESSON_SCENE ends at scene ${courseTop}, the last scene is ${lastScene}`);
   if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
 }
@@ -759,6 +795,7 @@ if (DATA_JA && DATA_JA.talks) {
       const toks = KANA.tokens(w);
       const r = KANA.wordRomaji(w);
       check(GAMES.tilesCovered(toks, 0, r) === toks.length, `tile scramble ${w}: "${r}" does not cover all ${toks.length} tiles`);
+      check(GAMES.tilesStarted(toks, 0, r.charAt(0)) === (GAMES.tilesCovered(toks, 0, r.charAt(0)) < 1) && !GAMES.tilesStarted(toks, 0, r) && !GAMES.tilesStarted(toks, 0, ""), `tile scramble ${w}: a first letter lights the first tile, a whole word none`);
       check(GAMES.tilesCovered(toks, 0, "q") === -1 || toks[0].startsWith("く") || toks[0].startsWith("ク"), `tile scramble ${w}: "q" should not match`);
       const tiles = GAMES.tilesDeal(w, 2);
       const extra = tiles.slice();
@@ -782,7 +819,7 @@ if (DATA_JA && DATA_JA.talks) {
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
     // Party: every game when all kana are in; none without a hero; medals by score per round.
-    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo","pop","gap","search","flash"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
+    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo","pop","gap","search","flash","brush","stones"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
     // Word Chain (しりとり): heads and tails as hiragana, small kana big, ー skipped.
     check(GAMES.chainHead("カメラ") === "か" && GAMES.chainTail("カメラ") === "ら", "word chain: カメラ starts with か and ends with ら");
     check(GAMES.chainTail("いしゃ") === "や" && GAMES.chainTail("コーヒー") === "ひ" && GAMES.chainTail("ほん") === "ん", "word chain: いしゃ -> や, コーヒー -> ひ, ほん -> ん");
@@ -919,8 +956,8 @@ if (DATA_JA && DATA_JA.talks) {
         }
         return ids;
       };
-      hall("kana hall", false, "both", true);
-      hall("kanji hall", true, "", "every");
+      GAMES.withClips(bakedClip, () => hall("kana hall", false, "both", true));
+      GAMES.withClips(bakedClip, () => hall("kanji hall", true, "", "every"));
       const en = GAMES.withSource(english, () => hall("english hall", false, "both", true));
       GAMES.withSource(english, () => {
         for (const u of english.ALL) for (const n of [2, 3]) check(GAMES.twinChoices(u, english.ALL, n).length === n, `english twin trouble ${u}: fewer than ${n} choices`);
@@ -963,6 +1000,107 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(GAMES.flashShowMs(0) > GAMES.flashShowMs(20) && GAMES.flashMs(0) > GAMES.flashMs(20), "flash read: shorter with the streak");
     }
+    // Echo Lanterns: only baked clips, the answer among lanterns that all sound different, and what a
+    // word is misheard as is never the word itself. Muted: not in a party.
+    {
+      const KK = window.LANGUAGE_HELL_KANA;
+      check(!GAMES.partyGames("both", true).includes("echo"), "echo: offered without a clip");
+      GAMES.withClips(bakedClip, () => {
+        check(GAMES.partyGames("both", true).includes("echo") && GAMES.partyGames("", "every", true).includes("echo"), "echo: not in a party with its clips there");
+        for (const [name, set] of [["hira", GAMES.echoSet("hira", true)], ["both", GAMES.echoSet("both", true)], ["kanji", GAMES.echoSet("", "every", true)]]) {
+          check(set.kanji.length >= 20 || (set.units.length >= 60 && set.words.length >= 30), `echo ${name}: ${set.units.length} kana, ${set.words.length} words, ${set.kanji.length} kanji`);
+          let last = "";
+          for (let i = 0; i < 1500; i += 1) {
+            const n = i % 2 ? 4 : 3;
+            const q = GAMES.echoQ(set, last, n);
+            const read = q && q.choices.map((c) => (q.kanji ? KK.kanjiList().find((e) => e[0] === c.t)[1] : q.word ? KK.wordRomaji(c.t) : KK.romajiOf(c.t)));
+            check(q && q.right !== last && bakedClip(q.url) && q.choices.length >= 3 && q.choices.length <= n && q.choices.filter((c) => c.t === q.right).length === 1 && new Set(read).size === read.length, `echo ${name}: ${q && JSON.stringify(q)}`);
+            if (q && q.units.length === 1 && !q.word) check(!q.choices.some((c) => c.t !== q.right && GAMES.sameSound(c.t, q.right)), `echo ${name}: ${q.right} beside one that sounds the same`);
+            last = q ? q.right : "";
+          }
+        }
+      });
+      const heard = (w) => GAMES.mishear(w).map((x) => x.t);
+      check(heard("きって").includes("きて") && heard("せんせい").includes("せんせ") && heard("ケーキ").includes("ケキ") && !heard("きって").includes("きって"), "echo: small っ and long vowels are what is misheard");
+      check(GAMES.earWhy("か", "が") === "voice" && GAMES.earWhy("し", "ち") === "hiss" && GAMES.earWhy("ツ", "ス") === "hiss" && GAMES.echoMs(0) > GAMES.echoMs(20), "echo: why two sound alike");
+    }
+    // The fill: how much of each kana the letters are, and which falling kana gets it.
+    {
+      const at = (toks, v) => GAMES.typedParts(toks, v).map((p) => Math.round(p * 100)).join();
+      for (const [toks, v, want] of [["も", "m", "50"], ["も", "mo", "100"], ["し", "s", "50"], ["し", "sh", "67"], ["し", "si", "100"], ["し", "shi", "100"], ["きょ", "k", "33"], ["きょ", "ky", "67"], ["ん", "n", "100"], ["も", "k", "0"], ["も", "", "0"],
+        ["き,っ,て", "ki", "100,0,0"], ["き,っ,て", "kit", "100,100,0"], ["き,っ,て", "kitt", "100,100,50"], ["き,っ,て", "kitte", "100,100,100"]]) check(at(toks.split(","), v) === want, `fill ${toks} ${v}: ${at(toks.split(","), v)}, not ${want}`);
+      check(Math.round(100 * GAMES.dropParts("山", "ya", ["やま"])[0]) === 50 && Math.round(100 * GAMES.dropParts("山", "yam", ["さん", "やま"])[0]) === 75, "fill: a kanji word by its reading");
+      const drops = [{ u: "ま", y: 0.2 }, { u: "も", y: 0.6 }, { u: "か", y: 0.9 }];
+      check(GAMES.aimOf(drops, "m").u === "も" && GAMES.aimOf(drops, "ma").u === "ま" && GAMES.aimOf(drops, "") === null && GAMES.aimOf(drops, "s") === null, "fill: only the kana that would be caught");
+      check(GAMES.aimOf([{ u: "な", y: 0.8 }, { u: "ん", y: 0.1 }], "n").u === "ん", "fill: n fills ん, which it would catch, not な");
+    }
+    // The start cards' pictures: every game has one for each kind it is played in, a right answer, a miss
+    // and a still, and every step names a piece that is in the picture.
+    for (const id of GAMES.GAMES.concat("party")) {
+      const d = GAMES.DEMOS[id];
+      check(!!d, `demo ${id}: missing`);
+      if (!d) continue;
+      if (id !== "party") check(!!d.kanji === GAMES.KANJI_GAMES.includes(id), `demo ${id}: a kanji picture exactly when it has a kanji kind`);
+      for (const kanji of [false, true]) {
+        if (!(kanji ? d.kanji : d.kana || d.kanji)) continue;
+        const s = GAMES.demoFor(id, kanji);
+        const has = (n) => s.svg.includes(`data-d="${n}"`);
+        for (const [part, steps] of [["right", s.right.map((x) => x.slice(1))], ["miss", (s.miss || []).map((x) => x.slice(1))], ["still", s.still]]) {
+          for (const x of steps) check(has(x[1]) && (x[0] !== "hand" || !!s.at[x[1]]), `demo ${id} ${part}: no piece ${x[1]}`);
+          if (id !== "party") check(steps.some((x) => x[0] === (part === "miss" ? "no" : "ok")), `demo ${id} ${part}: no mark`);
+        }
+        check(!/undefined|NaN/.test(s.svg), `demo ${id}: broken picture`);
+      }
+    }
+    // Brush Lantern: each stroke can be drawn (also with a small wobble), and not backwards, out of
+    // order or in a straight line from end to end past its curves; the arrow keys draw it too.
+    {
+      const KK = window.LANGUAGE_HELL_KANA;
+      const COUNT = { あ: 3, い: 2, う: 2, え: 2, お: 3, か: 3, き: 4, く: 1, け: 3, こ: 2, さ: 3, し: 1, す: 2, せ: 3, そ: 1, た: 4, ち: 2, つ: 1, て: 1, と: 2, な: 4, に: 3, ぬ: 2, ね: 2, の: 1, は: 3, ひ: 1, へ: 1, ほ: 4, ま: 3, み: 2, む: 3, め: 2, も: 3, や: 3, ゆ: 2, よ: 2, ら: 2, り: 2, る: 1, れ: 2, ろ: 1, わ: 2, を: 3, ん: 1 };
+      check(Object.keys(GAMES.STROKES).sort().join("") === Object.keys(COUNT).sort().join("") && GAMES.brushPool(true).length === 45, "brush: the 45 kana");
+      const draw = (path, pts, tol) => {
+        let at = 0;
+        for (let i = 1; i < pts.length && at >= 0 && !GAMES.brushDone(path, at); i += 1) at = GAMES.brushMove(path, at, pts[i - 1], pts[i], tol);
+        return at >= 0 && GAMES.brushLift(path, at);
+      };
+      for (const u of Object.keys(GAMES.STROKES)) {
+        const paths = GAMES.brushPaths(u);
+        check(KK.UNITS[u] && paths.length === COUNT[u], `brush ${u}: ${paths.length} strokes`);
+        check(paths.flat().every((p) => p[0] >= 0 && p[0] <= 100 && p[1] >= 0 && p[1] <= 100), `brush ${u}: off the paper`);
+        paths.forEach((path, si) => {
+          const end = path[path.length - 1];
+          for (const step of [1, 4]) {
+            const pts = path.filter((p, i) => i % step === 0 || i === path.length - 1);
+            check(draw(path, pts, 11), `brush ${u} ${si + 1}: its own line does not draw it (every ${step})`);
+            check(draw(path, pts.map((p, i) => [p[0] + Math.sin(i) * 5, p[1] + Math.cos(i * 1.7) * 5]), 11), `brush ${u} ${si + 1}: a small wobble loses it`);
+          }
+          check(GAMES.brushDown(paths, si, 0, path[0], 17) === "go", `brush ${u} ${si + 1}: cannot start at the dot`);
+          if (Math.hypot(end[0] - path[0][0], end[1] - path[0][1]) > 17) check(GAMES.brushDown(paths, si, 0, end, 13) === "back", `brush ${u} ${si + 1}: may start at its end`);
+          check(GAMES.brushDown(paths, si, 0, end, 17) !== "go" || !draw(path, [...path].reverse(), 14), `brush ${u} ${si + 1}: drawn backwards passes`);
+          const len = path.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0);
+          if (len > 1.7 * Math.hypot(end[0] - path[0][0], end[1] - path[0][1])) check(!draw(path, [path[0], end], 11), `brush ${u} ${si + 1}: a straight line passes for it`);
+          const turns = GAMES.brushTurns(path);
+          check(turns.length && turns[turns.length - 1].to === path.length - 1 && turns.every((x, i) => (!i || x.to > turns[i - 1].to) && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].filter((k) => GAMES.brushKeyFits(x, k)).length >= 1), `brush ${u} ${si + 1}: no arrow for a part`);
+        });
+      }
+      check(GAMES.brushDown(GAMES.brushPaths("い"), 0, 0, GAMES.brushPaths("い")[1][0], 13) === "order" && GAMES.brushDown(GAMES.brushPaths("い"), 0, 0, [50, 95], 13) === "", "brush: stroke order, and a tap beside the line");
+      check(!GAMES.partyGames("kata", true).includes("brush") && GAMES.partyGames("hira", true).includes("brush") && !GAMES.KANJI_GAMES.includes("brush"), "brush: hiragana only");
+    }
+    // Stepping Stones: each kana of each word gets three stones, the right one once, none that sounds like it.
+    {
+      const KK = window.LANGUAGE_HELL_KANA;
+      for (const [kind, script] of [["kana", "both"], ["kanji", ""]]) for (const w of GAMES.tilesPool(script, kind === "kanji" ? "every" : true, kind)) {
+        const toks = KK.tokens(w[0]);
+        toks.forEach((u, i) => {
+          for (let k = 0; k < 4; k += 1) {
+            const c = GAMES.stoneChoices(toks, i, 3);
+            check(c && c.length === 3 && new Set(c).size === 3 && c.filter((x) => x === u).length === 1 && !c.some((x) => x !== u && KK.UNITS[u] && GAMES.sameSound(x, u)), `stones ${w[0]} ${u}: ${c}`);
+            if (u === "っ" && c) check(c.includes("つ"), `stones ${w[0]}: っ without つ beside it`);
+          }
+        });
+      }
+      check(GAMES.stoneMs(0) > GAMES.stoneMs(30) && GAMES.stoneMs(99) >= 2500, "stones: the river's pace");
+    }
     // A party plays at most PARTY_MAX games.
     check(GAMES.PARTY_MAX === 6 && GAMES.partyGames("both", true).length > GAMES.PARTY_MAX, "party: more games than a party plays");
     // Rooms: only the games the deployed room server knows, all of them real games.
@@ -979,8 +1117,9 @@ if (DATA_JA && DATA_JA.talks) {
       }
     }
     // The kanji-word party: every kanji mode with everything ticked, none without a hero.
-    check(JSON.stringify(GAMES.partyGames("", "every", true)) === JSON.stringify(GAMES.KANJI_GAMES), `party kanji: games ${GAMES.partyGames("", "every", true).join(",")}`);
-    check(GAMES.KANJI_GAMES.every((id) => GAMES.GAMES.indexOf(id) >= 0 && GAMES.ROOM_GAMES.indexOf(id) >= 0), "kanji games: each is a game the rooms know");
+    const known = (id) => GAMES.ROOM_GAMES.indexOf(id) >= 0;
+    check(JSON.stringify(GAMES.partyGames("", "every", true).filter(known)) === JSON.stringify(GAMES.KANJI_GAMES.filter(known)), `party kanji: games ${GAMES.partyGames("", "every", true).join(",")}`);
+    check(GAMES.KANJI_GAMES.every((id) => GAMES.GAMES.indexOf(id) >= 0 && (known(id) || GAMES.NEW_GAMES.indexOf(id) >= 0)) && !GAMES.NEW_GAMES.some(known), "kanji games: each is a game, and the newer ones stay out of rooms until the room server knows them");
     check(GAMES.bestId("rain", true) === "rainKanji" && GAMES.bestId("rain", false) === "rain" && GAMES.bestId("chain", true) === "chain", "kanji games: own bests");
     {
       // Kanji modes: words one per reading; True or False readings (a false one is never the word's own);
@@ -1058,7 +1197,7 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(GAMES.KANJI_ONLY.every((id) => GAMES.KANJI_GAMES.includes(id) && GAMES.bestId(id, true) === id), "kanji-only games: listed, own best ids");
       for (const id of GAMES.KANJI_GAMES) {
-        check(GAMES.kanjiReady(id, "every"), `kanji ${id}: not ready with everything ticked`);
+        check(GAMES.withClips(bakedClip, () => GAMES.kanjiReady(id, "every")), `kanji ${id}: not ready with everything ticked`);
         check(!GAMES.kanjiReady(id, false), `kanji ${id}: ready without a hero`);
       }
     }
@@ -1150,12 +1289,12 @@ if (DATA_JA && DATA_JA.talks) {
   };
   const jaWarnings = [];
   // Polite form: every sentence ends in a polite ending or is a set phrase beginners learn whole.
-  const POLITE_END = /(です|ます|ました|ません|でした|ましょう|ください|ですか|ますか|ましたか|ませんか|でしたか|ですね|ますね|ですよ|どうぞ)$/;
+  const POLITE_END = /(です|ます|ました|ません|でした|ましょう|ください|ですか|ますか|ましたか|ませんか|でしたか|ですね|ますね|ですよ|ですが|どうぞ)$/;
   const SET_PHRASES = new Set(["こんにちは", "こんばんは", "どうも", "さようなら", "すみません", "はじめまして",
     "ごめんなさい", "おやすみなさい", "どういたしまして", "いらっしゃいませ", "ようこそ", "ごきげんよう", "のちほど",
     "おげんきで", "また あした", "また らいしゅう", "また かいしゃで", "バイバイ", "おや", "ありがとう", "はい", "ええ",
     "よい いちにちを", "よい たびを", "つぎの かた", "どうぞ", "おだいじに", "ようこそ", "たびびとさん", "せんせい",
-    "みなさん", "さあ", "しょうしょう おまちください", "いいえ", "ごめんください", "こちらこそ", "どうぞ よろしく", "しつれいですが", "じゃ"]);
+    "みなさん", "さあ", "しょうしょう おまちください", "いいえ", "ごめんください", "こちらこそ", "どうぞ よろしく", "しつれいですが", "じゃ", "いらっしゃい", "あ"]);
   const polite = (e, where) => {
     if (!e || typeof e.ja !== "string") return;
     const parts = ROMAJI.readingText(e.ja).split(/[、。！？]/).map((x) => x.trim()).filter(Boolean);
@@ -1298,7 +1437,7 @@ if (DATA_JA && DATA_JA.talks) {
 
 // --- Speak mode probe (ja-content): each line as a recognizer writes it ----------------
 // tools/language-hell-ja-written.json holds every talk/town line in ordinary kanji spelling. A missing
-// one fails; a written form the Speak matcher would not pass is a note for ja-speak (a reading to add).
+// one fails, and so does a written form the Speak matcher would not pass (a reading to add).
 if (DATA_JA && DATA_JA.talks) {
   const WRITTEN = JSON.parse(fs.readFileSync(path.join(ROOT, "tools", "language-hell-ja-written.json"), "utf8")).lines;
   const jaLinesAll = new Set();
@@ -1320,7 +1459,7 @@ if (DATA_JA && DATA_JA.talks) {
         if (!r.pass) misses.push(`${heard} (read ${r.heard}, want ${r.want})`);
       }
     }
-    if (misses.length) console.log(`note speak-ja: ${misses.length} lines fail as a recognizer writes them: ` + misses.join("; "));
+    check(!misses.length, `speak-ja: ${misses.length} lines fail as a recognizer writes them (add readings to language-hell-speak-ja.js): ` + misses.join("; "));
   }
 }
 
@@ -1590,6 +1729,13 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   K.ALL.map((u) => K.romajiOf(u)).concat(K.WORDS.map((w) => w[0]).concat(Object.values(K.TEST_SENT).flat(), K.kanjiList().flatMap((e) => e[4])).map((w) => K.wordRomaji(w))).forEach((r) => {
     check(Array.from(r).every((c) => c === " " || keys.includes(c)), `romaji keys: "${r}" needs a key that is not there`);
   });
+}
+
+// --- Word school (Learn English): language-hell-words-check.mjs ---
+{
+  const w = runWordChecks();
+  checks += w.checks;
+  failures.push(...w.bad);
 }
 
 if (failures.length) {

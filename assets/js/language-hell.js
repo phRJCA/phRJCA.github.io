@@ -81,7 +81,6 @@
     srCombat: document.getElementById("hell-sr-combat"),
     srFoes: document.getElementById("hell-sr-foes"),
     title: document.getElementById("overlay-title"),
-    create: document.getElementById("overlay-create"),
     saves: document.getElementById("overlay-saves"),
     char: document.getElementById("overlay-char"),
     inv: document.getElementById("overlay-inv"),
@@ -95,18 +94,17 @@
     kana: document.getElementById("overlay-kana"),
     party: document.getElementById("overlay-party"),
     fest: document.getElementById("overlay-fest"),
+    words: document.getElementById("overlay-words"),
     summary: document.getElementById("overlay-summary"),
     talkName: document.getElementById("talk-name"),
     talkBody: document.getElementById("talk-body"),
     talkGold: document.getElementById("talk-gold"),
     talkShop: document.getElementById("talk-shop"),
-    createStats: document.getElementById("create-stats"),
     charTitle: document.getElementById("char-title"),
     charClass: document.getElementById("char-class"),
     charLeft: document.getElementById("char-left"),
     charRight: document.getElementById("char-right"),
     charPoints: document.getElementById("char-points"),
-    createKit: document.getElementById("create-kit"),
     invTitle: document.getElementById("inv-title"),
     invGold: document.getElementById("inv-gold"),
     invEq: document.getElementById("inv-eq"),
@@ -120,7 +118,6 @@
     bestiaryBody: document.getElementById("bestiary-body"),
     drag: document.getElementById("hell-drag"),
     tip: document.getElementById("hell-tip"),
-    name: document.getElementById("hero-name")
   };
 
   let hero = null;
@@ -150,7 +147,7 @@
   let shopView = "menu";
   let drag = null;
   let hold = false;
-  let mouse = { x: 0, y: 0, tileX: 0, tileY: 0 };
+  let mouse = { x: -1, y: -1, tileX: 0, tileY: 0 };
   let cam = { x: 0, y: 0 };
   let typed = "";
   let target = null;
@@ -270,6 +267,7 @@
   const KANA = window.LANGUAGE_HELL_KANA || null;
   // The English town's games hall (language-hell-party.js).
   const PARTY = window.LANGUAGE_HELL_PARTY || null;
+  const WORDS = window.LANGUAGE_HELL_WORDS || null; // the word school (Learn English)
   // Learn Japanese: the Lantern Festival grounds west of the plaza (language-hell-festival.js).
   const FEST = window.LANGUAGE_HELL_FESTIVAL || null;
   const GLOSS = I18N.gloss;
@@ -1275,8 +1273,19 @@
     return true;
   }
 
+  // Any baked sound by its address (the kana school's), as a voice.
+  function playUrl(url) {
+    if (muted || !url) return;
+    stopClipPlay();
+    const tok = clipTok;
+    loadUrl(url).then(function (buf) {
+      if (buf && tok === clipTok) playClipBuf(buf, 1);
+    });
+  }
   function loadClip(who, text) {
-    const url = clipUrl(who, text);
+    return loadUrl(clipUrl(who, text));
+  }
+  function loadUrl(url) {
     if (!url || clipMiss[url]) return Promise.resolve(null);
     const hit = clipCached(url);
     if (hit) return Promise.resolve(hit);
@@ -2325,7 +2334,7 @@
         ring1: hero.ring1, ring2: hero.ring2, amulet: hero.amulet,
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
-        tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
+        tutorialDone: !!hero.tutorialDone, fresh: hero.fresh, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
         dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji, fest: hero.fest,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       });
@@ -2433,6 +2442,7 @@
       if (raw.sawHint) h.sawHint = true;
       // Saves from before the tutorial existed skip it.
       h.tutorialDone = raw.tutorialDone !== undefined ? !!raw.tutorialDone : true;
+      if (raw.fresh) h.fresh = 1; // not been in the cathedral yet: a shorter HUD
       h.bossDefeated = !!raw.bossDefeated;
       if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
       if (raw.kana && typeof raw.kana === "object") h.kana = raw.kana;
@@ -2562,14 +2572,14 @@
   function showOverlay(id) {
     // A confirm card's yes button lives in the talk card's button row: gone with the card.
     document.querySelectorAll(".hell-confirm-yes").forEach(function (el) { el.remove(); });
-    const modals = ["title", "create", "saves", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"];
+    const modals = ["title", "saves", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest", "words"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "create", "saves", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest"].forEach(function (k) {
+      ["title", "saves", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest", "words"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
       // Death, trial-complete, floor-summary and talk cards: put focus on the main button so Enter
@@ -2600,7 +2610,7 @@
       syncSheets();
     }
     // Mini games from the title card: no town under them, so no HUD either.
-    if (gamesOnly || mode === "title" || mode === "create" || mode === "dead" || mode === "won" || mode === "summary" || mode === "tutor") els.hud.hidden = true;
+    if (gamesOnly || mode === "title" || mode === "dead" || mode === "won" || mode === "summary" || mode === "tutor") els.hud.hidden = true;
     else els.hud.hidden = false;
     hideTip();
   }
@@ -3174,8 +3184,8 @@
   // beaten once, or SCENE_CLEAR of them), or at once up to a lesson with the Course setting.
   const SCENE_CLEAR = 8;
   const COURSE_KEY = "rjca-language-hell-course";
-  // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 5 -> 9-11).
-  const LESSON_SCENE = [0, 2, 4, 6, 8, 11];
+  // The last scene each lesson of the course opens (lesson 1 -> scenes 1-2, ... lesson 8 -> 16-17).
+  const LESSON_SCENE = [0, 2, 4, 6, 8, 11, 13, 15, 17];
   let courseLesson = 0;
   try {
     const cl = parseInt(localStorage.getItem(COURSE_KEY), 10);
@@ -3411,7 +3421,7 @@
       dungeonMem = {};
       drops = [];
       // Learn English: the games hall (the kana school's party games) where the school stands in Japanese.
-      level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, { hall: !!PARTY && !isJa(), fest: !!FEST && isJa() }));
+      level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, WORDS && !isJa() ? { school: true } : null, { hall: !!PARTY && !isJa(), fest: !!FEST && isJa() }));
       hero.dlvl = 0;
       let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
       let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
@@ -3438,7 +3448,7 @@
       refreshHud();
       syncAmbient();
       // Kana school: one gentle reminder per town visit when reviews are due (town only, never in a fight).
-      const nudge = KANA && KANA.townNudge ? KANA.townNudge() : "";
+      const nudge = WORDS && !isJa() ? WORDS.nudge() : KANA && KANA.townNudge ? KANA.townNudge() : "";
       if (nudge) {
         setTimeout(function () {
           if (level && level.dlvl === 0 && mode === "play") toast(nudge);
@@ -3468,6 +3478,8 @@
       spawnMonsters(level.monsters);
       spawnObjects(level.objects);
     }
+    delete hero.fresh;
+    if (guide) endGuide();
     hero.dlvl = dlvl;
     hero.seed = seed != null ? (hero.seed || used) : hero.seed;
     const stair = at === "up" ? level.up : (at === "down" ? level.down : level.up);
@@ -3977,12 +3989,10 @@
     refreshHud();
   }
 
+  const FX_LIFE = { level: 1.8, hurt: 0.95, miss: 0.95, slash: 0.24, arrow: 0.12, ring: 0.4, fall: 0.6 };
   function addFx(kind, x, y, text, extra) {
-    const f = { kind: kind, x: x, y: y, text: text || "", life: kind === "level" ? 1.8 : (kind === "hurt" || kind === "miss" ? 0.95 : 0.7) };
-    if (extra) {
-      f.fromX = extra.fromX;
-      f.fromY = extra.fromY;
-    }
+    const f = { kind: kind, x: x, y: y, text: text || "", life: FX_LIFE[kind] || 0.7 };
+    if (extra) Object.assign(f, extra);
     fx.push(f);
   }
 
@@ -4011,6 +4021,8 @@
     const gained = Math.round(mon.type.exp * (1 + (mon.type.level - hero.level) / 10));
     grantXp(gained);
     sfx.kill();
+    addFx("fall", mon.px, mon.py, "", { mon: mon, level: level });
+    addFx("ring", mon.px, mon.py, "", { rgb: "253,214,120" });
     addFx("dead", mon.px, mon.py, "+" + gained);
     dropAt(mon.x, mon.y, mon);
     fallenFear(mon.x, mon.y);
@@ -4167,7 +4179,7 @@
       hitMonster(best.mon);
       return { hit: true, score: best.score };
     }
-    best.mon.hurt = 0.12;
+    best.mon.slip = 0.12;
     sfx.miss();
     toast(t("speakHeard", { text: heardLabel(text) }) + " " + missLabel(text, best.mon));
     return { hit: false, score: best.score };
@@ -4474,6 +4486,24 @@
     SPEAK.handsFree(speakHands && mode === "play", { update: onSpeakUpdate, done: onHandsDone });
   }
 
+  // What a finished line looks like: the hero leans in, the weapon's stroke (or an arrow) crosses
+  // the monster. Only a picture: the hit itself is already done, and no key ever waits for it.
+  const lunge = { left: 0, x: 0, y: 0 };
+  function showStrike(mon, big) {
+    if (stillScene()) return;
+    const bow = usingBow(hero);
+    const a = iso(hero.px, hero.py);
+    const b = iso(mon.px, mon.py);
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    lunge.left = LUNGE;
+    lunge.x = (b.x - a.x) / d * (bow ? -2 : 7);
+    lunge.y = (b.y - a.y) / d * (bow ? -2 : 7);
+    if (bow) addFx("arrow", mon.px, mon.py, "", { fromX: hero.px, fromY: hero.py });
+    else addFx("slash", mon.px, mon.py, "", { big: big, dir: b.x >= a.x ? 1 : -1 });
+  }
+  const LUNGE = 0.18;
+  const HIT_TIME = 0.24;
+
   function hitMonster(mon) {
     hero.stats.lines += 1;
     recordLine(mon);
@@ -4483,7 +4513,9 @@
     speakLine(mon.raw, "warrior");
     const hit = rollHit(hero);
     const last = !mon.lines || mon.lineIndex >= mon.lines.length - 1;
-    mon.hurt = 0.18;
+    mon.hurt = HIT_TIME;
+    mon.slip = 0;
+    showStrike(mon, last || hit.crit || mon.hp <= hit.dmg);
     addFx("dmg", mon.px, mon.py, String(hit.dmg));
     wearWeapon();
     if (last) {
@@ -4913,6 +4945,9 @@
         els.talkShop.appendChild(shopNav(t("sellItems"), "sell"));
       } else if (npc.id === "chronicler") {
         els.talkShop.appendChild(shopNav(t("identify"), "identify"));
+        const hello = shopNav(t("tutorAgain"), "menu");
+        hello.addEventListener("click", startTutorial);
+        els.talkShop.appendChild(hello);
       } else {
         els.talkShop.appendChild(shopNav(t("buy"), "buy"));
         els.talkShop.appendChild(shopNav(t("sellItems"), "sell"));
@@ -5019,6 +5054,10 @@
 
   function talkTo(npc) {
     if (!npc) return;
+    if (WORDS && !isJa() && npc.id === WORDS.NPC) {
+      openWordSchool();
+      return;
+    }
     if (KANA && npc.id === KANA.NPC) {
       openKanaSchool();
       return;
@@ -5048,6 +5087,7 @@
   }
 
   function openKanaSchool() {
+    if (guide) endGuide();
     pendingTalk = null;
     showMap = false;
     mode = "kana";
@@ -5058,6 +5098,18 @@
     showOverlay("kana");
     sfx.talkOpen();
     KANA.open();
+  }
+
+  // The word school (Learn English), in the same mode.
+  function openWordSchool() {
+    pendingTalk = null;
+    showMap = false;
+    mode = "kana";
+    els.toast.hidden = true;
+    toastTimer = 0;
+    showOverlay("words");
+    sfx.talkOpen();
+    WORDS.open();
   }
 
   // The games hall shares the school's "kana" mode: the game waits and its keys stay off.
@@ -5536,6 +5588,7 @@
     chant = "";
     spellGoal = "";
     els.spell.classList.remove("is-ready");
+    addFx("ring", mon.px, mon.py, "", { rgb: "147,197,253" });
     addFx("spell", mon.px, mon.py, "!");
     sfx.spell();
     save();
@@ -6276,7 +6329,397 @@
     });
   }
 
-  // First-time town tutorial: the Chronicler has the hero type one practice line.
+  // --- First steps in the town ---------------------------------------------------
+  // Shown, not told: a new hero walks to a dark lantern (footprints, a tapping hand, the arrow
+  // keys), lights it by typing one short word, and the light then shows the way to the first place
+  // to go. Nothing here stops the player from walking anywhere, and the skip button ends it.
+  // lamp: its tile. way: tiles from the hero to the lamp or the goal. lit: when it was lit (ms).
+  let guide = null;
+  const GUIDE_WORD = { ja: { raw: "ひ", keys: "hi" }, en: { raw: "Light", keys: "light" } };
+  function guideWord() {
+    return GUIDE_WORD[isJa() ? "ja" : "en"];
+  }
+  // The first place to go: the kana school until its hiragana are known (Learn English: the word
+  // school until one lesson is learned), else the cathedral.
+  function guideGoal() {
+    const school = WORDS && !isJa() ? WORDS.guide(level) : KANA ? KANA.guide(level) : null;
+    return school || (level.down ? { x: level.down.x, y: level.down.y, label: t("cathedral") } : null);
+  }
+  function startGuide() {
+    const goal = guideGoal();
+    if (!goal || !level || level.dlvl !== 0) return;
+    // On the square, a few steps off and in sight on a phone too, with room before it to stand.
+    const free = function (x, y) {
+      return tileWalkable(x, y, false) && !unitBlocked(x, y) && !treeAt(x, y) &&
+        !level.npcs.some(function (n) { return chebyshev(n.x, n.y, x, y) <= 1; });
+    };
+    let lamp = null;
+    [[2, 2], [2, 1], [1, 2], [3, 1], [1, 3], [2, 0], [0, 2], [-2, 0], [0, -2]].forEach(function (d) {
+      const x = hero.x + d[0];
+      const y = hero.y + d[1];
+      if (!lamp && free(x, y) && free(x + 1, y)) lamp = { x: x, y: y };
+    });
+    const none = { x: -9, y: -9 };
+    guide = { step: lamp ? "walk" : "go", lamp: lamp || none, stand: lamp ? { x: lamp.x + 1, y: lamp.y } : none, goal: goal, typed: "", lit: 0, way: [], at: "" };
+    refreshHud();
+    announce(t(coarsePointer() ? "guideWalkTouch" : "guideWalk"));
+    speakLine(townGreeting("chroniclerTalk").speak, "chronicler");
+  }
+  // Straight there over the open square, a step every tile or so.
+  function straightTo(to) {
+    const dx = to.x - hero.x;
+    const dy = to.y - hero.y;
+    const n = Math.max(1, Math.round(Math.sqrt(dx * dx + dy * dy) / 0.8));
+    const out = [];
+    for (let i = 1; i <= n; i += 1) out.push({ x: hero.x + (dx * i) / n, y: hero.y + (dy * i) / n });
+    return out;
+  }
+  // The way there by the roads and bridges where it can (grass counts three times), as tiles.
+  function roadTo(tx, ty) {
+    const w = level.w;
+    const end = ty * w + tx;
+    const cost = {};
+    const from = {};
+    const queue = [[hero.y * w + hero.x]];
+    cost[queue[0][0]] = 0;
+    for (let c = 0; c < queue.length && cost[end] === undefined; c += 1) {
+      (queue[c] || []).forEach(function (k) {
+        if (cost[k] !== c) return;
+        [1, -1, w, -w].forEach(function (d) {
+          const n = k + d;
+          const x = n % w;
+          const y = Math.floor(n / w);
+          if (y < 0 || y >= level.h || (n !== end && (!tileWalkable(x, y, false) || unitBlocked(x, y) || treeAt(x, y)))) return;
+          const to = c + (level.kind[y][x] === KIND.grass ? 3 : 1);
+          // Two ways as short: take turns, so the way runs slantwise and not round a corner.
+          if (cost[n] === to && (x + y) % 2) from[n] = k;
+          if (cost[n] !== undefined && cost[n] <= to) return;
+          cost[n] = to;
+          from[n] = k;
+          (queue[to] = queue[to] || []).push(n);
+        });
+      });
+    }
+    const out = [];
+    for (let k = end; from[k] !== undefined; k = from[k]) out.unshift({ x: k % w, y: Math.floor(k / w) });
+    return out;
+  }
+  // A house in front hides this tile.
+  function behindHouse(x, y) {
+    return level.buildings.some(function (b) {
+      for (let k = 1; k <= 2; k += 1) {
+        if (x + k >= b.x && x + k < b.x + b.w && y + k >= b.y && y + k < b.y + b.h) return true;
+      }
+      return false;
+    });
+  }
+  function endGuide() {
+    if (!guide) return;
+    guide = null;
+    hero.tutorialDone = true;
+    save();
+    refreshHud();
+  }
+  function guideTick() {
+    if (mode !== "play" || !level || level.dlvl !== 0) return;
+    const far = chebyshev(hero.x, hero.y, guide.stand.x, guide.stand.y);
+    if (guide.step === "walk" && far <= 1) {
+      guide.step = "word";
+      sfx.talkOpen();
+      fillGuide();
+      announce(t("guideType", { w: guideWord().raw, k: guideWord().keys.toUpperCase().split("").join(" ") }));
+    } else if (guide.step === "word" && !guide.lit && far > 4) {
+      guide.step = "walk";
+      guide.typed = "";
+      fillGuide();
+    } else if (guide.step === "walk" && far > 12) {
+      // Off on their own: point at the place itself.
+      guide.step = "go";
+      fillGuide();
+    } else if (guide.step === "word" && guide.lit && performance.now() - guide.lit > 1100) {
+      guide.step = "go";
+      fillGuide();
+      announce(t("guideNext", { place: guide.goal.label }));
+    }
+    const to = guide.step === "go" ? guide.goal : guide.stand;
+    const at = hero.x + "," + hero.y + guide.step;
+    if (guide.at !== at) {
+      guide.at = at;
+      guide.way = guide.step === "word" ? [] : guide.step === "go" ? roadTo(to.x, to.y) : straightTo(to);
+    }
+    placeGuide();
+  }
+  // A letter for the lantern's word. Only while it asks: true when the key was used here.
+  function guideKey(e) {
+    if (!guide || guide.step !== "word" || guide.lit || e.key.length !== 1 || !/[a-zA-Z]/.test(e.key)) return false;
+    e.preventDefault();
+    guideType(e.key.toLowerCase());
+    return true;
+  }
+  function guideType(ch) {
+    if (!guide || guide.step !== "word" || guide.lit) return;
+    const keys = guideWord().keys;
+    const box = document.getElementById("hell-guide");
+    if (ch !== keys.charAt(guide.typed.length)) {
+      sfx.miss();
+      box.classList.remove("is-miss");
+      void box.offsetWidth;
+      box.classList.add("is-miss");
+      return;
+    }
+    guide.typed += ch;
+    lastLetterAt = performance.now();
+    sfx.type();
+    if (guide.typed === keys) {
+      guide.lit = performance.now();
+      hero.tutorialDone = true;
+      save();
+      sfx.kill();
+      if (isJa() && KANA) playUrl(KANA.soundUrl(guideWord().raw));
+      else speakLine(guideWord().raw, "warrior");
+      // The phone keyboard goes away: the way on is walked.
+      if (els.typeIn && document.activeElement === els.typeIn) setTimeout(function () { els.typeIn.blur(); }, 0);
+      announce(t("guideLit"));
+    }
+    fillGuide();
+  }
+  // Walk the shown way for the player (keyboard and screen reader).
+  function guideWalk() {
+    if (!guide || mode !== "play") return;
+    if (guide.step === "go") {
+      const npc = npcAt(guide.goal.x, guide.goal.y);
+      if (npc) {
+        goToNpc(npc);
+        return;
+      }
+    }
+    const to = guide.step === "go" ? guide.goal : guide.stand;
+    path = pathTo(to.x, to.y);
+    hero.moving = path.length > 0;
+  }
+  function fillGuide() {
+    const box = document.getElementById("hell-guide");
+    const bar = document.getElementById("hell-guide-bar");
+    bar.hidden = !guide;
+    const ask = !!guide && guide.step === "word";
+    if (box.hidden === ask) box.hidden = !ask;
+    els.typeBtn.classList.toggle("is-asked", ask && !guide.lit);
+    if (!guide) return;
+    const walk = document.getElementById("hell-guide-walk");
+    walk.textContent = t("guideWalkBtn", { place: guide.step === "go" ? guide.goal.label : t("guideLamp") });
+    walk.hidden = ask;
+    const know = document.getElementById("hell-guide-know");
+    know.hidden = !(guide.step === "go" && isJa() && KANA && KANA.guide(level));
+    know.textContent = t("guideKnow");
+    const skip = document.getElementById("hell-guide-skip");
+    skip.setAttribute("aria-label", t("guideSkip"));
+    skip.title = t("guideSkip");
+    if (!ask) return;
+    const w = guideWord();
+    box.classList.toggle("is-lit", !!guide.lit);
+    box.setAttribute("aria-label", t("guideType", { w: w.raw, k: w.keys.toUpperCase() }));
+    const raw = document.getElementById("hell-guide-raw");
+    raw.lang = isJa() ? "ja" : "en";
+    raw.textContent = "";
+    // English fills letter by letter; one kana fills when it is whole.
+    const n = isJa() ? (guide.lit ? 1 : 0) : guide.typed.length;
+    const d = document.createElement("span");
+    d.className = "is-done";
+    d.textContent = w.raw.slice(0, n);
+    raw.appendChild(d);
+    raw.appendChild(document.createTextNode(w.raw.slice(n)));
+    const keys = document.getElementById("hell-guide-keys");
+    while (keys.children.length > w.keys.length) keys.lastChild.remove();
+    w.keys.split("").forEach(function (k, i) {
+      let b = keys.children[i];
+      if (!b) {
+        b = document.createElement("button");
+        b.type = "button";
+        b.addEventListener("click", function () {
+          unlockAudio();
+          guideType(b.getAttribute("data-key"));
+        });
+        keys.appendChild(b);
+      }
+      b.setAttribute("data-key", k);
+      b.textContent = k.toUpperCase();
+      b.className = "hell-cap" + (i < guide.typed.length ? " is-done" : i === guide.typed.length ? " is-next" : "");
+    });
+    placeGuide();
+  }
+  // The word stands over the lantern, inside what is seen of the stage (a phone's keyboard covers
+  // the lower half).
+  function placeGuide() {
+    const box = document.getElementById("hell-guide");
+    if (!guide || box.hidden) return;
+    const rect = canvas.getBoundingClientRect();
+    const s = rect.width / canvas.width;
+    const p = screenOf(guide.lamp.x, guide.lamp.y);
+    const x = (canvas.width / 2 + zoom * (p.x - canvas.width / 2)) * s;
+    const y = (canvas.height / 2 + zoom * (p.y - 62 - canvas.height / 2)) * s;
+    const vv = window.visualViewport;
+    const low = Math.min(rect.height, (vv ? vv.offsetTop + vv.height : window.innerHeight) - rect.top);
+    const w = box.offsetWidth / 2;
+    const left = Math.max(w + 8, Math.min(rect.width - w - 8, x));
+    const top = Math.max(48, Math.min(low - box.offsetHeight - 8, y - box.offsetHeight));
+    box.style.transform = "translate(" + Math.round(left - w) + "px," + Math.round(top) + "px)";
+  }
+  document.getElementById("hell-guide-walk").addEventListener("click", guideWalk);
+  document.getElementById("hell-guide-skip").addEventListener("click", endGuide);
+  // Someone who reads hiragana already: the school, on its test, which opens the cathedral.
+  document.getElementById("hell-guide-know").addEventListener("click", function () {
+    unlockAudio();
+    openKanaSchool();
+    const test = document.querySelector("#overlay-kana .hell-kana-test");
+    if (test && !test.hidden && !test.disabled) test.click();
+  });
+
+  // Footprints along the way: lit, so drawn over the evening, but never on a house that hides them.
+  function drawFootprints() {
+    if (guide.way.length < 2) return;
+    const still = stillScene();
+    const beat = performance.now() / 260;
+    let px = hero.x;
+    let py = hero.y;
+    for (let i = 0; i < Math.min(guide.way.length, 12); i += 1) {
+      const q = guide.way[i];
+      const a = screenOf(px, py);
+      const b = screenOf(q.x, q.y);
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      px = q.x;
+      py = q.y;
+      if (!i || behindHouse(q.x, q.y)) continue;
+      const wave = still ? 0.6 : Math.max(0, 1 - (((beat - i) % 6) + 6) % 6 / 3.4);
+      ctx.save();
+      ctx.translate(b.x, b.y + TH / 2);
+      ctx.scale(1, 0.62);
+      ctx.rotate(Math.atan2(Math.sin(ang) / 0.62, Math.cos(ang)));
+      ctx.globalAlpha = (0.5 + 0.5 * wave) * (1 - i / 15);
+      ctx.fillStyle = "#ffe58a";
+      ctx.strokeStyle = "rgba(40,20,10,0.45)";
+      ctx.lineWidth = 1.6;
+      [[-7, -5.5], [7, 5.5]].forEach(function (f) {
+        [[3.2, 5.6, 3.6], [-6.6, 2.7, 2.8]].forEach(function (o) {
+          ctx.beginPath();
+          ctx.ellipse(f[0] + o[0], f[1], o[1], o[2], 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fill();
+        });
+      });
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Over the evening light: the lantern's shine, a ring at the place to go, the hand and the keys.
+  function drawGuideAir() {
+    if (!guide || mode !== "play") return;
+    const now = performance.now();
+    const still = stillScene();
+    const L = screenOf(guide.lamp.x, guide.lamp.y);
+    if (guide.lit) {
+      const k = still ? 1 : Math.min(1, (now - guide.lit) / 300);
+      const r = 95 * k;
+      const g = ctx.createRadialGradient(L.x + 12, L.y - 36, 2, L.x + 12, L.y - 36, r);
+      g.addColorStop(0, "rgba(255,196,96,0.7)");
+      g.addColorStop(0.35, "rgba(255,150,60,0.24)");
+      g.addColorStop(1, "rgba(255,130,40,0)");
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = g;
+      ctx.fillRect(L.x + 12 - r, L.y - 36 - r, r * 2, r * 2);
+      ctx.restore();
+    }
+    if (guide.step === "word") return;
+    drawFootprints();
+    const to = guide.step === "go" ? screenOf(guide.goal.x, guide.goal.y) : screenOf(guide.stand.x, guide.stand.y);
+    const beat = still ? 0.45 : (now % 1300) / 1300;
+    [beat, (beat + 0.5) % 1].slice(0, still ? 1 : 2).forEach(function (b) {
+      ctx.globalAlpha = still ? 0.9 : 1 - b;
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(to.x, to.y + TH / 2, 10 + 24 * b, 5 + 12 * b, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+    if (guide.step !== "walk") return;
+    // Before the first step: a hand that taps the spot, and (with a keyboard) the arrow to press.
+    drawHand(to.x + 1, to.y + TH / 2 + (still ? 0 : 5 * Math.abs(Math.sin(now / 330))));
+    if (!coarsePointer() && !hero.moving) drawArrowCaps();
+  }
+  function drawHand(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.3);
+    const shape = function () {
+      ctx.beginPath();
+      ctx.roundRect(-3.2, 0, 6.8, 19, 3.4);
+      ctx.roundRect(-4.4, 13, 18.5, 15, 5.5);
+      ctx.roundRect(-9.5, 14, 10, 6.5, 3.2);
+    };
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#1a1208";
+    ctx.lineWidth = 3.6;
+    shape();
+    ctx.stroke();
+    ctx.fillStyle = "#fffaf0";
+    shape();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(60,40,20,0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    [4.6, 8.6].forEach(function (fx0) {
+      ctx.moveTo(fx0, 14.5);
+      ctx.lineTo(fx0, 20);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawArrowCaps() {
+    const to = guide.way[Math.min(3, guide.way.length - 1)];
+    if (!to) return;
+    let best = "";
+    let top = -1e9;
+    Object.keys(ARROW_DIR).forEach(function (k) {
+      const d = ARROW_DIR[k][0] * (to.x - hero.x) + ARROW_DIR[k][1] * (to.y - hero.y);
+      if (d > top) {
+        top = d;
+        best = k;
+      }
+    });
+    const c = iso(hero.px, hero.py);
+    const cx = c.x - cam.x + canvas.width / 2;
+    const cy = c.y - cam.y + canvas.height / 2 + 46;
+    const press = !stillScene() && performance.now() % 900 < 260 ? 1.5 : 0;
+    [["ArrowUp", 0, 0, -Math.PI / 2], ["ArrowLeft", -19, 19, Math.PI], ["ArrowDown", 0, 19, Math.PI / 2], ["ArrowRight", 19, 19, 0]].forEach(function (k) {
+      const on = k[0] === best;
+      ctx.save();
+      ctx.translate(cx + k[1], cy + k[2] + (on ? press : 0));
+      ctx.globalAlpha = on ? 1 : 0.72;
+      ctx.fillStyle = on ? "#8a6414" : "#0c0c14";
+      ctx.beginPath();
+      ctx.roundRect(-8.5, -7, 17, 17.5 - (on ? press : 0), 4);
+      ctx.fill();
+      ctx.fillStyle = on ? "#fde68a" : "#2b2b3a";
+      ctx.beginPath();
+      ctx.roundRect(-8.5, -8.5, 17, 16, 4);
+      ctx.fill();
+      ctx.translate(0, -0.5);
+      ctx.rotate(k[3]);
+      ctx.fillStyle = on ? "#1a1208" : "#cfcbe0";
+      ctx.beginPath();
+      ctx.moveTo(4.4, 0);
+      ctx.lineTo(-3, -4);
+      ctx.lineTo(-3, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+
+  // The Chronicler's practice line, asked for from their talk card.
   const TUTOR_LINE = "Hello. My name is {name}.";
   // Studying Japanese, the Chronicler's practice line comes from DATA_JA.tutor.
   function tutorLine() {
@@ -6522,7 +6965,7 @@
 
   function onKey(e) {
     if (elsewhere) return;
-    if (mode === "dead" || mode === "won" || els.create.hidden === false || els.title.hidden === false) return;
+    if (mode === "dead" || mode === "won" || els.title.hidden === false) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (mode === "tutor") {
       tutorKey(e);
@@ -6579,6 +7022,7 @@
       return;
     }
     if (arrowWalk(e)) return;
+    if (guideKey(e)) return;
     if (e.key === "Tab" || e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter") e.preventDefault();
     // Japanese lines skip spaces (words run together in romaji); "-" types the long mark ー.
     if (isJa() && e.key === " ") return;
@@ -6685,7 +7129,7 @@
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
       if (target && typed) kanaTip(target, typed, ch);
       if (target && typed && monsters.indexOf(target) >= 0) kanjiSlip(target, typed);
-      if (target) target.hurt = 0.12;
+      if (target) target.slip = 0.12;
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
         sfx.miss();
         missFlash = 0.35;
@@ -7055,6 +7499,7 @@
     const nbs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
     monsters.forEach(function (m) {
       if (m.hurt > 0) m.hurt -= dt;
+      if (m.slip > 0) m.slip -= dt;
       if (m.atk > 0) m.atk -= dt;
       if (m.swap && lit[m.y] && lit[m.y][m.x]) {
         m.swapLeft -= dt;
@@ -7196,12 +7641,6 @@
     });
   }
 
-  function isSolid(x, y) {
-    if (!level || y < 0 || x < 0 || y >= level.h || x >= level.w) return false;
-    const k = level.kind[y][x];
-    return k === KIND.wall || k === KIND.building || k === KIND.pillar || k === KIND.grate || k === KIND.door;
-  }
-
   function townWallH(label) {
     if (label === "cathedral") return 78;
     if (label === "healerSign") return 38;
@@ -7212,1131 +7651,21 @@
     return 30;
   }
 
-  function wallPalette(x, y) {
-    const b = buildingAt(x, y);
-    if (level && level.dlvl === 0) {
-      if (b && b.label === "cathedral") return { top: "#7a808c", left: "#4a5060", right: "#2c303c", mortar: "#161820", courses: 5, wood: false, stories: 2 };
-      if (b && b.label === "healerSign") return { top: "#9aa4ae", left: "#5a646e", right: "#3a444c", mortar: "#1c242c", courses: 4, wood: false };
-      if (b && b.label === "smithSign") return { top: "#6a5a4a", left: "#4a3a2c", right: "#2e2418", mortar: "#14100c", courses: 2, wood: false };
-      if (b && b.label === "innSign") return { top: "#b88860", left: "#9a6848", right: "#6a4430", mortar: "#3a2818", courses: 3, wood: true, stories: 2, inn: true };
-      if (b && b.label === "herbalistSign") return { top: "#5a4a30", left: "#3a2c18", right: "#241810", mortar: "#100c08", courses: 5, wood: true, hut: true };
-      if (b && b.label === "schoolSign") return { top: "#e4dccb", left: "#cfc6b2", right: "#a39a86", mortar: "#3a2c1c", courses: 1, wood: true };
-      if (b && b.label === "hallSign") return { top: "#e8d4a8", left: "#d0b47e", right: "#a08454", mortar: "#3a2c1c", courses: 1, wood: true };
-      return { top: "#c4a882", left: "#8a6a48", right: "#5c4630", mortar: "#3a2c1c", courses: 3, wood: true };
-    }
-    return { top: "#8a8490", left: "#524c5c", right: "#322e3a", mortar: "#1a1620", courses: 3, wood: false };
-  }
-
-  function drawWall(x, y, h) {
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    const light = lit[y] ? lit[y][x] : 0;
-    const k = light || 0.22;
-    const pal = wallPalette(x, y);
-    const topC = shadeHex(pal.top, k);
-    const leftC = shadeHex(pal.left, k);
-    const rightC = shadeHex(pal.right, k);
-    const mortar = shadeHex(pal.mortar, k);
-    const n = { x: sx, y: sy - h };
-    const e = { x: sx + TW / 2, y: sy + TH / 2 - h };
-    const spt = { x: sx, y: sy + TH - h };
-    const w = { x: sx - TW / 2, y: sy + TH / 2 - h };
-    const eg = { x: sx + TW / 2, y: sy + TH / 2 };
-    const sg = { x: sx, y: sy + TH };
-    const wg = { x: sx - TW / 2, y: sy + TH / 2 };
-    if (!isSolid(x, y + 1)) {
-      ctx.beginPath();
-      ctx.moveTo(wg.x, wg.y);
-      ctx.lineTo(sg.x, sg.y);
-      ctx.lineTo(spt.x, spt.y);
-      ctx.lineTo(w.x, w.y);
-      ctx.closePath();
-      ctx.fillStyle = leftC;
-      ctx.fill();
-      if (pal.hut) {
-        // Vertical weathered boards + warm light leaking through gaps (herbalist hut).
-        for (let c = 1; c <= pal.courses; c += 1) {
-          const t = c / (pal.courses + 1);
-          ctx.strokeStyle = mortar;
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.moveTo(wg.x + (sg.x - wg.x) * t, wg.y + (sg.y - wg.y) * t);
-          ctx.lineTo(w.x + (spt.x - w.x) * t, w.y + (spt.y - w.y) * t);
-          ctx.stroke();
-          if (c % 2 === 0) {
-            ctx.strokeStyle = "rgba(255, 170, 60, 0.22)";
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(wg.x + (sg.x - wg.x) * (t + 0.02), wg.y + (sg.y - wg.y) * (t + 0.02) - h * 0.15);
-            ctx.lineTo(w.x + (spt.x - w.x) * (t + 0.02), w.y + (spt.y - w.y) * (t + 0.02) - h * 0.15);
-            ctx.stroke();
-          }
-        }
-      } else {
-        ctx.strokeStyle = mortar;
-        ctx.lineWidth = pal.wood ? 0.9 : 0.7;
-        for (let c = 1; c <= pal.courses; c += 1) {
-          const t = c / (pal.courses + 1);
-          ctx.beginPath();
-          ctx.moveTo(wg.x, wg.y - h * t);
-          ctx.lineTo(sg.x, sg.y - h * t);
-          ctx.stroke();
-        }
-      }
-    }
-    if (!isSolid(x + 1, y)) {
-      ctx.beginPath();
-      ctx.moveTo(eg.x, eg.y);
-      ctx.lineTo(sg.x, sg.y);
-      ctx.lineTo(spt.x, spt.y);
-      ctx.lineTo(e.x, e.y);
-      ctx.closePath();
-      ctx.fillStyle = rightC;
-      ctx.fill();
-      if (pal.hut) {
-        for (let c = 1; c <= pal.courses; c += 1) {
-          const t = c / (pal.courses + 1);
-          ctx.strokeStyle = mortar;
-          ctx.lineWidth = 1.1;
-          ctx.beginPath();
-          ctx.moveTo(eg.x + (sg.x - eg.x) * t, eg.y + (sg.y - eg.y) * t);
-          ctx.lineTo(e.x + (spt.x - e.x) * t, e.y + (spt.y - e.y) * t);
-          ctx.stroke();
-          if (c % 2 === 1) {
-            ctx.strokeStyle = "rgba(255, 170, 60, 0.2)";
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(eg.x + (sg.x - eg.x) * (t + 0.02), eg.y + (sg.y - eg.y) * (t + 0.02) - h * 0.2);
-            ctx.lineTo(e.x + (spt.x - e.x) * (t + 0.02), e.y + (spt.y - e.y) * (t + 0.02) - h * 0.2);
-            ctx.stroke();
-          }
-        }
-      } else {
-        ctx.strokeStyle = mortar;
-        ctx.lineWidth = pal.wood ? 0.9 : 0.7;
-        for (let c = 1; c <= pal.courses; c += 1) {
-          const t = c / (pal.courses + 1);
-          ctx.beginPath();
-          ctx.moveTo(eg.x, eg.y - h * t);
-          ctx.lineTo(sg.x, sg.y - h * t);
-          ctx.stroke();
-        }
-      }
-    }
-    // Town building roofs cover the top; skip the top diamond so wall caps don't poke through.
-    const townB = level && level.dlvl === 0 ? buildingAt(x, y) : null;
-    if (!(townB && townB.label && townB.label !== "well")) {
-      ctx.beginPath();
-      ctx.moveTo(n.x, n.y);
-      ctx.lineTo(e.x, e.y);
-      ctx.lineTo(spt.x, spt.y);
-      ctx.lineTo(w.x, w.y);
-      ctx.closePath();
-      ctx.fillStyle = topC;
-      ctx.fill();
-      ctx.strokeStyle = mortar;
-      ctx.lineWidth = 0.55;
-      ctx.stroke();
-    }
-    // Two-story ledge / upper cladding.
-    if (pal.stories === 2) {
-      const mid = pal.inn ? 0.52 : 0.48;
-      const ledge = shadeHex(pal.inn ? "#5c3a18" : "#9aa4b0", k);
-      ctx.strokeStyle = ledge;
-      ctx.lineWidth = pal.inn ? 2.6 : 2.2;
-      if (!isSolid(x, y + 1)) {
-        ctx.beginPath();
-        ctx.moveTo(wg.x, wg.y - h * mid);
-        ctx.lineTo(sg.x, sg.y - h * mid);
-        ctx.stroke();
-      }
-      if (!isSolid(x + 1, y)) {
-        ctx.beginPath();
-        ctx.moveTo(eg.x, eg.y - h * mid);
-        ctx.lineTo(sg.x, sg.y - h * mid);
-        ctx.stroke();
-      }
-      // Inn: warmer upper timber (mid-tone, not shabby-dark).
-      if (pal.inn && !isSolid(x, y + 1)) {
-        ctx.fillStyle = shadeHex("#5c3a24", k);
-        ctx.globalAlpha = 0.85;
-        ctx.beginPath();
-        ctx.moveTo(wg.x, wg.y - h * mid);
-        ctx.lineTo(sg.x, sg.y - h * mid);
-        ctx.lineTo(spt.x, spt.y);
-        ctx.lineTo(w.x, w.y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = shadeHex("#3a2414", k);
-        ctx.lineWidth = 1.1;
-        for (let i = 1; i <= 4; i += 1) {
-          const t = i / 5;
-          ctx.beginPath();
-          ctx.moveTo(wg.x + (sg.x - wg.x) * t, wg.y + (sg.y - wg.y) * t - h * mid);
-          ctx.lineTo(w.x + (spt.x - w.x) * t, w.y + (spt.y - w.y) * t);
-          ctx.stroke();
-        }
-      }
-      if (pal.inn && !isSolid(x + 1, y)) {
-        ctx.fillStyle = shadeHex("#4a2c1a", k);
-        ctx.globalAlpha = 0.85;
-        ctx.beginPath();
-        ctx.moveTo(eg.x, eg.y - h * mid);
-        ctx.lineTo(sg.x, sg.y - h * mid);
-        ctx.lineTo(spt.x, spt.y);
-        ctx.lineTo(e.x, e.y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      }
-      // Cathedral: renaissance lancets on the long south face (skip portal tile).
-      if (!pal.inn && townB && townB.label === "cathedral" && !isSolid(x, y + 1)) {
-        const portal = level.down && x === level.down.x && y === level.down.y;
-        if (!portal && x > townB.x && x < townB.x + townB.w - 1) {
-          drawCathedralWindowOnFace(wg, sg, h, 0.18, k); // aisle / ground
-          drawCathedralWindowOnFace(wg, sg, h, 0.58, k); // clerestory
-        }
-      }
-    }
-    // Inn: dim tavern windows on south face (ground + loft).
-    if (townB && townB.label === "innSign" && !isSolid(x, y + 1) && x > townB.x && x < townB.x + townB.w - 1) {
-      drawInnWindowOnFace(wg, sg, h, 0.2);
-      drawInnWindowOnFace(wg, sg, h, 0.64);
-    }
-  }
-
-  function drawCathedralWindowOnFace(wg, sg, wallH, heightFrac, lightK) {
-    // Renaissance cathedral lancet: stone frame, pointed arch, mullion, stained glass.
-    const midX = (wg.x + sg.x) / 2;
-    const midY = (wg.y + sg.y) / 2;
-    const ax = sg.x - wg.x;
-    const ay = sg.y - wg.y;
-    const base = { x: midX, y: midY - wallH * heightFrac };
-    const hw = 0.18;
-    const left = { x: base.x - ax * hw, y: base.y - ay * hw };
-    const right = { x: base.x + ax * hw, y: base.y + ay * hw };
-    const wh = 18;
-    const leftT = { x: left.x, y: left.y - wh };
-    const rightT = { x: right.x, y: right.y - wh };
-    const tip = { x: base.x, y: base.y - wh - 10 };
-    const stone = shadeHex("#9aa4b0", lightK || 0.7);
-    const stoneDark = shadeHex("#4a5060", lightK || 0.7);
-    // Outer stone surround
-    fillPoly([
-      { x: left.x - 3, y: left.y + 2 },
-      { x: right.x + 3, y: right.y + 2 },
-      { x: rightT.x + 3, y: rightT.y },
-      tip,
-      { x: leftT.x - 3, y: leftT.y }
-    ], stoneDark);
-    // Inner reveal
-    fillPoly([left, right, rightT, tip, leftT], stone);
-    // Stained glass (cool jewel tones, not flat black)
-    ctx.beginPath();
-    ctx.moveTo(left.x + ax * 0.02, left.y - 1);
-    ctx.lineTo(right.x - ax * 0.02, right.y - 1);
-    ctx.lineTo(rightT.x - ax * 0.02, rightT.y + 2);
-    ctx.quadraticCurveTo(base.x, tip.y + 4, leftT.x + ax * 0.02, leftT.y + 2);
-    ctx.closePath();
-    const glass = ctx.createLinearGradient(base.x, tip.y, base.x, base.y);
-    glass.addColorStop(0, "rgba(60, 90, 160, 0.85)");
-    glass.addColorStop(0.35, "rgba(40, 120, 100, 0.8)");
-    glass.addColorStop(0.65, "rgba(120, 60, 140, 0.75)");
-    glass.addColorStop(1, "rgba(30, 50, 90, 0.9)");
-    ctx.fillStyle = glass;
-    ctx.fill();
-    // Central mullion + transom (tracery)
-    ctx.strokeStyle = shadeHex("#c4ccd4", lightK || 0.8);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(base.x, base.y - 1);
-    ctx.lineTo(tip.x, tip.y + 6);
-    ctx.moveTo(left.x + ax * 0.02, left.y - wh * 0.45);
-    ctx.lineTo(right.x - ax * 0.02, right.y - wh * 0.45);
-    ctx.stroke();
-    // Arch hood molding
-    ctx.strokeStyle = stone;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(leftT.x - 2, leftT.y + 2);
-    ctx.quadraticCurveTo(tip.x, tip.y - 2, rightT.x + 2, rightT.y + 2);
-    ctx.stroke();
-    // Soft inner glow
-    ctx.fillStyle = "rgba(180, 210, 255, 0.18)";
-    ctx.beginPath();
-    ctx.moveTo(left.x + ax * 0.04, left.y - wh * 0.15);
-    ctx.lineTo(base.x - 1, left.y - wh * 0.55);
-    ctx.lineTo(base.x - 1, left.y - wh * 0.2);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  function buildingAt(x, y) {
-    if (!level || !level.buildings) return null;
-    for (let i = 0; i < level.buildings.length; i += 1) {
-      const b = level.buildings[i];
-      if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return b;
-    }
-    return null;
-  }
-
-  function fillPoly(pts, color) {
-    if (!pts.length) return;
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-  }
-
-  function drawWell() {
-    let wx0 = 19.5;
-    let wy0 = 22.5;
-    if (level && level.buildings) {
-      for (let i = 0; i < level.buildings.length; i += 1) {
-        const wb = level.buildings[i];
-        if (wb.label === "well") {
-          wx0 = wb.x + wb.w / 2;
-          wy0 = wb.y + wb.h / 2;
-          break;
-        }
-      }
-    }
-    const c = screenOf(wx0, wy0);
-    const wx = c.x;
-    // Sit on the north half of the 2×2 so the drum doesn't spill onto open plaza tiles.
-    const wy = c.y - 14;
-    const s = 1.45;
-    ctx.beginPath();
-    ctx.ellipse(wx, wy + 16 * s, 22 * s, 11 * s, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.35)";
-    ctx.fill();
-    // Stone drum
-    ctx.fillStyle = "#4a3c30";
-    ctx.beginPath();
-    ctx.moveTo(wx - 20 * s, wy + 2);
-    ctx.lineTo(wx + 20 * s, wy + 2);
-    ctx.lineTo(wx + 20 * s, wy + 16 * s);
-    ctx.lineTo(wx - 20 * s, wy + 16 * s);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(wx, wy + 16 * s, 20 * s, 9 * s, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#5c4a3a";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(wx, wy + 2, 20 * s, 9 * s, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#9a8a70";
-    ctx.fill();
-    ctx.strokeStyle = "#3a2c22";
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    // Rim stones
-    ctx.strokeStyle = "#6a5a48";
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.ellipse(wx, wy + 2, 20 * s, 9 * s, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    // Water
-    ctx.beginPath();
-    ctx.ellipse(wx, wy + 3, 12 * s, 5.5 * s, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#163848";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(wx - 2 * s, wy + 1.5, 5 * s, 2.2 * s, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(120, 180, 200, 0.35)";
-    ctx.fill();
-    // Posts + crossbeam + roof
-    ctx.fillStyle = "#6a4a24";
-    ctx.fillRect(wx - 16 * s, wy - 28 * s, 5 * s, 28 * s);
-    ctx.fillRect(wx + 11 * s, wy - 28 * s, 5 * s, 28 * s);
-    ctx.fillStyle = "#5c3a18";
-    ctx.fillRect(wx - 18 * s, wy - 30 * s, 36 * s, 5 * s);
-    fillPoly([
-      { x: wx, y: wy - 48 * s },
-      { x: wx + 20 * s, y: wy - 28 * s },
-      { x: wx - 20 * s, y: wy - 28 * s }
-    ], "#7a3030");
-    fillPoly([
-      { x: wx, y: wy - 48 * s },
-      { x: wx + 20 * s, y: wy - 28 * s },
-      { x: wx, y: wy - 26 * s }
-    ], "#5c2018");
-    // Bucket rope
-    ctx.strokeStyle = "#c4a070";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(wx, wy - 28 * s);
-    ctx.lineTo(wx, wy - 4 * s);
-    ctx.stroke();
-    ctx.fillStyle = "#8a5a28";
-    ctx.fillRect(wx - 4 * s, wy - 6 * s, 8 * s, 6 * s);
-  }
-
-  function isTownInside(x, y) {
-    if (!level || y < 0 || x < 0 || y >= level.h || x >= level.w) return false;
-    const k = level.kind[y][x];
-    return k === KIND.grass || k === KIND.floor || k === KIND.door || k === KIND.stairsDown || k === KIND.stairsUp || k === KIND.building || k === KIND.pillar;
-  }
-
-  function drawFenceFace(g1, g2, t1, t2) {
-    ctx.strokeStyle = "#3a2410";
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.moveTo(g1.x, g1.y);
-    ctx.lineTo(t1.x, t1.y);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(g2.x, g2.y);
-    ctx.lineTo(t2.x, t2.y);
-    ctx.stroke();
-    ctx.strokeStyle = "#8a5a28";
-    ctx.lineWidth = 1.9;
-    for (let i = 0; i < 2; i += 1) {
-      const t = 0.38 + i * 0.32;
-      ctx.beginPath();
-      ctx.moveTo(g1.x + (t1.x - g1.x) * t, g1.y + (t1.y - g1.y) * t);
-      ctx.lineTo(g2.x + (t2.x - g2.x) * t, g2.y + (t2.y - g2.y) * t);
-      ctx.stroke();
-    }
-  }
-
-  function drawTownFence(x, y) {
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    const h = 12;
-    const n = { x: sx, y: sy - h };
-    const e = { x: sx + TW / 2, y: sy + TH / 2 - h };
-    const spt = { x: sx, y: sy + TH - h };
-    const w = { x: sx - TW / 2, y: sy + TH / 2 - h };
-    const ng = { x: sx, y: sy };
-    const eg = { x: sx + TW / 2, y: sy + TH / 2 };
-    const sg = { x: sx, y: sy + TH };
-    const wg = { x: sx - TW / 2, y: sy + TH / 2 };
-    if (isTownInside(x, y + 1)) drawFenceFace(wg, sg, w, spt);
-    if (isTownInside(x + 1, y)) drawFenceFace(eg, sg, e, spt);
-    if (isTownInside(x, y - 1)) drawFenceFace(ng, eg, n, e);
-    if (isTownInside(x - 1, y)) drawFenceFace(ng, wg, n, w);
-  }
-
-  function drawTownThicket(x, y) {
-    const s = screenOf(x, y);
-    const sx = s.x;
-    const sy = s.y + 8;
-    const seed = (x * 9 + y * 17) & 7;
-    ctx.beginPath();
-    ctx.ellipse(sx, sy + 10, 11, 5, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.22)";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(sx - 2, sy, 10 + seed % 3, 8, 0, 0, Math.PI * 2);
-    ctx.fillStyle = seed % 2 ? "#1a3d24" : "#163820";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(sx + 4, sy - 3, 7, 6, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "#245830";
-    ctx.fill();
-  }
-
-  function drawTownTree(tx, ty) {
-    const s = screenOf(tx, ty);
-    const sx = s.x;
-    const sy = s.y;
-    const seed = (tx * 13 + ty * 7) & 7;
-    const tall = 34 + (seed % 4) * 5;
-    ctx.beginPath();
-    ctx.ellipse(sx, sy + 18, 13 + (seed % 3), 6, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.3)";
-    ctx.fill();
-    ctx.fillStyle = "#5a3a22";
-    ctx.beginPath();
-    ctx.moveTo(sx - 4, sy + 16);
-    ctx.lineTo(sx + 4, sy + 16);
-    ctx.lineTo(sx + 2.5, sy + 16 - tall * 0.42);
-    ctx.lineTo(sx - 2.5, sy + 16 - tall * 0.42);
-    ctx.fill();
-    ctx.fillStyle = "#3a2414";
-    ctx.fillRect(sx - 1, sy + 16 - tall * 0.42, 2, tall * 0.2);
-    if (seed % 2 === 0) {
-      const layers = ["#1a3d24", "#246334", "#348a44"];
-      for (let i = 0; i < 3; i += 1) {
-        const top = sy + 16 - tall + i * 10;
-        const ww = 12 + i * 6;
-        fillPoly([
-          { x: sx, y: top },
-          { x: sx + ww, y: top + 18 },
-          { x: sx - ww, y: top + 18 }
-        ], layers[i]);
-      }
-    } else {
-      ctx.beginPath();
-      ctx.ellipse(sx, sy + 14 - tall * 0.52, 16, 14, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "#1f4a2c";
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(sx - 7, sy + 10 - tall * 0.52, 9, 9, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "#2d6a38";
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(sx + 6, sy + 6 - tall * 0.52, 8, 8, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "#3a8a44";
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(sx + 1, sy + 2 - tall * 0.52, 5, 4, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "#4a9a54";
-      ctx.fill();
-    }
-  }
-
-  function roofCorner(gx, gy, lift) {
-    const p = screenOf(gx, gy);
-    return { x: p.x, y: p.y - lift };
-  }
-
-  function drawGableRoof(b, wallH, rise, colA, colB) {
-    // Modest eaves + fascia thickness + sealed deck/gable ends (no hollow gaps).
-    const eave = 0.22;
-    const thick = 6;
-    const x0 = b.x - eave;
-    const y0 = b.y - eave;
-    const x1 = b.x + b.w + eave;
-    const y1 = b.y + b.h + eave;
-    const nu = roofCorner(x0, y0, wallH);
-    const eu = roofCorner(x1, y0, wallH);
-    const su = roofCorner(x1, y1, wallH);
-    const wu = roofCorner(x0, y1, wallH);
-    const n = roofCorner(x0, y0, wallH + thick);
-    const e = roofCorner(x1, y0, wallH + thick);
-    const s = roofCorner(x1, y1, wallH + thick);
-    const w = roofCorner(x0, y1, wallH + thick);
-    const fasciaA = shadeHex(colA, 0.55);
-    const fasciaB = shadeHex(colB, 0.55);
-    const deck = shadeHex(colB, 0.35);
-    // Solid deck over wall tops so nothing reads hollow underneath.
-    fillPoly([nu, eu, su, wu], deck);
-    // Full eave fascia ring.
-    fillPoly([nu, n, e, eu], fasciaB);
-    fillPoly([eu, e, s, su], fasciaB);
-    fillPoly([su, s, w, wu], fasciaA);
-    fillPoly([wu, w, n, nu], fasciaA);
-    let r1;
-    let r2;
-    let r1u;
-    let r2u;
-    if (b.w >= b.h) {
-      r1 = { x: (n.x + e.x) / 2, y: (n.y + e.y) / 2 - rise };
-      r2 = { x: (w.x + s.x) / 2, y: (w.y + s.y) / 2 - rise };
-      r1u = { x: (nu.x + eu.x) / 2, y: (nu.y + eu.y) / 2 - rise * 0.15 };
-      r2u = { x: (wu.x + su.x) / 2, y: (wu.y + su.y) / 2 - rise * 0.15 };
-      // Gable-end caps (these were the hollow triangles).
-      fillPoly([nu, eu, r1u], fasciaB);
-      fillPoly([n, e, r1], shadeHex(colB, 0.75));
-      fillPoly([wu, su, r2u], fasciaA);
-      fillPoly([w, s, r2], shadeHex(colA, 0.75));
-      fillPoly([n, w, r2, r1], colA);
-      fillPoly([e, s, r2, r1], colB);
-    } else {
-      r1 = { x: (n.x + w.x) / 2, y: (n.y + w.y) / 2 - rise };
-      r2 = { x: (e.x + s.x) / 2, y: (e.y + s.y) / 2 - rise };
-      r1u = { x: (nu.x + wu.x) / 2, y: (nu.y + wu.y) / 2 - rise * 0.15 };
-      r2u = { x: (eu.x + su.x) / 2, y: (eu.y + su.y) / 2 - rise * 0.15 };
-      fillPoly([nu, wu, r1u], fasciaA);
-      fillPoly([n, w, r1], shadeHex(colA, 0.75));
-      fillPoly([eu, su, r2u], fasciaB);
-      fillPoly([e, s, r2], shadeHex(colB, 0.75));
-      fillPoly([n, e, r2, r1], colA);
-      fillPoly([w, s, r2, r1], colB);
-    }
-    ctx.beginPath();
-    ctx.moveTo(r1.x, r1.y);
-    ctx.lineTo(r2.x, r2.y);
-    ctx.strokeStyle = "rgba(0,0,0,0.4)";
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    return { r1: r1, r2: r2, n: n, e: e, s: s, w: w };
-  }
-
-  function drawCathedralRoof(b) {
-    // Basilica: thick slate nave, crossing tower + spire, facade pinnacles.
-    const wallH = townWallH("cathedral");
-    const eave = 0.25;
-    const thick = 8;
-    const x0 = b.x - eave;
-    const y0 = b.y - eave;
-    const x1 = b.x + b.w + eave;
-    const y1 = b.y + b.h + eave;
-    const nwU = roofCorner(x0, y0, wallH);
-    const neU = roofCorner(x1, y0, wallH);
-    const swU = roofCorner(x0, y1, wallH);
-    const seU = roofCorner(x1, y1, wallH);
-    const nw = roofCorner(x0, y0, wallH + thick);
-    const ne = roofCorner(x1, y0, wallH + thick);
-    const sw = roofCorner(x0, y1, wallH + thick);
-    const se = roofCorner(x1, y1, wallH + thick);
-    const nMid = roofCorner(b.x + b.w / 2, y0, wallH + thick);
-    const sMid = roofCorner(b.x + b.w / 2, y1, wallH + thick);
-    const nMidU = roofCorner(b.x + b.w / 2, y0, wallH);
-    const sMidU = roofCorner(b.x + b.w / 2, y1, wallH);
-    const cMid = roofCorner(b.x + b.w / 2, b.y + b.h / 2, wallH + thick);
-    const slateL = "#4a5560";
-    const slateR = "#2e3640";
-    const ridge = "#1a2028";
-    const stone = "#6a727c";
-    // Solid deck + full fascia so nave doesn't read hollow.
-    fillPoly([nwU, neU, seU, swU], shadeHex(slateR, 0.35));
-    fillPoly([nwU, nw, ne, neU], shadeHex(slateR, 0.5));
-    fillPoly([neU, ne, se, seU], shadeHex(slateR, 0.5));
-    fillPoly([seU, se, sw, swU], shadeHex(slateL, 0.5));
-    fillPoly([swU, sw, nw, nwU], shadeHex(slateL, 0.5));
-    // Long nave ridge (runs the depth of the church).
-    const rise = 38;
-    const ridgeN = { x: nMid.x, y: nMid.y - rise };
-    const ridgeS = { x: sMid.x, y: sMid.y - rise * 0.72 };
-    const ridgeNU = { x: nMidU.x, y: nMidU.y - rise * 0.2 };
-    const ridgeSU = { x: sMidU.x, y: sMidU.y - rise * 0.15 };
-    // Gable-end caps (north & south) — closes the hollow triangles.
-    fillPoly([nwU, neU, ridgeNU], shadeHex(slateR, 0.55));
-    fillPoly([nw, ne, ridgeN], shadeHex(slateR, 0.8));
-    fillPoly([swU, seU, ridgeSU], shadeHex(slateL, 0.55));
-    fillPoly([sw, se, ridgeS], shadeHex(slateL, 0.8));
-    fillPoly([nw, sw, ridgeS, ridgeN], slateL);
-    fillPoly([ne, se, ridgeS, ridgeN], slateR);
-    ctx.beginPath();
-    ctx.moveTo(ridgeN.x, ridgeN.y);
-    ctx.lineTo(ridgeS.x, ridgeS.y);
-    ctx.strokeStyle = ridge;
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-    // Ridge crest ticks (nave spine).
-    for (let t = 0.12; t < 0.95; t += 0.14) {
-      const x = ridgeN.x + (ridgeS.x - ridgeN.x) * t;
-      const y = ridgeN.y + (ridgeS.y - ridgeN.y) * t;
-      ctx.fillStyle = "#c9a227";
-      ctx.fillRect(x - 1, y - 3, 2, 5);
-    }
-    // Crossing tower (square lantern) at mid-nave.
-    const tw = 16;
-    const th = 22;
-    const towerTop = { x: cMid.x, y: cMid.y - rise * 0.55 - th };
-    fillPoly([
-      { x: cMid.x - tw, y: cMid.y - rise * 0.35 },
-      { x: cMid.x, y: cMid.y - rise * 0.35 + 8 },
-      { x: cMid.x, y: towerTop.y + 10 },
-      { x: cMid.x - tw * 0.7, y: towerTop.y }
-    ], stone);
-    fillPoly([
-      { x: cMid.x + tw, y: cMid.y - rise * 0.35 },
-      { x: cMid.x, y: cMid.y - rise * 0.35 + 8 },
-      { x: cMid.x, y: towerTop.y + 10 },
-      { x: cMid.x + tw * 0.7, y: towerTop.y }
-    ], "#4a525c");
-    // Central spire on the crossing.
-    const spireTip = { x: towerTop.x, y: towerTop.y - 48 };
-    fillPoly([
-      spireTip,
-      { x: towerTop.x + 11, y: towerTop.y + 6 },
-      { x: towerTop.x - 11, y: towerTop.y + 6 }
-    ], "#2a3038");
-    fillPoly([
-      spireTip,
-      { x: towerTop.x + 11, y: towerTop.y + 6 },
-      { x: towerTop.x, y: towerTop.y + 10 }
-    ], "#1a2028");
-    // Golden cross atop the spire.
-    ctx.fillStyle = "#c9a227";
-    ctx.fillRect(spireTip.x - 1.5, spireTip.y - 16, 3, 20);
-    ctx.fillRect(spireTip.x - 8, spireTip.y - 8, 16, 3);
-    // South facade: twin pointed pinnacles flanking the entrance end.
-    function pinnacle(base, h) {
-      fillPoly([
-        { x: base.x, y: base.y - h },
-        { x: base.x + 7, y: base.y + 2 },
-        { x: base.x - 7, y: base.y + 2 }
-      ], "#3a424c");
-      fillPoly([
-        { x: base.x, y: base.y - h },
-        { x: base.x + 7, y: base.y + 2 },
-        { x: base.x, y: base.y + 4 }
-      ], "#242a32");
-    }
-    const facL = roofCorner(b.x + 0.8, b.y + b.h - 0.2, wallH + thick);
-    const facR = roofCorner(b.x + b.w - 0.8, b.y + b.h - 0.2, wallH + thick);
-    pinnacle({ x: facL.x, y: facL.y - 6 }, 26);
-    pinnacle({ x: facR.x, y: facR.y - 6 }, 26);
-  }
-
-  function drawTownRoof(b) {
-    if (!b || b.label === "well" || b.label === "hallProp") return;
-    const cathedral = b.label === "cathedral";
-    const wallH = townWallH(b.label);
-    let rise = 14;
-    if (b.label === "healerSign") rise = 22;
-    else if (b.label === "herbalistSign") rise = 5;
-    else if (b.label === "smithSign") rise = 10;
-    else if (b.label === "innSign") rise = 20;
-    let a = "#6a3030";
-    let c = "#4a1818";
-    if (b.label === "smithSign") { a = "#4a3a2c"; c = "#2a1c14"; }
-    if (b.label === "healerSign") { a = "#5a6878"; c = "#343e4a"; }
-    if (b.label === "innSign") { a = "#8a3a28"; c = "#5c2018"; }
-    if (b.label === "herbalistSign") { a = "#4a3a24"; c = "#2a1c10"; }
-    if (b.label === "schoolSign") { a = "#3a4658"; c = "#232b38"; }
-    if (b.label === "hallSign") { a = "#8a2a30"; c = "#5c1a20"; }
-    if (cathedral) {
-      drawCathedralRoof(b);
-    } else {
-      const roof = drawGableRoof(b, wallH, rise, a, c);
-      if ((b.label === "smithSign" || b.label === "innSign") && !b.nosign) {
-        const tall = b.label === "innSign";
-        const ch = { x: roof.r1.x - (tall ? 10 : 6), y: roof.r1.y + (tall ? 8 : 2) };
-        const chH = tall ? 36 : 28;
-        ctx.fillStyle = tall ? "#6a5a4a" : "#2a1c14";
-        ctx.fillRect(ch.x, ch.y - chH, tall ? 10 : 8, chH);
-        ctx.fillStyle = tall ? "#8a7a62" : "#4a3a2c";
-        ctx.fillRect(ch.x - 2, ch.y - chH - 6, tall ? 14 : 12, tall ? 8 : 7);
-        ctx.fillStyle = "rgba(80,80,90,0.4)";
-        ctx.beginPath();
-        ctx.ellipse(ch.x + (tall ? 5 : 4), ch.y - chH - 12, 6, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (b.label === "healerSign" && !b.nosign) {
-        const mid = { x: (roof.r1.x + roof.r2.x) / 2, y: (roof.r1.y + roof.r2.y) / 2 };
-        fillPoly([
-          { x: mid.x, y: mid.y - 28 },
-          { x: mid.x + 8, y: mid.y - 2 },
-          { x: mid.x - 8, y: mid.y - 2 }
-        ], "#4a5460");
-        fillPoly([
-          { x: mid.x, y: mid.y - 28 },
-          { x: mid.x + 8, y: mid.y - 2 },
-          { x: mid.x, y: mid.y }
-        ], "#343e4a");
-        ctx.fillStyle = "#e8dcc0";
-        ctx.fillRect(mid.x - 1.5, mid.y - 40, 3, 14);
-        ctx.fillRect(mid.x - 5, mid.y - 35, 10, 3);
-        for (let x = b.x + 1; x < b.x + b.w - 1; x += 2) {
-          const p = screenOf(x + 0.5, b.y + b.h - 0.2);
-          const wy = p.y - wallH * 0.35;
-          ctx.fillStyle = "rgba(24, 48, 72, 0.75)";
-          ctx.beginPath();
-          ctx.moveTo(p.x - 4, wy);
-          ctx.lineTo(p.x - 4, wy - 10);
-          ctx.quadraticCurveTo(p.x, wy - 16, p.x + 4, wy - 10);
-          ctx.lineTo(p.x + 4, wy);
-          ctx.fill();
-        }
-      }
-      if (b.label === "herbalistSign" && !b.nosign) {
-        // Flat weathered plank roof + cauldron beside the hut.
-        ctx.strokeStyle = "rgba(20, 12, 6, 0.55)";
-        ctx.lineWidth = 1.1;
-        for (let i = 0; i < 6; i += 1) {
-          const t = 0.08 + i * 0.14;
-          ctx.beginPath();
-          ctx.moveTo(
-            roof.n.x + (roof.w.x - roof.n.x) * t,
-            roof.n.y + (roof.w.y - roof.n.y) * t
-          );
-          ctx.lineTo(
-            roof.e.x + (roof.s.x - roof.e.x) * t,
-            roof.e.y + (roof.s.y - roof.e.y) * t
-          );
-          ctx.stroke();
-        }
-        drawHerbalistCauldron(b);
-      }
-      if (b.label === "schoolSign" && !b.nosign) drawSchoolBoard(roof);
-      if (b.label === "hallSign" && !b.nosign) drawHallDressing(b, roof, wallH);
-    }
-  }
-
-  // Games hall: a striped tent roof, pennants on the ridge ends, bunting under the front eaves and
-  // a star board on the ridge.
-  function drawHallDressing(b, roof, wallH) {
-    const lerp = function (a, c, t) { return { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t }; };
-    // Cream stripes from eave to ridge on both slopes (the red is the roof's own colour).
-    const stripes = 6;
-    for (let i = 1; i < stripes; i += 2) {
-      const t0 = i / stripes;
-      const t1 = (i + 1) / stripes;
-      fillPoly([lerp(roof.e, roof.s, t0), lerp(roof.e, roof.s, t1), lerp(roof.r1, roof.r2, t1), lerp(roof.r1, roof.r2, t0)], "#e8d4a8");
-      fillPoly([lerp(roof.n, roof.w, t0), lerp(roof.n, roof.w, t1), lerp(roof.r1, roof.r2, t1), lerp(roof.r1, roof.r2, t0)], "#b8a47e");
-    }
-    ctx.beginPath();
-    ctx.moveTo(roof.r1.x, roof.r1.y);
-    ctx.lineTo(roof.r2.x, roof.r2.y);
-    ctx.strokeStyle = "#5c1a20";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // Pennants on poles at both ends of the ridge.
-    [[roof.r1, "#c9a227"], [roof.r2, "#2e6a8a"]].forEach(function (f) {
-      const p = f[0];
-      ctx.strokeStyle = "#2a1c10";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x, p.y - 16);
-      ctx.stroke();
-      fillPoly([{ x: p.x, y: p.y - 16 }, { x: p.x + 10, y: p.y - 13 }, { x: p.x, y: p.y - 10 }], f[1]);
-    });
-    // Bunting: small flags hanging from a cord along the two front eaves.
-    const cols = ["#c9a227", "#a8323a", "#2e6a8a", "#e8d4a8"];
-    let k = 0;
-    [[roof.w, roof.s], [roof.s, roof.e]].forEach(function (edge) {
-      const a = edge[0];
-      const c = edge[1];
-      ctx.strokeStyle = "rgba(30, 20, 10, 0.7)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y + 2);
-      ctx.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 + 7, c.x, c.y + 2);
-      ctx.stroke();
-      const n = 5;
-      for (let i = 1; i < n; i += 1) {
-        const t = i / n;
-        const sag = 7 * 4 * t * (1 - t) / 2;
-        const p = { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t + 2 + sag };
-        fillPoly([{ x: p.x - 3, y: p.y }, { x: p.x + 3, y: p.y }, { x: p.x, y: p.y + 6 }], cols[k % cols.length]);
-        k += 1;
-      }
-    });
-    // A star board in the middle of the ridge.
-    const x = (roof.r1.x + roof.r2.x) / 2;
-    const y = (roof.r1.y + roof.r2.y) / 2 - 6;
-    ctx.fillStyle = "#2a1c10";
-    ctx.fillRect(x - 1.5, y - 4, 3, 6);
-    fillPoly([{ x: x, y: y - 27 }, { x: x + 12, y: y - 15 }, { x: x, y: y - 3 }, { x: x - 12, y: y - 15 }], "#2a1c10");
-    fillPoly([{ x: x, y: y - 24 }, { x: x + 9, y: y - 15 }, { x: x, y: y - 6 }, { x: x - 9, y: y - 15 }], "#a8323a");
-    const star = [];
-    for (let i = 0; i < 10; i += 1) {
-      const r = i % 2 ? 2.4 : 5.6;
-      const ang = -Math.PI / 2 + i * Math.PI / 5;
-      star.push({ x: x + Math.cos(ang) * r, y: y - 15 + Math.sin(ang) * r });
-    }
-    fillPoly(star, "#f1d27a");
-  }
-
-  // Games hall: a striped prize barrel full of coloured balls in the yard's corner (its tile is blocked).
-  function drawHallBarrel(b) {
-    const c = screenOf(b.x + 0.5, b.y + 0.5);
-    const cx = c.x;
-    const cy = c.y + 4;
-    ctx.fillStyle = "rgba(0, 0, 0, 0.3)";
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + 3, 13, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Body with red and cream staves.
-    const w = 10;
-    const h = 20;
-    ctx.fillStyle = "#a8323a";
-    ctx.fillRect(cx - w, cy - h, w * 2, h);
-    ctx.fillStyle = "#e8d4a8";
-    for (let i = -w + 3; i < w - 2; i += 6) ctx.fillRect(cx + i, cy - h, 3, h);
-    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
-    ctx.fillRect(cx + w * 0.4, cy - h, w * 0.6, h);
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, w, 4, 0, 0, Math.PI);
-    ctx.fill();
-    // Iron hoops.
-    ctx.strokeStyle = "#3a2c1c";
-    ctx.lineWidth = 1.6;
-    [cy - h + 4, cy - 4].forEach(function (y) {
-      ctx.beginPath();
-      ctx.moveTo(cx - w, y);
-      ctx.lineTo(cx + w, y);
-      ctx.stroke();
-    });
-    // Rim and the balls inside.
-    ctx.fillStyle = "#5c1a20";
-    ctx.beginPath();
-    ctx.ellipse(cx, cy - h, w, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    [[-5, -1, "#c9a227"], [1, -2, "#2e6a8a"], [5, 0, "#e8d4a8"], [-1, 1.5, "#7dcea0"], [0, -5, "#a8323a"]].forEach(function (ball) {
-      ctx.fillStyle = ball[2];
-      ctx.beginPath();
-      ctx.arc(cx + ball[0], cy - h + ball[1], 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    });
-  }
-
-  // Kana school: a small ink board with one kana on the ridge.
-  function drawSchoolBoard(roof) {
-    const x = (roof.r1.x + roof.r2.x) / 2;
-    const y = (roof.r1.y + roof.r2.y) / 2 - 6;
-    ctx.fillStyle = "#2a1c10";
-    ctx.fillRect(x - 1.5, y - 4, 3, 6);
-    ctx.fillStyle = "#f1e8d2";
-    ctx.strokeStyle = "#2a1c10";
-    ctx.lineWidth = 2;
-    ctx.fillRect(x - 10, y - 24, 20, 20);
-    ctx.strokeRect(x - 10, y - 24, 20, 20);
-    ctx.fillStyle = "#a8323a";
-    ctx.font = "600 14px \"Noto Sans JP\", sans-serif";
-    ctx.textAlign = "center";
-    // Centred on the board by its ink (the baseline is set here: the labels drawn before it leave
-    // "middle", which put the kana's foot on the board's edge).
-    ctx.textBaseline = "alphabetic";
-    const ink = ctx.measureText("あ");
-    ctx.fillText("あ", x, y - 14 + (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2);
-  }
-
-  function drawHerbalistCauldron(b) {
-    const c = screenOf(b.x + b.w + 0.35, b.y + b.h * 0.55);
-    const cx = c.x;
-    const cy = c.y + 6;
-    // Gallows frame
-    ctx.strokeStyle = "#3a2c18";
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(cx - 10, cy + 8);
-    ctx.lineTo(cx - 10, cy - 18);
-    ctx.lineTo(cx + 8, cy - 18);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx + 2, cy - 18);
-    ctx.lineTo(cx + 2, cy - 6);
-    ctx.stroke();
-    // Pot
-    ctx.fillStyle = "#1a1814";
-    ctx.beginPath();
-    ctx.ellipse(cx + 2, cy, 9, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#2a2820";
-    ctx.beginPath();
-    ctx.ellipse(cx + 2, cy - 4, 8, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(60, 140, 50, 0.55)";
-    ctx.beginPath();
-    ctx.ellipse(cx + 2, cy - 4, 5, 2.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  function drawHerbalistHutEntrance(x, y) {
-    // Open-fronted hut — irregular opening, warm glow, potion shelves.
-    const h = townWallH("herbalistSign");
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    const eg = { x: sx + TW / 2, y: sy + TH / 2 };
-    const sg = { x: sx, y: sy + TH };
-    const ax = sg.x - eg.x;
-    const ay = sg.y - eg.y;
-    const mid = { x: (eg.x + sg.x) / 2, y: (eg.y + sg.y) / 2 };
-    const half = 0.28;
-    const left = { x: mid.x - ax * half, y: mid.y - ay * half };
-    const right = { x: mid.x + ax * half * 0.35, y: mid.y + ay * half * 0.35 };
-    const openH = h * 0.82;
-    const leftT = { x: left.x, y: left.y - openH };
-    const rightT = { x: right.x, y: right.y - openH * 0.92 };
-    // Rough timber surround
-    fillPoly([
-      { x: left.x - 3, y: left.y + 1 },
-      { x: right.x + 4, y: right.y + 1 },
-      { x: rightT.x + 4, y: rightT.y - 2 },
-      { x: leftT.x - 3, y: leftT.y - 2 }
-    ], "#2a1c10");
-    // Warm interior void
-    fillPoly([left, right, rightT, leftT], "rgba(40, 18, 6, 0.95)");
-    const glow = ctx.createLinearGradient(mid.x, leftT.y, mid.x + ax * 0.2, mid.y + 8);
-    glow.addColorStop(0, "rgba(255, 160, 50, 0.2)");
-    glow.addColorStop(0.55, "rgba(255, 140, 40, 0.6)");
-    glow.addColorStop(1, "rgba(255, 190, 80, 0.4)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.moveTo(left.x + ax * 0.05, left.y - 1);
-    ctx.lineTo(right.x - ax * 0.02, right.y - 1);
-    ctx.lineTo(rightT.x - ax * 0.02, rightT.y + 3);
-    ctx.lineTo(leftT.x + ax * 0.05, leftT.y + 3);
-    ctx.closePath();
-    ctx.fill();
-    // Light spill on ground
-    ctx.fillStyle = "rgba(255, 150, 40, 0.22)";
-    ctx.beginPath();
-    ctx.ellipse(mid.x + ax * 0.15, mid.y + 6, 14, 6, -0.4, 0, Math.PI * 2);
-    ctx.fill();
-    // Potion shelves on the right of the opening
-    const shelfX = mid.x + ax * 0.42;
-    const shelfY = mid.y + ay * 0.42;
-    for (let i = 0; i < 3; i += 1) {
-      const sy0 = shelfY - 6 - i * 7;
-      ctx.fillStyle = "#3a2c18";
-      ctx.fillRect(shelfX - 1, sy0, 12, 2);
-      const colors = ["#c9a227", "#4a8a40", "#7dcea0"];
-      ctx.fillStyle = colors[i];
-      ctx.beginPath();
-      ctx.ellipse(shelfX + 3 + (i % 2) * 4, sy0 - 3, 2.2, 3.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#e8dcc0";
-      ctx.fillRect(shelfX + 2 + (i % 2) * 4, sy0 - 7, 2, 3);
-    }
-  }
-
-  function drawInnWindowOnFace(g1, g2, wallH, heightFrac) {
-    // Warm 4-pane window on a wall edge (g1→g2).
-    const midX = (g1.x + g2.x) / 2;
-    const midY = (g1.y + g2.y) / 2;
-    const ax = g2.x - g1.x;
-    const ay = g2.y - g1.y;
-    const base = { x: midX, y: midY - wallH * heightFrac };
-    const hw = 0.11;
-    const left = { x: base.x - ax * hw, y: base.y - ay * hw };
-    const right = { x: base.x + ax * hw, y: base.y + ay * hw };
-    const wh = 10;
-    const leftT = { x: left.x, y: left.y - wh };
-    const rightT = { x: right.x, y: right.y - wh };
-    fillPoly([
-      { x: left.x - 2, y: left.y + 2 },
-      { x: right.x + 2, y: right.y + 2 },
-      { x: rightT.x + 2, y: rightT.y - 2 },
-      { x: leftT.x - 2, y: leftT.y - 2 }
-    ], "#3a2414");
-    fillPoly([left, right, rightT, leftT], "rgba(220, 150, 55, 0.85)");
-    ctx.strokeStyle = "#5c3a18";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(base.x, base.y);
-    ctx.lineTo(base.x, base.y - wh);
-    ctx.moveTo(left.x, left.y - wh * 0.5);
-    ctx.lineTo(right.x, right.y - wh * 0.5);
-    ctx.stroke();
-    fillPoly([
-      { x: left.x - 1, y: left.y },
-      { x: right.x + 1, y: right.y },
-      { x: right.x + 1, y: right.y + 2 },
-      { x: left.x - 1, y: left.y + 2 }
-    ], "#2a1810");
-  }
-
-  function drawInnDoorColumn(x, y) {
-    // Door tile is walkable void — rebuild upper story + loft window, door only on 1F.
-    const h = townWallH("innSign");
-    const mid = 0.52;
-    const light = lit[y] ? lit[y][x] : 0;
-    const k = light || 0.22;
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    const eg = { x: sx + TW / 2, y: sy + TH / 2 };
-    const sg = { x: sx, y: sy + TH };
-    const e = { x: sx + TW / 2, y: sy + TH / 2 - h };
-    const spt = { x: sx, y: sy + TH - h };
-    const egM = { x: eg.x, y: eg.y - h * mid };
-    const sgM = { x: sg.x, y: sg.y - h * mid };
-    // 2F timber fill on the east (SE) face — closes the void above the door.
-    fillPoly([egM, sgM, spt, e], shadeHex("#4a2c1a", k));
-    ctx.strokeStyle = shadeHex("#3a2414", k);
-    ctx.lineWidth = 1.1;
-    for (let i = 1; i <= 4; i += 1) {
-      const t = i / 5;
-      ctx.beginPath();
-      ctx.moveTo(eg.x + (sg.x - eg.x) * t, eg.y + (sg.y - eg.y) * t - h * mid);
-      ctx.lineTo(e.x + (spt.x - e.x) * t, e.y + (spt.y - e.y) * t);
-      ctx.stroke();
-    }
-    // Story ledge / lintel above the door
-    ctx.strokeStyle = shadeHex("#5c3a18", k);
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(egM.x, egM.y);
-    ctx.lineTo(sgM.x, sgM.y);
-    ctx.stroke();
-    // 2F window (not a void)
-    drawInnWindowOnFace(eg, sg, h, 0.68);
-    // 1F door under the ledge
-    drawInnEntrance(x, y, h * mid);
-  }
-
-  function drawInnEntrance(x, y, maxH) {
-    // East-facing 1F door only (SE face), capped under the 2F ledge.
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    const eg = { x: sx + TW / 2, y: sy + TH / 2 };
-    const sg = { x: sx, y: sy + TH };
-    const ax = sg.x - eg.x;
-    const ay = sg.y - eg.y;
-    const mid = { x: (eg.x + sg.x) / 2, y: (eg.y + sg.y) / 2 };
-    const half = 0.18;
-    const left = { x: mid.x - ax * half, y: mid.y - ay * half };
-    const right = { x: mid.x + ax * half, y: mid.y + ay * half };
-    const doorH = Math.min(maxH || 26, 26) - 4;
-    const leftT = { x: left.x, y: left.y - doorH };
-    const rightT = { x: right.x, y: right.y - doorH };
-    // Frame + lintel
-    fillPoly([
-      { x: left.x - 3, y: left.y + 1 },
-      { x: right.x + 3, y: right.y + 1 },
-      { x: rightT.x + 3, y: rightT.y - 2 },
-      { x: leftT.x - 3, y: leftT.y - 2 }
-    ], "#3a2414");
-    fillPoly([
-      { x: leftT.x - 4, y: leftT.y - 2 },
-      { x: rightT.x + 4, y: rightT.y - 2 },
-      { x: rightT.x + 4, y: rightT.y + 2 },
-      { x: leftT.x - 4, y: leftT.y + 2 }
-    ], "#5c3a18");
-    // Warm interior
-    fillPoly([left, right, rightT, leftT], "rgba(140, 60, 22, 0.95)");
-    fillPoly([
-      { x: left.x + ax * 0.04, y: left.y - 1 },
-      { x: right.x - ax * 0.04, y: right.y - 1 },
-      { x: rightT.x - ax * 0.04, y: rightT.y + 3 },
-      { x: leftT.x + ax * 0.04, y: leftT.y + 3 }
-    ], "rgba(255, 170, 70, 0.45)");
-    // Oak door leaf ajar
-    fillPoly([
-      right,
-      { x: right.x + ax * 0.22 + 4, y: right.y - 2 },
-      { x: rightT.x + ax * 0.22 + 4, y: rightT.y },
-      rightT
-    ], "#7a4a28");
-    ctx.strokeStyle = "#4a2c18";
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.moveTo(right.x + ax * 0.1 + 2, right.y - 1);
-    ctx.lineTo(rightT.x + ax * 0.1 + 2, rightT.y + 1);
-    ctx.stroke();
-    // Lanterns on the jambs (1F only)
-    function lantern(side) {
-      const lx = mid.x + ax * side * 0.38;
-      const ly = mid.y + ay * side * 0.38 - doorH * 0.55;
-      ctx.strokeStyle = "#6a5340";
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(lx, ly - 6);
-      ctx.lineTo(lx, ly - 1);
-      ctx.stroke();
-      fillPoly([
-        { x: lx - 2.5, y: ly - 1 },
-        { x: lx + 2.5, y: ly - 1 },
-        { x: lx + 2, y: ly + 3.5 },
-        { x: lx - 2, y: ly + 3.5 }
-      ], "#5c4a38");
-      ctx.fillStyle = "rgba(255, 190, 80, 0.85)";
-      ctx.beginPath();
-      ctx.arc(lx, ly + 1, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    lantern(-1);
-    lantern(1);
-  }
-
   // How far above a town building's middle its sign is written: the cathedral over its tower; the kana
   // school and the games hall above the board on their ridge (written on the roof it covered the board,
   // the hall's stripes and its pennants); the rest just over the eaves.
+  // How high over the middle of its house a sign stands: just clear of the ridge.
   function townSignLift(label) {
-    if (label === "cathedral") return 130;
-    if (label === "schoolSign" || label === "hallSign") return townWallH(label) + 60;
-    return townWallH(label) + 18;
+    const ridge = { cathedral: 63, healerSign: 118, innSign: isJa() ? 122 : 134, smithSign: 82, herbalistSign: 76, schoolSign: 116, hallSign: 120 };
+    return ridge[label] || townWallH(label) + 18;
   }
 
   function drawTownBuildingLabel(b, view, pills, hud) {
     if (!b || b.nosign || b.label === "well") return;
     const wallH = townWallH(b.label);
-    const p = screenOf(b.x + b.w / 2, b.y + b.h / 2);
+    // The cathedral's stands over its door, where it is seen from the road.
+    const church = b.label === "cathedral";
+    const p = church ? screenOf(b.x + b.w / 2, b.y + b.h) : screenOf(b.x + b.w / 2, b.y + b.h / 2);
     ctx.font = "600 11px DM Sans, sans-serif";
     ctx.textAlign = "center";
     ctx.fillStyle = "#f5e6c8";
@@ -8352,6 +7681,10 @@
     if (view && x + tw / 2 > view.x && x - tw / 2 < view.x + view.w) {
       x = Math.max(view.x + tw / 2 + 4, Math.min(view.x + view.w - tw / 2 - 4, x));
     }
+    ctx.strokeStyle = "rgba(8,6,16,0.82)";
+    ctx.lineWidth = 3.2;
+    ctx.lineJoin = "round";
+    ctx.strokeText(t(b.label), x, ty);
     ctx.fillText(t(b.label), x, ty);
     worldTags.push({ x: x - tw / 2 - 2, y: ty - 11, w: tw + 4, h: 14, sign: true });
     // NPC name pills step around signs too: on a phone "Herbalist" sat on "Kana School".
@@ -8375,7 +7708,7 @@
     };
     out.view = box(0, 0, canvas.width, canvas.height);
     if (els.hud.hidden) return out;
-    [".hell-panel", ".hell-spell-wrap", ".hell-top", ".hell-view"].forEach(function (sel) {
+    [".hell-panel", ".hell-spell-wrap", ".hell-top", ".hell-view", "#hell-guide-know", "#hell-guide-skip"].forEach(function (sel) {
       const el = document.querySelector(sel);
       if (!el || el.hidden) return;
       const r = el.getBoundingClientRect();
@@ -8407,7 +7740,7 @@
     const s = screenOf(n.x, n.y);
     const nameFont = "600 11px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     const hintFont = "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
-    const badge = KANA && n.id === KANA.NPC ? KANA.badge() : "";
+    const badge = WORDS && !isJa() && n.id === WORDS.NPC ? WORDS.badge() : KANA && n.id === KANA.NPC ? KANA.badge() : "";
     const name = t(n.id + "Name") + badge;
     let near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
     // A phone has nothing to click: "Tap to talk" there.
@@ -8514,7 +7847,7 @@
   }
 
   function drawWorldLabels() {
-    if (!level) return;
+    if (!level || (guide && guide.step !== "go")) return;
     // Signs and name pills are placed for the alphabetic baseline, whatever was drawn before them.
     ctx.textBaseline = "alphabetic";
     const hud = npcHudBoxes();
@@ -8525,202 +7858,6 @@
     if (level.npcs) {
       level.npcs.forEach(function (n) { drawNpcLabel(n, hud); });
     }
-  }
-
-  function drawCathedralEntrance(x, y) {
-    const light = lit[y] ? lit[y][x] : 0;
-    const k = light || 0.22;
-    // Draw on this walkable portal tile's SW face (225°), set back ~½ tile into the nave.
-    const base = screenOf(x, y - 0.5);
-    const wg = { x: base.x - TW / 2, y: base.y + TH / 2 };
-    const sg = { x: base.x, y: base.y + TH };
-    const ax = sg.x - wg.x;
-    const ay = sg.y - wg.y;
-    const ox = -Math.cos(Math.PI / 4) * 10;
-    const oy = Math.sin(Math.PI / 4) * 10;
-    const mid = {
-      x: (wg.x + sg.x) / 2 + ox * 0.25,
-      y: (wg.y + sg.y) / 2 + oy * 0.25
-    };
-    const half = 0.36;
-    const leftG = { x: mid.x - ax * half, y: mid.y - ay * half };
-    const rightG = { x: mid.x + ax * half, y: mid.y + ay * half };
-    const archH = 48;
-    const leftT = { x: leftG.x, y: leftG.y - archH };
-    const rightT = { x: rightG.x, y: rightG.y - archH };
-    const tip = { x: mid.x, y: mid.y - archH - 14 };
-    const sill = { x: mid.x + ox * 0.35, y: mid.y + oy * 0.35 };
-    const spill = { x: mid.x + ox * 2.0, y: mid.y + oy * 2.1 };
-    const stone = shadeHex("#6a707c", k);
-    const stoneDark = shadeHex("#3a4048", k);
-    const stoneLite = shadeHex("#9aa4b0", k);
-    function jamb(a, b, inset) {
-      const ix = ax * inset;
-      const iy = ay * inset;
-      fillPoly([
-        { x: a.x - ix, y: a.y - iy },
-        { x: b.x - ix, y: b.y - iy },
-        { x: b.x + ix * 0.4, y: b.y + iy * 0.4 },
-        { x: a.x + ix * 0.4, y: a.y + iy * 0.4 }
-      ], stoneDark);
-      fillPoly([a, b, { x: b.x + 3, y: b.y - 1 }, { x: a.x + 3, y: a.y - 1 }], stone);
-    }
-    jamb(leftG, leftT, 0.08);
-    jamb(rightG, rightT, -0.08);
-    ctx.beginPath();
-    ctx.moveTo(leftG.x, leftG.y - 2);
-    ctx.lineTo(leftT.x, leftT.y + 10);
-    ctx.quadraticCurveTo(leftT.x, tip.y + 8, tip.x, tip.y);
-    ctx.quadraticCurveTo(rightT.x, tip.y + 8, rightT.x, rightT.y + 10);
-    ctx.lineTo(rightG.x, rightG.y - 2);
-    ctx.strokeStyle = stoneLite;
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
-    // Inner void — bright at the sill so light reads as pouring out.
-    ctx.beginPath();
-    ctx.moveTo(leftG.x + ax * 0.06, leftG.y - 2);
-    ctx.lineTo(leftT.x + ax * 0.06, leftT.y + 12);
-    ctx.quadraticCurveTo(leftT.x + ax * 0.06, tip.y + 12, tip.x, tip.y + 6);
-    ctx.quadraticCurveTo(rightT.x - ax * 0.06, tip.y + 12, rightT.x - ax * 0.06, rightT.y + 12);
-    ctx.lineTo(rightG.x - ax * 0.06, rightG.y - 2);
-    ctx.closePath();
-    const portal = ctx.createLinearGradient(tip.x, tip.y, sill.x, sill.y);
-    portal.addColorStop(0, "#120808");
-    portal.addColorStop(0.35, "#3a1408");
-    portal.addColorStop(0.65, "#d46820");
-    portal.addColorStop(0.85, "#ffb040");
-    portal.addColorStop(1, "#ffe090");
-    ctx.fillStyle = portal;
-    ctx.fill();
-    // Beam continues the same emission onto the threshold / forecourt.
-    const beam = ctx.createRadialGradient(sill.x, sill.y - 4, 1, spill.x, spill.y, 38);
-    beam.addColorStop(0, "rgba(255, 224, 144, 0.8)");
-    beam.addColorStop(0.3, "rgba(255, 176, 64, 0.4)");
-    beam.addColorStop(0.65, "rgba(212, 104, 32, 0.18)");
-    beam.addColorStop(1, "rgba(255, 80, 20, 0)");
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(leftG.x + ax * 0.1, leftG.y - 2);
-    ctx.lineTo(tip.x, tip.y + 16);
-    ctx.lineTo(rightG.x - ax * 0.1, rightG.y - 2);
-    ctx.lineTo(spill.x + ax * 0.15, spill.y);
-    ctx.lineTo(spill.x - ax * 0.15, spill.y);
-    ctx.closePath();
-    ctx.fill();
-    // Lit threshold step — glow matches portal amber.
-    fillPoly([
-      { x: leftG.x - ax * 0.05, y: leftG.y },
-      { x: rightG.x + ax * 0.05, y: rightG.y },
-      { x: rightG.x + ax * 0.05 + ox * 0.85, y: rightG.y + oy * 0.85 },
-      { x: leftG.x - ax * 0.05 + ox * 0.85, y: leftG.y + oy * 0.85 }
-    ], shadeHex("#5c5058", k));
-    fillPoly([
-      { x: leftG.x + ax * 0.08 + ox * 0.15, y: leftG.y + oy * 0.15 },
-      { x: rightG.x - ax * 0.08 + ox * 0.15, y: rightG.y + oy * 0.15 },
-      { x: rightG.x - ax * 0.08 + ox * 0.65, y: rightG.y + oy * 0.65 },
-      { x: leftG.x + ax * 0.08 + ox * 0.65, y: leftG.y + oy * 0.65 }
-    ], "rgba(255, 176, 64, 0.4)");
-  }
-
-  function drawDoor(x, y) {
-    const b = buildingAt(x, y) || buildingAt(x, y - 1) || buildingAt(x - 1, y);
-    if (b && b.label === "innSign") {
-      drawInnDoorColumn(x, y);
-      return;
-    }
-    if (b && b.label === "herbalistSign") {
-      drawHerbalistHutEntrance(x, y);
-      return;
-    }
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    const light = lit[y] ? lit[y][x] : 0;
-    const k = light || 0.22;
-    const d = doorAt(x, y);
-    const open = d && d.open;
-    const h = 22;
-    const frame = shadeHex("#6a5340", k);
-    const wood = shadeHex("#8a5a28", k);
-    const woodDark = shadeHex("#5c3a18", k);
-    const band = shadeHex("#d4a017", k);
-    ctx.fillStyle = frame;
-    ctx.fillRect(sx - 14, sy + 8 - h, 4, h);
-    ctx.fillRect(sx + 10, sy + 8 - h, 4, h);
-    ctx.fillRect(sx - 14, sy + 8 - h - 3, 28, 4);
-    if (open) {
-      ctx.fillStyle = wood;
-      ctx.beginPath();
-      ctx.moveTo(sx + 12, sy + 8);
-      ctx.lineTo(sx + 20, sy + 4);
-      ctx.lineTo(sx + 20, sy + 4 - h);
-      ctx.lineTo(sx + 12, sy + 8 - h);
-      ctx.closePath();
-      ctx.fill();
-      return;
-    }
-    ctx.fillStyle = wood;
-    ctx.beginPath();
-    ctx.moveTo(sx - 10, sy + 16);
-    ctx.lineTo(sx + 10, sy + 16);
-    ctx.lineTo(sx + 10, sy + 16 - h);
-    ctx.lineTo(sx - 10, sy + 16 - h);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = woodDark;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy + 16);
-    ctx.lineTo(sx, sy + 16 - h);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(sx - 10, sy + 8);
-    ctx.lineTo(sx + 10, sy + 8);
-    ctx.stroke();
-    ctx.fillStyle = band;
-    ctx.beginPath();
-    ctx.arc(sx + 5, sy + 6, 1.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  function drawGrate(x, y) {
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    const light = lit[y] ? lit[y][x] : 0;
-    const k = light || 0.22;
-    const h = 24;
-    const stone = shadeHex("#8a7358", k);
-    const bar = shadeHex("#c4b49a", k);
-    const dark = shadeHex("#1a120c", Math.min(k, 0.45));
-    ctx.fillStyle = dark;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy + 4);
-    ctx.lineTo(sx + 18, sy + 16);
-    ctx.lineTo(sx, sy + 28);
-    ctx.lineTo(sx - 18, sy + 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = bar;
-    ctx.lineWidth = 1.7;
-    ctx.lineCap = "round";
-    for (let i = -2; i <= 2; i += 1) {
-      const bx = sx + i * 6;
-      ctx.beginPath();
-      ctx.moveTo(bx, sy + 18);
-      ctx.lineTo(bx, sy + 18 - h);
-      ctx.stroke();
-    }
-    ctx.fillStyle = stone;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy + 2 - h);
-    ctx.lineTo(sx + 16, sy + 12 - h);
-    ctx.lineTo(sx, sy + 18 - h);
-    ctx.lineTo(sx - 16, sy + 12 - h);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(sx - 16, sy + 16 - h, 5, h);
-    ctx.fillRect(sx + 11, sy + 16 - h, 5, h);
   }
 
   function shadeHex(hex, k) {
@@ -8736,142 +7873,6 @@
   function screenOf(x, y) {
     const p = iso(x, y);
     return { x: p.x - cam.x + canvas.width / 2, y: p.y - cam.y + canvas.height / 2 };
-  }
-
-  function diamondBand(sx, sy, t) {
-    return { y: sy + t * TH, w: TW * (t < 0.5 ? t : 1 - t) };
-  }
-
-  function drawIsoSlab(sx, sy, tw, th, h, topC, leftC, rightC) {
-    const n = { x: sx, y: sy - h };
-    const e = { x: sx + tw / 2, y: sy + th / 2 - h };
-    const spt = { x: sx, y: sy + th - h };
-    const w = { x: sx - tw / 2, y: sy + th / 2 - h };
-    const eg = { x: sx + tw / 2, y: sy + th / 2 };
-    const sg = { x: sx, y: sy + th };
-    const wg = { x: sx - tw / 2, y: sy + th / 2 };
-    ctx.beginPath();
-    ctx.moveTo(wg.x, wg.y);
-    ctx.lineTo(sg.x, sg.y);
-    ctx.lineTo(spt.x, spt.y);
-    ctx.lineTo(w.x, w.y);
-    ctx.closePath();
-    ctx.fillStyle = leftC;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(eg.x, eg.y);
-    ctx.lineTo(sg.x, sg.y);
-    ctx.lineTo(spt.x, spt.y);
-    ctx.lineTo(e.x, e.y);
-    ctx.closePath();
-    ctx.fillStyle = rightC;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(n.x, n.y);
-    ctx.lineTo(e.x, e.y);
-    ctx.lineTo(spt.x, spt.y);
-    ctx.lineTo(w.x, w.y);
-    ctx.closePath();
-    ctx.fillStyle = topC;
-    ctx.fill();
-  }
-
-  function drawStairs(x, y, down) {
-    const s = screenOf(x, y);
-    const sx = s.x;
-    const sy = s.y;
-    const light = lit[y] ? lit[y][x] : 0;
-    const k = light || 0.24;
-    const stone = shadeHex("#b89a72", k);
-    const lip = shadeHex("#d4c4a4", k);
-    const stepA = shadeHex("#e4d2b0", k);
-    const stepB = shadeHex("#c4a888", k);
-    const riseL = shadeHex("#6a5340", k);
-    const riseR = shadeHex("#3f2e22", k);
-    const pit = shadeHex("#0c0806", Math.min(k, 0.38));
-    const rail = shadeHex("#8a7358", k);
-    ctx.beginPath();
-    ctx.ellipse(sx, sy + 18, 16, 6, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.fill();
-    if (down) {
-      ctx.beginPath();
-      ctx.moveTo(sx, sy + 2);
-      ctx.lineTo(sx + 28, sy + 16);
-      ctx.lineTo(sx, sy + 30);
-      ctx.lineTo(sx - 28, sy + 16);
-      ctx.closePath();
-      ctx.fillStyle = stone;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(sx, sy + 6);
-      ctx.lineTo(sx + 20, sy + 16);
-      ctx.lineTo(sx, sy + 26);
-      ctx.lineTo(sx - 20, sy + 16);
-      ctx.closePath();
-      ctx.fillStyle = pit;
-      ctx.fill();
-      const steps = 4;
-      for (let i = 0; i < steps; i += 1) {
-        const t0 = 0.22 + i * 0.14;
-        const t1 = t0 + 0.09;
-        const a = diamondBand(sx, sy, t0);
-        const b = diamondBand(sx, sy, t1);
-        const inset = 8 + i * 1.2;
-        ctx.beginPath();
-        ctx.moveTo(sx - Math.max(3, a.w - inset), a.y);
-        ctx.lineTo(sx + Math.max(3, a.w - inset), a.y);
-        ctx.lineTo(sx + Math.max(3, b.w - inset), b.y);
-        ctx.lineTo(sx - Math.max(3, b.w - inset), b.y);
-        ctx.closePath();
-        ctx.fillStyle = i % 2 ? stepA : stepB;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(sx - Math.max(3, b.w - inset), b.y);
-        ctx.lineTo(sx + Math.max(3, b.w - inset), b.y);
-        ctx.lineTo(sx + Math.max(2, b.w - inset - 2), b.y + 3);
-        ctx.lineTo(sx - Math.max(2, b.w - inset - 2), b.y + 3);
-        ctx.closePath();
-        ctx.fillStyle = riseL;
-        ctx.fill();
-      }
-      ctx.strokeStyle = lip;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy + 6);
-      ctx.lineTo(sx + 20, sy + 16);
-      ctx.lineTo(sx, sy + 26);
-      ctx.lineTo(sx - 20, sy + 16);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.fillStyle = rail;
-      ctx.fillRect(sx - 22, sy + 8, 3, 10);
-      ctx.fillRect(sx + 19, sy + 8, 3, 10);
-    } else {
-      const n = 4;
-      for (let i = 0; i < n; i += 1) {
-        const tw = 50 - i * 7;
-        const th = 22 - i * 3;
-        const h = 5 + i * 4.2;
-        const cy = sy + 8 - i * 3.2;
-        drawIsoSlab(
-          sx,
-          cy,
-          tw,
-          th,
-          h,
-          i % 2 ? stepA : lip,
-          riseL,
-          riseR
-        );
-      }
-      ctx.fillStyle = rail;
-      ctx.fillRect(sx - 18, sy - 6, 3, 16);
-      ctx.fillRect(sx + 15, sy - 6, 3, 16);
-      ctx.fillStyle = lip;
-      ctx.fillRect(sx - 19, sy - 8, 5, 3);
-      ctx.fillRect(sx + 14, sy - 8, 5, 3);
-    }
   }
 
   function drawStairMark(px, py, cell, down) {
@@ -8975,9 +7976,9 @@
     const hurt = opt.hurt;
     const face = opt.face || 1;
     const y = sy + (opt.bob || 0);
-    const skin = hurt ? "#ffffff" : (opt.skin || "#f2d2b6");
-    const body = hurt ? "#fff5f5" : (opt.body || "#6a8a4a");
-    const pants = hurt ? "#fecaca" : (opt.pants || "#3a4a30");
+    const skin = hurt ? "#f5a894" : (opt.skin || "#f2d2b6");
+    const body = hurt ? "#b4665a" : (opt.body || "#6a8a4a");
+    const pants = hurt ? "#6e3a36" : (opt.pants || "#3a4a30");
     ctx.beginPath();
     ctx.ellipse(sx, sy + 18, 8, 3.2, 0, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(0,0,0,0.32)";
@@ -9064,6 +8065,13 @@
 
   function drawHeroFigure() {
     const s = screenOf(hero.px, hero.py);
+    if (lunge.left > 0) {
+      // Quickly in, slower back.
+      const t = 1 - lunge.left / LUNGE;
+      const k = t < 0.3 ? t / 0.3 : 1 - (t - 0.3) / 0.7;
+      s.x += lunge.x * k;
+      s.y += lunge.y * k;
+    }
     const wpn = weaponOf(hero);
     const kind = usingBow(hero) ? "bow" : (wpn.wkind || "sword");
     drawPerson(s.x, s.y, {
@@ -9078,19 +8086,13 @@
       weapon: kind === "hand" ? null : kind
     });
     if (hero.hurt > 0) {
-      ctx.globalAlpha = Math.min(1, hero.hurt * 2.2);
-      ctx.strokeStyle = "#e11d48";
-      ctx.lineWidth = 3;
+      // Hurt, and for this long unable to type: a red ring on the floor that closes as it ends.
+      const k = Math.min(1, hero.hurt / (T.hitRecovery || 0.3));
+      ctx.globalAlpha = 0.35 + 0.45 * k;
+      ctx.strokeStyle = "#f0566a";
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(s.x - 12, s.y - 2);
-      ctx.lineTo(s.x + 10, s.y + 16);
-      ctx.moveTo(s.x + 11, s.y);
-      ctx.lineTo(s.x - 8, s.y + 18);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(s.x, s.y + 10, 16, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(225,29,72,0.55)";
-      ctx.lineWidth = 5;
+      ctx.ellipse(s.x, s.y + 18, 9 + 6 * k, 4 + 3 * k, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
@@ -9149,32 +8151,6 @@
     ctx.stroke();
   }
 
-  // The festival road: a paper lantern on a post (glowing at night), and the torii at its end.
-  function drawTownLantern(tx, ty) {
-    const s = screenOf(tx, ty);
-    const fl = 0.85 + 0.15 * Math.sin(performance.now() / 300 + tx);
-    const ly = s.y - 14;
-    const g = ctx.createRadialGradient(s.x, ly, 1, s.x, ly, 22);
-    g.addColorStop(0, "rgba(255,170,80," + (0.4 * fl) + ")");
-    g.addColorStop(1, "rgba(255,170,80,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(s.x, ly, 22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#3a2618";
-    ctx.fillRect(s.x - 1.2, ly, 2.4, 30);
-    ctx.fillStyle = "#d9442e";
-    ctx.beginPath();
-    ctx.ellipse(s.x, ly, 5, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255,230,160," + (0.6 * fl) + ")";
-    ctx.beginPath();
-    ctx.ellipse(s.x, ly, 2.6, 4.6, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#2a1a10";
-    ctx.fillRect(s.x - 3, ly - 8, 6, 2);
-    ctx.fillRect(s.x - 3, ly + 6, 6, 2);
-  }
   // The festival signpost: a wooden board with a red lantern mark and an arrow up the road
   // (west, which is up and to the left on screen).
   function drawFestSign(sg) {
@@ -9216,46 +8192,6 @@
     ctx.closePath();
     ctx.fill();
   }
-  function drawTownTorii(tr) {
-    const p1 = screenOf(tr.x, tr.y);
-    const p2 = screenOf(tr.x, tr.y + tr.h - 1);
-    // Left and right post on screen (the gate runs down-left in the iso view).
-    const L = p1.x < p2.x ? p1 : p2;
-    const R = p1.x < p2.x ? p2 : p1;
-    const top = function (p, dy) { return p.y - dy; };
-    // Posts.
-    ctx.fillStyle = "#b8322a";
-    [L, R].forEach(function (p) { ctx.fillRect(p.x - 3, p.y - 40, 6, 58); });
-    // Nuki: the lower crossbeam, between the posts.
-    ctx.beginPath();
-    ctx.moveTo(L.x - 6, top(L, 30));
-    ctx.lineTo(R.x + 6, top(R, 30));
-    ctx.lineTo(R.x + 6, top(R, 25));
-    ctx.lineTo(L.x - 6, top(L, 25));
-    ctx.closePath();
-    ctx.fill();
-    // Kasagi: the top beam, red, wider, with upturned ends, and a black cap.
-    ctx.beginPath();
-    ctx.moveTo(L.x - 15, top(L, 46));
-    ctx.lineTo(R.x + 15, top(R, 46));
-    ctx.lineTo(R.x + 12, top(R, 39));
-    ctx.lineTo(L.x - 12, top(L, 39));
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = "#2a1a14";
-    ctx.beginPath();
-    ctx.moveTo(L.x - 17, top(L, 50));
-    ctx.lineTo(R.x + 17, top(R, 50));
-    ctx.lineTo(R.x + 15, top(R, 46));
-    ctx.lineTo(L.x - 15, top(L, 46));
-    ctx.closePath();
-    ctx.fill();
-    // Gakuzuka: the short strut between the beams, in the middle.
-    const mx = (L.x + R.x) / 2;
-    const my = (L.y + R.y) / 2;
-    ctx.fillStyle = "#b8322a";
-    ctx.fillRect(mx - 2, my - 39, 4, 10);
-  }
 
   // Monster figures. Each family has its own painter, drawn in local space with
   // the feet at y=18 and the face toward +x; drawMonster flips it to face the
@@ -9282,7 +8218,10 @@
       return { body: s, dark: s, light: s, eye: null, k: function () { return s; } };
     }
     if (m.hurt > 0) {
-      return { body: "#ffffff", dark: "#f3e3e3", light: "#ffffff", eye: "#e11d48", k: function () { return "#fff5f5"; } };
+      // Struck: warm and lighter for a moment, its own colours still there (it used to go all white).
+      const up = 1 + 0.55 * Math.min(1, m.hurt / HIT_TIME);
+      const own = m.type.color || "#888888";
+      return { body: tint(own, up), dark: tint(own, up * 0.7), light: tint(own, 1.35 + up - 1), eye: "#fff1c9", k: function (c) { return tint(c, up); } };
     }
     const base = m.type.color || "#888888";
     return { body: base, dark: tint(base, 0.6), light: tint(base, 1.35), eye: "#ffd36a", k: function (c) { return c; } };
@@ -9707,16 +8646,16 @@
       a: a
     };
     const bob = m.moving > 0 ? -Math.abs(Math.sin(m.walk)) * 1.2 : Math.sin(o.t * 2.2) * 0.6;
-    const knock = m.hurt > 0 ? -m.hurt * 14 : 0;
+    // A hit throws it back and tips it over a little; a wrong key only makes it shrug.
+    const hit = m.hurt > 0 && !stillScene() ? Math.min(1, m.hurt / HIT_TIME) : 0;
+    const knock = -6 * hit * hit + (m.slip > 0 && !stillScene() ? Math.sin(m.slip * 90) * 1.2 : 0);
     const job = !!(level && level.dlvl === 2);
     const P = monsterPalette(m, light);
-    ctx.beginPath();
-    ctx.ellipse(s.x, s.y + 18, 8 * Math.min(1.6, sc), 3.4 * Math.min(1.6, sc), 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.32)";
-    ctx.fill();
+    SCENE.shadow(m.px, m.py, Math.min(1.7, sc) * 1.05, 0.7);
     ctx.save();
     ctx.translate(s.x + (knock + a * 2) * m.face, s.y + 18 + bob);
     ctx.scale(m.face * sc, sc);
+    if (hit) ctx.rotate(-0.2 * hit);
     ctx.translate(0, -18);
     paintMonster(m.type, P, o, job);
     ctx.restore();
@@ -9736,6 +8675,84 @@
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+  }
+
+  // A beaten monster tips over, away from the hero, and fades into the floor.
+  function drawFallen(f) {
+    if (f.level !== level) return;
+    const m = f.mon;
+    const s = screenOf(f.x, f.y);
+    const sc = MON_SCALE[MON_FAMILY[m.type.id] || "skeleton"] || 1;
+    const t = 1 - f.life / FX_LIFE.fall;
+    const drop = stillScene() ? 0 : Math.min(1, t * 1.7);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, (1 - t) * 1.9));
+    ctx.translate(s.x - (m.face || 1) * 7 * Math.sqrt(drop), s.y + 18 + drop * 2);
+    ctx.scale((m.face || 1) * sc, sc);
+    ctx.rotate(-1.35 * drop * drop);
+    ctx.scale(1, 1 - 0.25 * drop);
+    ctx.translate(0, -18);
+    paintMonster(m.type, monsterPalette({ type: m.type, hurt: 0 }, 1), { t: 0, moving: false, sw: 0, a: 0 }, level.dlvl === 2);
+    ctx.restore();
+  }
+
+  // The strokes, rings and motes of a fight. True when f was one of those.
+  function drawFightFx(f) {
+    if (f.kind !== "slash" && f.kind !== "arrow" && f.kind !== "ring" && f.kind !== "fall") return false;
+    const s = screenOf(f.x, f.y);
+    const t = Math.min(1, 1 - f.life / FX_LIFE[f.kind]);
+    const still = stillScene();
+    ctx.save();
+    if (f.kind === "slash") {
+      // A crescent that opens along the stroke and thins out.
+      const r = f.big ? 21 : 16;
+      const grown = Math.min(1, t * 2.2);
+      const from = -1.9 + 1.5 * Math.max(0, t - 0.35);
+      const to = -1.9 + 3 * grown;
+      ctx.translate(s.x, s.y + 7);
+      ctx.scale(f.dir, 1);
+      ctx.rotate(0.35);
+      ctx.globalAlpha = 0.9 * (1 - t * t);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, from, to);
+      ctx.quadraticCurveTo(r * 0.72 * Math.cos((from + to) / 2), r * 0.72 * Math.sin((from + to) / 2), Math.cos(from) * r, Math.sin(from) * r);
+      ctx.closePath();
+      ctx.fillStyle = f.big ? "#ffe2a0" : "#fff4dc";
+      ctx.fill();
+    } else if (f.kind === "arrow") {
+      const a = screenOf(f.fromX, f.fromY);
+      const tail = Math.max(0, t - 0.45);
+      ctx.strokeStyle = "#ffe9b8";
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = "round";
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(a.x + (s.x - a.x) * tail, a.y + 6 + (s.y - a.y) * tail);
+      ctx.lineTo(a.x + (s.x - a.x) * t, a.y + 6 + (s.y - a.y) * t);
+      ctx.stroke();
+    } else if (f.kind === "ring") {
+      const grown = still ? 0.8 : 1 - (1 - t) * (1 - t);
+      ctx.strokeStyle = "rgba(" + f.rgb + "," + (0.75 * (1 - t)).toFixed(3) + ")";
+      ctx.lineWidth = 2.4 * (1 - t) + 0.4;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y + 18, 8 + 20 * grown, 4 + 10 * grown, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (!still && f.level === level) {
+      // What is left of it drifts over to the hero.
+      const h = screenOf(hero.px, hero.py);
+      ctx.globalCompositeOperation = "lighter";
+      for (let n = 0; n < 7; n += 1) {
+        const k = Math.max(0, Math.min(1, t * 1.5 - n * 0.07));
+        if (!k || k >= 1) continue;
+        const go = k * k;
+        const ang = n * 2.4;
+        const x = s.x + Math.cos(ang) * 11 * Math.sqrt(k) * (1 - go) + (h.x - s.x) * go;
+        const y = s.y + 8 + Math.sin(ang) * 7 * (1 - go) - Math.sin(k * Math.PI) * 14 + (h.y - s.y) * go;
+        SCENE.glow("255,214,120", x, y, 2.6, 0.95 * (1 - go * 0.6));
+      }
+    }
+    ctx.restore();
+    return true;
   }
 
   function drawChest(sx, sy, opened, k) {
@@ -9975,84 +8992,12 @@
     const s = screenOf(o.x, o.y);
     const sx = s.x;
     const sy = s.y;
-    const light = lit[o.y] && lit[o.y][o.x];
-    const k = light || 0.28;
-    ctx.beginPath();
-    ctx.ellipse(sx, sy + 18, 9, 3.4, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.3)";
-    ctx.fill();
+    // Lit like the floor it stands on (chests and barrels are only ever in the dungeon).
+    const k = Math.max(0.28, Math.min(1, SCENE.brightAt(o.x, o.y) * 1.25));
+    SCENE.shadow(o.x, o.y, 1.25);
     if (o.kind === "chest") drawChest(sx, sy, !!o.opened, k);
     else if (o.kind === "shrine") drawShrine(sx, sy, !!o.opened, k, o.shrine);
     else drawBarrel(sx, sy, !!o.opened, k);
-  }
-
-  function tileColor(k, x, y) {
-    let c = "#1a120c";
-    if (k === KIND.grass) {
-      const n = (x * 3 + y * 7) % 4;
-      c = n === 0 ? "#3a7a40" : n === 1 ? "#4a8c4c" : n === 2 ? "#2f6a38" : "#45824a";
-    } else if (k === KIND.floor) {
-      if (level && level.dlvl === 0) c = (x + y) % 2 ? "#c4ae86" : "#a89068";
-      else {
-        const n = (x * 5 + y * 11) % 3;
-        c = n === 0 ? "#6e6864" : n === 1 ? "#5c5654" : "#7a726c";
-      }
-    }
-    if (k === KIND.wall || k === KIND.building) c = level && level.dlvl === 0 ? "#6a5340" : "#4a4650";
-    if (k === KIND.pillar) c = level && level.dlvl === 0 ? "#8a7358" : "#6a6470";
-    if (k === KIND.dirt) c = level && level.dlvl === 0 ? "#163820" : "#241810";
-    if (k === KIND.stairsUp) c = "#d4c48a";
-    if (k === KIND.stairsDown) c = "#8a3030";
-    if (k === KIND.door) c = "#6a5340";
-    const light = lit[y] ? lit[y][x] : 0;
-    if (!light) return shadeHex(c, 0.24);
-    return shadeHex(c, light);
-  }
-
-  function drawGround(x, y, k) {
-    drawDiamond(x, y, tileColor(k, x, y), 0);
-    const light = lit[y] ? lit[y][x] : 0;
-    if (!light) return;
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    if (k === KIND.grass) {
-      ctx.strokeStyle = shadeHex("#245830", light);
-      ctx.lineWidth = 1;
-      const n = 1 + ((x * 7 + y * 13) % 3);
-      for (let i = 0; i < n; i += 1) {
-        const ox = ((x * 5 + y * 3 + i * 11) % 13) - 6;
-        const oy = ((x * 3 + y * 9 + i * 7) % 8);
-        ctx.beginPath();
-        ctx.moveTo(sx + ox, sy + 14 + oy);
-        ctx.lineTo(sx + ox, sy + 8 + oy);
-        ctx.stroke();
-      }
-      return;
-    }
-    if (k === KIND.floor && level && level.dlvl === 0) {
-      ctx.fillStyle = shadeHex("#8a7358", light);
-      const spots = [[-8, 12], [7, 11], [1, 19], [-3, 9], [10, 16]];
-      for (let i = 0; i < spots.length; i += 1) {
-        if ((x + y + i) % 2) continue;
-        ctx.beginPath();
-        ctx.ellipse(sx + spots[i][0], sy + spots[i][1], 2.2, 1.1, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      return;
-    }
-    if (k === KIND.floor) {
-      ctx.strokeStyle = shadeHex("#3a3638", light);
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.moveTo(sx - TW / 2, sy + TH / 2);
-      ctx.lineTo(sx + TW / 2, sy + TH / 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx, sy + TH);
-      ctx.stroke();
-    }
   }
 
   function strokeDiamond(x, y, color, width) {
@@ -10649,11 +9594,48 @@
   // World-space text drawn this frame that word labels and the guide arrow keep off: NPC
   // pills, building signs, the boss's name tag ({ x, y, w, h } before render()'s zoom).
   let worldTags = [];
+  // The dungeon's look (language-hell-scene.js): stone, torches, light and shadow. Its pictures
+  // follow this quality: 2 all, 1 nothing drifting in the air, 0 softer pictures too. It goes down
+  // when frames come late or take long to draw, and back up when that didn't help.
+  const SCENE = window.LANGUAGE_HELL_SCENE.create({
+    ctx: ctx, canvas: canvas, KIND: KIND, los: los, doorAt: doorAt
+  });
+  const look = { quality: 2, late: 0, cost: 0, n: 0, before: 0, tried: false, last: 0 };
+  function stillScene() { return calm || reduceMotion; }
+  // dt: seconds since the frame before; ms: what drawing this one took.
+  function measureLook(dt, ms) {
+    look.n += 1;
+    look.late += dt * 1000;
+    look.cost += ms;
+    if (look.n < 90) return;
+    const late = look.late / look.n;
+    const cost = look.cost / look.n;
+    look.n = look.late = look.cost = 0;
+    if (look.tried) {
+      // The last step down changed nothing: the machine is busy with something else.
+      look.tried = false;
+      if (cost < 11 && late > look.before * 0.9) {
+        look.quality += 1;
+        look.rest = 20;
+      }
+      return;
+    }
+    if (look.rest > 0) { look.rest -= 1; return; }
+    if (look.quality > 0 && (late > 25 || cost > 11)) {
+      look.quality -= 1;
+      look.before = late;
+      look.tried = true;
+    }
+  }
   function render() {
     worldTags = [];
     ctx.fillStyle = "#070605";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (!level) return;
+    // Before a game (and behind the mini games opened from the title): the view of the cathedral.
+    if (!level || mode === "title") {
+      SCENE.title(performance.now() / 1000, stillScene());
+      return;
+    }
     ctx.save();
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.scale(zoom, zoom);
@@ -10661,20 +9643,22 @@
     const hp = iso(hero.px, hero.py);
     cam.x = hp.x;
     cam.y = hp.y - 20;
-    if (hero.shake > 0) {
-      const mag = 3.5 * (hero.shake / 0.16);
+    // A small jolt: the words over the monsters move with it and have to stay readable.
+    if (hero.shake > 0 && !stillScene()) {
+      const mag = 1.3 * (hero.shake / 0.16);
       cam.x += (Math.random() * 2 - 1) * mag;
       cam.y += (Math.random() * 2 - 1) * mag * 0.6;
     }
+    const under = level.dlvl !== 0;
+    SCENE.begin({
+      level: level, objects: objects, lit: lit, explored: explored, hx: hero.px, hy: hero.py, camX: cam.x, camY: cam.y,
+      zoom: zoom, t: performance.now() / 1000, dt: frameDt, still: stillScene(), quality: look.quality, radius: T.lightRadius, english: !isJa()
+    });
+    // Only the tiles in view, back to front.
     const order = [];
-    for (let y = 0; y < level.h; y += 1) {
-      for (let x = 0; x < level.w; x += 1) {
-        if (!explored[y][x] && level.dlvl !== 0) continue;
-        order.push({ x: x, y: y, s: x + y });
-      }
-    }
-    order.sort(function (a, b) { return a.s - b.s; });
+    SCENE.each(function (x, y) { order.push({ x: x, y: y, s: x + y }); });
     const actors = [];
+    const itemNames = [];
     // tx/ty: the tile the actor stands on, so it draws right after that tile
     // (not after the first tile of its diagonal, where its own stairs or door
     // would then cover it).
@@ -10689,8 +9673,11 @@
       if (!explored[d.y] || !explored[d.y][d.x]) return;
       addActor(d.x + d.y, 0, function () {
         const p = screenOf(d.x, d.y);
+        if (under) SCENE.shadow(d.x, d.y, 0.8, 0.5);
         drawGroundItem(p.x, p.y, d);
-        if (lit[d.y][d.x]) {
+        if (!lit[d.y][d.x]) return;
+        // Its name goes over everything that stands around it.
+        itemNames.push(function () {
           ctx.font = "600 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
           ctx.textAlign = "center";
           const name = labelOf(d);
@@ -10700,12 +9687,15 @@
           ctx.fillRect(p.x - nw / 2, p.y - 16, nw, 13);
           ctx.fillStyle = isMagic(d) ? "#a5a5ff" : "#f5e6c8";
           ctx.fillText(name, p.x, p.y - 6);
-        }
+        });
       }, d.x, d.y);
     });
     monsters.forEach(function (m) {
       if (!explored[m.y] || !explored[m.y][m.x]) return;
       addActor(m.px + m.py, 2, function () { drawMonster(m); }, m.px, m.py);
+    });
+    fx.forEach(function (f) {
+      if (f.kind === "fall") addActor(f.x + f.y, 2, function () { drawFallen(f); }, f.x, f.y);
     });
     addActor(hero.px + hero.py, 3, drawHeroFigure, hero.px, hero.py);
     if (level.npcs) {
@@ -10716,13 +9706,17 @@
     }
     if (level.trees) {
       level.trees.forEach(function (pos) {
-        addActor(pos[0] + pos[1], 4, function () { drawTownTree(pos[0], pos[1]); }, pos[0], pos[1]);
+        addActor(pos[0] + pos[1], 4, function () { SCENE.town.tree(level.trees.indexOf(pos)); }, pos[0], pos[1]);
       });
     }
     if (level.lanterns) {
       level.lanterns.forEach(function (pos) {
-        addActor(pos[0] + pos[1], 4, function () { drawTownLantern(pos[0], pos[1]); }, pos[0], pos[1]);
+        addActor(pos[0] + pos[1], 4, function () { SCENE.town.lantern(pos[0], pos[1]); }, pos[0], pos[1]);
       });
+    }
+    if (guide) {
+      const gl = guide.lamp;
+      addActor(gl.x + gl.y, 4, function () { SCENE.town.lamp(gl.x, gl.y, guide.lit > 0); }, gl.x, gl.y);
     }
     if (level.sign) {
       const sg = level.sign;
@@ -10730,12 +9724,18 @@
     }
     if (level.torii) {
       const tr = level.torii;
-      addActor(tr.x + tr.y + tr.h - 1, 4, function () { drawTownTorii(tr); }, tr.x, tr.y + tr.h - 1);
+      addActor(tr.x + tr.y + tr.h - 1, 4, function () { SCENE.town.torii(tr); }, tr.x, tr.y + tr.h - 1);
     }
     if (level.dlvl === 0 && level.buildings) {
       level.buildings.forEach(function (b) {
-        const paint = b.label === "well" ? drawWell : b.label === "hallProp" ? function () { drawHallBarrel(b); } : function () { drawTownRoof(b); };
-        addActor(b.x + b.w - 1 + b.y + b.h - 1, 5, paint, b.x + b.w - 1, b.y + b.h - 1);
+        // Its whole picture at once: after whoever stands behind it, before whoever stands in front.
+        const at = b.x + b.y + Math.min(b.w, b.h) - 0.5;
+        actors.forEach(function (a) {
+          if (a.tx == null || a.tx > b.x + 8 || a.ty > b.y + 12) return;
+          if (a.tx >= b.x + b.w - 0.5 || a.ty >= b.y + b.h - 0.5) a.s = Math.max(a.s, at + 0.01);
+          else if (a.tx < b.x || a.ty < b.y) a.s = Math.min(a.s, at - 0.01);
+        });
+        addActor(at, 5, function () { SCENE.town.house(b); });
       });
     }
     actors.sort(function (a, b) { return a.s - b.s || a.z - b.z; });
@@ -10755,57 +9755,24 @@
         }
       }
     }
-    order.forEach(function (t) {
-      const k = level.kind[t.y][t.x];
-      if (k === KIND.dirt && level.dlvl !== 0) return;
-      if (k === KIND.stairsUp || k === KIND.stairsDown || k === KIND.door) {
-        drawGround(t.x, t.y, KIND.floor);
-        return;
-      }
-      if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
-        const b = buildingAt(t.x, t.y);
-        // The well and the games hall's prize barrel stand on the yard floor (no wall block).
-        if (b && (b.label === "well" || b.label === "hallProp")) drawGround(t.x, t.y, KIND.floor);
-        return;
-      }
-      if (k === KIND.grate) return;
-      drawGround(t.x, t.y, k);
-    });
-    // Portal depth: after west (left) facade wall, before east (right) facade wall.
-    order.forEach(function (t) {
-      flushActors(t.s - 1e-6);
-      const k = level.kind[t.y][t.x];
-      if (k === KIND.stairsUp || k === KIND.stairsDown) {
-        if (level.dlvl === 0 && k === KIND.stairsDown) {
-          // Left jamb under portal, right jamb over portal.
-          const ch = townWallH("cathedral");
-          if (buildingAt(t.x - 1, t.y) && buildingAt(t.x - 1, t.y).label === "cathedral") {
-            drawWall(t.x - 1, t.y, ch);
-          }
-          drawCathedralEntrance(t.x, t.y);
-          if (buildingAt(t.x + 1, t.y) && buildingAt(t.x + 1, t.y).label === "cathedral") {
-            drawWall(t.x + 1, t.y, ch);
-          }
-        } else {
-          drawStairs(t.x, t.y, k === KIND.stairsDown);
-        }
-      } else if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
-        const b = buildingAt(t.x, t.y);
-        if (!(b && (b.label === "well" || b.label === "hallProp"))) {
-          const h = b && level.dlvl === 0 ? townWallH(b.label)
-            : k === KIND.building ? 30
-              : k === KIND.pillar ? 26
-                : (level.dlvl === 0 ? 24 : 28);
-          drawWall(t.x, t.y, h);
-        }
-      } else if (k === KIND.door) drawDoor(t.x, t.y);
-      else if (k === KIND.grate) drawGrate(t.x, t.y);
-      else if (level.dlvl === 0 && k === KIND.dirt) {
-        drawTownThicket(t.x, t.y);
-        drawTownFence(t.x, t.y);
-      }
-      flushTile(t.x, t.y, t.s);
-    });
+    if (under) {
+      SCENE.ground();
+      order.forEach(function (t) {
+        flushActors(t.s - 1e-6);
+        const k = level.kind[t.y][t.x];
+        SCENE.tile(t.x, t.y, k, k === KIND.building ? 30 : 28);
+        flushTile(t.x, t.y, t.s);
+      });
+    } else {
+      // The fence and bushes behind the village, everything in it, then those in front.
+      const near = function (t) { return t.x < 2 || t.y < 2; };
+      const edge = order.filter(function (t) { return level.kind[t.y][t.x] === KIND.dirt; });
+      SCENE.townGround();
+      edge.filter(near).forEach(function (t) { SCENE.town.border(t.x, t.y); });
+      flushActors(1e9);
+      SCENE.town.cords();
+      edge.forEach(function (t) { if (!near(t)) SCENE.town.border(t.x, t.y); });
+    }
     flushActors(1e9);
     // A wall just south or east of the hero hides the figure (walking along a room's south
     // wall, standing in a doorway): draw a faint ghost of the hero over it.
@@ -10814,26 +9781,17 @@
       drawHeroFigure();
       ctx.globalAlpha = 1;
     }
+    if (under) SCENE.air();
+    else SCENE.townAir();
+    drawGuideAir();
+    itemNames.forEach(function (fn) { fn(); });
     drawWorldLabels();
     drawHoverWorld();
-    const heroP = screenOf(hero.px, hero.py);
-    const hsx = heroP.x;
-    const hsy = heroP.y;
-    if (level.dlvl !== 0) {
-      const radius = T.lightRadius * TH * 1.15;
-      const g = ctx.createRadialGradient(hsx, hsy + 10, 10, hsx, hsy + 10, radius);
-      g.addColorStop(0, "rgba(255, 188, 92, 0.14)");
-      g.addColorStop(0.4, "rgba(255, 140, 40, 0.04)");
-      g.addColorStop(0.72, "rgba(0, 0, 0, 0.22)");
-      g.addColorStop(1, "rgba(0, 0, 0, 0.58)");
-      ctx.fillStyle = g;
-      ctx.fillRect(hsx - radius, hsy - radius, radius * 2, radius * 2);
-    }
-
     ctx.textAlign = "center";
     ctx.font = "600 13px DM Sans, sans-serif";
     // Effects first, so floating damage and "miss" text never hide the line to type.
     fx.forEach(function (f) {
+      if (drawFightFx(f)) return;
       const p = iso(f.x, f.y);
       const sx = p.x - cam.x + canvas.width / 2;
       const sy = p.y - cam.y + canvas.height / 2 - (1 - f.life) * 24;
@@ -10880,13 +9838,22 @@
         ctx.fillStyle = "#facc15";
         ctx.fillText(f.text, sx, sy - 52);
         ctx.font = "600 13px DM Sans, sans-serif";
-      } else {
+      } else if (f.text) {
+        // An edge of dark, so the numbers read on bright stone too.
+        ctx.strokeStyle = "rgba(20,12,4,0.8)";
+        ctx.lineWidth = 3;
+        // The XP of a kill starts higher: what the monster dropped has its name just there.
+        const ty = f.kind === "dead" ? sy - 18 : sy;
+        ctx.strokeText(f.text, sx, ty);
         ctx.fillStyle = "#fde68a";
-        ctx.fillText(f.text, sx, sy);
+        ctx.fillText(f.text, sx, ty);
       }
       if (f.kind === "spark") {
+        // A right key: a small glint.
         ctx.fillStyle = "#6ee7c5";
-        ctx.fillRect(sx, sy + 20, 3, 3);
+        ctx.beginPath();
+        ctx.arc(sx, sy + 20, 1.5, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.globalAlpha = 1;
     });
@@ -10991,6 +9958,7 @@
   // this frame (canvas px), or null.
   function townGuidePlace() {
     if (!level || mode !== "play" || showMap || !hero) return null;
+    if (guide && guide.step !== "go") return null;
     let e = null;
     let label = "";
     if (level.dlvl === 0) {
@@ -11003,7 +9971,7 @@
       e = level.guideEntry;
       label = t("cathedral");
       // Learn Japanese: new players are pointed to the kana school first.
-      const school = KANA ? KANA.guide(level) : null;
+      const school = WORDS && !isJa() ? WORDS.guide(level) : KANA ? KANA.guide(level) : null;
       if (school) {
         e = school;
         label = school.label;
@@ -11352,8 +10320,9 @@
 
   function drawMiniMap() {
     miniMap = null;
+    if (guide) return;
     if (showMap || !level || !hero) return;
-    if (mode === "title" || mode === "create" || mode === "dead" || mode === "won") return;
+    if (mode === "title" || mode === "dead" || mode === "won") return;
     const range = 16;
     const span = range * 2 + 1;
     const rect = canvas.getBoundingClientRect();
@@ -11435,6 +10404,12 @@
 
   function refreshHud() {
     if (!hero) return;
+    // First steps: only what is of use yet. All of it from the first time in the cathedral on.
+    stage.classList.toggle("is-guided", !!guide);
+    stage.classList.toggle("is-fresh", !!hero.fresh);
+    stage.classList.toggle("is-poor", !!hero.fresh && !hero.gold && !hero.xp);
+    stage.classList.toggle("is-empty", !!hero.fresh && !hero.gold && !(hero.inv && hero.inv.length));
+    fillGuide();
     els.hud.hidden = gamesOnly || (mode !== "play" && mode !== "pause" && mode !== "talk" && !sheetsOpen());
     if (leftPanel === "char") fillCharSheet();
     els.place.textContent = hero.dlvl === 0 ? t("town") : t("floor", { n: hero.dlvl, theme: themeName(hero.dlvl) });
@@ -11539,32 +10514,59 @@
     applyLabels();
   }
 
-  // Title screen choice: learn English (the original game) or Japanese (kana typed in romaji).
-  function fillStudy() {
-    const box = document.getElementById("title-study");
-    const leadEn = els.title && els.title.querySelector("[data-i18n='hellLead']");
-    const leadJa = document.getElementById("title-lead-ja");
-    if (leadEn) leadEn.hidden = isJa();
-    if (leadJa) {
-      leadJa.hidden = !isJa();
-      leadJa.textContent = t("leadJa");
-    }
+  // Title card: two pictures, one per language to learn. Each starts a new hero in one press.
+  const START_PIC = { ja: "あ", en: "Abc" };
+  function canStudy(id) {
+    return id !== "ja" || !!(ROMAJI && DATA_JA);
+  }
+  function fillStarts(box) {
     if (!box) return;
-    box.hidden = !ROMAJI || !DATA_JA;
+    const ae = document.activeElement;
+    const at = ae && box.contains(ae) ? ae.getAttribute("data-study") : "";
     box.innerHTML = "";
     box.setAttribute("aria-label", t("studyLabel"));
-    const label = document.createElement("span");
-    label.className = "hell-study-label";
-    label.textContent = t("studyLabel");
-    box.appendChild(label);
-    STUDIES.forEach(function (id) {
+    ["ja", "en"].filter(canStudy).forEach(function (id) {
+      const name = t(id === "ja" ? "studyJaShort" : "studyEnShort");
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "quiz-btn";
-      b.textContent = t(id === "ja" ? "studyJa" : "studyEn");
+      b.className = "hell-start is-" + id;
+      b.setAttribute("data-study", id);
+      b.setAttribute("aria-label", t("startAs", { lang: name }));
+      const pic = document.createElement("span");
+      pic.className = "hell-start-pic";
+      pic.lang = id;
+      pic.textContent = START_PIC[id];
+      const nm = document.createElement("span");
+      nm.className = "hell-start-name";
+      nm.textContent = name;
+      b.appendChild(pic);
+      b.appendChild(nm);
+      b.addEventListener("click", function () { startHero(id); });
+      box.appendChild(b);
+      if (at === id) b.focus({ preventScroll: true });
+    });
+  }
+  function fillStudy() {
+    fillStarts(document.getElementById("title-starts"));
+    fillStarts(document.getElementById("saves-starts"));
+    // Which language the mini games are in.
+    const box = document.getElementById("title-games-study");
+    if (!box) return;
+    const ae = document.activeElement;
+    const at = ae && box.contains(ae) ? ae.getAttribute("data-study") : "";
+    box.hidden = !canStudy("ja");
+    box.innerHTML = "";
+    box.setAttribute("aria-label", t("miniGames") + ariaColon() + t("studyLabel"));
+    ["ja", "en"].forEach(function (id) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("data-study", id);
+      b.textContent = START_PIC[id];
+      b.setAttribute("aria-label", t(id === "ja" ? "studyJaShort" : "studyEnShort"));
       b.setAttribute("aria-pressed", study === id ? "true" : "false");
       b.addEventListener("click", function () { setStudy(id); });
       box.appendChild(b);
+      if (at === id) b.focus({ preventScroll: true });
     });
   }
   // The menu language on the pause card: the page's own language links sit outside the game,
@@ -11647,9 +10649,6 @@
     }
     speakIndicator();
     document.getElementById("title-continue-label").textContent = t("continue");
-    document.getElementById("btn-new").textContent = t("newHero");
-    document.getElementById("btn-create").textContent = t("enterTown");
-    document.getElementById("btn-create-back").textContent = t("back");
     document.getElementById("btn-char-close").setAttribute("aria-label", t("close"));
     document.getElementById("btn-inv-close").setAttribute("aria-label", t("close"));
     ["btn-book-close", "btn-bestiary-close"].forEach(function (id) {
@@ -11670,7 +10669,6 @@
     const pauseLead = document.getElementById("pause-lead");
     const pauseHow = document.getElementById("pause-how");
     const pauseKeys = document.getElementById("pause-keys");
-    const titleHow = document.getElementById("title-how");
     if (pauseTitle) pauseTitle.textContent = t("paused");
     // A phone has no arrow keys and no C / I / Tab (nor Esc): the pause card says tap there,
     // and the key list (all physical keys) is left out.
@@ -11683,24 +10681,6 @@
     }
     fillStudy();
     fillUiLang();
-    if (titleHow) {
-      // Two short steps: walk, then attack. The rest is in Settings or learned in play.
-      titleHow.textContent = "";
-      const ol = document.createElement("ol");
-      ol.className = "hell-steps";
-      // A phone has no ground to click and no arrow keys: say tap there.
-      const touchWalk = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-      ["howStep1", "howStep2"].forEach(function (key) {
-        const li = document.createElement("li");
-        li.textContent = t(key === "howStep1" && touchWalk ? "howStep1Touch" : key);
-        ol.appendChild(li);
-      });
-      titleHow.appendChild(ol);
-    }
-    els.create.querySelector(".hell-card-lead").textContent = t("warriorLead");
-    fillStatsToggle();
-    els.create.querySelector("h2").textContent = t("warriorTitle");
-    els.create.querySelector(".hell-name span").textContent = t("heroName");
     els.dead.querySelector("h2").textContent = t("died");
     els.dead.querySelector(".hell-card-lead").textContent =
       t("diedLead") + (deathLoss > 0 ? " " + t("diedGold", { n: deathLoss }) : "");
@@ -11711,20 +10691,22 @@
     document.getElementById("btn-keep").textContent = t("keepPlaying");
     els.summary.querySelector("h2").textContent = t("sumTitle");
     document.getElementById("btn-summary").textContent = t("okBtn");
-    const touch = document.getElementById("touch-note");
-    if (touch) touch.textContent = t("touchNote");
-    const nameHint = document.getElementById("name-hint");
+    const nameHint = document.getElementById("char-name-hint");
     if (nameHint) nameHint.textContent = t("nameHint");
+    const nameIn = document.getElementById("char-name-in");
+    if (nameIn) nameIn.setAttribute("aria-label", t("heroName"));
+    [["btn-char-rename", "rename"], ["btn-char-name-ok", "renameOk"]].forEach(function (a) {
+      const b = document.getElementById(a[0]);
+      if (!b) return;
+      b.setAttribute("aria-label", t(a[1]));
+      b.title = t(a[1]);
+    });
     // Continue says, on its second line, which saved hero it loads; Saves counts them.
     refreshTitleSaves();
     if (els.saves && !els.saves.hidden) renderSaves();
     // Mini games: what they are depends on what is learned (kana school games, or the English hall's).
     const gName = document.getElementById("title-games-name");
-    const gSub = document.getElementById("title-games-sub");
     if (gName) gName.textContent = t("miniGames");
-    if (gSub) gSub.textContent = t(isJa() ? "miniGamesSubJa" : "miniGamesSubEn");
-    const howSum = document.getElementById("title-how-sum");
-    if (howSum) howSum.textContent = t("howToPlay");
     const tools = document.getElementById("title-tools");
     if (tools) tools.setAttribute("aria-label", t("screenTools"));
     fillSettings();
@@ -11732,90 +10714,6 @@
     els.tutor.querySelector(".hell-card-lead").textContent = t(tutorStep === 2 ? "tutorStep2" : "tutorStep1");
     document.getElementById("btn-tutor").textContent = t(tutorStep === 2 ? "tutorGo" : "tutorSkip");
   }
-
-  function statBlock(target, editable) {
-    target.innerHTML = "";
-    const rows = [
-      ["str", hero ? strOf(hero) : DATA.warrior.str, DATA.warrior.maxStr],
-      ["mag", hero ? magOf(hero) : DATA.warrior.mag, DATA.warrior.maxMag],
-      ["dex", hero ? dexOf(hero) : DATA.warrior.dex, DATA.warrior.maxDex],
-      ["vit", hero ? vitOf(hero) : DATA.warrior.vit, DATA.warrior.maxVit]
-    ];
-    const life = hero ? hero.maxLife : maxLife(newHero("Hero"));
-    const mana = hero ? hero.maxMana : maxMana(newHero("Hero"));
-    function add(label, value, key, max) {
-      const dt = document.createElement("dt");
-      dt.textContent = t(label);
-      const dd = document.createElement("dd");
-      dd.textContent = String(value);
-      if (editable && key && hero.points > 0 && hero[key] < max) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "hell-plus";
-        btn.textContent = "+";
-        // Say what the stat does, as on the create screen.
-        btn.title = t(label) + " +1: " + t("help_" + label);
-        btn.setAttribute("aria-label", btn.title);
-        btn.addEventListener("click", function () {
-          if (hero.points <= 0 || hero[key] >= max) return;
-          hero[key] += 1;
-          hero.points -= 1;
-          const oldMaxL = hero.maxLife;
-          const oldMaxM = hero.maxMana;
-          fillHero(hero);
-          hero.life += hero.maxLife - oldMaxL;
-          hero.mana += hero.maxMana - oldMaxM;
-          save();
-          refreshHud();
-          if (leftPanel === "char") fillCharSheet();
-        });
-        dd.appendChild(btn);
-      }
-      // On the create screen, say in plain words what each number does.
-      if (target === els.createStats && UI.en["help_" + label]) {
-        const cell = document.createElement("div");
-        cell.className = "hell-stat-cell";
-        const help = document.createElement("dd");
-        help.className = "hell-stat-help";
-        help.textContent = t("help_" + label);
-        cell.appendChild(dt);
-        cell.appendChild(dd);
-        cell.appendChild(help);
-        target.appendChild(cell);
-        target.classList.add("is-create");
-        return;
-      }
-      target.appendChild(dt);
-      target.appendChild(dd);
-    }
-    add("life", life);
-    add("mana", mana);
-    rows.forEach(function (r) { add(r[0], r[1], r[0], r[2]); });
-    if (hero) {
-      add("damage", dmgRange(hero));
-      add("armor", armorOf(hero));
-    } else {
-      add("damage", DATA.weapon.min + "-" + DATA.weapon.max);
-      add("armor", DATA.shield.ac);
-    }
-  }
-
-  // Create screen: the eight numbers show at once, their one-line meanings fold behind a toggle.
-  function fillStatsToggle() {
-    const btn = document.getElementById("create-stats-more");
-    if (!btn) return;
-    const open = els.createStats.classList.contains("show-help");
-    btn.textContent = t(open ? "statsLess" : "statsMore");
-    btn.setAttribute("aria-expanded", open ? "true" : "false");
-  }
-  (function () {
-    const btn = document.getElementById("create-stats-more");
-    if (!btn) return;
-    btn.addEventListener("click", function () {
-      els.createStats.classList.toggle("show-help");
-      fillStatsToggle();
-    });
-  })();
 
   function charRow(dl, label, value, opts) {
     opts = opts || {};
@@ -11854,8 +10752,50 @@
     dl.appendChild(dd);
   }
 
+  // The hero's name is changed here. Only the letters a line can be typed with are kept (heroName).
+  let charNaming = false;
+  function showCharName(on) {
+    charNaming = on;
+    document.getElementById("char-name-form").hidden = !on;
+    els.charTitle.hidden = on;
+    document.getElementById("btn-char-rename").hidden = on;
+  }
+  function askCharName() {
+    const inp = document.getElementById("char-name-in");
+    inp.value = hero.name === JA_HERO ? "" : hero.name;
+    inp.placeholder = hero.name;
+    showCharName(true);
+    inp.focus({ preventScroll: true });
+    inp.select();
+  }
+  function endCharName(keep) {
+    if (!charNaming) return;
+    const v = document.getElementById("char-name-in").value;
+    if (keep && /[A-Za-z\u00c0-\u024f]/.test(v)) {
+      hero.name = heroName(v);
+      save();
+    }
+    showCharName(false);
+    fillCharSheet();
+    document.getElementById("btn-char-rename").focus({ preventScroll: true });
+  }
+  document.getElementById("btn-char-rename").addEventListener("click", askCharName);
+  document.getElementById("char-name-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    endCharName(true);
+  });
+  // What is typed in the name field is no line, spell or shortcut.
+  document.getElementById("char-name-in").addEventListener("keydown", function (e) {
+    e.stopPropagation();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      endCharName(false);
+    }
+  });
+
   function fillCharSheet() {
     els.charTitle.textContent = hero.name;
+    if (!charNaming) showCharName(false);
     if (els.charClass) els.charClass.textContent = t("warriorTitle");
     els.charLeft.innerHTML = "";
     els.charRight.innerHTML = "";
@@ -12755,15 +11695,6 @@
   function applyStaticUi() {
     applyLabels();
     refreshHud();
-    statBlock(els.createStats, false);
-    if (els.createKit) {
-      els.createKit.innerHTML = "";
-      [localName(DATA.weapon.id, DATA.weapon.name), localName(DATA.shield.id, DATA.shield.name), "2× " + t("healPot")].forEach(function (label) {
-        const li = document.createElement("li");
-        li.textContent = label;
-        els.createKit.appendChild(li);
-      });
-    }
   }
 
   function resize() {
@@ -12795,6 +11726,7 @@
       if (toastTimer <= 0) els.toast.hidden = true;
       else placeToast();
     }
+    if (guide) guideTick();
     if (mode === "tutor" && tutorStep === 1 && tutorTyped && tipStallAt !== tutorKeyAt && ts - tutorKeyAt > TIP_STALL * 1000) {
       tipStallAt = tutorKeyAt;
       kanaTip({ raw: tutorLine() }, tutorTyped);
@@ -12825,6 +11757,10 @@
       flushStunQueue();
       if (hero.miss > 0) hero.miss -= dt;
       if (hero.shake > 0) hero.shake -= dt;
+      if (lunge.left > 0) lunge.left -= dt;
+    }
+    // The boss goes on falling behind the victory card.
+    if ((mode === "play" && !elsewhere) || mode === "won") {
       fx = fx.filter(function (f) {
         f.life -= dt;
         return f.life > 0;
@@ -12835,11 +11771,22 @@
     // Redrawing it 60 times a second there only spent phone battery.
     const still = elsewhere || mode === "pause" || mode === "kana" || mode === "talk" || mode === "summary";
     const stillKey = still ? mode + ":" + canvas.width + "x" + canvas.height + ":" + lang() : "";
-    if (!still || stillKey !== stillDrawn) render();
+    if ((!still && onScreen) || stillKey !== stillDrawn) {
+      const t0 = performance.now();
+      frameDt = dt;
+      render();
+      if (!still && level) measureLook(dt, performance.now() - t0);
+    }
     stillDrawn = stillKey;
     window.requestAnimationFrame(loop);
   }
   let stillDrawn = "";
+  let frameDt = 0.016;
+  // Scrolled out of sight (the page around the game is taller): play goes on, nothing is drawn.
+  let onScreen = true;
+  if (window.IntersectionObserver) {
+    new IntersectionObserver(function (es) { onScreen = es[es.length - 1].isIntersecting; }).observe(canvas);
+  }
 
   // Kanji words in the talk card, phrasebook, summary and bestiary: tap (or Enter) for the card.
   function kanjiTapDom(e) {
@@ -13039,7 +11986,6 @@
   const SAVES_PER_PAGE = 5;
   let savesPage = 0;
   let savesDel = null; // the slot whose delete is being asked about
-  let createFromSaves = false; // New save's Back returns to the picker
   const TRASH_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 7h16M9.5 7V4.8c0-.4.3-.8.8-.8h3.4c.5 0 .8.4.8.8V7M6.5 7l.9 12.2c.1.9.8 1.8 1.8 1.8h5.6c1 0 1.7-.9 1.8-1.8L17.5 7M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function playedAgo(at) {
     if (!(at > 0) || typeof Intl === "undefined" || !Intl.RelativeTimeFormat) return "";
@@ -13056,8 +12002,12 @@
       return "";
     }
   }
-  function saveName(raw) {
-    return typeof raw.name === "string" && raw.name ? raw.name.slice(0, 16) : "Hero";
+  // Heroes start with the same name: two saves that share one also show their number.
+  function saveName(raw, id) {
+    const own = function (r) { return typeof r.name === "string" && r.name ? r.name.slice(0, 16) : "Hero"; };
+    const name = own(raw);
+    const twin = id && listSlots().some(function (s) { return s.id !== id && own(s.raw) === name; });
+    return twin ? name + " " + id : name;
   }
   function saveSubLine(raw) {
     const n = Math.max(0, raw.dlvl | 0);
@@ -13074,8 +12024,13 @@
     const has = all.length > 0;
     const cont = document.getElementById("btn-continue");
     if (cont) cont.hidden = !has;
-    const nb = document.getElementById("btn-new");
-    if (nb) nb.classList.toggle("primary", !has);
+    const st = document.getElementById("title-starts");
+    if (st) st.classList.toggle("is-small", has);
+    const stl = document.getElementById("title-new");
+    if (stl) {
+      stl.hidden = !has;
+      stl.textContent = t("newHero");
+    }
     const sb = document.getElementById("btn-saves");
     if (sb) {
       sb.hidden = !has;
@@ -13087,7 +12042,7 @@
       saveInfo.hidden = !sv;
       if (sv) {
         const place = sv.dlvl > 0 ? t("floor", { n: sv.dlvl, theme: themeName(sv.dlvl) }) : t("town");
-        saveInfo.textContent = t("saveLine", { name: sv.name, n: sv.level, place: place });
+        saveInfo.textContent = t("saveLine", { name: saveName(sv, currentSlot()), n: sv.level, place: place });
       }
     }
   }
@@ -13099,7 +12054,7 @@
     savesPage = Math.max(0, Math.min(savesPage, pages - 1));
     document.getElementById("saves-title").textContent = t("savesTitle");
     document.getElementById("btn-saves-back").textContent = t("back");
-    document.getElementById("btn-saves-new").textContent = t("newSave");
+    document.getElementById("saves-new").textContent = t("newSave");
     document.getElementById("btn-saves-keep").textContent = t("saveDelNo");
     document.getElementById("btn-saves-del").textContent = t("saveDelYes");
     const cur = currentSlot();
@@ -13114,7 +12069,7 @@
       go.dataset.slot = sl.id;
       const nm = document.createElement("span");
       nm.className = "hell-save-name";
-      nm.textContent = saveName(sl.raw);
+      nm.textContent = saveName(sl.raw, sl.id);
       const sub = document.createElement("span");
       sub.className = "hell-save-sub";
       sub.textContent = saveSubLine(sl.raw);
@@ -13126,8 +12081,8 @@
       del.className = "hell-save-del";
       del.dataset.slot = sl.id;
       del.innerHTML = TRASH_SVG;
-      del.setAttribute("aria-label", t("saveDelete", { name: saveName(sl.raw) }));
-      del.title = t("saveDelete", { name: saveName(sl.raw) });
+      del.setAttribute("aria-label", t("saveDelete", { name: saveName(sl.raw, sl.id) }));
+      del.title = t("saveDelete", { name: saveName(sl.raw, sl.id) });
       del.addEventListener("click", function () { askDeleteSave(sl.id); });
       li.appendChild(go);
       li.appendChild(del);
@@ -13151,7 +12106,7 @@
     list.classList.toggle("is-asking", !!savesDel);
     if (savesDel) {
       const raw = slotRaw(savesDel);
-      document.getElementById("saves-confirm-text").textContent = t("saveDelAsk", { name: raw ? saveName(raw) : "" });
+      document.getElementById("saves-confirm-text").textContent = t("saveDelAsk", { name: raw ? saveName(raw, savesDel) : "" });
     }
   }
   function focusSaves(sel, scroll) {
@@ -13202,7 +12157,7 @@
     refreshTitleSaves();
     if (!listSlots().length) {
       showOverlay("title");
-      const nb = document.getElementById("btn-new");
+      const nb = document.querySelector("#title-starts button");
       if (nb) {
         try { nb.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
       }
@@ -13222,10 +12177,6 @@
       try { sb.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
     }
   });
-  document.getElementById("btn-saves-new").addEventListener("click", function () {
-    document.getElementById("btn-new").click();
-    createFromSaves = true;
-  });
   document.getElementById("btn-saves-prev").addEventListener("click", function () { turnSavesPage(-1); });
   document.getElementById("btn-saves-next").addEventListener("click", function () { turnSavesPage(1); });
   document.getElementById("btn-saves-keep").addEventListener("click", cancelDeleteSave);
@@ -13241,43 +12192,18 @@
       turnSavesPage(e.key === "ArrowLeft" ? -1 : 1);
     }
   });
-  document.getElementById("btn-new").addEventListener("click", function () {
-    createFromSaves = false;
+  // A new hero in a save slot of its own (the other saves stay), straight into the town.
+  function startHero(id) {
     unlockAudio();
-    fitStage();
-    showOverlay("create");
-    statBlock(els.createStats, false);
-    // A new hero gets a save slot of its own: the other saves stay (no "replaces" warning).
-    const warn = document.getElementById("create-warn");
-    if (warn) warn.hidden = true;
-    // The default name follows the study: 勇者 when learning Japanese, Hero otherwise (only when the
-    // field still holds a default, so a typed name stays).
-    if (els.name.value === "Hero" || els.name.value === JA_HERO) els.name.value = isJa() ? JA_HERO : "Hero";
-    els.name.focus();
-    // The field starts as "Hero": select it, so typing a name replaces it (the caret sat before
-    // it, and "Rin" became "RinHero").
-    els.name.select();
-  });
-  // Enter in the name field enters town, as the main button would.
-  els.name.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" || e.isComposing) return;
-    e.preventDefault();
-    document.getElementById("btn-create").click();
-  });
-  document.getElementById("btn-create-back").addEventListener("click", function () {
-    if (createFromSaves) openSaves();
-    else showOverlay("title");
-  });
-  document.getElementById("btn-create").addEventListener("click", function () {
-    unlockAudio();
-    createFromSaves = false;
+    setStudy(id);
     useSlot(newSlotId());
-    hero = newHero(els.name.value);
+    hero = newHero(isJa() ? JA_HERO : "Hero");
+    hero.fresh = 1;
     run = newRun();
     enterLevel(0);
-    if (!hero.tutorialDone) startTutorial();
+    startGuide();
     fitStage();
-  });
+  }
   document.getElementById("btn-continue").addEventListener("click", function () {
     continueSlot(currentSlot());
   });
@@ -13311,9 +12237,8 @@
       }
     } else {
       enterLevel(0, { x: hero.x, y: hero.y });
-      // The page was reloaded on the first-time tutorial: give it again, or a new player never
-      // hears how to fight or where the school is.
-      if (!hero.tutorialDone && !hero.stats.lines) startTutorial();
+      // The page was reloaded during the first steps: give them again.
+      if (!hero.tutorialDone && !hero.stats.lines) startGuide();
     }
     fitStage();
   }
@@ -13353,6 +12278,7 @@
   function typedNow() {
     if (pbPractice) return "p" + pbPractice.typed;
     if (mode === "tutor") return "t" + tutorTyped;
+    if (guide && guide.step === "word") return "w" + guide.typed;
     if (casting) return "c" + chant;
     return "g" + typed + "|" + (target && target.typed || "") + "|" + (objTarget && objTarget.typed || "");
   }
@@ -13540,8 +12466,6 @@
   document.getElementById("btn-tutor").addEventListener("click", endTutorial);
   document.getElementById("btn-summary").addEventListener("click", closeSummary);
   document.getElementById("btn-games").addEventListener("click", function () { openMiniGames(""); });
-  const touchNote = document.getElementById("touch-note");
-  if (touchNote && window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches) touchNote.hidden = false;
   document.getElementById("btn-town").addEventListener("click", function () {
     deathLoss = 0;
     fillHero(hero);
@@ -13741,6 +12665,22 @@
     });
   }
 
+  if (WORDS) {
+    WORDS.init({
+      t: t,
+      lang: lang,
+      hero: function () { return hero; },
+      save: save,
+      sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
+      onClose: function (recap) {
+        mode = "play";
+        showOverlay(null);
+        refreshHud();
+        if (recap) toast(recap);
+      }
+    });
+  }
+
   const saved = loadSave();
   // With a saved hero, Continue is the one filled button; New hero steps back to a plain one.
   refreshTitleSaves();
@@ -13820,6 +12760,7 @@
       get study() { return study; },
       setStudy: setStudy,
       get target() { return target; },
+      get look() { return look; },
       speakScore: function (text, goal) {
         const want = goalWords(norm(goal, hero.name));
         const heard = spokenWords(text);

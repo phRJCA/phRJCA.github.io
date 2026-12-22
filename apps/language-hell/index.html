@@ -18,6 +18,7 @@ permalink: /apps/language-hell/
   <link rel="stylesheet" href="/assets/css/apps.css">
   <link rel="stylesheet" href="/assets/css/language-hell.css?v={{ site.time | date: '%s' }}">
   <link rel="stylesheet" href="/assets/css/language-hell-festival.css?v={{ site.time | date: '%s' }}">
+  <link rel="stylesheet" href="/assets/css/language-hell-words.css?v={{ site.time | date: '%s' }}">
 </head>
 <body class="page-app page-hell" data-title-key="hellTitle">
   <div class="aurora" aria-hidden="true"></div>
@@ -85,6 +86,16 @@ permalink: /apps/language-hell/
               <button type="button" class="quiz-btn hell-char-btn" id="hell-bestiary-btn">Bestiary</button>
             </div>
           </div>
+          <!-- First steps (language-hell.js startGuide): the lantern's word with its keys, and the way on. -->
+          <div class="hell-guide" id="hell-guide" role="group" hidden>
+            <div class="hell-guide-word"><svg class="hell-guide-pic" viewBox="0 0 24 28" width="24" height="28" aria-hidden="true"><path d="M12 1c1 6 9 9 9 17a9 9 0 0 1-18 0c0-4 2-6 3-9 1 2 2 3 3 3 1-4 0-7 3-11z" fill="#fb923c"/><path d="M12 13c1 3 4 4 4 8a4 4 0 0 1-8 0c0-3 3-4 4-8z" fill="#fde68a"/></svg><span id="hell-guide-raw"></span></div>
+            <div class="hell-guide-keys" id="hell-guide-keys"></div>
+          </div>
+          <div class="hell-guide-bar" id="hell-guide-bar" hidden>
+            <button type="button" class="hell-guide-walk" id="hell-guide-walk"></button>
+            <button type="button" class="hell-guide-know" id="hell-guide-know" hidden></button>
+            <button type="button" class="hell-guide-skip" id="hell-guide-skip"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 5l8 7-8 7zM13 5l8 7-8 7z" fill="currentColor"/></svg></button>
+          </div>
           <p class="hell-sr-only" id="hell-sr-status" role="status" aria-live="polite"></p>
           <!-- Combat is drawn on the canvas: these two say it in words for a screen reader. -->
           <p class="hell-sr-only" id="hell-sr-combat" aria-live="polite" aria-atomic="true"></p>
@@ -97,24 +108,18 @@ permalink: /apps/language-hell/
         <div class="hell-overlay" id="overlay-title">
           <div class="hell-card hell-title-card">
             <h2 data-i18n="navLanguageHell">Language Hell</h2>
-            <p class="hell-card-lead" data-i18n="hellLead">Type English to fight your way through a cursed cathedral.</p>
-            <p class="hell-card-lead" id="title-lead-ja" hidden></p>
-            <div class="hell-study" id="title-study" role="group"></div>
-            <div class="hell-title-main">
-              <button type="button" class="quiz-btn primary hell-title-go" id="btn-continue" hidden><span class="hell-title-go-main" id="title-continue-label">Continue</span><span class="hell-title-go-sub" id="title-save" hidden></span></button>
-              <button type="button" class="quiz-btn primary hell-title-go" id="btn-new">New hero</button>
-            </div>
+            <button type="button" class="quiz-btn primary hell-title-go" id="btn-continue" hidden><span class="hell-title-go-main" id="title-continue-label">Continue</span><span class="hell-title-go-sub" id="title-save" hidden></span></button>
+            <!-- A picture per language to learn: pressing one starts a new hero (language-hell.js fillStarts). -->
+            <p class="hell-start-label" id="title-new" hidden></p>
+            <div class="hell-starts" id="title-starts" role="group"></div>
             <button type="button" class="hell-title-saves" id="btn-saves" hidden>Saves</button>
-            <button type="button" class="hell-title-games" id="btn-games">
-              <span class="hell-title-games-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="3" width="18" height="18" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.6" fill="currentColor"/></svg></span>
-              <span class="hell-title-games-text"><span class="hell-title-games-name" id="title-games-name">Mini games</span><span class="hell-title-games-sub" id="title-games-sub"></span></span>
-              <span class="hell-title-games-go" aria-hidden="true">›</span>
-            </button>
-            <details class="hell-settings-fold hell-how-fold" id="title-how-fold">
-              <summary class="hell-settings-sum" id="title-how-sum">How to play</summary>
-              <div class="hell-how" id="title-how"></div>
-              <p class="hell-how hell-touch-note" id="touch-note" hidden></p>
-            </details>
+            <div class="hell-title-gamesrow">
+              <button type="button" class="hell-title-games" id="btn-games">
+                <span class="hell-title-games-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="3" width="18" height="18" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1.6" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.6" fill="currentColor"/></svg></span>
+                <span class="hell-title-games-name" id="title-games-name">Mini games</span>
+              </button>
+              <div class="hell-title-games-study" id="title-games-study" role="group"></div>
+            </div>
             <details class="hell-settings-fold">
               <summary class="hell-settings-sum">Settings</summary>
               <div class="hell-settings"></div>
@@ -123,26 +128,6 @@ permalink: /apps/language-hell/
             <div class="hell-title-tools" id="title-tools" role="group">
               <button type="button" class="hell-title-icon" id="btn-title-fill" data-hell-fill aria-pressed="false" aria-label="Fill tab"></button>
               <button type="button" class="hell-title-icon" id="btn-title-fs" data-hell-fs aria-pressed="false" aria-label="Full screen"></button>
-            </div>
-          </div>
-        </div>
-
-        <div class="hell-overlay" id="overlay-create" hidden>
-          <div class="hell-card">
-            <h2>Warrior</h2>
-            <p class="hell-card-lead">Strength deals more damage per sentence.</p>
-            <dl class="hell-stat-list" id="create-stats"></dl>
-            <button type="button" class="hell-stat-toggle" id="create-stats-more" aria-expanded="false" aria-controls="create-stats">What do these do?</button>
-            <ul class="hell-kit" id="create-kit"></ul>
-            <label class="hell-name">
-              <span>Name</span>
-              <input id="hero-name" type="text" maxlength="16" autocomplete="off" spellcheck="false" value="Hero">
-            </label>
-            <p class="hell-name-hint" id="name-hint"></p>
-            <p class="hell-create-warn" id="create-warn" hidden></p>
-            <div class="quiz-actions">
-              <button type="button" class="quiz-btn" id="btn-create-back">Back</button>
-              <button type="button" class="quiz-btn primary" id="btn-create">Enter town</button>
             </div>
           </div>
         </div>
@@ -164,9 +149,10 @@ permalink: /apps/language-hell/
               <span class="hell-saves-page" id="saves-page" aria-live="polite"></span>
               <button type="button" class="hell-saves-arrow" id="btn-saves-next" aria-label="Next page">▶</button>
             </div>
+            <p class="hell-start-label" id="saves-new"></p>
+            <div class="hell-starts is-small" id="saves-starts" role="group"></div>
             <div class="quiz-actions">
               <button type="button" class="quiz-btn" id="btn-saves-back">Back</button>
-              <button type="button" class="quiz-btn primary" id="btn-saves-new">New save</button>
             </div>
           </div>
         </div>
@@ -174,7 +160,15 @@ permalink: /apps/language-hell/
         <div class="hell-overlay is-sheet" id="overlay-char" hidden>
           <div class="hell-d1 hell-chr">
             <button type="button" class="hell-d1-x" id="btn-char-close" aria-label="Close">×</button>
-            <h2 class="hell-d1-name" id="char-title">Character</h2>
+            <div class="hell-chr-name">
+              <h2 class="hell-d1-name" id="char-title">Character</h2>
+              <button type="button" class="hell-chr-edit" id="btn-char-rename"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.8 4 20z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg></button>
+              <form class="hell-chr-form" id="char-name-form" hidden>
+                <input id="char-name-in" type="text" maxlength="16" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-describedby="char-name-hint">
+                <button type="submit" class="hell-chr-edit" id="btn-char-name-ok"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <p id="char-name-hint"></p>
+              </form>
+            </div>
             <p class="hell-d1-class" id="char-class"></p>
             <!-- Above the stats: below both columns it sat off screen on a phone, where they stack. -->
             <p class="hell-chr-points" id="char-points" hidden></p>
@@ -414,8 +408,11 @@ permalink: /apps/language-hell/
   <script src="/assets/js/language-hell-kana-games.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-kana-mp.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-party.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-words.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-festival.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-festival-games.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-village.js?v={{ site.time | date: '%s' }}" defer></script>
+  <script src="/assets/js/language-hell-scene.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell.js?v={{ site.time | date: '%s' }}" defer></script>
 </body>
 </html>

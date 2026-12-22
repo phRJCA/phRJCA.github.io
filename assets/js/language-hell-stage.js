@@ -15,6 +15,11 @@
 //   S.actor(rect)                         where the character stands (client px: x of the feet, y, height)
 //   S.drops(list)                         falling lights: [{ x, y, w, near }] in client px; land: client y of the water
 //   S.hit(x, y, o) / S.miss(x, y, o)      a right answer (light bursts at x, y) / a miss (o.splash: into the water)
+//   S.chime(x, y)                         a sound is heard: rings of light from x, y and ripples on the river
+//   S.stones([{ x, y, w, sink }])         stones in the river (client px: x, y of the top's middle, width; sink 0..1);
+//                                         S.actor's { on: "stone", lift } stands (or hops) on one, without the jetty
+//   S.splash(x, y, soft)                  water thrown up there (soft: a ripple only)
+//   S.trail(x, y)                         embers from a brush at x, y; S.hit's o.glyph: a character that goes up on a lantern
 //   S.pose(pose, ms) / S.celebrate()      the character's pose; fireworks for a new best
 //   S.close()                             stops drawing and frees the GPU context
 //   S.stats()                             { gl, level, frames, avg, worst, draws, w, h } for tests
@@ -52,6 +57,9 @@
     math: { cam: [2, 2.9, 8, 0.4, 2.3, -11], zen: [0.018, 0.016, 0.07], hor: [0.17, 0.13, 0.3], bits: "petals", fx: "spark" },
     odd: { cam: [-1.4, 2.5, 7.5, 0.4, 2.2, -10], zen: [0.008, 0.026, 0.07], hor: [0.08, 0.16, 0.29], bits: "fireflies", fx: "koi" },
     sentence: { cam: [1, 2.2, 5, 2.4, 3, -14], zen: [0.022, 0.014, 0.07], hor: [0.2, 0.13, 0.29], bits: "leaves", fx: "crane" },
+    echo: { cam: [0.6, 1.9, 7, -0.3, 3.3, -11], zen: [0.01, 0.016, 0.085], hor: [0.1, 0.13, 0.34], bits: "fireflies", fx: "chime" },
+    brush: { cam: [1.8, 2.5, 7.2, -0.8, 3, -12], zen: [0.016, 0.018, 0.075], hor: [0.15, 0.13, 0.32], bits: "petals", fx: "glyph" },
+    stones: { cam: [0, 3.5, 8.4, 0, 1.1, -7], zen: [0.008, 0.024, 0.075], hor: [0.08, 0.15, 0.31], bits: "petals", fx: "" },
     party: { cam: [0, 3.4, 9.5, 0, 2.7, -10], zen: [0.016, 0.014, 0.08], hor: [0.16, 0.12, 0.35], bits: "embers", fx: "spark" }
   };
 
@@ -523,6 +531,39 @@
       m.v[k + 9] = 0.1;
       m.v[k + 10] = 0.07;
       m.v[k + 12] = 0.12;
+    }
+    return { v: new Float32Array(m.v), i: new Uint32Array(m.i) };
+  }
+
+  // A river stone: flat, a little uneven, its worn top at y 0.2 and its middle at 0,0,0.
+  function stoneMesh() {
+    const m = new Mesh();
+    const prof = [[0, 0.2], [0.62, 0.195], [0.86, 0.13], [0.98, 0], [0.9, -0.22], [0.55, -0.42]];
+    const N = 16;
+    const at = function (j, i) {
+      const an = i / N * 6.283;
+      const w = 1 + 0.05 * Math.sin(an * 2 + 0.6) + 0.035 * Math.sin(an * 5 + 2);
+      return [Math.cos(an) * prof[j][0] * w, prof[j][1], Math.sin(an) * prof[j][0] * w * 0.86];
+    };
+    for (let j = 0; j < prof.length; j += 1) {
+      const a = prof[Math.max(0, j - 1)], b = prof[Math.min(prof.length - 1, j + 1)];
+      for (let i = 0; i <= N; i += 1) {
+        const an = i / N * 6.283;
+        const n = j ? norm([-(b[1] - a[1]) * Math.cos(an), b[0] - a[0] > 0 ? b[0] - a[0] : 0.12, -(b[1] - a[1]) * Math.sin(an)]) : [0, 1, 0];
+        // Moss on the shoulder, dark and wet at the water line.
+        const s = 0.9 + 0.16 * Math.sin(i * 2.3 + j * 1.7);
+        const c = j < 2 ? [0.3 * s, 0.31 * s, 0.33 * s] : j === 2 ? [0.17 * s, 0.24 * s, 0.17 * s] : [0.07 * s, 0.085 * s, 0.1 * s];
+        const k = m.vert(at(j, i), n, c, 0);
+        m.v[k * STRIDE + 9] = 0.16;
+        m.v[k * STRIDE + 10] = 0.12;
+        m.v[k * STRIDE + 11] = 0.12;
+        m.v[k * STRIDE + 12] = 0.12;
+        m.v[k * STRIDE + 13] = j < 2 ? 0.55 : 0.4;
+      }
+    }
+    for (let j = 0; j < prof.length - 1; j += 1) for (let i = 0; i < N; i += 1) {
+      const a = j * (N + 1) + i;
+      m.i.push(a, a + 1, a + N + 2, a, a + N + 2, a + N + 1);
     }
     return { v: new Float32Array(m.v), i: new Uint32Array(m.i) };
   }
@@ -1198,6 +1239,9 @@ void main() {
     const j = jettyMesh();
     V.jetty = vao(P.solid, [[buf(j.v), STRIDE, 0, solid]], ib(j.i));
     V.nJetty = j.i.length;
+    const sm = stoneMesh();
+    V.stone = vao(P.solid, [[buf(sm.v), STRIDE, 0, solid]], ib(sm.i));
+    V.nStone = sm.i.length;
     V.leaf = vao(P.leaf, [[quad, 2, 0, [["aQ", 2, 0]]], [buf(b.leaves), 13, 1, [["iP", 4, 0], ["iC", 4, 4], ["iL", 4, 8], ["iB", 1, 12]]]]);
     V.nLeaf = b.nLeaves;
     const lm = lanternMesh();
@@ -1440,7 +1484,49 @@ void main() {
     }
     S.cards.push({ kind: "ring", p: p, t: S.t, life: 0.55, s: k * 1.8, c: [1, 0.68, 0.32] });
     S.cards.push({ kind: "halo", p: p, t: S.t, life: 0.5, s: k * 2.6, c: [1, 0.6, 0.25] });
-    fx(p, k);
+    fx(p, k, o);
+  }
+  // A few embers where the brush is.
+  function trail(x, y) {
+    if (!S || !S.gl || S.still || !S.vp || !S.w || S.t - (S.trailAt || 0) < 0.03) return;
+    S.trailAt = S.t;
+    const p = pointAt(x, y, 7), k = unitsPerPx(7) * 46;
+    for (let i = 0; i < 2; i += 1) {
+      const d = ball();
+      spark(p, [d[0] * k * 0.7, k * (0.5 + Math.random()), d[2] * k * 0.5], [1, 0.55 + Math.random() * 0.25, 0.2], 0.55 + Math.random() * 0.5, k * (0.06 + Math.random() * 0.05), k * 1.2);
+    }
+    kick();
+  }
+  // A sky lantern with a character written on it. Three pictures take turns, so one still in the sky
+  // keeps its own.
+  function glyphLantern(ch) {
+    const cv = root.document.createElement("canvas");
+    cv.width = cv.height = 128;
+    const g = cv.getContext("2d");
+    if (!g) return -1;
+    const gr = g.createLinearGradient(0, 14, 0, 116);
+    gr.addColorStop(0, "#e8a04c");
+    gr.addColorStop(0.55, "#ffd890");
+    gr.addColorStop(1, "#fff4cc");
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(36, 114);
+    g.lineTo(92, 114);
+    g.bezierCurveTo(116, 60, 112, 12, 64, 10);
+    g.bezierCurveTo(16, 12, 12, 60, 36, 114);
+    g.fill();
+    g.fillStyle = "#5a2a1a";
+    g.fillRect(36, 110, 56, 7);
+    g.fillStyle = "#7a2208";
+    g.font = '700 58px "Noto Sans JP", sans-serif';
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(ch, 64, 63);
+    S.glyphs = S.glyphs || [null, null, null];
+    S.glyphAt = ((S.glyphAt == null ? -1 : S.glyphAt) + 1) % 3;
+    if (S.glyphs[S.glyphAt]) S.gl.deleteTexture(S.glyphs[S.glyphAt]);
+    S.glyphs[S.glyphAt] = S.tex(cv);
+    return S.glyphAt;
   }
   // A miss: the lights gutter, the character stumbles; a landed kana goes into the water.
   function miss(x, y, o) {
@@ -1464,8 +1550,19 @@ void main() {
     later(190, function () { ripple(p[0], p[2], 0.9); });
   }
 
+  // A sound goes out from a point on the page: three rings of light, one after another, and the
+  // river trembles under it.
+  function chime(x, y) {
+    if (!S || !S.gl || S.still || !S.vp || !S.w) return;
+    const depth = S.dropDepth || 7;
+    const p = pointAt(x, y, depth), k = unitsPerPx(depth) * 46;
+    for (let i = 0; i < 3; i += 1) S.cards.push({ kind: "ring", p: p, t: S.t + i * 0.2, life: 1.1, s: k * 2.7, c: [0.3, 0.46, 0.56] });
+    [0, 220, 440].forEach(function (ms, i) { later(ms + 60, function () { ripple(S.eye[0] * 0.4 + (i - 1) * 0.5, -0.6 - i * 0.9, 1.1); }); });
+    kick();
+  }
+
   // The game's own touch: a koi leaps, cranes go up, a lantern is let go. One at a time.
-  function fx(p, k) {
+  function fx(p, k, o) {
     const kind = THEMES[S.theme].fx;
     if (!kind || S.t - S.lastFx < 0.55) return;
     S.lastFx = S.t;
@@ -1482,6 +1579,15 @@ void main() {
       for (let i = 0; i < n; i += 1) S.cards.push({ kind: kind, p: [from[0], from[1] + 0.9, from[2] - 0.1], t: S.t + i * 0.12, life: 3.4, s: kind === "crane" ? 0.34 : 0.15, dir: from[0] > 0 ? -1 : 1, seed: Math.random() });
     } else if (kind === "lantern") {
       S.cards.push({ kind: "lantern", p: [from[0] + (from[0] > 0 ? -0.75 : 0.75), from[1] + 0.7, from[2] - 0.4], t: S.t, life: 6.5, s: 0.26, seed: Math.random() });
+    } else if (kind === "glyph") {
+      if (!o || !o.glyph) return;
+      const n = glyphLantern(o.glyph);
+      if (n < 0) return;
+      S.cards = S.cards.filter(function (c) { return c.glyph !== n; });
+      S.cards.push({ kind: "lantern", glyph: n, p: p, t: S.t + 0.05, life: 5.5, s: k * 1.5, seed: Math.random() });
+    } else if (kind === "chime") {
+      // The sound is caught: two small lanterns go up side by side, an echo of each other.
+      for (let i = 0; i < 2; i += 1) S.cards.push({ kind: "lantern", p: [from[0] + (from[0] > 0 ? -0.6 : 0.6) * (1 + i), from[1] + 0.7, from[2] - 0.4 - i * 0.5], t: S.t + i * 0.35, life: 5.5, s: 0.22 - i * 0.05, seed: Math.random() });
     } else if (kind === "leaf") {
       for (let i = 0; i < 5; i += 1) S.cards.push({ kind: "leaf", p: p, t: S.t, life: 2.2, s: k * 0.3, seed: Math.random() });
     } else if (kind === "ring") {
@@ -1493,7 +1599,7 @@ void main() {
   function actor(r) {
     if (!S) return;
     const a = S.actor;
-    if (a && r && Math.abs(a.x - r.x) < 0.5 && Math.abs(a.y - r.y) < 0.5 && Math.abs(a.h - r.h) < 0.5) return;
+    if (a && r && a.on === r.on && (a.lift || 0) === (r.lift || 0) && Math.abs(a.x - r.x) < 0.5 && Math.abs(a.y - r.y) < 0.5 && Math.abs(a.h - r.h) < 0.5) return;
     S.actor = r;
     S.dirty = true;
   }
@@ -1501,6 +1607,40 @@ void main() {
     if (!S) return;
     S.drops = list || [];
     S.landY = landY || 0;
+  }
+
+  // The stones in the river. Each sends a ring over the water now and then.
+  function stones(list) {
+    if (!S) return;
+    const had = S.stones || [];
+    if (list.length === had.length && list.every(function (s, i) {
+      const o = had[i];
+      return Math.abs(s.x - o.x) < 0.3 && Math.abs(s.y - o.y) < 0.3 && Math.abs(s.w - o.w) < 0.3 && s.sink === o.sink;
+    })) return;
+    S.stones = list;
+    S.dirty = true;
+  }
+  // A stone's place in the world: p on the water, k its half width.
+  function stoneAt(s) {
+    let depth = depthAt(s.x, s.y, 0.12, 2.2, 40);
+    let k = unitsPerPx(depth) * s.w / 2;
+    // Its top is the point given.
+    depth = depthAt(s.x, s.y, 0.2 * k, 2.2, 40);
+    k = unitsPerPx(depth) * s.w / 2;
+    const p = pointAt(s.x, s.y, depth);
+    return [p[0], p[1] - 0.2 * k - (s.sink || 0) * 0.75 * k, p[2], k];
+  }
+  function splash(x, y, soft) {
+    if (!S || !S.gl || S.still || !S.vp || !S.w || x == null) return;
+    const depth = depthAt(x, y, 0.05, 2.2, 40);
+    const p = pointAt(x, y, depth), k = unitsPerPx(depth) * 46;
+    ripple(p[0], p[2], soft ? 0.5 : 1.3);
+    if (!soft) later(260, function () { ripple(p[0], p[2], 0.8); });
+    for (let i = 0; i < (soft ? 8 : 26); i += 1) {
+      const a = Math.random() * 6.283, s = k * (0.9 + Math.random() * 1.2);
+      spark([p[0] + Math.cos(a) * k * 0.7, 0.05, p[2] + Math.sin(a) * k * 0.6], [Math.cos(a) * s, k * (soft ? 1.2 + Math.random() : 2.6 + Math.random() * 3.4), Math.sin(a) * s], [0.4, 0.55, 0.85], 0.8, k * (0.05 + Math.random() * 0.06), k * 10);
+    }
+    kick();
   }
 
   // --- The picture ----------------------------------------------------------------------
@@ -1521,7 +1661,7 @@ void main() {
       return;
     }
     // Nothing quick on show (only the river and the lanterns): 30 pictures a second are plenty.
-    const quiet = !S.still && !S.drops.length && !S.cards.length && S.sparkLive <= S.t && S.pose === "idle";
+    const quiet = !S.still && !S.drops.length && !S.cards.length && !(S.stones && S.stones.length) && S.sparkLive <= S.t && S.pose === "idle";
     if (quiet && S.last && now - S.last < 27) {
       kick();
       return;
@@ -1627,7 +1767,7 @@ void main() {
       S.feet = null;
       return;
     }
-    const depth = depthAt(a.x, a.y, DECK, 2.2, 15);
+    const depth = depthAt(a.x, a.y, a.on ? 0.12 : DECK, 2.2, 15);
     const p = pointAt(a.x, a.y, depth);
     S.feet = p;
     S.unit = unitsPerPx(depth) * a.h; // the character's height in the world
@@ -1678,7 +1818,18 @@ void main() {
     gl.bindVertexArray(V.solid);
     gl.drawElements(gl.TRIANGLES, V.nSolid, gl.UNSIGNED_INT, 0);
     const js = S.feet ? S.unit / 1.45 : 0;
-    if (S.feet) {
+    const rocks = S.stones || [];
+    if (rocks.length) {
+      gl.bindVertexArray(V.stone);
+      rocks.forEach(function (s, i) {
+        const q = stoneAt(s);
+        gl.uniform4f(u.uMove, q[0], q[1], q[2], q[3]);
+        gl.drawElements(gl.TRIANGLES, V.nStone, gl.UNSIGNED_INT, 0);
+        if (!mirror && !S.still && !s.sink && Math.floor(S.t * 0.9 + i * 0.37) !== Math.floor((S.t - S.gap / 1000) * 0.9 + i * 0.37)) ripple(q[0], q[2], 0.2);
+      });
+    }
+    const onStone = !!(S.actor && S.actor.on);
+    if (S.feet && !onStone) {
       gl.uniform4f(u.uMove, S.feet[0], S.feet[1], S.feet[2], js);
       gl.bindVertexArray(V.jetty);
       gl.drawElements(gl.TRIANGLES, V.nJetty, gl.UNSIGNED_INT, 0);
@@ -1802,8 +1953,11 @@ void main() {
         const p = [c.p[0] + Math.sin(a * 0.8 + c.seed * 6) * 0.25, c.p[1] + a * 0.75 + a * a * 0.04, c.p[2] - a * 0.8];
         const al = Math.min(1, a * 3, (c.life - a) * 0.8);
         put(p, c.s * 4, c.s * 4, 0, NO, [1, 0.55, 0.22, 0.42 * al], 1);
-        gl.bindTexture(gl.TEXTURE_2D, S.picTex);
-        put(p, c.s, c.s, Math.sin(a * 1.3) * 0.08, pic(PIC.lantern), [1, 1, 1, al], 0);
+        const own = c.glyph != null;
+        gl.bindTexture(gl.TEXTURE_2D, own ? S.glyphs[c.glyph] : S.picTex);
+        // The mirror's cards are upside down already: a written one keeps its own way up there too.
+        put(p, c.s, c.s, Math.sin(a * 1.3) * 0.08, own ? NO : pic(PIC.lantern), [1, 1, 1, al], 0);
+        if (own) gl.bindTexture(gl.TEXTURE_2D, S.picTex);
       } else if (c.kind === "leaf") {
         const an = c.seed * 40 + a * (2 + c.seed), r = c.s * (3 + a * 5);
         const p = [c.p[0] + Math.cos(an) * r, c.p[1] + Math.sin(an * 0.7) * r * 0.4 + a * 0.7 - a * a * 0.3, c.p[2] + 0.1 + Math.sin(an) * r * 0.3];
@@ -1813,9 +1967,11 @@ void main() {
 
     if (!S.feet) return;
     // The jetty's lamp: a paper lantern and its glow.
+    if (!(S.actor && S.actor.on)) {
     const lp = [S.feet[0] + 1.36 * js, S.feet[1] + 1.34 * js, S.feet[2] - 0.3 * js];
     put(lp, 0.17 * js, 0.22 * js, S.still ? 0 : Math.sin(S.t * 1.2) * 0.07, pic(PIC.lantern), [1, 0.96, 0.9, 1], 0);
     put(lp, 1.15 * js, 1.15 * js, 0, NO, [1, 0.52, 0.2, 0.5], 1);
+    }
     // The character. The figure is 36 of the cell's 42 units tall, its feet 3 above the cell's foot.
     const a = S.t - S.poseT;
     let fr = S.still ? 0 : Math.floor(S.t * 2) % 2;
@@ -1827,6 +1983,7 @@ void main() {
       fr = 4;
       lean = S.still ? -0.12 : Math.sin(a * 17) * 0.17 * Math.max(0, 1 - a * 1.7) - 0.1;
     }
+    if (S.actor && S.actor.lift) hop = S.actor.lift;
     const hh = S.unit * CELL_H / 34, hw = hh * CELL_W / CELL_H;
     const base = [S.feet[0], S.feet[1] + hh * (0.5 - 3 / CELL_H) + hop * S.unit, S.feet[2] + 0.02];
     // Night on the figure; the lamp and the festival warm it.
@@ -1852,6 +2009,10 @@ void main() {
     drops: drops,
     hit: hit,
     miss: miss,
+    chime: chime,
+    trail: trail,
+    stones: stones,
+    splash: splash,
     pose: pose,
     celebrate: celebrate,
     isOpen: function () { return !!S; },
