@@ -81,7 +81,6 @@
     srCombat: document.getElementById("hell-sr-combat"),
     srFoes: document.getElementById("hell-sr-foes"),
     title: document.getElementById("overlay-title"),
-    create: document.getElementById("overlay-create"),
     saves: document.getElementById("overlay-saves"),
     char: document.getElementById("overlay-char"),
     inv: document.getElementById("overlay-inv"),
@@ -101,13 +100,11 @@
     talkBody: document.getElementById("talk-body"),
     talkGold: document.getElementById("talk-gold"),
     talkShop: document.getElementById("talk-shop"),
-    createStats: document.getElementById("create-stats"),
     charTitle: document.getElementById("char-title"),
     charClass: document.getElementById("char-class"),
     charLeft: document.getElementById("char-left"),
     charRight: document.getElementById("char-right"),
     charPoints: document.getElementById("char-points"),
-    createKit: document.getElementById("create-kit"),
     invTitle: document.getElementById("inv-title"),
     invGold: document.getElementById("inv-gold"),
     invEq: document.getElementById("inv-eq"),
@@ -121,7 +118,6 @@
     bestiaryBody: document.getElementById("bestiary-body"),
     drag: document.getElementById("hell-drag"),
     tip: document.getElementById("hell-tip"),
-    name: document.getElementById("hero-name")
   };
 
   let hero = null;
@@ -151,7 +147,7 @@
   let shopView = "menu";
   let drag = null;
   let hold = false;
-  let mouse = { x: 0, y: 0, tileX: 0, tileY: 0 };
+  let mouse = { x: -1, y: -1, tileX: 0, tileY: 0 };
   let cam = { x: 0, y: 0 };
   let typed = "";
   let target = null;
@@ -1305,8 +1301,19 @@
     return true;
   }
 
+  // Any baked sound by its address (the kana school's), as a voice.
+  function playUrl(url) {
+    if (muted || !url) return;
+    stopClipPlay();
+    const tok = clipTok;
+    loadUrl(url).then(function (buf) {
+      if (buf && tok === clipTok) playClipBuf(buf, 1);
+    });
+  }
   function loadClip(who, text) {
-    const url = clipUrl(who, text);
+    return loadUrl(clipUrl(who, text));
+  }
+  function loadUrl(url) {
     if (!url || clipMiss[url]) return Promise.resolve(null);
     const hit = clipCached(url);
     if (hit) return Promise.resolve(hit);
@@ -2355,7 +2362,7 @@
         ring1: hero.ring1, ring2: hero.ring2, amulet: hero.amulet,
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
-        tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
+        tutorialDone: !!hero.tutorialDone, fresh: hero.fresh, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
         dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji, fest: hero.fest,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       });
@@ -2463,6 +2470,7 @@
       if (raw.sawHint) h.sawHint = true;
       // Saves from before the tutorial existed skip it.
       h.tutorialDone = raw.tutorialDone !== undefined ? !!raw.tutorialDone : true;
+      if (raw.fresh) h.fresh = 1; // not been in the cathedral yet: a shorter HUD
       h.bossDefeated = !!raw.bossDefeated;
       if (raw.phrasebook && typeof raw.phrasebook === "object") h.phrasebook = raw.phrasebook;
       if (raw.kana && typeof raw.kana === "object") h.kana = raw.kana;
@@ -2592,14 +2600,14 @@
   function showOverlay(id) {
     // A confirm card's yes button lives in the talk card's button row: gone with the card.
     document.querySelectorAll(".hell-confirm-yes").forEach(function (el) { el.remove(); });
-    const modals = ["title", "create", "saves", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest", "words"];
+    const modals = ["title", "saves", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest", "words"];
     if (id && modals.indexOf(id) >= 0) {
       if (rightPanel === "inv") parkHeld();
       leftPanel = null;
       rightPanel = null;
       drag = null;
       hideDragGhost();
-      ["title", "create", "saves", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest", "words"].forEach(function (k) {
+      ["title", "saves", "char", "inv", "book", "bestiary", "talk", "pause", "dead", "won", "tutor", "summary", "kana", "party", "fest", "words"].forEach(function (k) {
         if (els[k]) els[k].hidden = k !== id;
       });
       // Death, trial-complete, floor-summary and talk cards: put focus on the main button so Enter
@@ -2630,7 +2638,7 @@
       syncSheets();
     }
     // Mini games from the title card: no town under them, so no HUD either.
-    if (gamesOnly || mode === "title" || mode === "create" || mode === "dead" || mode === "won" || mode === "summary" || mode === "tutor") els.hud.hidden = true;
+    if (gamesOnly || mode === "title" || mode === "dead" || mode === "won" || mode === "summary" || mode === "tutor") els.hud.hidden = true;
     else els.hud.hidden = false;
     hideTip();
   }
@@ -3504,6 +3512,8 @@
       spawnMonsters(level.monsters);
       spawnObjects(level.objects);
     }
+    delete hero.fresh;
+    if (guide) endGuide();
     hero.dlvl = dlvl;
     hero.seed = seed != null ? (hero.seed || used) : hero.seed;
     const stair = at === "up" ? level.up : (at === "down" ? level.down : level.up);
@@ -4969,6 +4979,9 @@
         els.talkShop.appendChild(shopNav(t("sellItems"), "sell"));
       } else if (npc.id === "chronicler") {
         els.talkShop.appendChild(shopNav(t("identify"), "identify"));
+        const hello = shopNav(t("tutorAgain"), "menu");
+        hello.addEventListener("click", startTutorial);
+        els.talkShop.appendChild(hello);
       } else {
         els.talkShop.appendChild(shopNav(t("buy"), "buy"));
         els.talkShop.appendChild(shopNav(t("sellItems"), "sell"));
@@ -5108,6 +5121,7 @@
   }
 
   function openKanaSchool() {
+    if (guide) endGuide();
     pendingTalk = null;
     showMap = false;
     mode = "kana";
@@ -6349,7 +6363,402 @@
     });
   }
 
-  // First-time town tutorial: the Chronicler has the hero type one practice line.
+  // --- First steps in the town ---------------------------------------------------
+  // Shown, not told: a new hero walks to a dark lantern (footprints, a tapping hand, the arrow
+  // keys), lights it by typing one short word, and the light then shows the way to the first place
+  // to go. Nothing here stops the player from walking anywhere, and the skip button ends it.
+  // lamp: its tile. way: tiles from the hero to the lamp or the goal. lit: when it was lit (ms).
+  let guide = null;
+  const GUIDE_WORD = { ja: { raw: "ひ", keys: "hi" }, en: { raw: "Light", keys: "light" } };
+  function guideWord() {
+    return GUIDE_WORD[isJa() ? "ja" : "en"];
+  }
+  // The study's school while a new hero should go there first, or null.
+  function schoolGuide() {
+    if (WORDS && !isJa()) return WORDS.guide(level);
+    return KANA ? KANA.guide(level) : null;
+  }
+  // The first place to go: the kana school until its hiragana are known (English: the word school
+  // until one lesson is learned), else the cathedral.
+  function guideGoal() {
+    const school = schoolGuide();
+    return school || (level.down ? { x: level.down.x, y: level.down.y, label: t("cathedral") } : null);
+  }
+  function startGuide() {
+    const goal = guideGoal();
+    if (!goal || !level || level.dlvl !== 0) return;
+    // On the square, a few steps off and in sight on a phone too, with room before it to stand.
+    const free = function (x, y) {
+      return tileWalkable(x, y, false) && !unitBlocked(x, y) && !treeAt(x, y) &&
+        !level.npcs.some(function (n) { return chebyshev(n.x, n.y, x, y) <= 1; });
+    };
+    let lamp = null;
+    [[2, 2], [2, 1], [1, 2], [3, 1], [1, 3], [2, 0], [0, 2], [-2, 0], [0, -2]].forEach(function (d) {
+      const x = hero.x + d[0];
+      const y = hero.y + d[1];
+      if (!lamp && free(x, y) && free(x + 1, y)) lamp = { x: x, y: y };
+    });
+    const none = { x: -9, y: -9 };
+    guide = { step: lamp ? "walk" : "go", lamp: lamp || none, stand: lamp ? { x: lamp.x + 1, y: lamp.y } : none, goal: goal, typed: "", lit: 0, way: [], at: "" };
+    refreshHud();
+    announce(t(coarsePointer() ? "guideWalkTouch" : "guideWalk"));
+    speakLine(townGreeting("chroniclerTalk").speak, "chronicler");
+  }
+  // Straight there over the open square, a step every tile or so.
+  function straightTo(to) {
+    const dx = to.x - hero.x;
+    const dy = to.y - hero.y;
+    const n = Math.max(1, Math.round(Math.sqrt(dx * dx + dy * dy) / 0.8));
+    const out = [];
+    for (let i = 1; i <= n; i += 1) out.push({ x: hero.x + (dx * i) / n, y: hero.y + (dy * i) / n });
+    return out;
+  }
+  // The way there by the roads and bridges where it can (grass counts three times), as tiles.
+  function roadTo(tx, ty) {
+    const w = level.w;
+    const end = ty * w + tx;
+    const cost = {};
+    const from = {};
+    const queue = [[hero.y * w + hero.x]];
+    cost[queue[0][0]] = 0;
+    for (let c = 0; c < queue.length && cost[end] === undefined; c += 1) {
+      (queue[c] || []).forEach(function (k) {
+        if (cost[k] !== c) return;
+        [1, -1, w, -w].forEach(function (d) {
+          const n = k + d;
+          const x = n % w;
+          const y = Math.floor(n / w);
+          if (y < 0 || y >= level.h || (n !== end && (!tileWalkable(x, y, false) || unitBlocked(x, y) || treeAt(x, y)))) return;
+          const to = c + (level.kind[y][x] === KIND.grass ? 3 : 1);
+          // Two ways as short: take turns, so the way runs slantwise and not round a corner.
+          if (cost[n] === to && (x + y) % 2) from[n] = k;
+          if (cost[n] !== undefined && cost[n] <= to) return;
+          cost[n] = to;
+          from[n] = k;
+          (queue[to] = queue[to] || []).push(n);
+        });
+      });
+    }
+    const out = [];
+    for (let k = end; from[k] !== undefined; k = from[k]) out.unshift({ x: k % w, y: Math.floor(k / w) });
+    return out;
+  }
+  // A house in front hides this tile.
+  function behindHouse(x, y) {
+    return level.buildings.some(function (b) {
+      for (let k = 1; k <= 2; k += 1) {
+        if (x + k >= b.x && x + k < b.x + b.w && y + k >= b.y && y + k < b.y + b.h) return true;
+      }
+      return false;
+    });
+  }
+  function endGuide() {
+    if (!guide) return;
+    guide = null;
+    hero.tutorialDone = true;
+    save();
+    refreshHud();
+  }
+  function guideTick() {
+    if (mode !== "play" || !level || level.dlvl !== 0) return;
+    const far = chebyshev(hero.x, hero.y, guide.stand.x, guide.stand.y);
+    if (guide.step === "walk" && far <= 1) {
+      guide.step = "word";
+      sfx.talkOpen();
+      fillGuide();
+      announce(t("guideType", { w: guideWord().raw, k: guideWord().keys.toUpperCase().split("").join(" ") }));
+    } else if (guide.step === "word" && !guide.lit && far > 4) {
+      guide.step = "walk";
+      guide.typed = "";
+      fillGuide();
+    } else if (guide.step === "walk" && far > 12) {
+      // Off on their own: point at the place itself.
+      guide.step = "go";
+      fillGuide();
+    } else if (guide.step === "word" && guide.lit && performance.now() - guide.lit > 1100) {
+      guide.step = "go";
+      fillGuide();
+      announce(t("guideNext", { place: guide.goal.label }));
+    }
+    const to = guide.step === "go" ? guide.goal : guide.stand;
+    const at = hero.x + "," + hero.y + guide.step;
+    if (guide.at !== at) {
+      guide.at = at;
+      guide.way = guide.step === "word" ? [] : guide.step === "go" ? roadTo(to.x, to.y) : straightTo(to);
+    }
+    placeGuide();
+  }
+  // A letter for the lantern's word. Only while it asks: true when the key was used here.
+  function guideKey(e) {
+    if (!guide || guide.step !== "word" || guide.lit || e.key.length !== 1 || !/[a-zA-Z]/.test(e.key)) return false;
+    e.preventDefault();
+    guideType(e.key.toLowerCase());
+    return true;
+  }
+  function guideType(ch) {
+    if (!guide || guide.step !== "word" || guide.lit) return;
+    const keys = guideWord().keys;
+    const box = document.getElementById("hell-guide");
+    if (ch !== keys.charAt(guide.typed.length)) {
+      sfx.miss();
+      box.classList.remove("is-miss");
+      void box.offsetWidth;
+      box.classList.add("is-miss");
+      return;
+    }
+    guide.typed += ch;
+    lastLetterAt = performance.now();
+    sfx.type();
+    if (guide.typed === keys) {
+      guide.lit = performance.now();
+      hero.tutorialDone = true;
+      save();
+      sfx.kill();
+      if (isJa() && KANA) playUrl(KANA.soundUrl(guideWord().raw));
+      else speakLine(guideWord().raw, "warrior");
+      // The phone keyboard goes away: the way on is walked.
+      if (els.typeIn && document.activeElement === els.typeIn) setTimeout(function () { els.typeIn.blur(); }, 0);
+      announce(t("guideLit"));
+    }
+    fillGuide();
+  }
+  // Walk the shown way for the player (keyboard and screen reader).
+  function guideWalk() {
+    if (!guide || mode !== "play") return;
+    if (guide.step === "go") {
+      const npc = npcAt(guide.goal.x, guide.goal.y);
+      if (npc) {
+        goToNpc(npc);
+        return;
+      }
+    }
+    const to = guide.step === "go" ? guide.goal : guide.stand;
+    path = pathTo(to.x, to.y);
+    hero.moving = path.length > 0;
+  }
+  function fillGuide() {
+    const box = document.getElementById("hell-guide");
+    const bar = document.getElementById("hell-guide-bar");
+    bar.hidden = !guide;
+    const ask = !!guide && guide.step === "word";
+    if (box.hidden === ask) box.hidden = !ask;
+    els.typeBtn.classList.toggle("is-asked", ask && !guide.lit);
+    if (!guide) return;
+    const walk = document.getElementById("hell-guide-walk");
+    walk.textContent = t("guideWalkBtn", { place: guide.step === "go" ? guide.goal.label : t("guideLamp") });
+    walk.hidden = ask;
+    const know = document.getElementById("hell-guide-know");
+    know.hidden = !(guide.step === "go" && isJa() && KANA && KANA.guide(level));
+    know.textContent = t("guideKnow");
+    const skip = document.getElementById("hell-guide-skip");
+    skip.setAttribute("aria-label", t("guideSkip"));
+    skip.title = t("guideSkip");
+    if (!ask) return;
+    const w = guideWord();
+    box.classList.toggle("is-lit", !!guide.lit);
+    box.setAttribute("aria-label", t("guideType", { w: w.raw, k: w.keys.toUpperCase() }));
+    const raw = document.getElementById("hell-guide-raw");
+    raw.lang = isJa() ? "ja" : "en";
+    raw.textContent = "";
+    // English fills letter by letter; one kana fills when it is whole.
+    const n = isJa() ? (guide.lit ? 1 : 0) : guide.typed.length;
+    const d = document.createElement("span");
+    d.className = "is-done";
+    d.textContent = w.raw.slice(0, n);
+    raw.appendChild(d);
+    raw.appendChild(document.createTextNode(w.raw.slice(n)));
+    const keys = document.getElementById("hell-guide-keys");
+    while (keys.children.length > w.keys.length) keys.lastChild.remove();
+    w.keys.split("").forEach(function (k, i) {
+      let b = keys.children[i];
+      if (!b) {
+        b = document.createElement("button");
+        b.type = "button";
+        b.addEventListener("click", function () {
+          unlockAudio();
+          guideType(b.getAttribute("data-key"));
+        });
+        keys.appendChild(b);
+      }
+      b.setAttribute("data-key", k);
+      b.textContent = k.toUpperCase();
+      b.className = "hell-cap" + (i < guide.typed.length ? " is-done" : i === guide.typed.length ? " is-next" : "");
+    });
+    placeGuide();
+  }
+  // The word stands over the lantern, inside what is seen of the stage (a phone's keyboard covers
+  // the lower half).
+  function placeGuide() {
+    const box = document.getElementById("hell-guide");
+    if (!guide || box.hidden) return;
+    const rect = canvas.getBoundingClientRect();
+    const s = rect.width / canvas.width;
+    const p = screenOf(guide.lamp.x, guide.lamp.y);
+    const x = (canvas.width / 2 + zoom * (p.x - canvas.width / 2)) * s;
+    const y = (canvas.height / 2 + zoom * (p.y - 62 - canvas.height / 2)) * s;
+    const vv = window.visualViewport;
+    const low = Math.min(rect.height, (vv ? vv.offsetTop + vv.height : window.innerHeight) - rect.top);
+    const w = box.offsetWidth / 2;
+    const left = Math.max(w + 8, Math.min(rect.width - w - 8, x));
+    const top = Math.max(48, Math.min(low - box.offsetHeight - 8, y - box.offsetHeight));
+    box.style.transform = "translate(" + Math.round(left - w) + "px," + Math.round(top) + "px)";
+  }
+  document.getElementById("hell-guide-walk").addEventListener("click", guideWalk);
+  document.getElementById("hell-guide-skip").addEventListener("click", endGuide);
+  // Someone who reads hiragana already: the school, on its test, which opens the cathedral.
+  document.getElementById("hell-guide-know").addEventListener("click", function () {
+    unlockAudio();
+    openKanaSchool();
+    const test = document.querySelector("#overlay-kana .hell-kana-test");
+    if (test && !test.hidden && !test.disabled) test.click();
+  });
+
+  // Footprints along the way: lit, so drawn over the evening, but never on a house that hides them.
+  function drawFootprints() {
+    if (guide.way.length < 2) return;
+    const still = stillScene();
+    const beat = performance.now() / 260;
+    let px = hero.x;
+    let py = hero.y;
+    for (let i = 0; i < Math.min(guide.way.length, 12); i += 1) {
+      const q = guide.way[i];
+      const a = screenOf(px, py);
+      const b = screenOf(q.x, q.y);
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      px = q.x;
+      py = q.y;
+      if (!i || behindHouse(q.x, q.y)) continue;
+      const wave = still ? 0.6 : Math.max(0, 1 - (((beat - i) % 6) + 6) % 6 / 3.4);
+      ctx.save();
+      ctx.translate(b.x, b.y + TH / 2);
+      ctx.scale(1, 0.62);
+      ctx.rotate(Math.atan2(Math.sin(ang) / 0.62, Math.cos(ang)));
+      ctx.globalAlpha = (0.5 + 0.5 * wave) * (1 - i / 15);
+      ctx.fillStyle = "#ffe58a";
+      ctx.strokeStyle = "rgba(40,20,10,0.45)";
+      ctx.lineWidth = 1.6;
+      [[-7, -5.5], [7, 5.5]].forEach(function (f) {
+        [[3.2, 5.6, 3.6], [-6.6, 2.7, 2.8]].forEach(function (o) {
+          ctx.beginPath();
+          ctx.ellipse(f[0] + o[0], f[1], o[1], o[2], 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fill();
+        });
+      });
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // Over the evening light: the lantern's shine, a ring at the place to go, the hand and the keys.
+  function drawGuideAir() {
+    if (!guide || mode !== "play") return;
+    const now = performance.now();
+    const still = stillScene();
+    const L = screenOf(guide.lamp.x, guide.lamp.y);
+    if (guide.lit) {
+      const k = still ? 1 : Math.min(1, (now - guide.lit) / 300);
+      const r = 95 * k;
+      const g = ctx.createRadialGradient(L.x + 12, L.y - 36, 2, L.x + 12, L.y - 36, r);
+      g.addColorStop(0, "rgba(255,196,96,0.7)");
+      g.addColorStop(0.35, "rgba(255,150,60,0.24)");
+      g.addColorStop(1, "rgba(255,130,40,0)");
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = g;
+      ctx.fillRect(L.x + 12 - r, L.y - 36 - r, r * 2, r * 2);
+      ctx.restore();
+    }
+    if (guide.step === "word") return;
+    drawFootprints();
+    const to = guide.step === "go" ? screenOf(guide.goal.x, guide.goal.y) : screenOf(guide.stand.x, guide.stand.y);
+    const beat = still ? 0.45 : (now % 1300) / 1300;
+    [beat, (beat + 0.5) % 1].slice(0, still ? 1 : 2).forEach(function (b) {
+      ctx.globalAlpha = still ? 0.9 : 1 - b;
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(to.x, to.y + TH / 2, 10 + 24 * b, 5 + 12 * b, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+    if (guide.step !== "walk") return;
+    // Before the first step: a hand that taps the spot, and (with a keyboard) the arrow to press.
+    drawHand(to.x + 1, to.y + TH / 2 + (still ? 0 : 5 * Math.abs(Math.sin(now / 330))));
+    if (!coarsePointer() && !hero.moving) drawArrowCaps();
+  }
+  function drawHand(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.3);
+    const shape = function () {
+      ctx.beginPath();
+      ctx.roundRect(-3.2, 0, 6.8, 19, 3.4);
+      ctx.roundRect(-4.4, 13, 18.5, 15, 5.5);
+      ctx.roundRect(-9.5, 14, 10, 6.5, 3.2);
+    };
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#1a1208";
+    ctx.lineWidth = 3.6;
+    shape();
+    ctx.stroke();
+    ctx.fillStyle = "#fffaf0";
+    shape();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(60,40,20,0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    [4.6, 8.6].forEach(function (fx0) {
+      ctx.moveTo(fx0, 14.5);
+      ctx.lineTo(fx0, 20);
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawArrowCaps() {
+    const to = guide.way[Math.min(3, guide.way.length - 1)];
+    if (!to) return;
+    let best = "";
+    let top = -1e9;
+    Object.keys(ARROW_DIR).forEach(function (k) {
+      const d = ARROW_DIR[k][0] * (to.x - hero.x) + ARROW_DIR[k][1] * (to.y - hero.y);
+      if (d > top) {
+        top = d;
+        best = k;
+      }
+    });
+    const c = iso(hero.px, hero.py);
+    const cx = c.x - cam.x + canvas.width / 2;
+    const cy = c.y - cam.y + canvas.height / 2 + 46;
+    const press = !stillScene() && performance.now() % 900 < 260 ? 1.5 : 0;
+    [["ArrowUp", 0, 0, -Math.PI / 2], ["ArrowLeft", -19, 19, Math.PI], ["ArrowDown", 0, 19, Math.PI / 2], ["ArrowRight", 19, 19, 0]].forEach(function (k) {
+      const on = k[0] === best;
+      ctx.save();
+      ctx.translate(cx + k[1], cy + k[2] + (on ? press : 0));
+      ctx.globalAlpha = on ? 1 : 0.72;
+      ctx.fillStyle = on ? "#8a6414" : "#0c0c14";
+      ctx.beginPath();
+      ctx.roundRect(-8.5, -7, 17, 17.5 - (on ? press : 0), 4);
+      ctx.fill();
+      ctx.fillStyle = on ? "#fde68a" : "#2b2b3a";
+      ctx.beginPath();
+      ctx.roundRect(-8.5, -8.5, 17, 16, 4);
+      ctx.fill();
+      ctx.translate(0, -0.5);
+      ctx.rotate(k[3]);
+      ctx.fillStyle = on ? "#1a1208" : "#cfcbe0";
+      ctx.beginPath();
+      ctx.moveTo(4.4, 0);
+      ctx.lineTo(-3, -4);
+      ctx.lineTo(-3, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+
+  // The Chronicler's practice line, asked for from their talk card.
   const TUTOR_LINE = "Hello. My name is {name}.";
   // Studying Japanese, the Chronicler's practice line comes from DATA_JA.tutor.
   function tutorLine() {
@@ -6595,7 +7004,7 @@
 
   function onKey(e) {
     if (elsewhere) return;
-    if (mode === "dead" || mode === "won" || els.create.hidden === false || els.title.hidden === false) return;
+    if (mode === "dead" || mode === "won" || els.title.hidden === false) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (mode === "tutor") {
       tutorKey(e);
@@ -6652,6 +7061,7 @@
       return;
     }
     if (arrowWalk(e)) return;
+    if (guideKey(e)) return;
     if (e.key === "Tab" || e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter") e.preventDefault();
     // Japanese lines skip spaces (words run together in romaji); "-" types the long mark ー.
     if (isJa() && e.key === " ") return;
@@ -7337,7 +7747,7 @@
     };
     out.view = box(0, 0, canvas.width, canvas.height);
     if (els.hud.hidden) return out;
-    [".hell-panel", ".hell-spell-wrap", ".hell-top", ".hell-view"].forEach(function (sel) {
+    [".hell-panel", ".hell-spell-wrap", ".hell-top", ".hell-view", "#hell-guide-know", "#hell-guide-skip"].forEach(function (sel) {
       const el = document.querySelector(sel);
       if (!el || el.hidden) return;
       const r = el.getBoundingClientRect();
@@ -7476,7 +7886,7 @@
   }
 
   function drawWorldLabels() {
-    if (!level) return;
+    if (!level || (guide && guide.step !== "go")) return;
     // Signs and name pills are placed for the alphabetic baseline, whatever was drawn before them.
     ctx.textBaseline = "alphabetic";
     const hud = npcHudBoxes();
@@ -9261,7 +9671,7 @@
     ctx.fillStyle = "#070605";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     // Before a game (and behind the mini games opened from the title): the view of the cathedral.
-    if (!level || mode === "title" || mode === "create") {
+    if (!level || mode === "title") {
       SCENE.title(performance.now() / 1000, stillScene());
       return;
     }
@@ -9343,6 +9753,10 @@
         addActor(pos[0] + pos[1], 4, function () { SCENE.town.lantern(pos[0], pos[1]); }, pos[0], pos[1]);
       });
     }
+    if (guide) {
+      const gl = guide.lamp;
+      addActor(gl.x + gl.y, 4, function () { SCENE.town.lamp(gl.x, gl.y, guide.lit > 0); }, gl.x, gl.y);
+    }
     if (level.sign) {
       const sg = level.sign;
       addActor(sg.x + sg.y, 4, function () { drawFestSign(sg); }, sg.x, sg.y);
@@ -9408,6 +9822,7 @@
     }
     if (under) SCENE.air();
     else SCENE.townAir();
+    drawGuideAir();
     itemNames.forEach(function (fn) { fn(); });
     drawWorldLabels();
     drawHoverWorld();
@@ -9582,6 +9997,7 @@
   // this frame (canvas px), or null.
   function townGuidePlace() {
     if (!level || mode !== "play" || showMap || !hero) return null;
+    if (guide && guide.step !== "go") return null;
     let e = null;
     let label = "";
     if (level.dlvl === 0) {
@@ -9594,7 +10010,7 @@
       e = level.guideEntry;
       label = t("cathedral");
       // Learn Japanese: new players are pointed to the kana school first.
-      const school = WORDS && !isJa() ? WORDS.guide(level) : KANA ? KANA.guide(level) : null;
+      const school = schoolGuide();
       if (school) {
         e = school;
         label = school.label;
@@ -9943,8 +10359,9 @@
 
   function drawMiniMap() {
     miniMap = null;
+    if (guide) return;
     if (showMap || !level || !hero) return;
-    if (mode === "title" || mode === "create" || mode === "dead" || mode === "won") return;
+    if (mode === "title" || mode === "dead" || mode === "won") return;
     const range = 16;
     const span = range * 2 + 1;
     const rect = canvas.getBoundingClientRect();
@@ -10026,6 +10443,12 @@
 
   function refreshHud() {
     if (!hero) return;
+    // First steps: only what is of use yet. All of it from the first time in the cathedral on.
+    stage.classList.toggle("is-guided", !!guide);
+    stage.classList.toggle("is-fresh", !!hero.fresh);
+    stage.classList.toggle("is-poor", !!hero.fresh && !hero.gold && !hero.xp);
+    stage.classList.toggle("is-empty", !!hero.fresh && !hero.gold && !(hero.inv && hero.inv.length));
+    fillGuide();
     els.hud.hidden = gamesOnly || (mode !== "play" && mode !== "pause" && mode !== "talk" && !sheetsOpen());
     if (leftPanel === "char") fillCharSheet();
     els.place.textContent = hero.dlvl === 0 ? t("town") : t("floor", { n: hero.dlvl, theme: themeName(hero.dlvl) });
@@ -10130,32 +10553,59 @@
     applyLabels();
   }
 
-  // Title screen choice: learn English (the original game) or Japanese (kana typed in romaji).
-  function fillStudy() {
-    const box = document.getElementById("title-study");
-    const leadEn = els.title && els.title.querySelector("[data-i18n='hellLead']");
-    const leadJa = document.getElementById("title-lead-ja");
-    if (leadEn) leadEn.hidden = isJa();
-    if (leadJa) {
-      leadJa.hidden = !isJa();
-      leadJa.textContent = t("leadJa");
-    }
+  // Title card: two pictures, one per language to learn. Each starts a new hero in one press.
+  const START_PIC = { ja: "あ", en: "Abc" };
+  function canStudy(id) {
+    return id !== "ja" || !!(ROMAJI && DATA_JA);
+  }
+  function fillStarts(box) {
     if (!box) return;
-    box.hidden = !ROMAJI || !DATA_JA;
+    const ae = document.activeElement;
+    const at = ae && box.contains(ae) ? ae.getAttribute("data-study") : "";
     box.innerHTML = "";
     box.setAttribute("aria-label", t("studyLabel"));
-    const label = document.createElement("span");
-    label.className = "hell-study-label";
-    label.textContent = t("studyLabel");
-    box.appendChild(label);
-    STUDIES.forEach(function (id) {
+    ["ja", "en"].filter(canStudy).forEach(function (id) {
+      const name = t(id === "ja" ? "studyJaShort" : "studyEnShort");
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "quiz-btn";
-      b.textContent = t(id === "ja" ? "studyJa" : "studyEn");
+      b.className = "hell-start is-" + id;
+      b.setAttribute("data-study", id);
+      b.setAttribute("aria-label", t("startAs", { lang: name }));
+      const pic = document.createElement("span");
+      pic.className = "hell-start-pic";
+      pic.lang = id;
+      pic.textContent = START_PIC[id];
+      const nm = document.createElement("span");
+      nm.className = "hell-start-name";
+      nm.textContent = name;
+      b.appendChild(pic);
+      b.appendChild(nm);
+      b.addEventListener("click", function () { startHero(id); });
+      box.appendChild(b);
+      if (at === id) b.focus({ preventScroll: true });
+    });
+  }
+  function fillStudy() {
+    fillStarts(document.getElementById("title-starts"));
+    fillStarts(document.getElementById("saves-starts"));
+    // Which language the mini games are in.
+    const box = document.getElementById("title-games-study");
+    if (!box) return;
+    const ae = document.activeElement;
+    const at = ae && box.contains(ae) ? ae.getAttribute("data-study") : "";
+    box.hidden = !canStudy("ja");
+    box.innerHTML = "";
+    box.setAttribute("aria-label", t("miniGames") + ariaColon() + t("studyLabel"));
+    ["ja", "en"].forEach(function (id) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("data-study", id);
+      b.textContent = START_PIC[id];
+      b.setAttribute("aria-label", t(id === "ja" ? "studyJaShort" : "studyEnShort"));
       b.setAttribute("aria-pressed", study === id ? "true" : "false");
       b.addEventListener("click", function () { setStudy(id); });
       box.appendChild(b);
+      if (at === id) b.focus({ preventScroll: true });
     });
   }
   // The menu language on the pause card: the page's own language links sit outside the game,
@@ -10238,9 +10688,6 @@
     }
     speakIndicator();
     document.getElementById("title-continue-label").textContent = t("continue");
-    document.getElementById("btn-new").textContent = t("newHero");
-    document.getElementById("btn-create").textContent = t("enterTown");
-    document.getElementById("btn-create-back").textContent = t("back");
     document.getElementById("btn-char-close").setAttribute("aria-label", t("close"));
     document.getElementById("btn-inv-close").setAttribute("aria-label", t("close"));
     ["btn-book-close", "btn-bestiary-close"].forEach(function (id) {
@@ -10261,7 +10708,6 @@
     const pauseLead = document.getElementById("pause-lead");
     const pauseHow = document.getElementById("pause-how");
     const pauseKeys = document.getElementById("pause-keys");
-    const titleHow = document.getElementById("title-how");
     if (pauseTitle) pauseTitle.textContent = t("paused");
     // A phone has no arrow keys and no C / I / Tab (nor Esc): the pause card says tap there,
     // and the key list (all physical keys) is left out.
@@ -10274,24 +10720,6 @@
     }
     fillStudy();
     fillUiLang();
-    if (titleHow) {
-      // Two short steps: walk, then attack. The rest is in Settings or learned in play.
-      titleHow.textContent = "";
-      const ol = document.createElement("ol");
-      ol.className = "hell-steps";
-      // A phone has no ground to click and no arrow keys: say tap there.
-      const touchWalk = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-      ["howStep1", "howStep2"].forEach(function (key) {
-        const li = document.createElement("li");
-        li.textContent = t(key === "howStep1" && touchWalk ? "howStep1Touch" : key);
-        ol.appendChild(li);
-      });
-      titleHow.appendChild(ol);
-    }
-    els.create.querySelector(".hell-card-lead").textContent = t("warriorLead");
-    fillStatsToggle();
-    els.create.querySelector("h2").textContent = t("warriorTitle");
-    els.create.querySelector(".hell-name span").textContent = t("heroName");
     els.dead.querySelector("h2").textContent = t("died");
     els.dead.querySelector(".hell-card-lead").textContent =
       t("diedLead") + (deathLoss > 0 ? " " + t("diedGold", { n: deathLoss }) : "");
@@ -10302,20 +10730,22 @@
     document.getElementById("btn-keep").textContent = t("keepPlaying");
     els.summary.querySelector("h2").textContent = t("sumTitle");
     document.getElementById("btn-summary").textContent = t("okBtn");
-    const touch = document.getElementById("touch-note");
-    if (touch) touch.textContent = t("touchNote");
-    const nameHint = document.getElementById("name-hint");
+    const nameHint = document.getElementById("char-name-hint");
     if (nameHint) nameHint.textContent = t("nameHint");
+    const nameIn = document.getElementById("char-name-in");
+    if (nameIn) nameIn.setAttribute("aria-label", t("heroName"));
+    [["btn-char-rename", "rename"], ["btn-char-name-ok", "renameOk"]].forEach(function (a) {
+      const b = document.getElementById(a[0]);
+      if (!b) return;
+      b.setAttribute("aria-label", t(a[1]));
+      b.title = t(a[1]);
+    });
     // Continue says, on its second line, which saved hero it loads; Saves counts them.
     refreshTitleSaves();
     if (els.saves && !els.saves.hidden) renderSaves();
     // Mini games: what they are depends on what is learned (kana school games, or the English hall's).
     const gName = document.getElementById("title-games-name");
-    const gSub = document.getElementById("title-games-sub");
     if (gName) gName.textContent = t("miniGames");
-    if (gSub) gSub.textContent = t(isJa() ? "miniGamesSubJa" : "miniGamesSubEn");
-    const howSum = document.getElementById("title-how-sum");
-    if (howSum) howSum.textContent = t("howToPlay");
     const tools = document.getElementById("title-tools");
     if (tools) tools.setAttribute("aria-label", t("screenTools"));
     fillSettings();
@@ -10323,90 +10753,6 @@
     els.tutor.querySelector(".hell-card-lead").textContent = t(tutorStep === 2 ? "tutorStep2" : "tutorStep1");
     document.getElementById("btn-tutor").textContent = t(tutorStep === 2 ? "tutorGo" : "tutorSkip");
   }
-
-  function statBlock(target, editable) {
-    target.innerHTML = "";
-    const rows = [
-      ["str", hero ? strOf(hero) : DATA.warrior.str, DATA.warrior.maxStr],
-      ["mag", hero ? magOf(hero) : DATA.warrior.mag, DATA.warrior.maxMag],
-      ["dex", hero ? dexOf(hero) : DATA.warrior.dex, DATA.warrior.maxDex],
-      ["vit", hero ? vitOf(hero) : DATA.warrior.vit, DATA.warrior.maxVit]
-    ];
-    const life = hero ? hero.maxLife : maxLife(newHero("Hero"));
-    const mana = hero ? hero.maxMana : maxMana(newHero("Hero"));
-    function add(label, value, key, max) {
-      const dt = document.createElement("dt");
-      dt.textContent = t(label);
-      const dd = document.createElement("dd");
-      dd.textContent = String(value);
-      if (editable && key && hero.points > 0 && hero[key] < max) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "hell-plus";
-        btn.textContent = "+";
-        // Say what the stat does, as on the create screen.
-        btn.title = t(label) + " +1: " + t("help_" + label);
-        btn.setAttribute("aria-label", btn.title);
-        btn.addEventListener("click", function () {
-          if (hero.points <= 0 || hero[key] >= max) return;
-          hero[key] += 1;
-          hero.points -= 1;
-          const oldMaxL = hero.maxLife;
-          const oldMaxM = hero.maxMana;
-          fillHero(hero);
-          hero.life += hero.maxLife - oldMaxL;
-          hero.mana += hero.maxMana - oldMaxM;
-          save();
-          refreshHud();
-          if (leftPanel === "char") fillCharSheet();
-        });
-        dd.appendChild(btn);
-      }
-      // On the create screen, say in plain words what each number does.
-      if (target === els.createStats && UI.en["help_" + label]) {
-        const cell = document.createElement("div");
-        cell.className = "hell-stat-cell";
-        const help = document.createElement("dd");
-        help.className = "hell-stat-help";
-        help.textContent = t("help_" + label);
-        cell.appendChild(dt);
-        cell.appendChild(dd);
-        cell.appendChild(help);
-        target.appendChild(cell);
-        target.classList.add("is-create");
-        return;
-      }
-      target.appendChild(dt);
-      target.appendChild(dd);
-    }
-    add("life", life);
-    add("mana", mana);
-    rows.forEach(function (r) { add(r[0], r[1], r[0], r[2]); });
-    if (hero) {
-      add("damage", dmgRange(hero));
-      add("armor", armorOf(hero));
-    } else {
-      add("damage", DATA.weapon.min + "-" + DATA.weapon.max);
-      add("armor", DATA.shield.ac);
-    }
-  }
-
-  // Create screen: the eight numbers show at once, their one-line meanings fold behind a toggle.
-  function fillStatsToggle() {
-    const btn = document.getElementById("create-stats-more");
-    if (!btn) return;
-    const open = els.createStats.classList.contains("show-help");
-    btn.textContent = t(open ? "statsLess" : "statsMore");
-    btn.setAttribute("aria-expanded", open ? "true" : "false");
-  }
-  (function () {
-    const btn = document.getElementById("create-stats-more");
-    if (!btn) return;
-    btn.addEventListener("click", function () {
-      els.createStats.classList.toggle("show-help");
-      fillStatsToggle();
-    });
-  })();
 
   function charRow(dl, label, value, opts) {
     opts = opts || {};
@@ -10445,8 +10791,50 @@
     dl.appendChild(dd);
   }
 
+  // The hero's name is changed here. Only the letters a line can be typed with are kept (heroName).
+  let charNaming = false;
+  function showCharName(on) {
+    charNaming = on;
+    document.getElementById("char-name-form").hidden = !on;
+    els.charTitle.hidden = on;
+    document.getElementById("btn-char-rename").hidden = on;
+  }
+  function askCharName() {
+    const inp = document.getElementById("char-name-in");
+    inp.value = hero.name === JA_HERO ? "" : hero.name;
+    inp.placeholder = hero.name;
+    showCharName(true);
+    inp.focus({ preventScroll: true });
+    inp.select();
+  }
+  function endCharName(keep) {
+    if (!charNaming) return;
+    const v = document.getElementById("char-name-in").value;
+    if (keep && /[A-Za-z\u00c0-\u024f]/.test(v)) {
+      hero.name = heroName(v);
+      save();
+    }
+    showCharName(false);
+    fillCharSheet();
+    document.getElementById("btn-char-rename").focus({ preventScroll: true });
+  }
+  document.getElementById("btn-char-rename").addEventListener("click", askCharName);
+  document.getElementById("char-name-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    endCharName(true);
+  });
+  // What is typed in the name field is no line, spell or shortcut.
+  document.getElementById("char-name-in").addEventListener("keydown", function (e) {
+    e.stopPropagation();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      endCharName(false);
+    }
+  });
+
   function fillCharSheet() {
     els.charTitle.textContent = hero.name;
+    if (!charNaming) showCharName(false);
     if (els.charClass) els.charClass.textContent = t("warriorTitle");
     els.charLeft.innerHTML = "";
     els.charRight.innerHTML = "";
@@ -11346,15 +11734,6 @@
   function applyStaticUi() {
     applyLabels();
     refreshHud();
-    statBlock(els.createStats, false);
-    if (els.createKit) {
-      els.createKit.innerHTML = "";
-      [localName(DATA.weapon.id, DATA.weapon.name), localName(DATA.shield.id, DATA.shield.name), "2× " + t("healPot")].forEach(function (label) {
-        const li = document.createElement("li");
-        li.textContent = label;
-        els.createKit.appendChild(li);
-      });
-    }
   }
 
   function resize() {
@@ -11386,6 +11765,7 @@
       if (toastTimer <= 0) els.toast.hidden = true;
       else placeToast();
     }
+    if (guide) guideTick();
     if (mode === "tutor" && tutorStep === 1 && tutorTyped && tipStallAt !== tutorKeyAt && ts - tutorKeyAt > TIP_STALL * 1000) {
       tipStallAt = tutorKeyAt;
       kanaTip({ raw: tutorLine() }, tutorTyped);
@@ -11645,7 +12025,6 @@
   const SAVES_PER_PAGE = 5;
   let savesPage = 0;
   let savesDel = null; // the slot whose delete is being asked about
-  let createFromSaves = false; // New save's Back returns to the picker
   const TRASH_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 7h16M9.5 7V4.8c0-.4.3-.8.8-.8h3.4c.5 0 .8.4.8.8V7M6.5 7l.9 12.2c.1.9.8 1.8 1.8 1.8h5.6c1 0 1.7-.9 1.8-1.8L17.5 7M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function playedAgo(at) {
     if (!(at > 0) || typeof Intl === "undefined" || !Intl.RelativeTimeFormat) return "";
@@ -11662,8 +12041,12 @@
       return "";
     }
   }
-  function saveName(raw) {
-    return typeof raw.name === "string" && raw.name ? raw.name.slice(0, 16) : "Hero";
+  // Heroes start with the same name: two saves that share one also show their number.
+  function saveName(raw, id) {
+    const own = function (r) { return typeof r.name === "string" && r.name ? r.name.slice(0, 16) : "Hero"; };
+    const name = own(raw);
+    const twin = id && listSlots().some(function (s) { return s.id !== id && own(s.raw) === name; });
+    return twin ? name + " " + id : name;
   }
   function saveSubLine(raw) {
     const n = Math.max(0, raw.dlvl | 0);
@@ -11680,8 +12063,13 @@
     const has = all.length > 0;
     const cont = document.getElementById("btn-continue");
     if (cont) cont.hidden = !has;
-    const nb = document.getElementById("btn-new");
-    if (nb) nb.classList.toggle("primary", !has);
+    const st = document.getElementById("title-starts");
+    if (st) st.classList.toggle("is-small", has);
+    const stl = document.getElementById("title-new");
+    if (stl) {
+      stl.hidden = !has;
+      stl.textContent = t("newHero");
+    }
     const sb = document.getElementById("btn-saves");
     if (sb) {
       sb.hidden = !has;
@@ -11693,7 +12081,7 @@
       saveInfo.hidden = !sv;
       if (sv) {
         const place = sv.dlvl > 0 ? t("floor", { n: sv.dlvl, theme: themeName(sv.dlvl) }) : t("town");
-        saveInfo.textContent = t("saveLine", { name: sv.name, n: sv.level, place: place });
+        saveInfo.textContent = t("saveLine", { name: saveName(sv, currentSlot()), n: sv.level, place: place });
       }
     }
   }
@@ -11705,7 +12093,7 @@
     savesPage = Math.max(0, Math.min(savesPage, pages - 1));
     document.getElementById("saves-title").textContent = t("savesTitle");
     document.getElementById("btn-saves-back").textContent = t("back");
-    document.getElementById("btn-saves-new").textContent = t("newSave");
+    document.getElementById("saves-new").textContent = t("newSave");
     document.getElementById("btn-saves-keep").textContent = t("saveDelNo");
     document.getElementById("btn-saves-del").textContent = t("saveDelYes");
     const cur = currentSlot();
@@ -11720,7 +12108,7 @@
       go.dataset.slot = sl.id;
       const nm = document.createElement("span");
       nm.className = "hell-save-name";
-      nm.textContent = saveName(sl.raw);
+      nm.textContent = saveName(sl.raw, sl.id);
       const sub = document.createElement("span");
       sub.className = "hell-save-sub";
       sub.textContent = saveSubLine(sl.raw);
@@ -11732,8 +12120,8 @@
       del.className = "hell-save-del";
       del.dataset.slot = sl.id;
       del.innerHTML = TRASH_SVG;
-      del.setAttribute("aria-label", t("saveDelete", { name: saveName(sl.raw) }));
-      del.title = t("saveDelete", { name: saveName(sl.raw) });
+      del.setAttribute("aria-label", t("saveDelete", { name: saveName(sl.raw, sl.id) }));
+      del.title = t("saveDelete", { name: saveName(sl.raw, sl.id) });
       del.addEventListener("click", function () { askDeleteSave(sl.id); });
       li.appendChild(go);
       li.appendChild(del);
@@ -11757,7 +12145,7 @@
     list.classList.toggle("is-asking", !!savesDel);
     if (savesDel) {
       const raw = slotRaw(savesDel);
-      document.getElementById("saves-confirm-text").textContent = t("saveDelAsk", { name: raw ? saveName(raw) : "" });
+      document.getElementById("saves-confirm-text").textContent = t("saveDelAsk", { name: raw ? saveName(raw, savesDel) : "" });
     }
   }
   function focusSaves(sel, scroll) {
@@ -11808,7 +12196,7 @@
     refreshTitleSaves();
     if (!listSlots().length) {
       showOverlay("title");
-      const nb = document.getElementById("btn-new");
+      const nb = document.querySelector("#title-starts button");
       if (nb) {
         try { nb.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
       }
@@ -11828,10 +12216,6 @@
       try { sb.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
     }
   });
-  document.getElementById("btn-saves-new").addEventListener("click", function () {
-    document.getElementById("btn-new").click();
-    createFromSaves = true;
-  });
   document.getElementById("btn-saves-prev").addEventListener("click", function () { turnSavesPage(-1); });
   document.getElementById("btn-saves-next").addEventListener("click", function () { turnSavesPage(1); });
   document.getElementById("btn-saves-keep").addEventListener("click", cancelDeleteSave);
@@ -11847,43 +12231,18 @@
       turnSavesPage(e.key === "ArrowLeft" ? -1 : 1);
     }
   });
-  document.getElementById("btn-new").addEventListener("click", function () {
-    createFromSaves = false;
+  // A new hero in a save slot of its own (the other saves stay), straight into the town.
+  function startHero(id) {
     unlockAudio();
-    fitStage();
-    showOverlay("create");
-    statBlock(els.createStats, false);
-    // A new hero gets a save slot of its own: the other saves stay (no "replaces" warning).
-    const warn = document.getElementById("create-warn");
-    if (warn) warn.hidden = true;
-    // The default name follows the study: 勇者 when learning Japanese, Hero otherwise (only when the
-    // field still holds a default, so a typed name stays).
-    if (els.name.value === "Hero" || els.name.value === JA_HERO) els.name.value = isJa() ? JA_HERO : "Hero";
-    els.name.focus();
-    // The field starts as "Hero": select it, so typing a name replaces it (the caret sat before
-    // it, and "Rin" became "RinHero").
-    els.name.select();
-  });
-  // Enter in the name field enters town, as the main button would.
-  els.name.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" || e.isComposing) return;
-    e.preventDefault();
-    document.getElementById("btn-create").click();
-  });
-  document.getElementById("btn-create-back").addEventListener("click", function () {
-    if (createFromSaves) openSaves();
-    else showOverlay("title");
-  });
-  document.getElementById("btn-create").addEventListener("click", function () {
-    unlockAudio();
-    createFromSaves = false;
+    setStudy(id);
     useSlot(newSlotId());
-    hero = newHero(els.name.value);
+    hero = newHero(isJa() ? JA_HERO : "Hero");
+    hero.fresh = 1;
     run = newRun();
     enterLevel(0);
-    if (!hero.tutorialDone) startTutorial();
+    startGuide();
     fitStage();
-  });
+  }
   document.getElementById("btn-continue").addEventListener("click", function () {
     continueSlot(currentSlot());
   });
@@ -11917,9 +12276,8 @@
       }
     } else {
       enterLevel(0, { x: hero.x, y: hero.y });
-      // The page was reloaded on the first-time tutorial: give it again, or a new player never
-      // hears how to fight or where the school is.
-      if (!hero.tutorialDone && !hero.stats.lines) startTutorial();
+      // The page was reloaded during the first steps: give them again.
+      if (!hero.tutorialDone && !hero.stats.lines) startGuide();
     }
     fitStage();
   }
@@ -11959,6 +12317,7 @@
   function typedNow() {
     if (pbPractice) return "p" + pbPractice.typed;
     if (mode === "tutor") return "t" + tutorTyped;
+    if (guide && guide.step === "word") return "w" + guide.typed;
     if (casting) return "c" + chant;
     return "g" + typed + "|" + (target && target.typed || "") + "|" + (objTarget && objTarget.typed || "");
   }
@@ -12146,8 +12505,6 @@
   document.getElementById("btn-tutor").addEventListener("click", endTutorial);
   document.getElementById("btn-summary").addEventListener("click", closeSummary);
   document.getElementById("btn-games").addEventListener("click", function () { openMiniGames(""); });
-  const touchNote = document.getElementById("touch-note");
-  if (touchNote && window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches) touchNote.hidden = false;
   document.getElementById("btn-town").addEventListener("click", function () {
     deathLoss = 0;
     fillHero(hero);
