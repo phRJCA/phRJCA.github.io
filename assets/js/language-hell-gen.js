@@ -706,16 +706,13 @@
   }
 
   // opts.school: add the school hut and its scribe (kana school, or the word school of Learn English).
-  // opts.hall: the games hall and its jester in the same place (Learn English); with opts.school too,
-  // the school keeps that place and the hall stands west of the herbalist, over the brook.
+  // opts.hall: the games hall and its jester at the end of a road of their own, east of the healer
+  // (Learn English; hallTown below).
   // opts.fest: the lantern road west to the festival keeper (Learn Japanese; festTown below).
   function createTown(opts) {
     const school = !!(opts && opts.school);
     const fest = !!(opts && opts.fest);
     const hall = !!(opts && opts.hall);
-    // The hall's hut, its top left tile.
-    const hx = school ? 8 : 24;
-    const hy = school ? 22 : 25;
     const w = 40;
     const h = 40;
     const kind = grid(w, KIND.dirt);
@@ -761,17 +758,6 @@
       rect(kind, 24, 25, 3, 2, KIND.building);
       mark(26, 26, KIND.door);
     }
-    // Games hall (Learn English) — the same hut and yard, with a prize barrel that blocks its tile.
-    if (hall) {
-      if (school) {
-        rect(kind, 8, 24, 6, 2, KIND.floor);
-        rect(kind, 8, 21, 4, 3, KIND.floor);
-      } else rect(kind, 23, 24, 5, 4, KIND.floor);
-      rect(kind, hx, hy, 3, 2, KIND.building);
-      mark(hx + 2, hy + 1, KIND.door);
-      mark(hx + 3, hy - 1, KIND.pillar);
-    }
-
     // Healer — east of plaza, 3 tiles higher, on a 2-wide spur.
     rect(kind, 23, 16, 5, 5, KIND.building);
     rect(kind, 24, 20, 3, 2, KIND.building);
@@ -808,11 +794,7 @@
       npcs.push({ id: "scribe", x: 27, y: 26, color: "#3a5a8a" });
       buildings.push({ x: 24, y: 25, w: 3, h: 2, label: "schoolSign" });
     }
-    if (hall) {
-      npcs.push({ id: "jester", x: hx + 3, y: hy + 1, color: "#a8323a" });
-      buildings.push({ x: hx, y: hy, w: 3, h: 2, label: "hallSign" });
-      buildings.push({ x: hx + 3, y: hy - 1, w: 1, h: 1, label: "hallProp", nosign: true });
-    }
+    const games = hall ? hallTown(kind, npcs, buildings, trees) : null;
     const extra = fest ? festTown(kind, npcs, trees) : null;
     return {
       w: w,
@@ -826,12 +808,33 @@
       trees: trees,
       lanterns: extra ? extra.lanterns : null,
       torii: extra ? extra.torii : null,
-      sign: extra ? extra.sign || null : null,
+      sign: extra ? extra.sign || null : games ? games.sign : null,
+      flagPosts: games ? games.posts : null,
       monsters: [],
       doors: collectDoors(kind, true),
       dlvl: 0,
       seed: 0
     };
+  }
+
+  // The games hall's road: 2 wide, east from the healer's spur, posts with a juggler's ball on top
+  // along it, and the hall in its yard at the end, the jester beside the door. The prize barrel
+  // blocks its tile. The picture sign stands on the grass where the road leaves the square; a
+  // click on it goes to the one named in `to`.
+  function hallTown(kind, npcs, buildings, trees) {
+    rect(kind, 26, 22, 6, 2, KIND.floor);
+    rect(kind, 32, 22, 5, 3, KIND.floor);
+    rect(kind, 35, 20, 2, 2, KIND.floor);
+    rect(kind, 32, 20, 3, 2, KIND.building);
+    kind[21][34] = KIND.door;
+    // The tree whose crown would hang over the yard moves aside.
+    trees.forEach(function (t) { if (t[0] === 36 && t[1] === 26) { t[0] = 33; t[1] = 27; } });
+    kind[20][35] = KIND.pillar;
+    npcs.push({ id: "jester", x: 35, y: 22, color: "#a8323a" });
+    buildings.push({ x: 32, y: 20, w: 3, h: 2, label: "hallSign" });
+    buildings.push({ x: 35, y: 20, w: 1, h: 1, label: "hallProp", nosign: true });
+    // Flags hang from each post to the one named after it, on the far side of the road only.
+    return { sign: { x: 23, y: 21, to: "jester" }, posts: [[27, 21, 1], [30, 21], [28, 24]] };
   }
 
   // The Lantern Festival road: 2 wide, west from the herbalist's yard (which touches the plaza) to

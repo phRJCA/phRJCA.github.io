@@ -3449,20 +3449,33 @@
     save();
   }
 
+  // Where a hero comes back to in town: the saved tile, or the nearest free one that can be walked
+  // to if something stands there now (the town changes between versions).
+  function freeTownTile(x, y) {
+    if (tileWalkable(x, y, true) && !npcAt(x, y)) return { x: x, y: y };
+    const dist = GEN.bfs(level.kind, level.start.x, level.start.y, function (a, b) { return !tileWalkable(a, b, false) || !!npcAt(a, b); });
+    let best = level.start;
+    let bd = Infinity;
+    dist.forEach(function (row, j) {
+      row.forEach(function (d, i) {
+        const far = Math.hypot(i - x, j - y);
+        if (d >= 0 && level.kind[j][i] !== KIND.door && far < bd) { bd = far; best = { x: i, y: j }; }
+      });
+    });
+    return best;
+  }
+
   function enterLevel(dlvl, at, seed) {
     if (level && level.dlvl > 0 && dlvl > 0 && dlvl !== level.dlvl) snapshotFloor();
     if (dlvl === 0) {
       dungeonMem = {};
       drops = [];
-      // Learn English: the games hall (the kana school's party games) where the school stands in Japanese.
+      // Learn English: the games hall (the kana school's party games) at the end of its own road.
       level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, WORDS && !isJa() ? { school: true } : null, { hall: !!PARTY && !isJa(), fest: !!FEST && isJa() }));
       hero.dlvl = 0;
-      let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
-      let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
-      if (sy < 0 || sx < 0 || sy >= level.h || sx >= level.w || !tileWalkable(sx, sy, true)) {
-        sx = level.start.x;
-        sy = level.start.y;
-      }
+      const spot = freeTownTile(at && at.x != null ? at.x : (hero.townX || level.start.x), at && at.y != null ? at.y : (hero.townY || level.start.y));
+      const sx = spot.x;
+      const sy = spot.y;
       hero.moving = false;
       path = [];
       pendingTalk = null;
@@ -3709,13 +3722,14 @@
     for (let i = 0; i < level.trees.length; i += 1) {
       if (level.trees[i][0] === x && level.trees[i][1] === y) return true;
     }
-    // The festival road's signpost and lantern posts stand in the way too.
+    // The signpost and the posts along the festival's or the games hall's road stand in the way too.
     if (level.sign && level.sign.x === x && level.sign.y === y) return true;
     if (level.lanterns) {
       for (let i = 0; i < level.lanterns.length; i += 1) {
         if (level.lanterns[i][0] === x && level.lanterns[i][1] === y) return true;
       }
     }
+    if (level.flagPosts && level.flagPosts.some(function (p) { return p[0] === x && p[1] === y; })) return true;
     return false;
   }
 
@@ -5241,6 +5255,17 @@
     return best;
   }
 
+  // The games hall's picture sign: a click on its board or post goes to the one it points to.
+  function signNpcAt(px, py, tx, ty) {
+    const sg = level && level.sign;
+    if (!sg || !sg.to) return null;
+    const p = screenOf(sg.x, sg.y);
+    const x = (px - canvas.width / 2) / zoom + canvas.width / 2 - p.x;
+    const y = (py - canvas.height / 2) / zoom + canvas.height / 2 - p.y;
+    const on = (sg.x === tx && sg.y === ty) || (x > -28 && x < 22 && y > -44 && y < 20);
+    return on ? level.npcs.filter(function (n) { return n.id === sg.to; })[0] || null : null;
+  }
+
   function goToNpc(npc) {
     if (!npc) return false;
     if (chebyshev(hero.x, hero.y, npc.x, npc.y) <= 2) {
@@ -5489,7 +5514,7 @@
         const tx = Math.floor((p.x - m.ox) / m.cell);
         const ty = Math.floor((p.y - m.oy) / m.cell);
         if (tx >= 0 && ty >= 0 && tx < level.w && ty < level.h) {
-          const n = npcAt(tx, ty);
+          const n = npcAt(tx, ty) || signNpcAt(-1e4, -1e4, tx, ty);
           if (n && goToNpc(n)) return;
           pendingTalk = null;
           path = pathTo(tx, ty);
@@ -5505,7 +5530,7 @@
         const j = Math.floor((p.y - m.y0) / m.cell);
         const tx = hero.x + i - m.range;
         const ty = hero.y + j - m.range;
-        const n = npcAt(tx, ty);
+        const n = npcAt(tx, ty) || signNpcAt(-1e4, -1e4, tx, ty);
         if (n && goToNpc(n)) return;
         pendingTalk = null;
         path = pathTo(tx, ty);
@@ -5520,7 +5545,9 @@
     const iso = screenToIso(sx, sy);
     const tx = Math.round(iso.x);
     const ty = Math.round(iso.y);
-    const n = npcAt(tx, ty);
+    const far = signNpcAt(p.x, p.y, tx, ty);
+    if (far) hold = false; // else holding the button re-aims at the tile under the sign
+    const n = npcAt(tx, ty) || far;
     if (n && goToNpc(n)) return;
     pendingTalk = null;
     const drop = groundAt(tx, ty);
@@ -9847,7 +9874,12 @@
     }
     if (level.sign) {
       const sg = level.sign;
-      addActor(sg.x + sg.y, 4, function () { drawFestSign(sg); }, sg.x, sg.y);
+      addActor(sg.x + sg.y, 4, function () { if (sg.to) SCENE.town.capSign(sg); else drawFestSign(sg); }, sg.x, sg.y);
+    }
+    if (level.flagPosts) {
+      level.flagPosts.forEach(function (pos, i) {
+        addActor(pos[0] + pos[1], 4, function () { SCENE.town.flagPost(i); }, pos[0], pos[1]);
+      });
     }
     if (level.torii) {
       const tr = level.torii;
