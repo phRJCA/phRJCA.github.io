@@ -14,7 +14,9 @@
     // The word school's drawings, its Sounds and its Sentences: no stand-in, the school does without until they are in.
     words: { files: ["word-pics", "sounds", "sentences"], makes: ["WORD_PICS", "SOUNDS", "SENTENCES"], plain: true },
     // The games hall's Literal Genie (Katakana traps): asked for when its card is tapped.
-    traps: { files: ["word-pics", "traps-pics", "traps"], makes: ["WORD_PICS", "TRAPS_PICS", "TRAPS"], plain: true }
+    traps: { files: ["word-pics", "traps-pics", "traps"], makes: ["WORD_PICS", "TRAPS_PICS", "TRAPS"], plain: true },
+    // The Japanese course's memory garden: opened by the town's goal ring (language-hell-progress.js).
+    garden: { files: ["word-pics", "kana-pics", "kanji-pics", "garden"], makes: ["WORD_PICS", "KANA_PICS", "KANJI_PICS", "GARDEN"], plain: true }
   };
   const SLOW_MS = 12000; // after this long the notice offers another try
   const TEXT = {
@@ -272,14 +274,20 @@
   function learnsJa() { return !!window.LANGUAGE_HELL_STUDY && window.LANGUAGE_HELL_STUDY() === "ja"; }
   function idle() {
     quietly("games");
-    if (learnsJa()) quietly("festival");
+    if (learnsJa()) {
+      quietly("festival");
+      quietly("garden");
+    }
   }
   if (/[?&]games=/.test(window.location.search)) load("games", true).catch(function () { /* the notice says so */ });
   if (document.readyState === "complete") idle();
   else window.addEventListener("load", idle);
   window.addEventListener("online", idle);
   document.addEventListener("click", function (e) {
-    if (e.target && e.target.closest && e.target.closest('[data-study="ja"]')) quietly("festival");
+    if (e.target && e.target.closest && e.target.closest('[data-study="ja"]')) {
+      quietly("festival");
+      quietly("garden");
+    }
   }, true);
 
   window.LANGUAGE_HELL_LATE = { load: load, ready: ready, PARTS: PARTS, TEXT: TEXT };

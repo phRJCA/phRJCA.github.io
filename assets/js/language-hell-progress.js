@@ -418,10 +418,35 @@
     });
   }
   function isOpen() { return !!els && !els.root.hidden; }
-  function open() {
+  // Learn Japanese: the ring and the pause card open the memory garden (language-hell-garden.js, a late
+  // part), and its small ring opens this page. Without it (no connection) this page opens as before.
+  function visit() {
+    const late = window.LANGUAGE_HELL_LATE;
+    if (!ja() || !late) return open();
+    let gone = false;
+    const plain = setTimeout(function () { gone = true; open(); }, 5000);
+    late.load("garden", true).then(function () {
+      clearTimeout(plain);
+      if (!gone) garden("");
+    }, function () {
+      clearTimeout(plain);
+      if (!gone) open();
+    });
+  }
+  function garden(was) {
+    const G = window.LANGUAGE_HELL_GARDEN;
+    G.open({ host: host, from: was, numbers: function () {
+      const w = G.from();
+      G.hide();
+      open(w);
+    } });
+  }
+  let toGarden = false;
+  function open(was) {
     if (!host || !hero() || isOpen()) return;
     opener = document.activeElement;
-    from = host.enter();
+    toGarden = typeof was === "string" && !!was;
+    from = toGarden ? was : host.enter();
     if (!from) return;
     if (!els) build();
     loadPics();
@@ -438,6 +463,7 @@
   function close() {
     if (!isOpen()) return;
     hide();
+    if (toGarden) return garden(from);
     host.leave(from);
     if (from === "play" && opener && opener.isConnected && opener === ring) tick();
   }
@@ -480,7 +506,7 @@
       ring.appendChild(say);
       ring.addEventListener("click", function () {
         ring.blur();
-        open();
+        visit();
       });
       view.insertBefore(ring, menu && menu.parentNode === view ? menu : null);
     }
@@ -492,7 +518,7 @@
       b.id = "btn-progress";
       b.innerHTML = SPARK;
       b.appendChild(el("span", "", ""));
-      b.addEventListener("click", open);
+      b.addEventListener("click", visit);
       title.insertBefore(b, title.querySelector(".hell-ui-lang"));
     }
     clearInterval(timer);
