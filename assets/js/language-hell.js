@@ -8683,46 +8683,6 @@
     ctx.fill();
   }
 
-  function drawGrate(x, y) {
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    const light = lit[y] ? lit[y][x] : 0;
-    const k = light || 0.22;
-    const h = 24;
-    const stone = shadeHex("#8a7358", k);
-    const bar = shadeHex("#c4b49a", k);
-    const dark = shadeHex("#1a120c", Math.min(k, 0.45));
-    ctx.fillStyle = dark;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy + 4);
-    ctx.lineTo(sx + 18, sy + 16);
-    ctx.lineTo(sx, sy + 28);
-    ctx.lineTo(sx - 18, sy + 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = bar;
-    ctx.lineWidth = 1.7;
-    ctx.lineCap = "round";
-    for (let i = -2; i <= 2; i += 1) {
-      const bx = sx + i * 6;
-      ctx.beginPath();
-      ctx.moveTo(bx, sy + 18);
-      ctx.lineTo(bx, sy + 18 - h);
-      ctx.stroke();
-    }
-    ctx.fillStyle = stone;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy + 2 - h);
-    ctx.lineTo(sx + 16, sy + 12 - h);
-    ctx.lineTo(sx, sy + 18 - h);
-    ctx.lineTo(sx - 16, sy + 12 - h);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillRect(sx - 16, sy + 16 - h, 5, h);
-    ctx.fillRect(sx + 11, sy + 16 - h, 5, h);
-  }
-
   function shadeHex(hex, k) {
     const n = parseInt(String(hex).slice(1), 16);
     if (isNaN(n)) return hex;
@@ -8736,142 +8696,6 @@
   function screenOf(x, y) {
     const p = iso(x, y);
     return { x: p.x - cam.x + canvas.width / 2, y: p.y - cam.y + canvas.height / 2 };
-  }
-
-  function diamondBand(sx, sy, t) {
-    return { y: sy + t * TH, w: TW * (t < 0.5 ? t : 1 - t) };
-  }
-
-  function drawIsoSlab(sx, sy, tw, th, h, topC, leftC, rightC) {
-    const n = { x: sx, y: sy - h };
-    const e = { x: sx + tw / 2, y: sy + th / 2 - h };
-    const spt = { x: sx, y: sy + th - h };
-    const w = { x: sx - tw / 2, y: sy + th / 2 - h };
-    const eg = { x: sx + tw / 2, y: sy + th / 2 };
-    const sg = { x: sx, y: sy + th };
-    const wg = { x: sx - tw / 2, y: sy + th / 2 };
-    ctx.beginPath();
-    ctx.moveTo(wg.x, wg.y);
-    ctx.lineTo(sg.x, sg.y);
-    ctx.lineTo(spt.x, spt.y);
-    ctx.lineTo(w.x, w.y);
-    ctx.closePath();
-    ctx.fillStyle = leftC;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(eg.x, eg.y);
-    ctx.lineTo(sg.x, sg.y);
-    ctx.lineTo(spt.x, spt.y);
-    ctx.lineTo(e.x, e.y);
-    ctx.closePath();
-    ctx.fillStyle = rightC;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(n.x, n.y);
-    ctx.lineTo(e.x, e.y);
-    ctx.lineTo(spt.x, spt.y);
-    ctx.lineTo(w.x, w.y);
-    ctx.closePath();
-    ctx.fillStyle = topC;
-    ctx.fill();
-  }
-
-  function drawStairs(x, y, down) {
-    const s = screenOf(x, y);
-    const sx = s.x;
-    const sy = s.y;
-    const light = lit[y] ? lit[y][x] : 0;
-    const k = light || 0.24;
-    const stone = shadeHex("#b89a72", k);
-    const lip = shadeHex("#d4c4a4", k);
-    const stepA = shadeHex("#e4d2b0", k);
-    const stepB = shadeHex("#c4a888", k);
-    const riseL = shadeHex("#6a5340", k);
-    const riseR = shadeHex("#3f2e22", k);
-    const pit = shadeHex("#0c0806", Math.min(k, 0.38));
-    const rail = shadeHex("#8a7358", k);
-    ctx.beginPath();
-    ctx.ellipse(sx, sy + 18, 16, 6, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.28)";
-    ctx.fill();
-    if (down) {
-      ctx.beginPath();
-      ctx.moveTo(sx, sy + 2);
-      ctx.lineTo(sx + 28, sy + 16);
-      ctx.lineTo(sx, sy + 30);
-      ctx.lineTo(sx - 28, sy + 16);
-      ctx.closePath();
-      ctx.fillStyle = stone;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(sx, sy + 6);
-      ctx.lineTo(sx + 20, sy + 16);
-      ctx.lineTo(sx, sy + 26);
-      ctx.lineTo(sx - 20, sy + 16);
-      ctx.closePath();
-      ctx.fillStyle = pit;
-      ctx.fill();
-      const steps = 4;
-      for (let i = 0; i < steps; i += 1) {
-        const t0 = 0.22 + i * 0.14;
-        const t1 = t0 + 0.09;
-        const a = diamondBand(sx, sy, t0);
-        const b = diamondBand(sx, sy, t1);
-        const inset = 8 + i * 1.2;
-        ctx.beginPath();
-        ctx.moveTo(sx - Math.max(3, a.w - inset), a.y);
-        ctx.lineTo(sx + Math.max(3, a.w - inset), a.y);
-        ctx.lineTo(sx + Math.max(3, b.w - inset), b.y);
-        ctx.lineTo(sx - Math.max(3, b.w - inset), b.y);
-        ctx.closePath();
-        ctx.fillStyle = i % 2 ? stepA : stepB;
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(sx - Math.max(3, b.w - inset), b.y);
-        ctx.lineTo(sx + Math.max(3, b.w - inset), b.y);
-        ctx.lineTo(sx + Math.max(2, b.w - inset - 2), b.y + 3);
-        ctx.lineTo(sx - Math.max(2, b.w - inset - 2), b.y + 3);
-        ctx.closePath();
-        ctx.fillStyle = riseL;
-        ctx.fill();
-      }
-      ctx.strokeStyle = lip;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy + 6);
-      ctx.lineTo(sx + 20, sy + 16);
-      ctx.lineTo(sx, sy + 26);
-      ctx.lineTo(sx - 20, sy + 16);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.fillStyle = rail;
-      ctx.fillRect(sx - 22, sy + 8, 3, 10);
-      ctx.fillRect(sx + 19, sy + 8, 3, 10);
-    } else {
-      const n = 4;
-      for (let i = 0; i < n; i += 1) {
-        const tw = 50 - i * 7;
-        const th = 22 - i * 3;
-        const h = 5 + i * 4.2;
-        const cy = sy + 8 - i * 3.2;
-        drawIsoSlab(
-          sx,
-          cy,
-          tw,
-          th,
-          h,
-          i % 2 ? stepA : lip,
-          riseL,
-          riseR
-        );
-      }
-      ctx.fillStyle = rail;
-      ctx.fillRect(sx - 18, sy - 6, 3, 16);
-      ctx.fillRect(sx + 15, sy - 6, 3, 16);
-      ctx.fillStyle = lip;
-      ctx.fillRect(sx - 19, sy - 8, 5, 3);
-      ctx.fillRect(sx + 14, sy - 8, 5, 3);
-    }
   }
 
   function drawStairMark(px, py, cell, down) {
@@ -9710,10 +9534,7 @@
     const knock = m.hurt > 0 ? -m.hurt * 14 : 0;
     const job = !!(level && level.dlvl === 2);
     const P = monsterPalette(m, light);
-    ctx.beginPath();
-    ctx.ellipse(s.x, s.y + 18, 8 * Math.min(1.6, sc), 3.4 * Math.min(1.6, sc), 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.32)";
-    ctx.fill();
+    SCENE.shadow(m.px, m.py, Math.min(1.7, sc) * 1.05, 0.7);
     ctx.save();
     ctx.translate(s.x + (knock + a * 2) * m.face, s.y + 18 + bob);
     ctx.scale(m.face * sc, sc);
@@ -9975,12 +9796,9 @@
     const s = screenOf(o.x, o.y);
     const sx = s.x;
     const sy = s.y;
-    const light = lit[o.y] && lit[o.y][o.x];
-    const k = light || 0.28;
-    ctx.beginPath();
-    ctx.ellipse(sx, sy + 18, 9, 3.4, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.3)";
-    ctx.fill();
+    // Lit like the floor it stands on (chests and barrels are only ever in the dungeon).
+    const k = Math.max(0.28, Math.min(1, SCENE.brightAt(o.x, o.y) * 1.25));
+    SCENE.shadow(o.x, o.y, 1.25);
     if (o.kind === "chest") drawChest(sx, sy, !!o.opened, k);
     else if (o.kind === "shrine") drawShrine(sx, sy, !!o.opened, k, o.shrine);
     else drawBarrel(sx, sy, !!o.opened, k);
@@ -10649,6 +10467,39 @@
   // World-space text drawn this frame that word labels and the guide arrow keep off: NPC
   // pills, building signs, the boss's name tag ({ x, y, w, h } before render()'s zoom).
   let worldTags = [];
+  // The dungeon's look (language-hell-scene.js): stone, torches, light and shadow. Its pictures
+  // follow this quality: 2 all, 1 nothing drifting in the air, 0 softer pictures too. It goes down
+  // when frames come late or take long to draw, and back up when that didn't help.
+  const SCENE = window.LANGUAGE_HELL_SCENE.create({
+    ctx: ctx, canvas: canvas, KIND: KIND, los: los, doorAt: doorAt
+  });
+  const look = { quality: 2, late: 0, cost: 0, n: 0, before: 0, tried: false, last: 0 };
+  function stillScene() { return calm || reduceMotion; }
+  // dt: seconds since the frame before; ms: what drawing this one took.
+  function measureLook(dt, ms) {
+    look.n += 1;
+    look.late += dt * 1000;
+    look.cost += ms;
+    if (look.n < 90) return;
+    const late = look.late / look.n;
+    const cost = look.cost / look.n;
+    look.n = look.late = look.cost = 0;
+    if (look.tried) {
+      // The last step down changed nothing: the machine is busy with something else.
+      look.tried = false;
+      if (cost < 11 && late > look.before * 0.9) {
+        look.quality += 1;
+        look.rest = 20;
+      }
+      return;
+    }
+    if (look.rest > 0) { look.rest -= 1; return; }
+    if (look.quality > 0 && (late > 25 || cost > 11)) {
+      look.quality -= 1;
+      look.before = late;
+      look.tried = true;
+    }
+  }
   function render() {
     worldTags = [];
     ctx.fillStyle = "#070605";
@@ -10666,15 +10517,24 @@
       cam.x += (Math.random() * 2 - 1) * mag;
       cam.y += (Math.random() * 2 - 1) * mag * 0.6;
     }
+    const under = level.dlvl !== 0;
+    if (under) {
+      SCENE.begin({
+        level: level, objects: objects, lit: lit, explored: explored, hx: hero.px, hy: hero.py, camX: cam.x, camY: cam.y,
+        zoom: zoom, t: performance.now() / 1000, dt: frameDt, still: stillScene(), quality: look.quality, radius: T.lightRadius
+      });
+    }
+    // The dungeon draws only the tiles in view (already back to front).
     const order = [];
-    for (let y = 0; y < level.h; y += 1) {
+    if (under) SCENE.each(function (x, y) { order.push({ x: x, y: y, s: x + y }); });
+    else for (let y = 0; y < level.h; y += 1) {
       for (let x = 0; x < level.w; x += 1) {
-        if (!explored[y][x] && level.dlvl !== 0) continue;
         order.push({ x: x, y: y, s: x + y });
       }
     }
-    order.sort(function (a, b) { return a.s - b.s; });
+    if (!under) order.sort(function (a, b) { return a.s - b.s; });
     const actors = [];
+    const itemNames = [];
     // tx/ty: the tile the actor stands on, so it draws right after that tile
     // (not after the first tile of its diagonal, where its own stairs or door
     // would then cover it).
@@ -10689,8 +10549,11 @@
       if (!explored[d.y] || !explored[d.y][d.x]) return;
       addActor(d.x + d.y, 0, function () {
         const p = screenOf(d.x, d.y);
+        if (under) SCENE.shadow(d.x, d.y, 0.8, 0.5);
         drawGroundItem(p.x, p.y, d);
-        if (lit[d.y][d.x]) {
+        if (!lit[d.y][d.x]) return;
+        // Its name goes over everything that stands around it.
+        itemNames.push(function () {
           ctx.font = "600 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
           ctx.textAlign = "center";
           const name = labelOf(d);
@@ -10700,7 +10563,7 @@
           ctx.fillRect(p.x - nw / 2, p.y - 16, nw, 13);
           ctx.fillStyle = isMagic(d) ? "#a5a5ff" : "#f5e6c8";
           ctx.fillText(name, p.x, p.y - 6);
-        }
+        });
       }, d.x, d.y);
     });
     monsters.forEach(function (m) {
@@ -10755,9 +10618,9 @@
         }
       }
     }
-    order.forEach(function (t) {
+    if (under) SCENE.ground();
+    else order.forEach(function (t) {
       const k = level.kind[t.y][t.x];
-      if (k === KIND.dirt && level.dlvl !== 0) return;
       if (k === KIND.stairsUp || k === KIND.stairsDown || k === KIND.door) {
         drawGround(t.x, t.y, KIND.floor);
         return;
@@ -10775,8 +10638,13 @@
     order.forEach(function (t) {
       flushActors(t.s - 1e-6);
       const k = level.kind[t.y][t.x];
+      if (under) {
+        SCENE.tile(t.x, t.y, k, k === KIND.building ? 30 : 28);
+        flushTile(t.x, t.y, t.s);
+        return;
+      }
       if (k === KIND.stairsUp || k === KIND.stairsDown) {
-        if (level.dlvl === 0 && k === KIND.stairsDown) {
+        if (k === KIND.stairsDown) {
           // Left jamb under portal, right jamb over portal.
           const ch = townWallH("cathedral");
           if (buildingAt(t.x - 1, t.y) && buildingAt(t.x - 1, t.y).label === "cathedral") {
@@ -10786,21 +10654,14 @@
           if (buildingAt(t.x + 1, t.y) && buildingAt(t.x + 1, t.y).label === "cathedral") {
             drawWall(t.x + 1, t.y, ch);
           }
-        } else {
-          drawStairs(t.x, t.y, k === KIND.stairsDown);
         }
       } else if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
         const b = buildingAt(t.x, t.y);
         if (!(b && (b.label === "well" || b.label === "hallProp"))) {
-          const h = b && level.dlvl === 0 ? townWallH(b.label)
-            : k === KIND.building ? 30
-              : k === KIND.pillar ? 26
-                : (level.dlvl === 0 ? 24 : 28);
-          drawWall(t.x, t.y, h);
+          drawWall(t.x, t.y, b ? townWallH(b.label) : k === KIND.building ? 30 : k === KIND.pillar ? 26 : 24);
         }
       } else if (k === KIND.door) drawDoor(t.x, t.y);
-      else if (k === KIND.grate) drawGrate(t.x, t.y);
-      else if (level.dlvl === 0 && k === KIND.dirt) {
+      else if (k === KIND.dirt) {
         drawTownThicket(t.x, t.y);
         drawTownFence(t.x, t.y);
       }
@@ -10814,22 +10675,10 @@
       drawHeroFigure();
       ctx.globalAlpha = 1;
     }
+    if (under) SCENE.air();
+    itemNames.forEach(function (fn) { fn(); });
     drawWorldLabels();
     drawHoverWorld();
-    const heroP = screenOf(hero.px, hero.py);
-    const hsx = heroP.x;
-    const hsy = heroP.y;
-    if (level.dlvl !== 0) {
-      const radius = T.lightRadius * TH * 1.15;
-      const g = ctx.createRadialGradient(hsx, hsy + 10, 10, hsx, hsy + 10, radius);
-      g.addColorStop(0, "rgba(255, 188, 92, 0.14)");
-      g.addColorStop(0.4, "rgba(255, 140, 40, 0.04)");
-      g.addColorStop(0.72, "rgba(0, 0, 0, 0.22)");
-      g.addColorStop(1, "rgba(0, 0, 0, 0.58)");
-      ctx.fillStyle = g;
-      ctx.fillRect(hsx - radius, hsy - radius, radius * 2, radius * 2);
-    }
-
     ctx.textAlign = "center";
     ctx.font = "600 13px DM Sans, sans-serif";
     // Effects first, so floating damage and "miss" text never hide the line to type.
@@ -12835,11 +12684,22 @@
     // Redrawing it 60 times a second there only spent phone battery.
     const still = elsewhere || mode === "pause" || mode === "kana" || mode === "talk" || mode === "summary";
     const stillKey = still ? mode + ":" + canvas.width + "x" + canvas.height + ":" + lang() : "";
-    if (!still || stillKey !== stillDrawn) render();
+    if ((!still && onScreen) || stillKey !== stillDrawn) {
+      const t0 = performance.now();
+      frameDt = dt;
+      render();
+      if (!still && level && level.dlvl !== 0) measureLook(dt, performance.now() - t0);
+    }
     stillDrawn = stillKey;
     window.requestAnimationFrame(loop);
   }
   let stillDrawn = "";
+  let frameDt = 0.016;
+  // Scrolled out of sight (the page around the game is taller): play goes on, nothing is drawn.
+  let onScreen = true;
+  if (window.IntersectionObserver) {
+    new IntersectionObserver(function (es) { onScreen = es[es.length - 1].isIntersecting; }).observe(canvas);
+  }
 
   // Kanji words in the talk card, phrasebook, summary and bestiary: tap (or Enter) for the card.
   function kanjiTapDom(e) {
@@ -13820,6 +13680,7 @@
       get study() { return study; },
       setStudy: setStudy,
       get target() { return target; },
+      get look() { return look; },
       speakScore: function (text, goal) {
         const want = goalWords(norm(goal, hero.name));
         const heard = spokenWords(text);
