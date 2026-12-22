@@ -13241,7 +13241,12 @@
         hero.px = px;
         hero.py = py;
       }
-    } else enterLevel(0, { x: hero.x, y: hero.y });
+    } else {
+      enterLevel(0, { x: hero.x, y: hero.y });
+      // The page was reloaded on the first-time tutorial: give it again, or a new player never
+      // hears how to fight or where the school is.
+      if (!hero.tutorialDone && !hero.stats.lines) startTutorial();
+    }
     fitStage();
   }
   els.mute.addEventListener("click", function () {
