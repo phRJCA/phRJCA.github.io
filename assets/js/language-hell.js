@@ -406,7 +406,9 @@
     else if (soundVol <= 0.001) stopAmbient(0.2);
   }
 
-  function ensureGraph() {
+  // Making the sound system takes a quarter of a second at a phone's speed: done while the title is idle, still
+  // off, so that the first press does not wait for it. The press turns it on (ensureGraph).
+  function makeGraph() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     if (!audioCtx) {
@@ -421,6 +423,10 @@
       ambGain.gain.value = 1;
       ambGain.connect(master);
     }
+    return audioCtx;
+  }
+  function ensureGraph() {
+    if (!makeGraph()) return null;
     if (audioCtx.state === "suspended") audioCtx.resume();
     applyMasterGain();
     return audioCtx;
@@ -3362,9 +3368,40 @@
     return DATA.monsters[0];
   }
 
+  // Learn Japanese: the newest open scene's talk belongs to one or two kinds of monster, and a map may
+  // have none of them (the Ghoul: half of the floor 2 maps). Then three of the commonest monsters are
+  // that kind instead (two if it is as tough as the Ghoul: three made the floor 8% harder), in the
+  // same places, none near the stairs the hero comes down. The kind they come from keeps at least
+  // three. Nothing here is random, so a map gets the same ones on every visit.
+  const SCENE_KIND_N = 3;
+  const SCENE_KIND_FAR = 12; // tiles from the stairs
+  function withSceneKind(list) {
+    if (!isJa() || !level || !(level.dlvl > 0)) return list;
+    const top = sceneTop();
+    const own = DATA.monsters.filter(function (d) {
+      const at = (JA_SCENE[d.talk] || {})[level.dlvl] || [];
+      return !d.boss && d.text === "sentence" && d.minDun <= level.dlvl && d.maxDun >= level.dlvl && at.indexOf(top) >= 0;
+    });
+    const talks = own.map(function (d) { return d.talk; });
+    if (!own.length || list.some(function (m) { return talks.indexOf(byId(m.type).talk) >= 0; })) return list;
+    const kinds = {};
+    list.forEach(function (m) {
+      const d = byId(m.type);
+      if (!d.boss) (kinds[d.talk] = kinds[d.talk] || []).push(m);
+    });
+    const most = Object.keys(kinds).sort(function (a, b) { return kinds[b].length - kinds[a].length; })[0];
+    if (!most) return list;
+    const free = kinds[most].filter(function (m) { return chebyshev(m.x, m.y, level.up.x, level.up.y) >= SCENE_KIND_FAR; });
+    const n = Math.min(own[0].hpMin > 5 ? SCENE_KIND_N - 1 : SCENE_KIND_N, free.length, kinds[most].length - SCENE_KIND_N);
+    const turn = [];
+    for (let i = 0; i < n; i += 1) turn.push(free[Math.floor((i + 0.5) * free.length / n)]);
+    return list.map(function (m) { return turn.indexOf(m) >= 0 ? { type: own[0].id, x: m.x, y: m.y } : m; });
+  }
+
   function spawnMonsters(list) {
     sceneNext = {};
     if (hero && hero.bossDefeated) list = list.filter(function (m) { return !byId(m.type).boss; });
+    list = withSceneKind(list);
     monsters = list.map(function (m, i) {
       const type = byId(m.type);
       const roll = type.hpMin + Math.random() * (type.hpMax - type.hpMin + 1);
@@ -3516,8 +3553,10 @@
       let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
       let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
       if (sy < 0 || sx < 0 || sy >= level.h || sx >= level.w || !tileWalkable(sx, sy, true)) {
-        sx = level.start.x;
-        sy = level.start.y;
+        // Saved where the brook is water now: on its nearest bank.
+        const dry = level.kind[sy] && level.kind[sy][sx] === KIND.water ? bankNear(sx, sy, level.start.x, level.start.y, true) : null;
+        sx = dry ? dry.x : level.start.x;
+        sy = dry ? dry.y : level.start.y;
       }
       hero.moving = false;
       path = [];
@@ -5465,7 +5504,50 @@
     return out;
   }
 
+  // The dry tile beside this water. near: the closest one; else, of the banks round it, the one
+  // with the shortest way from (fx, fy), so a click on the brook does not lead over a far bridge.
+  function bankNear(tx, ty, fx, fy, near) {
+    const dist = GEN.bfs(level.kind, fx, fy, function (x, y) { return treeAt(x, y) || !!npcAt(x, y); });
+    for (let r = 1; r < level.w; r += 1) {
+      let best = null;
+      for (let y = ty - r; y <= ty + r; y += 1) {
+        for (let x = tx - r; x <= tx + r; x += 1) {
+          if (!dist[y] || !(dist[y][x] >= 0)) continue;
+          const far = Math.hypot(x - tx, y - ty);
+          const cost = near ? far : dist[y][x] + far / 10;
+          if (!best || cost < best.cost) best = { x: x, y: y, cost: cost };
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  // The brook's tile where its painted water covers this point of the ground (not on a bridge).
+  function brookUnder(x, y) {
+    const k = level.kind[Math.floor(y)] ? level.kind[Math.floor(y)][Math.floor(x)] : undefined;
+    if (k !== KIND.water && k !== KIND.grass) return null;
+    if (!level.brookLine) level.brookLine = GEN.brookLine(level.brook);
+    if (k === KIND.grass && !level.brookLine.some(function (q) { return Math.hypot(q.x - x, q.y - y) < GEN.BROOK_W; })) return null;
+    let best = null;
+    let near = 99;
+    level.brook.forEach(function (q) {
+      const d = Math.hypot(q.x + 0.5 - x, q.y + 0.5 - y);
+      if (d < near && level.kind[q.y] && level.kind[q.y][q.x] === KIND.water) {
+        near = d;
+        best = q;
+      }
+    });
+    return best;
+  }
+
   function pathFrom(fx, fy, tx, ty) {
+    if (level.dlvl === 0 && level.kind[ty] && level.kind[ty][tx] === KIND.water) {
+      const bank = bankNear(tx, ty, fx, fy);
+      if (!bank) return [];
+      tx = bank.x;
+      ty = bank.y;
+    }
     if (ty < 0 || tx < 0 || ty >= level.h || tx >= level.w) return [];
     const blocked = !tileWalkable(tx, ty, false);
     if (blocked && level.kind[ty][tx] !== KIND.building && level.kind[ty][tx] !== KIND.grate && level.kind[ty][tx] !== KIND.door && !unitBlocked(tx, ty)) return [];
@@ -5518,6 +5600,18 @@
       x: (sx - rect.left) * (canvas.width / rect.width),
       y: (sy - rect.top) * (canvas.height / rect.height)
     };
+  }
+
+  // The tile a click or a held button means. At the brook what is seen under the pointer decides:
+  // the painted water, or the bank beside it.
+  function tileUnder(sx, sy) {
+    const at = screenToIso(sx, sy);
+    const out = { x: Math.round(at.x), y: Math.round(at.y) };
+    if (!level.brook || npcAt(out.x, out.y)) return out;
+    const wet = brookUnder(at.x, at.y);
+    if (wet) return { x: wet.x, y: wet.y };
+    if (level.kind[out.y] && level.kind[out.y][out.x] === KIND.water) return { x: Math.floor(at.x), y: Math.floor(at.y) };
+    return out;
   }
 
   function clickWorld(sx, sy) {
@@ -5573,9 +5667,9 @@
     // behind it, so the tile under the pointer is often not theirs).
     const fig = npcAtFigure(p.x, p.y);
     if (fig && goToNpc(fig)) return;
-    const iso = screenToIso(sx, sy);
-    const tx = Math.round(iso.x);
-    const ty = Math.round(iso.y);
+    const spot = tileUnder(sx, sy);
+    const tx = spot.x;
+    const ty = spot.y;
     const n = npcAt(tx, ty);
     if (n && goToNpc(n)) return;
     pendingTalk = null;
@@ -6582,6 +6676,21 @@
       return false;
     });
   }
+  // "I know ..." pressed by mistake: the school is closed again with nothing learned, and the way
+  // there is shown as before.
+  let guideKept = null;
+  function guideKnown() {
+    const k = hero.kana || {};
+    return Object.keys(k.p || {}).length + Object.keys((k.en && k.en.sch && k.en.sch.p) || {}).length;
+  }
+  function resumeGuide() {
+    const kept = guideKept;
+    guideKept = null;
+    if (!kept || guide || !level || level.dlvl !== 0 || guideKnown() !== kept.known || !guideGoal()) return;
+    guide = kept.guide;
+    guide.goal = guideGoal();
+    guide.barStep = "";
+  }
   function endGuide() {
     if (!guide) return;
     guide = null;
@@ -6716,33 +6825,107 @@
     });
     placeGuide();
   }
+  // Where something in the town is on the stage, in page pixels from its corner: from "left" to
+  // "right" of the tile's middle and from "up" over it to "down" under it (the town's own units).
+  function stageBox(rect, x, y, left, up, right, down) {
+    const k = zoom * (rect.width / canvas.width);
+    const p = iso(x, y);
+    const at = { x: rect.width / 2 + (p.x - cam.x) * k, y: rect.height / 2 + (p.y - cam.y) * k };
+    return { l: at.x - left * k, t: at.y - up * k, r: at.x + right * k, b: at.y + down * k };
+  }
+  function boxesMeet(a, b, room) {
+    return a.l < b.r + room && a.r > b.l - room && a.t < b.b + room && a.b > b.t - room;
+  }
+  // The hero, the lantern and the place shown now: what the guide's own buttons must never cover.
+  function guideKeepsFree(rect) {
+    const out = [stageBox(rect, hero.px, hero.py, 24, 58, 24, 26)];
+    if (guide.step === "go") out.push(stageBox(rect, guide.goal.x, guide.goal.y, 36, 62, 36, 36));
+    else {
+      out.push(stageBox(rect, guide.lamp.x, guide.lamp.y, 14, 62, 30, 24));
+      if (guide.step === "walk") out.push(stageBox(rect, guide.stand.x, guide.stand.y, 36, 10, 36, 48));
+    }
+    return out;
+  }
   // The word stands over the lantern, inside what is seen of the stage (a phone's keyboard covers
-  // the lower half).
+  // the lower half). Where there is no height for that (a phone held sideways), beside it.
   function placeGuide() {
     const box = document.getElementById("hell-guide");
-    if (!guide || box.hidden) return;
+    if (!guide) return;
     const rect = canvas.getBoundingClientRect();
-    const s = rect.width / canvas.width;
-    const p = screenOf(guide.lamp.x, guide.lamp.y);
-    const x = (canvas.width / 2 + zoom * (p.x - canvas.width / 2)) * s;
-    const y = (canvas.height / 2 + zoom * (p.y - 62 - canvas.height / 2)) * s;
-    const vv = window.visualViewport;
-    const low = Math.min(rect.height, (vv ? vv.offsetTop + vv.height : window.innerHeight) - rect.top);
-    const w = box.offsetWidth / 2;
-    const left = Math.max(w + 8, Math.min(rect.width - w - 8, x));
-    const top = Math.max(48, Math.min(low - box.offsetHeight - 8, y - box.offsetHeight));
-    box.style.transform = "translate(" + Math.round(left - w) + "px," + Math.round(top) + "px)";
+    const free = guideKeepsFree(rect);
+    let word = null;
+    if (!box.hidden) {
+      const lamp = stageBox(rect, guide.lamp.x, guide.lamp.y, 0, 62, 0, 0);
+      const vv = window.visualViewport;
+      const low = Math.min(rect.height, (vv ? vv.offsetTop + vv.height : window.innerHeight) - rect.top);
+      const w = box.offsetWidth;
+      const h = box.offsetHeight;
+      const at = function (x, y) {
+        const l = Math.max(8, Math.min(rect.width - w - 8, x));
+        const t0 = Math.max(48, Math.min(low - h - 8, y));
+        return { l: l, t: t0, r: l + w, b: t0 + h };
+      };
+      const l = Math.min.apply(null, free.map(function (f) { return f.l; }));
+      const r = Math.max.apply(null, free.map(function (f) { return f.r; }));
+      const places = [at(lamp.l - w / 2, lamp.t - h), at(l - w - 10, lamp.t - h / 2), at(r + 10, lamp.t - h / 2)];
+      word = places.filter(function (q) { return !free.some(function (f) { return boxesMeet(q, f, -4); }); })[0] || places[0];
+      box.style.transform = "translate(" + Math.round(word.l) + "px," + Math.round(word.t) + "px)";
+      free.push(word);
+    }
+    placeGuideBar(rect, free);
+  }
+  // The guide's buttons wait in the lower right corner. When what they must not cover comes near,
+  // they go to another corner, and stay there until that one is needed.
+  let guideCorner = "";
+  let guideBarMoved = 0;
+  function placeGuideBar(rect, free) {
+    const bar = document.getElementById("hell-guide-bar");
+    const w = bar.offsetWidth;
+    const h = bar.offsetHeight;
+    const pad = 13;
+    let top = 0;
+    [".hell-top", ".hell-view"].forEach(function (sel) {
+      const el = document.querySelector(sel);
+      const q = el && el.getBoundingClientRect();
+      if (q && q.height) top = Math.max(top, q.bottom - rect.top);
+    });
+    const at = function (corner) {
+      const l = corner.charAt(1) === "r" ? rect.width - pad - w : pad;
+      const t0 = corner.charAt(0) === "b" ? rect.height - pad - h : top + 10;
+      return { l: l, t: t0, r: l + w, b: t0 + h };
+    };
+    const clear = function (corner, room) { return !free.some(function (f) { return boxesMeet(at(corner), f, room); }); };
+    // Footprints under it are no harm, but another corner is better.
+    const steps = guide.step === "go" ? guide.way.slice(0, 12).map(function (q) { return stageBox(rect, q.x, q.y, 12, 0, 12, 26); }) : [];
+    const on = function (corner) { return steps.filter(function (f) { return boxesMeet(at(corner), f, 0); }).length; };
+    const fresh = guide.barStep !== guide.step;
+    if (fresh || !guideCorner || !clear(guideCorner, 4)) {
+      const corners = ["br", "bl", "tr", "tl"];
+      const good = corners.filter(function (c) { return clear(c, 20); });
+      const best = (good.length ? good : corners.filter(function (c) { return clear(c, 4); })).sort(function (a, b) { return on(a) - on(b); })[0];
+      if (best && best !== guideCorner) {
+        guideCorner = best;
+        guideBarMoved = performance.now();
+      }
+      if (fresh) guideBarMoved = performance.now();
+      guide.barStep = guide.step;
+    }
+    const q = at(guideCorner || "br");
+    bar.style.transform = "translate(" + Math.round(q.l) + "px," + Math.round(q.t) + "px)";
   }
   document.getElementById("hell-guide-walk").addEventListener("click", guideWalk);
   document.getElementById("hell-guide-skip").addEventListener("click", endGuide);
   // Someone who reads hiragana already: the school, on its test, which opens the cathedral.
-  document.getElementById("hell-guide-know").addEventListener("click", function () {
+  document.getElementById("hell-guide-know").addEventListener("click", function (e) {
+    // Just come under the finger (e.detail: a real press, not a key): that tap was for the town.
+    if (e.detail && performance.now() - guideBarMoved < 400) return;
     unlockAudio();
-    if (!isJa()) {
-      openWordSchool(true);
-      return;
-    }
-    openKanaSchool();
+    const kept = guide;
+    const known = guideKnown();
+    if (!isJa()) openWordSchool(true);
+    else openKanaSchool();
+    guideKept = kept && { guide: kept, known: known };
+    if (!isJa()) return;
     const test = document.querySelector("#overlay-kana .hell-kana-test");
     if (test && !test.hidden && !test.disabled) test.click();
   });
@@ -7042,19 +7225,33 @@
     refreshTutor();
   }
 
-  // Arrow keys walk one tile per press (held, they keep walking): without them a keyboard-only
-  // player could not move at all.
+  // Arrow keys walk the hero across the screen: one arrow goes straight up, down, left or right (a
+  // diagonal of the grid), two together go along the grid, so every tile can be reached. A tap is
+  // one step; held, the hero walks on from the game's own loop (stepWalk asks arrowNext for the
+  // next tile), not from the keyboard's repeat, which waits after the first step.
   // Walking into a townsperson talks to them, onto stairs uses them, over loot picks it up.
   const ARROW_DIR = { ArrowUp: [-1, -1], ArrowDown: [1, 1], ArrowLeft: [-1, 1], ArrowRight: [1, -1] };
   const arrowsHeld = {};
-  let arrowFlip = 0;
-  function arrowWalk(e) {
-    const d0 = ARROW_DIR[e.key];
-    if (!d0) return false;
-    if (e.target && e.target.closest && e.target.closest("input, select, textarea") && e.target !== els.typeIn) return false;
-    e.preventDefault();
-    if (mode !== "play" || !level) return true;
-    arrowsHeld[e.key] = true;
+  // Presses still to be walked: made while a step was under way (at most two).
+  let arrowTaps = [];
+  // The step the arrows are walking (a click's path is another), and how long ago it began.
+  let arrowPath = null;
+  let arrowAge = 1;
+  let arrowFace = 0;
+  let arrowSlide = null;
+  // Whom an arrow last talked to from the tile beside them: the next press there walks on.
+  let arrowMet = null;
+  // A second arrow this soon after the first (in seconds) was meant together with it.
+  const ARROW_PAIR = 0.09;
+  // Nobody lets go of two arrows at the same moment: for this long (ms) the one still down is not
+  // taken for a new way to go.
+  const ARROW_LOOSE = 70;
+  let arrowLoose = -1e9;
+  function dropArrows() {
+    Object.keys(arrowsHeld).forEach(function (k) { arrowsHeld[k] = false; });
+    arrowTaps = [];
+  }
+  function arrowDir() {
     let dx = 0;
     let dy = 0;
     Object.keys(arrowsHeld).forEach(function (k) {
@@ -7062,80 +7259,109 @@
       dx += ARROW_DIR[k][0];
       dy += ARROW_DIR[k][1];
     });
-    dx = Math.sign(dx);
-    dy = Math.sign(dy);
-    if (!dx && !dy) return true;
-    // Mid-step, the next tile counts from the last one queued, so quick taps each count and a
-    // held key walks smoothly; at most two queued tiles, so a turn answers at once.
-    if (path.length > 2) path = path.slice(0, 2);
-    const from = path.length ? path[path.length - 1] : { x: hero.x, y: hero.y };
-    // One arrow is a screen direction, a diagonal on the grid: steps alternate between its two
-    // grid sides (up = up-left, up-right, ...), so every tile can be reached, a townsperson
-    // included; if one side is blocked the other is tried.
-    let opts = [[dx, dy]];
-    if (dx && dy) {
-      arrowFlip = 1 - arrowFlip;
-      opts = arrowFlip ? [[dx, 0], [0, dy]] : [[0, dy], [dx, 0]];
-      // In town, an arrow held down on a road or path: if only one of the two sides stays on
-      // that ground, take it, so a road running along the grid is followed instead of
-      // zig-zagging off it (the festival road west, say). Single taps still alternate, so a tap
-      // steps off the road; on open ground both sides match and steps alternate as before.
-      if (e.repeat && level.dlvl === 0 && level.kind[from.y]) {
-        const here = level.kind[from.y][from.x];
-        const same = function (o) {
-          const row = level.kind[from.y + o[1]];
-          return !!row && row[from.x + o[0]] === here && tileWalkable(from.x + o[0], from.y + o[1], false);
-        };
-        const a = same(opts[0]);
-        const b = same(opts[1]);
-        if (a !== b) opts = a ? [opts[0], opts[1]] : [opts[1], opts[0]];
-      }
+    return dx || dy ? [Math.sign(dx), Math.sign(dy)] : null;
+  }
+  // The step from (x, y) for an arrow direction, or null to stand still. walk: ground; busy: someone
+  // on it; door: a closed one; last: the side taken before. When the way is shut the hero slides
+  // along the one side that is free. Every step goes some way in the direction pressed, so there
+  // is no walking back and forth.
+  function arrowStep(x, y, dx, dy, walk, busy, door, last) {
+    const free = function (ax, ay) { return walk(ax, ay) && !busy(ax, ay); };
+    if (!dx || !dy) return free(x + dx, y + dy) ? [dx, dy] : null;
+    if (free(x + dx, y + dy) && walk(x + dx, y) && walk(x, y + dy)) return [dx, dy];
+    // A closed door beside the wall walked along: stop at it. (The next press goes on past.)
+    if (door(x + dx, y) || door(x, y + dy)) return null;
+    const a = free(x + dx, y);
+    const b = free(x, y + dy);
+    if (a !== b) return a ? [dx, 0] : [0, dy];
+    if (!a) return null;
+    // Both sides are free: the one that gets past what is in the way (round the end of a wall, through
+    // an open door), then into a gap in the wall rather than along it, then on as before.
+    const pastA = walk(x + 2 * dx, y + dy);
+    const pastB = walk(x + dx, y + 2 * dy);
+    if (pastA !== pastB) return pastA ? [dx, 0] : [0, dy];
+    const gapA = !walk(x + dx, y - dy);
+    const gapB = !walk(x - dx, y + dy);
+    if (gapA !== gapB) return gapA ? [dx, 0] : [0, dy];
+    return last && !last[0] ? [0, dy] : [dx, 0];
+  }
+  // The next tile for the arrows: into path, or a talk with who stands there. again: a step begun
+  // a moment ago is being aimed anew.
+  function arrowNext(again) {
+    const tap = arrowTaps.shift();
+    const d = arrowDir() || tap;
+    if (arrowDir()) arrowTaps = [];
+    if (d && !tap && performance.now() - arrowLoose < ARROW_LOOSE) return false;
+    if (!d) {
+      arrowSlide = null;
+      return false;
     }
-    let tx = from.x + opts[0][0];
-    let ty = from.y + opts[0][1];
-    hold = false;
-    pendingLoot = null;
-    for (let i = 0; i < opts.length; i += 1) {
-      const ox = from.x + opts[i][0];
-      const oy = from.y + opts[i][1];
-      if (npcAt(ox, oy) || (tileWalkable(ox, oy, false) && !unitBlocked(ox, oy))) {
-        tx = ox;
-        ty = oy;
-        break;
-      }
+    const x = hero.x;
+    const y = hero.y;
+    const dx = d[0];
+    const dy = d[1];
+    // During the first steps a stray arrow key opens no shop: only the place shown.
+    const who = function (ax, ay) {
+      const n = npcAt(ax, ay);
+      return n && (!guide || (guide.step === "go" && guide.goal.x === n.x && guide.goal.y === n.y)) ? n : null;
+    };
+    const beside = function () { return dx && dy ? who(x + dx, y) || who(x, y + dy) : null; };
+    const step = arrowStep(x, y, dx, dy, function (ax, ay) { return tileWalkable(ax, ay, false); }, unitBlocked,
+      function (ax, ay) {
+        return !tap && ax >= 0 && ay >= 0 && ay < level.h && ax < level.w && level.kind[ay][ax] === KIND.door && !tileWalkable(ax, ay, false);
+      }, arrowSlide);
+    let npc = who(x + dx, y + dy) || (step ? null : beside());
+    // Pressed left or right towards someone at the hero's side (up and down pass them by).
+    if (!npc && tap && dx === -dy) {
+      const n = beside();
+      if (n && !(arrowMet && arrowMet.npc === n && arrowMet.x === x && arrowMet.y === y)) npc = n;
     }
-    const npc = npcAt(tx, ty);
     if (npc) {
-      // During the first steps a stray arrow key opens no shop: only the place shown.
-      if (!guide || (guide.step === "go" && guide.goal.x === npc.x && guide.goal.y === npc.y)) goToNpc(npc);
-      return true;
+      if (again) return false;
+      arrowMet = { npc: npc, x: x, y: y };
+      goToNpc(npc);
+      return false;
     }
-    if (!tileWalkable(tx, ty, false) || unitBlocked(tx, ty)) {
-      // A closed door ahead opens the way pathTo would (it walks up to it); walls stop.
-      if (level.kind[ty] && level.kind[ty][tx] === KIND.door && !path.length) {
-        path = pathTo(tx, ty);
-        hero.moving = path.length > 0;
-      }
-      return true;
-    }
+    if (!step) return false;
     pendingTalk = null;
-    path.push({ x: tx, y: ty });
+    path = [{ x: x + step[0], y: y + step[1] }];
     arrowPath = path;
+    arrowAge = tap ? 0 : 1;
+    arrowFace = Math.sign(dx - dy);
+    arrowSlide = dx && dy && !(step[0] && step[1]) ? step : null;
     hero.moving = true;
     return true;
   }
-  // The path the arrows queued (to stop it when they are let go; a click's path is another).
-  let arrowPath = null;
+  function arrowWalk(e) {
+    if (!ARROW_DIR[e.key]) return false;
+    if (e.target && e.target.closest && e.target.closest("input, select, textarea") && e.target !== els.typeIn) return false;
+    e.preventDefault();
+    if (e.repeat || mode !== "play" || !level) return true;
+    arrowsHeld[e.key] = true;
+    const d = arrowDir();
+    if (!d) return true;
+    hold = false;
+    pendingLoot = null;
+    if (arrowTaps.length > 1) arrowTaps.shift();
+    arrowTaps.push(d);
+    if (path.length && path !== arrowPath) {
+      // A click's way ends here: only the step under way is finished.
+      path = hero.px !== hero.x || hero.py !== hero.y ? path.slice(0, 1) : [];
+      pendingTalk = null;
+    } else if (path.length && arrowAge < ARROW_PAIR && Object.keys(arrowsHeld).filter(function (k) { return arrowsHeld[k]; }).length > 1) {
+      arrowNext(true);
+    }
+    return true;
+  }
   window.addEventListener("keyup", function (e) {
     if (!ARROW_DIR[e.key]) return;
+    const was = arrowDir();
     arrowsHeld[e.key] = false;
-    // All arrows up: finish the step under way, drop the tiles queued ahead (no sliding on).
-    const any = Object.keys(arrowsHeld).some(function (k) { return arrowsHeld[k]; });
-    if (!any && path === arrowPath && path.length > 1) path = path.slice(0, 1);
+    if (was && !(was[0] && was[1])) arrowLoose = performance.now();
   });
-  window.addEventListener("blur", function () {
-    Object.keys(arrowsHeld).forEach(function (k) { arrowsHeld[k] = false; });
-  });
+  // A Mac sends no keyup for an arrow let go while Command is down.
+  window.addEventListener("keydown", function (e) { if (e.key === "Meta") dropArrows(); });
+  window.addEventListener("blur", dropArrows);
 
   function onKey(e) {
     if (elsewhere) return;
@@ -7175,6 +7401,7 @@
       toggleMap();
       return;
     }
+    if (arrowWalk(e)) return;
     if (stunned()) {
       if (e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter" || e.key === "Backspace") e.preventDefault();
       const typing =
@@ -7195,7 +7422,6 @@
       }
       return;
     }
-    if (arrowWalk(e)) return;
     if (guideKey(e)) return;
     if (e.key === "Tab" || e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter") e.preventDefault();
     // Japanese lines skip spaces (words run together in romaji); "-" types the long mark ー.
@@ -7372,63 +7598,89 @@
     return isKanaLine(raw) && /n$/.test(typedText) && !/nn$/.test(typedText) && /[んン][^ぁ-んァ-ヶー]*$/.test(displayOf(raw, hero.name));
   }
 
+  // Tiles a second towards (dx, dy): the same speed on the screen whichever way the hero goes. (By
+  // tiles alone, straight up the screen took twice as long as straight across it.)
+  function walkRate(dx, dy) {
+    const p = iso(dx, dy);
+    const side = iso(1, 0);
+    return T.walkSpeed * Math.hypot(side.x, side.y) * Math.hypot(dx, dy) / Math.hypot(p.x, p.y);
+  }
+  // How far the hero has walked, for the bob of the figure.
+  let stride = 0;
   function stepWalk(dt) {
     if (stunned()) {
       path = [];
+      arrowTaps = [];
       hero.moving = false;
       return;
     }
-    if (!path.length) {
-      hero.moving = false;
-      return;
-    }
-    const next = path[0];
-    if (!tileWalkable(next.x, next.y, false) || unitBlocked(next.x, next.y)) {
-      path = [];
-      hero.moving = false;
-      hero.px = hero.x;
-      hero.py = hero.y;
-      return;
-    }
-    const dx = next.x - hero.px;
-    const dy = next.y - hero.py;
-    if (dx || dy) hero.face = (dx - dy) >= 0 ? 1 : -1;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    const step = T.walkSpeed * dt;
-    if (dist <= step || dist < 0.02) {
-      const stepDx = next.x - hero.x;
-      const stepDy = next.y - hero.y;
-      if (stepDx || stepDy) {
-        hero.aimDx = stepDx;
-        hero.aimDy = stepDy;
-      }
-      hero.px = next.x;
-      hero.py = next.y;
-      path.shift();
-      const changed = hero.x !== next.x || hero.y !== next.y;
-      hero.x = next.x;
-      hero.y = next.y;
-      if (changed) {
-        sfx.walk();
-        updateLight();
-        rebuildDist();
-        const k = level.kind[hero.y][hero.x];
-        if (k === KIND.stairsUp || k === KIND.stairsDown) useStairs(k);
-        else {
-          tryPickup();
-          if (pendingLoot && pendingLoot.x === hero.x && pendingLoot.y === hero.y) pendingLoot = null;
-          maybeTalk();
-        }
-      }
-      if (!path.length) {
+    arrowAge += dt;
+    // What is left of the frame when a tile is reached goes into the next one: no hitch at each tile.
+    let left = dt;
+    for (let n = 0; n < 6; n += 1) {
+      if (!path.length) arrowNext();
+      if (!path.length || mode !== "play") {
         hero.moving = false;
-        maybeTalk();
+        return;
       }
-    } else {
-      hero.px += (dx / dist) * step;
-      hero.py += (dy / dist) * step;
+      const next = path[0];
+      if (!tileWalkable(next.x, next.y, false) || unitBlocked(next.x, next.y)) {
+        path = [];
+        hero.moving = false;
+        hero.px = hero.x;
+        hero.py = hero.y;
+        return;
+      }
+      const dx = next.x - hero.px;
+      const dy = next.y - hero.py;
+      // Straight up and down the hero keeps looking the way they did.
+      const face = path === arrowPath ? arrowFace : Math.abs(dx - dy) > 0.01 ? Math.sign(dx - dy) : 0;
+      if (face) hero.face = face;
+      const dist = Math.hypot(dx, dy);
+      const step = dist < 0.02 ? 1 : walkRate(dx, dy) * left;
       hero.moving = true;
+      if (dist > step) {
+        hero.px += (dx / dist) * step;
+        hero.py += (dy / dist) * step;
+        stride += T.walkSpeed * left;
+        return;
+      }
+      const used = dist < 0.02 ? 0 : left * (dist / step);
+      left -= used;
+      stride += T.walkSpeed * used;
+      if (reachTile(next)) return;
     }
+  }
+  // The hero stands on the next tile of the path. True when it took them somewhere else.
+  function reachTile(next) {
+    const stepDx = next.x - hero.x;
+    const stepDy = next.y - hero.y;
+    if (stepDx || stepDy) {
+      hero.aimDx = stepDx;
+      hero.aimDy = stepDy;
+    }
+    hero.px = next.x;
+    hero.py = next.y;
+    path.shift();
+    hero.x = next.x;
+    hero.y = next.y;
+    if (stepDx || stepDy) {
+      sfx.walk();
+      updateLight();
+      rebuildDist();
+      const k = level.kind[hero.y][hero.x];
+      if (k === KIND.stairsUp || k === KIND.stairsDown) {
+        // A key still held must not walk straight back.
+        dropArrows();
+        if (!path.length) hero.moving = false;
+        useStairs(k);
+        return true;
+      }
+      tryPickup();
+      if (pendingLoot && pendingLoot.x === hero.x && pendingLoot.y === hero.y) pendingLoot = null;
+    }
+    maybeTalk();
+    return false;
   }
 
   const DIR8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
@@ -7913,8 +8165,19 @@
     ["600 11px", "700 10px"].forEach(function (size) { pillInk(size + " DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif"); });
     ctx.restore();
   }
-  if (window.requestIdleCallback) window.requestIdleCallback(warmLabels, { timeout: 1500 });
-  else setTimeout(warmLabels, 600);
+  function warmSoon() {
+    if (window.requestIdleCallback) window.requestIdleCallback(warmLabels, { timeout: 1500 });
+    else setTimeout(warmLabels, 600);
+  }
+  warmSoon();
+  if (window.requestIdleCallback) window.requestIdleCallback(function () { makeGraph(); }, { timeout: 3000 });
+  // The page does not wait for its fonts: once they are in, measure again.
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener("loadingdone", function () {
+      Object.keys(pillInkCache).forEach(function (f) { delete pillInkCache[f]; });
+      warmSoon();
+    });
+  }
   const coarseMq = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
   function coarsePointer() {
     return !!(coarseMq && coarseMq.matches);
@@ -8260,7 +8523,8 @@
     drawPerson(s.x, s.y, {
       hurt: hero.hurt > 0,
       face: hero.face || 1,
-      bob: hero.moving ? Math.sin((hero.px + hero.py) * 14) * 1.3 : 0,
+      // One soft step a tile. (Quicker, it looked as if the ground were bumpy.)
+      bob: hero.moving ? -Math.abs(Math.sin(stride * Math.PI)) * 0.9 : 0,
       body: hero.armor ? "#5c6a48" : "#6a8a4a",
       pants: "#3a4a30",
       belt: "#c9a227",
@@ -10193,7 +10457,8 @@
     // On screen (even near an edge): its own sign/name pill shows where it is, and an arrow at
     // the inset edge would land right on top of it (a phone's narrow stage).
     const e0 = 10 * s;
-    if (X > e0 && X < cw - e0 && Y > e0 && Y < ch - 120 * s) return null;
+    // (The lower 120 px are a phone's buttons, which are away during the first steps.)
+    if (X > e0 && X < cw - e0 && Y > e0 && Y < ch - (guide ? 10 : 120) * s) return null;
     const dx = X - cw / 2;
     const dy = Y - ch / 2;
     const len = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -10419,6 +10684,7 @@
     const k = level.kind[y][x];
     const litNow = lit[y] && lit[y][x];
     if (k === KIND.grass) return litNow ? "#3d7a44" : "#1a3a20";
+    if (k === KIND.water) return "#2f6690";
     if (k === KIND.floor) return litNow ? (level.dlvl === 0 ? "#b89a72" : "#6a6460") : "#3a3028";
     if (k === KIND.wall || k === KIND.building || k === KIND.pillar) return level.dlvl === 0 ? "#c4b49a" : "#8a8490";
     if (k === KIND.dirt) return level.dlvl === 0 ? "#163820" : "#140f0c";
@@ -11971,6 +12237,7 @@
       toast(t("saveFailed"));
       toastTimer = 6;
     }
+    if (mode !== "play" || elsewhere) dropArrows();
     if (guide) guideTick();
     if (mode === "tutor" && tutorStep === 1 && tutorTyped && tipStallAt !== tutorKeyAt && ts - tutorKeyAt > TIP_STALL * 1000) {
       tipStallAt = tutorKeyAt;
@@ -11991,8 +12258,8 @@
       if (hold) {
         if (showMap) clickWorld(mouse.x, mouse.y);
         else {
-          const isoT = screenToIso(mouse.x, mouse.y);
-          path = pathTo(Math.round(isoT.x), Math.round(isoT.y));
+          const spot = tileUnder(mouse.x, mouse.y);
+          path = pathTo(spot.x, spot.y);
           hero.moving = path.length > 0;
         }
       }
@@ -12900,6 +13167,7 @@
           return;
         }
         mode = "play";
+        resumeGuide();
         showOverlay(null);
         refreshHud();
         const recap = KANA.recap ? KANA.recap() : "";
@@ -13022,6 +13290,7 @@
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       onClose: function (recap) {
         mode = "play";
+        resumeGuide();
         showOverlay(null);
         refreshHud();
         if (recap) toast(recap);
@@ -13103,6 +13372,8 @@
       setStudy: setStudy,
       get target() { return target; },
       get look() { return look; },
+      get guide() { return guide; },
+      get zoom() { return zoom; },
       speakScore: function (text, goal) {
         const want = goalWords(norm(goal, hero.name));
         const heard = spokenWords(text);

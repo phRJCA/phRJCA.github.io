@@ -13,7 +13,11 @@ permalink: /apps/language-hell/
   <title>Language Hell · RJCA</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&family=Noto+Sans+JP:wght@400;600&family=Noto+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+  <!-- The fonts never hold up the page: Google's list of Japanese and Korean pieces alone is 100 KB. As
+       "print" they load in the background, then apply; until then the phone's own fonts show. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600&family=Noto+Sans+KR:wght@400;600&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700;1,9..40,400&display=swap"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600&family=Noto+Sans+KR:wght@400;600&display=swap"></noscript>
   <link rel="stylesheet" href="/assets/css/main.css">
   <link rel="stylesheet" href="/assets/css/apps.css">
   <link rel="stylesheet" href="/assets/css/language-hell.css?v={{ site.time | date: '%s' }}">
@@ -394,6 +398,9 @@ permalink: /apps/language-hell/
   </div>
 
   <script src="/assets/js/main.js" defer></script>
+  <!-- First: it stands in for the mini games and the festival, and loads their files later (stage,
+       kana-games, kana-mp, festival, festival-games). -->
+  <script src="/assets/js/language-hell-late.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-data.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-gen.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-i18n.js?v={{ site.time | date: '%s' }}" defer></script>
@@ -404,13 +411,8 @@ permalink: /apps/language-hell/
   <script src="/assets/js/language-hell-ja-data.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-kana.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-chars.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-stage.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-kana-games.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-kana-mp.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-party.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-words.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-festival.js?v={{ site.time | date: '%s' }}" defer></script>
-  <script src="/assets/js/language-hell-festival-games.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-village.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-scene.js?v={{ site.time | date: '%s' }}" defer></script>
   <script src="/assets/js/language-hell-progress.js?v={{ site.time | date: '%s' }}" defer></script>
