@@ -3190,9 +3190,10 @@
   }
   function sceneTop() {
     if (!hero) return 1;
-    let top = 1;
+    // From the Course setting's scene on: a player who started there never cleared the ones before.
+    let top = Math.max(1, LESSON_SCENE[courseLesson] || 0);
     while (top < SCENE_MAX && sceneCleared(top)) top += 1;
-    return Math.min(SCENE_MAX, Math.max(top, LESSON_SCENE[courseLesson] || 0));
+    return Math.min(SCENE_MAX, top);
   }
   // After a beaten line: a toast when it opened a new scene.
   function noteScene() {
