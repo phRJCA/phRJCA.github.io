@@ -2282,8 +2282,15 @@
     while (slotRaw(String(n))) n += 1;
     return String(n);
   }
+  // The active slot's text as this tab last read or wrote it. Anything else in storage was put
+  // there by another tab playing the same save (or deleting it): see save().
+  let slotText = null;
+  function storedText(id) {
+    try { return localStorage.getItem(slotKey(id)); } catch (err) { return null; }
+  }
   function useSlot(id) {
     activeSlot = id;
+    slotText = storedText(id);
     try { localStorage.setItem(SLOT_KEY, id); } catch (err) { /* ignore */ }
   }
   function deleteSlot(id) {
@@ -2298,9 +2305,16 @@
     // Mini games from the title card play with a copy of the saved hero (or a new visitor's
     // stand-in): nothing they do reaches the save.
     if (!hero || gamesOnly) return;
+    if (elsewhere) return;
     if (!activeSlot) useSlot(newSlotId());
+    // A save writes the whole hero, so a tab left behind would undo what another tab did since
+    // (gold, kana learned). The tab that finds the save changed stops instead.
+    if (storedText(activeSlot) !== slotText) {
+      stopElsewhere();
+      return;
+    }
     try {
-      localStorage.setItem(slotKey(activeSlot), JSON.stringify({
+      const text = JSON.stringify({
         at: Date.now(), study: study,
         name: hero.name,
         str: hero.str, mag: hero.mag, dex: hero.dex, vit: hero.vit,
@@ -2314,9 +2328,62 @@
         tutorialDone: !!hero.tutorialDone, bossDefeated: !!hero.bossDefeated, stats: hero.stats, phrasebook: hero.phrasebook,
         dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji, fest: hero.fest,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
-      }));
+      });
+      localStorage.setItem(slotKey(activeSlot), text);
+      slotText = text;
     } catch (err) { /* ignore */ }
   }
+
+  // This save went on in another tab: nothing more is saved here, and a card over everything
+  // offers a reload, which reads the newest save. The tab played last is the one that goes on.
+  let elsewhere = false;
+  function stopElsewhere() {
+    if (elsewhere) return;
+    elsewhere = true;
+    mode = "elsewhere";
+    hold = false;
+    path = [];
+    stopAmbient(0.2);
+    setGameMusic(null);
+    const box = document.createElement("div");
+    box.className = "hell-overlay hell-elsewhere";
+    box.setAttribute("role", "alertdialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-labelledby", "elsewhere-title");
+    box.setAttribute("aria-describedby", "elsewhere-text");
+    const card = document.createElement("div");
+    card.className = "hell-card";
+    const h = document.createElement("h2");
+    h.id = "elsewhere-title";
+    h.textContent = t("elsewhereTitle");
+    const p = document.createElement("p");
+    p.id = "elsewhere-text";
+    p.className = "hell-card-lead";
+    p.textContent = t("elsewhereText");
+    const acts = document.createElement("div");
+    acts.className = "quiz-actions";
+    const go = document.createElement("button");
+    go.type = "button";
+    go.id = "btn-elsewhere";
+    go.className = "quiz-btn primary";
+    go.textContent = t("updateRefresh");
+    go.addEventListener("click", function () { window.location.reload(); });
+    acts.appendChild(go);
+    card.appendChild(h);
+    card.appendChild(p);
+    card.appendChild(acts);
+    box.appendChild(card);
+    // Whatever was open (the school, a shop, a game) takes no more keys or clicks.
+    Array.from(stage.children).forEach(function (el) { el.inert = true; });
+    stage.appendChild(box);
+    go.focus({ preventScroll: true });
+  }
+  // Told by the browser as soon as another tab writes: stop then, not at the next save.
+  window.addEventListener("storage", function (e) {
+    if (!hero || gamesOnly || !activeSlot) return;
+    if (e.key !== null && e.key !== slotKey(activeSlot)) return;
+    if (storedText(activeSlot) !== slotText) stopElsewhere();
+  });
 
   // The hero in a slot (by default the one Continue loads), or null.
   function loadSave(id) {
@@ -6454,6 +6521,7 @@
   });
 
   function onKey(e) {
+    if (elsewhere) return;
     if (mode === "dead" || mode === "won" || els.create.hidden === false || els.title.hidden === false) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (mode === "tutor") {
@@ -12732,7 +12800,7 @@
       kanaTip({ raw: tutorLine() }, tutorTyped);
       if (tutorTip) refreshTutor();
     }
-    if (mode === "play" && level) {
+    if (mode === "play" && level && !elsewhere) {
       // Stalling on a kanji word (no key for a while while it is next) drops it back a stage.
       if (target && target.typed && ts - lastKeyAt > KANJI_STALL * 1000 && monsters.indexOf(target) >= 0) kanjiSlip(target, target.typed);
       if (target && target.typed && tipStallAt !== lastKeyAt && ts - lastKeyAt > TIP_STALL * 1000 && monsters.indexOf(target) >= 0) {
@@ -12765,7 +12833,7 @@
     // Behind the pause, kana school, talk and summary cards the world stands still (and is
     // blurred): one frame is drawn, then none until the mode, canvas size or language changes.
     // Redrawing it 60 times a second there only spent phone battery.
-    const still = mode === "pause" || mode === "kana" || mode === "talk" || mode === "summary";
+    const still = elsewhere || mode === "pause" || mode === "kana" || mode === "talk" || mode === "summary";
     const stillKey = still ? mode + ":" + canvas.width + "x" + canvas.height + ":" + lang() : "";
     if (!still || stillKey !== stillDrawn) render();
     stillDrawn = stillKey;

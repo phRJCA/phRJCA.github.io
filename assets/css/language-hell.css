@@ -920,6 +920,13 @@ html.hell-kana-page body {
   z-index: 7;
 }
 
+/* This save went on in another tab: over the whole window, so also over a full-page school,
+   festival or stage and the new-version bar (z-index 1100). */
+.hell-overlay.hell-elsewhere {
+  position: fixed;
+  z-index: 1200;
+}
+
 .hell-overlay.is-sheet {
   place-items: start center;
   /* --bar-clear: the phone button band's height from the stage bottom (clearBarForSheets). */
