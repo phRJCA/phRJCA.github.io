@@ -7748,6 +7748,10 @@ html.hell-full-page .hell-update {
   font-size: calc(var(--s) * 0.58);
 }
 
+.is-round .is-live .hell-kg-tile.is-aim {
+  box-shadow: 0 0 0 4px #57e6bd, 0 0 calc(var(--s) * 0.3) rgba(255, 190, 100, 0.8);
+}
+
 .is-round .is-live > .hell-kg-tiles + .hell-kg-play {
   margin-top: auto;
 }

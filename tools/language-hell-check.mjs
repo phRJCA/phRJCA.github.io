@@ -759,6 +759,7 @@ if (DATA_JA && DATA_JA.talks) {
       const toks = KANA.tokens(w);
       const r = KANA.wordRomaji(w);
       check(GAMES.tilesCovered(toks, 0, r) === toks.length, `tile scramble ${w}: "${r}" does not cover all ${toks.length} tiles`);
+      check(GAMES.tilesStarted(toks, 0, r.charAt(0)) === (GAMES.tilesCovered(toks, 0, r.charAt(0)) < 1) && !GAMES.tilesStarted(toks, 0, r) && !GAMES.tilesStarted(toks, 0, ""), `tile scramble ${w}: a first letter lights the first tile, a whole word none`);
       check(GAMES.tilesCovered(toks, 0, "q") === -1 || toks[0].startsWith("く") || toks[0].startsWith("ク"), `tile scramble ${w}: "q" should not match`);
       const tiles = GAMES.tilesDeal(w, 2);
       const extra = tiles.slice();

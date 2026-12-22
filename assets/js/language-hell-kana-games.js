@@ -1103,7 +1103,16 @@
     }
     return n;
   }
-
+  // Letters typed since the last finished kana, a right start of the next one. The second n of a
+  // finished ん ("nn") starts nothing.
+  function tilesStarted(toks, start, typed) {
+    if (!typed) return false;
+    const n = tilesCovered(toks, start, typed);
+    if (n < 0 || start + n >= toks.length) return false;
+    if (n === 0) return true;
+    if (tilesCovered(toks, start, typed.slice(0, -1)) < n) return false;
+    return !(toks[start + n - 1] === "ん" && /n[n']$/.test(typed) && tilesCovered(toks, start, typed.slice(0, -2)) < n);
+  }
 
   // --- Word Chain (しりとり) helpers ----------------------------------------------
   // Small kana end a word as their big ones (いしゃ -> や); a long-vowel mark is skipped (コーヒー -> ひ).
@@ -1828,7 +1837,7 @@
     const kanji = opts.set === "kanji";
     syncSet();
     // In a room: only the games the room server can start.
-    const list = inRoom() ? (kanji ? KANJI_GAMES : GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0; })).filter(function (id) { return ROOM_GAMES.indexOf(id) >= 0; }) : offered(kanji);
+    const list = inRoom() ? offered(kanji).filter(function (id) { return ROOM_GAMES.indexOf(id) >= 0; }) : offered(kanji);
     if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
     // The others see the host's pick and its kind (the Kana / Kanji filter can change both).
     if (inRoom() && MP().isHost()) {
@@ -3155,8 +3164,10 @@
     els.tiles.innerHTML = "";
     els.tiles.setAttribute("aria-label", t("kgTilesPick"));
     const reveal = g.misses >= 2;
+    // The letters so far are a right start of the next kana ("m" of も): its tile lights up.
+    const aim = tilesStarted(g.toks, g.base, g.typed) ? g.tiles.findIndex(function (x, k) { return !g.used[k] && x === g.toks[n]; }) : -1;
     g.tiles.forEach(function (tk, i) {
-      const b = button("hell-kg-tile" + (g.used[i] ? " is-used" : ""), "", function () { tapTile(i); });
+      const b = button("hell-kg-tile" + (g.used[i] ? " is-used" : "") + (i === aim ? " is-aim" : ""), "", function () { tapTile(i); });
       const k = el("span", "hell-kg-kana", tk);
       k.lang = ulang();
       b.appendChild(k);
@@ -5928,6 +5939,23 @@
     });
   }
 
+  // --- Typing without a click on the box ------------------------------------------
+  // In the games you type in, a letter typed anywhere goes to the answer: the box takes the focus
+  // while the key goes down, and the browser then writes the letter there, once. Shortcuts, an IME,
+  // Escape, Enter, Space and any other field are left alone.
+  function typeAnywhere(e) {
+    if (!game || game.ended || !els || !els.input || !root || root.hidden || !els.input.isConnected) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+    if (!/^[a-zａ-ｚ'-]$/i.test(e.key) && e.key !== "Backspace") return;
+    const at = e.target && e.target.closest ? e.target : null;
+    if (at && (at === els.input || at.isContentEditable || at.closest("input, textarea, select"))) return;
+    // Another window over the game (a menu, a dialog) keeps its keys.
+    const win = at ? at.closest('[role="dialog"], [aria-modal="true"], dialog') : null;
+    if (win && !win.contains(root)) return;
+    els.input.focus({ preventScroll: true });
+  }
+  if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("keydown", typeAnywhere);
+
   // --- School hooks -------------------------------------------------------------
   function attach(h, panel) {
     host = h;
@@ -6101,6 +6129,7 @@
     tilesDeal: tilesDeal,
     tilesDecoys: tilesDecoys,
     tilesCovered: tilesCovered,
+    tilesStarted: tilesStarted,
     kanjiPool: kanjiPool,
     partyGames: partyGames,
     firstQ: firstQ,
