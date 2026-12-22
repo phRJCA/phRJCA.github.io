@@ -5260,8 +5260,44 @@
     return g;
   }
 
-  function talkTo(npc) {
+  // Errands in town (language-hell-errands.js), loaded when the hero is there. In which course there
+  // are any is decided in that file.
+  let errandsAt = -1e9; // last asked for (ms)
+  function errands() {
+    if (!hero || !level || level.dlvl !== 0 || gamesOnly) return null;
+    const E = window.LANGUAGE_HELL_ERRANDS;
+    const late = window.LANGUAGE_HELL_LATE;
+    if (!late.ready("errands")) {
+      if (performance.now() - errandsAt < 30000) return null;
+      errandsAt = performance.now();
+      late.load("errands").catch(function () { /* asked for again */ });
+      return null;
+    }
+    if (!E.on) E.init({
+      ctx: ctx, hud: els.hud, t: t, lang: lang, save: save, at: screenOf, hidden: behindHouse,
+      hero: function () { return hero; },
+      level: function () { return level; },
+      course: function () { return study; },
+      town: function () { return mode === "play" && !showMap; },
+      busy: function () { return !!guide || gamesOnly || !level || level.dlvl !== 0; },
+      still: stillScene,
+      say: function (text, who) { unlockAudio(); speakLine(text, who); },
+      sfx: function (id) { sfx[id](); },
+      shake: function () { hero.shake = 0.3; },
+      stop: function () { path = []; pendingTalk = null; },
+      pay: function (n) { hero.gold = (hero.gold || 0) + n; refreshHud(); },
+      business: function (npc) { talkTo(npc, true); }
+    });
+    return E;
+  }
+  // usual: their own business, whatever the errand.
+  function talkTo(npc, usual) {
     if (!npc) return;
+    const er = usual ? null : errands();
+    if (er && er.talk(npc)) {
+      pendingTalk = null;
+      return;
+    }
     if (WORDS && !isJa() && npc.id === WORDS.NPC) {
       openWordSchool();
       return;
@@ -5701,6 +5737,10 @@
   // the painted water, or the bank beside it.
   function tileUnder(sx, sy) {
     const at = screenToIso(sx, sy);
+    const er = errands();
+    const c = canvasPoint(sx, sy);
+    const thing = er && er.under((c.x - canvas.width / 2) / zoom + canvas.width / 2, (c.y - canvas.height / 2) / zoom + canvas.height / 2);
+    if (thing) return thing;
     const out = { x: Math.round(at.x), y: Math.round(at.y) };
     if (!level.brook || npcAt(out.x, out.y)) return out;
     const wet = brookUnder(at.x, at.y);
@@ -8343,7 +8383,8 @@
     const hintFont = "700 10px DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif";
     const badge = WORDS && !isJa() && n.id === WORDS.NPC ? WORDS.badge() : KANA && n.id === KANA.NPC ? KANA.badge() : "";
     const name = t(n.id + "Name") + badge;
-    let near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2;
+    const er = errands();
+    let near = chebyshev(hero.x, hero.y, n.x, n.y) <= 2 && !(er && er.talking());
     // A phone has nothing to click: "Tap to talk" there.
     const talk = t(coarsePointer() ? "talkHintTouch" : "talkHint");
     ctx.font = nameFont;
@@ -8456,7 +8497,7 @@
     if (level.dlvl === 0 && level.buildings) {
       level.buildings.forEach(function (b) { drawTownBuildingLabel(b, hud.view, hud.pills, hud); });
     }
-    if (level.npcs) {
+    if (level.npcs && !(errands() && errands().party())) {
       level.npcs.forEach(function (n) { drawNpcLabel(n, hud); });
     }
   }
@@ -10393,6 +10434,8 @@
       const sg = level.sign;
       addActor(sg.x + sg.y, 4, function () { if (sg.to) SCENE.town.capSign(sg); else drawFestSign(sg); }, sg.x, sg.y);
     }
+    const er = errands();
+    if (er) er.actors(addActor);
     if (level.flagPosts) {
       level.flagPosts.forEach(function (pos, i) {
         addActor(pos[0] + pos[1], 4, function () { SCENE.town.flagPost(i); }, pos[0], pos[1]);
@@ -10462,6 +10505,8 @@
     drawGuideAir();
     itemNames.forEach(function (fn) { fn(); });
     drawWorldLabels();
+    if (er) er.frame(true);
+    else if (window.LANGUAGE_HELL_ERRANDS) window.LANGUAGE_HELL_ERRANDS.frame(false);
     drawHoverWorld();
     ctx.textAlign = "center";
     ctx.font = "600 13px DM Sans, sans-serif";

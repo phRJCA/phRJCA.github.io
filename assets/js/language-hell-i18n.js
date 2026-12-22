@@ -373,6 +373,15 @@ window.LANGUAGE_HELL_I18N = {
       keeperName: "Festival Keeper",
       festSign: "Lantern Festival",
       hallSign: "Games Hall",
+      // Errands in the English town (language-hell-errands.js; what people say is there)
+      erAgain: "Again: what do they want?",
+      erNextUp: "Who needs help next?",
+      erMean: "Meaning",
+      erHear: "Hear it",
+      erClose: "Close",
+      erYes: "OK, I'll do it!",
+      erMore: "And then?",
+      erOk: "OK",
       // The Literal Genie (Katakana traps, in the English games hall)
       trName: "The Literal Genie",
       trHow: "Say in English what the guest wants. The genie brings exactly what you say.",
@@ -1404,6 +1413,15 @@ window.LANGUAGE_HELL_I18N = {
       keeperName: "祭りの世話役",
       festSign: "ちょうちん祭り",
       hallSign: "ゲーム館",
+      // Errands in the English town (language-hell-errands.js; what people say is there)
+      erAgain: "もう一度：何が ほしい？",
+      erNextUp: "次に困っている人は？",
+      erMean: "意味",
+      erHear: "聞く",
+      erClose: "閉じる",
+      erYes: "まかせて！",
+      erMore: "それから？",
+      erOk: "OK",
       // The Literal Genie (Katakana traps, in the English games hall)
       trName: "そのまんま精霊",
       trHow: "お客さんがほしい物を英語で言おう。精霊は、言ったとおりの物を出す。",
@@ -2435,6 +2453,15 @@ window.LANGUAGE_HELL_I18N = {
       keeperName: "축제 지킴이",
       festSign: "등불 축제",
       hallSign: "게임장",
+      // Errands in the English town (language-hell-errands.js; what people say is there)
+      erAgain: "다시: 무엇이 필요할까?",
+      erNextUp: "다음에 도움이 필요한 사람은?",
+      erMean: "뜻",
+      erHear: "듣기",
+      erClose: "닫기",
+      erYes: "맡겨 줘!",
+      erMore: "그래서?",
+      erOk: "확인",
       // The Literal Genie (Katakana traps, in the English games hall)
       trName: "말한 대로 지니",
       trHow: "손님이 원하는 것을 영어로 말해요. 지니는 말한 그대로 내놓아요.",
