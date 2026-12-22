@@ -390,13 +390,19 @@
   function kanjiShare(a, b) {
     return a !== b && a.split("").some(function (c) { return b.indexOf(c) >= 0; });
   }
+  // Each kanji of the sets with the others it shares a set with.
+  const LOOKS_LIKE = new Map();
+  KANJI_LOOKS.forEach(function (set) {
+    set.split("").forEach(function (x) { LOOKS_LIKE.set(x, (LOOKS_LIKE.get(x) || "") + set.split(x).join("")); });
+  });
   function kanjiLookAlike(a, b) {
     if (a === b) return false;
-    return KANJI_LOOKS.some(function (set) {
-      return a.split("").some(function (x) {
-        return set.indexOf(x) >= 0 && b.split("").some(function (y) { return y !== x && set.indexOf(y) >= 0; });
-      });
-    });
+    for (let i = 0; i < a.length; i += 1) {
+      const near = LOOKS_LIKE.get(a.charAt(i));
+      if (!near) continue;
+      for (let j = 0; j < b.length; j += 1) if (near.indexOf(b.charAt(j)) >= 0) return true;
+    }
+    return false;
   }
   // Twin Trouble, kanji: single kanji that really look alike (土 / 士, 末 / 未, 日 / 目 / 田), as kana
   // Twin Trouble does with シ / ツ. Each set holds a kanji the course teaches or shares one with a set
@@ -1538,7 +1544,12 @@
     return !!(kana && kana.hasClip && kana.hasClip(url));
   }
   function canHear() { return !(host && host.muted && host.muted()); }
-  function bareKana(u) { return String(u).normalize("NFD").replace(/[゙゚]/g, ""); }
+  const BARE = new Map();
+  function bareKana(u) {
+    let b = BARE.get(u);
+    if (b === undefined) BARE.set(u, b = String(u).normalize("NFD").replace(/[゙゚]/g, ""));
+    return b;
+  }
   // Kana that start alike to a new ear, besides the pairs that differ by ゛ or ゜.
   const EAR_SETS = ["しひ", "らだ", "ぬむ", "にみ", "ねめ", "のも", "なま", "ふう", "はわ", "りに", "れえ"];
   // Why b is easy to hear as a: "voice" (か/が), "hiss" (し/ち, つ/す), "start" (ら/だ), "look" (looks alike only), "".
