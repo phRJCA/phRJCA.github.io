@@ -246,3 +246,40 @@
     min-height: 9rem;
   }
 }
+
+/* Short landscape phones: a tight header and a play area that may shrink, so the field, the
+   typing box and the buttons fit without scrolling. */
+@media (max-height: 480px) and (min-width: 561px) {
+  #overlay-fest {
+    padding: 0.35rem;
+  }
+
+  .hell-fest.hell-sheet {
+    padding: 0.45rem 0.8rem;
+    gap: 0.25rem;
+  }
+
+  .hell-fest-head h2 {
+    font-size: 1rem;
+  }
+
+  .hell-fest-note {
+    font-size: 0.76rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hell-fest-play {
+    min-height: 6rem;
+    gap: 0.25rem;
+  }
+
+  .hell-fest-stage {
+    min-height: 5rem;
+  }
+
+  .hell-fest .quiz-btn {
+    padding-block: 0.3rem;
+  }
+}

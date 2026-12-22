@@ -405,10 +405,12 @@
         }
         if (st.cells.length && !crumbled) {
           ctx.fillStyle = right ? "#eafff2" : "#f6ead2";
-          ctx.font = "600 " + (st.kanji ? 20 : 21) + "px " + FONT_JA;
+          // A two-letter sound (ぎゃ) or word is drawn smaller, so it stays inside its tile.
+          const gl = floorGlyph(st, st.cells[c]);
+          ctx.font = "600 " + (gl.length > 1 ? 28 / gl.length : st.kanji ? 20 : 21) + "px " + FONT_JA;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          fillMid(ctx, floorGlyph(st, st.cells[c]), X + T / 2, Y + T / 2);
+          fillMid(ctx, gl, X + T / 2, Y + T / 2);
         }
       }
     },
@@ -808,6 +810,8 @@
     return x - PLANK0;
   }
   const bridge = {
+    // Most sentences crossed: a win (fireworks).
+    won: function (game) { return (game.st.crosses || 0) * 2 > BRIDGE_ROUNDS; },
     // Everyone crosses together: one team score in the results.
     coop: true,
     spawn: function (i) { return bankSpot(i); },
@@ -879,6 +883,7 @@
         st.crossed = (a[1] | 0) >= 0;
         st.timer = BRIDGE_GAP_MS;
         if (st.crossed) {
+          st.crosses = (st.crosses || 0) + 1;
           const early = (a[1] | 0) > BRIDGE_MS - BRIDGE_HINT_MS;
           const pts = 3 + (early ? 2 : 0);
           game.refs.forEach(function (r) { game.scores[r] = (game.scores[r] || 0) + pts; });
@@ -1297,6 +1302,8 @@
     return out;
   }
   const siege = {
+    // The big spirit driven off: a win (fireworks).
+    won: function (game) { return !!game.st.won; },
     typing: function (game) { return game.refs.indexOf(A.myRef()) >= 0; },
     spawn: function (i) {
       const sp = [[22, 6], [25, 6], [22, 3], [25, 3], [21, 5], [26, 5], [23, 7], [24, 2], [20, 4], [27, 4], [23, 2], [24, 7]];
@@ -1339,6 +1346,7 @@
           st.bolts.push({ puff: true, tx: p.x, ty: p.y, at: now });
           delete st.mobs[a[0]];
           if (ref >= 0) game.scores[ref] = (game.scores[ref] || 0) + (m.kind === 1 ? 2 : 1);
+          if (m.kind === 2) st.won = true;
           if (m.kind === 2) game.refs.forEach(function (r) { game.scores[r] = (game.scores[r] || 0) + 5; });
           if (ref === A.myRef()) A.sfx("type");
         }
