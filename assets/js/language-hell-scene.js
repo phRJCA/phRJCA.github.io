@@ -1154,6 +1154,320 @@
       }
     }
 
+    // --- The town, in the evening -------------------------------------------------------------
+    // The whole picture (houses and people too) is laid under a blue dusk; lamps, windows and doors
+    // keep their part of it warm. Signs and names are written over it afterwards, at full strength.
+    const DUSK = [122, 126, 184];
+    function grass(n) {
+      return sprite("grass" + n, TW + 2, TH + 6, TW / 2 + 1, 5.5, function (g) {
+        const rnd = rngOf(n * 41 + 11);
+        poly(g, [[0, -0.5], [TW / 2 + 1, TH / 2], [0, TH + 0.5], [-TW / 2 - 1, TH / 2]], "#4d8a4c");
+        g.save();
+        g.clip();
+        for (let i = 0; i < 26; i += 1) {
+          g.fillStyle = rnd() < 0.5 ? "rgba(28,74,40,0.16)" : "rgba(150,190,96,0.13)";
+          g.beginPath();
+          g.ellipse((rnd() - 0.5) * TW, rnd() * TH, 4 + rnd() * 7, 2 + rnd() * 3, 0, 0, 7);
+          g.fill();
+        }
+        g.restore();
+        g.lineCap = "round";
+        for (let i = 0; i < 20; i += 1) {
+          const u = rnd();
+          const w = rnd();
+          const q = P(u, w);
+          const lean = (rnd() - 0.5) * 2;
+          const tall = 1.8 + rnd() * 2.6;
+          g.strokeStyle = ["#2f6a38", "#3b7a40", "#6aa655", "#86b862"][Math.floor(rnd() * 4)];
+          g.lineWidth = 0.7;
+          for (let k = -1; k <= 1; k += 1) {
+            g.beginPath();
+            g.moveTo(q[0] + k * 0.8, q[1]);
+            g.lineTo(q[0] + k * 1.5 + lean, q[1] - tall * (k ? 0.8 : 1.1));
+            g.stroke();
+          }
+        }
+        if (n % 5 === 0) {
+          for (let i = 0; i < 5; i += 1) {
+            const q = P(0.12 + rnd() * 0.76, 0.12 + rnd() * 0.76);
+            g.fillStyle = ["#f4f0e2", "#f0cf6a", "#d99ac0"][n % 3];
+            g.beginPath();
+            g.arc(q[0], q[1] - 2, 1, 0, 7);
+            g.fill();
+          }
+        }
+      });
+    }
+    function earth(n) {
+      return sprite("earth" + n, TW + 2, TH + 1, TW / 2 + 1, 0.5, function (g) {
+        const rnd = rngOf(n * 23 + 5);
+        poly(g, [[0, -0.5], [TW / 2 + 1, TH / 2], [0, TH + 0.5], [-TW / 2 - 1, TH / 2]], "#b79c74");
+        g.clip();
+        for (let i = 0; i < 18; i += 1) {
+          g.fillStyle = rnd() < 0.5 ? "rgba(96,70,44,0.13)" : "rgba(240,220,180,0.13)";
+          g.beginPath();
+          g.ellipse((rnd() - 0.5) * TW, rnd() * TH, 4 + rnd() * 8, 2 + rnd() * 3, 0, 0, 7);
+          g.fill();
+        }
+        // Flat stones pressed into it.
+        for (let i = 0; i < 4 + n % 4; i += 1) {
+          const q = P(0.1 + rnd() * 0.8, 0.1 + rnd() * 0.8);
+          const r = 2 + rnd() * 3.2;
+          g.fillStyle = "rgba(70,50,34,0.4)";
+          g.beginPath();
+          g.ellipse(q[0] + 0.3, q[1] + 0.7, r, r * 0.52, 0, 0, 7);
+          g.fill();
+          g.fillStyle = ["#c9b795", "#a8977c", "#bcae94"][i % 3];
+          g.beginPath();
+          g.ellipse(q[0], q[1], r, r * 0.5, 0, 0, 7);
+          g.fill();
+        }
+        for (let i = 0; i < 16; i += 1) {
+          const q = P(rnd(), rnd());
+          g.fillStyle = "rgba(80,58,38,0.45)";
+          g.fillRect(q[0], q[1], 0.9, 0.6);
+        }
+      });
+    }
+    // Grass growing over the edge of a path. side 0: upper right edge, 1: upper left, 2: lower left, 3: lower right.
+    function verge(side, n) {
+      return sprite("verge" + side + n, TW + 8, TH + 10, TW / 2 + 4, 6, function (g) {
+        const rnd = rngOf(side * 19 + n * 7 + 3);
+        for (let i = 0; i < 34; i += 1) {
+          const a = i / 33;
+          const d = 0.02 + rnd() * rnd() * 0.2;
+          const q = side === 0 ? P(a, d) : side === 1 ? P(d, a) : side === 2 ? P(a, 1 - d) : P(1 - d, a);
+          g.fillStyle = ["#4d8a4c", "#437f45", "#5b9853"][i % 3];
+          g.beginPath();
+          g.ellipse(q[0], q[1], 2.2 + rnd() * 1.6, 1.2 + rnd(), 0, 0, 7);
+          g.fill();
+          if (i % 2) {
+            g.strokeStyle = "#6aa655";
+            g.lineWidth = 0.7;
+            g.beginPath();
+            g.moveTo(q[0], q[1]);
+            g.lineTo(q[0] + (rnd() - 0.5) * 2, q[1] - 2 - rnd() * 2);
+            g.stroke();
+          }
+        }
+      });
+    }
+    // A lit window on a house wall.
+    function pane(side) {
+      return sprite("pane" + side, TW + 2, TH + WALL_H + 2, TW / 2 + 1, WALL_H + 1, function (g) {
+        onFace(g, side);
+        g.fillStyle = "#3a2818";
+        g.fillRect(0.3, -15.5, 0.4, 9.5);
+        const gl = g.createLinearGradient(0, -14.5, 0, -7);
+        gl.addColorStop(0, "#ffc766");
+        gl.addColorStop(1, "#ffe9ae");
+        g.fillStyle = gl;
+        g.fillRect(0.34, -14.4, 0.32, 7.4);
+        g.fillStyle = "#4a3420";
+        g.fillRect(0.485, -14.4, 0.03, 7.4);
+        g.fillRect(0.34, -11, 0.32, 0.8);
+        g.fillStyle = "#6b4c2e";
+        g.fillRect(0.27, -6.4, 0.46, 1.4);
+      });
+    }
+    function pool(p, x0, y0, r, rgb, power) {
+      const ph = hash(Math.round(x0 * 7), Math.round(y0 * 7), 9) * 6.28;
+      for (let y = Math.floor(y0 - r); y <= y0 + r; y += 1) {
+        for (let x = Math.floor(x0 - r); x <= x0 + r; x += 1) {
+          if (x < 0 || y < 0 || x >= p.W || y >= p.H) continue;
+          const f = 1 - Math.sqrt((x - x0) * (x - x0) + (y - y0) * (y - y0)) / r;
+          if (f <= 0) continue;
+          const k = f * f * (3 - 2 * f) * power;
+          const i = y * p.W + x;
+          p.r[i] += rgb[0] * k;
+          p.g[i] += rgb[1] * k;
+          p.b[i] += rgb[2] * k;
+          p.phase[i] = ph;
+        }
+      }
+    }
+    // Lamps: { x, y, up (px over the tile's middle), rgb, r, a }. They get a pool of light and a glow.
+    function makeTown() {
+      const W = level.w;
+      const H = level.h;
+      const p = { W: W, H: H, face: {}, lamps: [], r: new Float32Array(W * H), g: new Float32Array(W * H), b: new Float32Array(W * H), phase: new Float32Array(W * H) };
+      const WARM = [255, 176, 92];
+      const lamp = function (x, y, up, rgb, r, power, size, a) {
+        // What stands up by so many px is seen over the tiles behind it.
+        const back = up / TH;
+        pool(p, x - back * 0.5, y - back * 0.5, r, rgb, power);
+        if (size) p.lamps.push({ x: x, y: y, up: up, rgb: rgb.join(","), r: size, a: a, n: p.lamps.length });
+      };
+      (level.lanterns || []).forEach(function (l) { lamp(l[0], l[1], 24, [255, 150, 78], 3.4, 0.62, 27, 0.6); });
+      if (level.torii) {
+        lamp(level.torii.x, level.torii.y, 20, [255, 150, 90], 3.4, 0.5);
+        lamp(level.torii.x, level.torii.y + 1, 20, [255, 150, 90], 3.4, 0.5);
+      }
+      // Whatever has writing on it stands in good light.
+      if (level.sign) lamp(level.sign.x, level.sign.y, 40, [255, 214, 160], 3, 0.8);
+      (level.buildings || []).forEach(function (b) {
+        if (b.label === "well" || b.label === "hallProp") return;
+        const church = b.label === "cathedral";
+        // The chapel's own windows are high up under its roof; its porch gets lit ones.
+        const nave = b.label === "healerSign" && !b.nosign;
+        for (let y = b.y; y < b.y + b.h; y += 1) {
+          for (let x = b.x; x < b.x + b.w; x += 1) {
+            if (level.kind[y][x] === KIND.door) {
+              lamp(x, y, 6, b.label === "smithSign" ? [255, 128, 50] : WARM, 3.2, 0.62); // no glow: roofs hang over most doors
+              continue;
+            }
+            if (level.kind[y][x] !== KIND.building) continue;
+            for (let side = 0; side < 2; side += 1) {
+              const ox = x + (side ? 1 : 0);
+              const oy = y + (side ? 0 : 1);
+              const k = kindAt(ox, oy);
+              if (k !== KIND.floor && k !== KIND.grass) continue;
+              // Some houses are hollow: not their inner walls.
+              if (ox < b.x + b.w && oy < b.y + b.h) continue;
+              const px = x + (side ? 0.5 : 0);
+              const py = y + (side ? 0 : 0.5);
+              if (nave) continue;
+              if (church) {
+                if (!side && x > b.x && x < b.x + b.w - 1) lamp(px, py, 34, [150, 140, 255], 3, 0.42, 24, 0.24);
+              } else if (b.label === "innSign") {
+                if (!side && x > b.x && x < b.x + b.w - 1) {
+                  lamp(px, py, 14, WARM, 2.6, 0.5, 15, 0.42);
+                  lamp(px, py, 38, WARM, 2.2, 0.4, 13, 0.34);
+                }
+              } else if (b.label === "herbalistSign") {
+                if (!side && x === b.x + 1) lamp(px, py, 8, WARM, 2.4, 0.4);
+              } else if (side ? (y - b.y) % 2 === 1 && b.h > 1 : (x - b.x) % 2 === 0) {
+                p.face[y * W + x + "_" + side] = "pane";
+                lamp(px, py, 10, WARM, 2.4, 0.46, 15, 0.4);
+              }
+            }
+          }
+        }
+        if (b.label === "herbalistSign" && !b.nosign) lamp(b.x + b.w + 0.1, b.y + b.h * 0.55 - 0.2, 4, [120, 255, 130], 2.6, 0.42, 17, 0.36);
+        // The kana on the school's board.
+        if (b.label === "schoolSign" && !b.nosign) lamp(b.x + b.w / 2 - 0.5, b.y + b.h / 2 - 0.5, 56, [255, 226, 180], 2.6, 0.75);
+      });
+      if (level.down) lamp(level.down.x, level.down.y, 14, [255, 150, 84], 3.6, 0.6, 26, 0.3);
+      return p;
+    }
+    function townLight() {
+      const x0 = Math.floor((v.s0 + v.d0) / 2) - 1;
+      const x1 = Math.ceil((v.s1 + v.d1) / 2) + 1;
+      const y0 = Math.floor((v.s0 - v.d1) / 2) - 1;
+      const y1 = Math.ceil((v.s1 - v.d0) / 2) + 1;
+      const w = x1 - x0 + 1;
+      const h = y1 - y0 + 1;
+      sizeLight(w, h);
+      const d = mapImg.data;
+      let j = 0;
+      for (let y = y0; y <= y1; y += 1) {
+        for (let x = x0; x <= x1; x += 1) {
+          // Beyond the edge it is dusk too: the cathedral's roof reaches out there.
+          const i = x >= 0 && y >= 0 && x < plan.W && y < plan.H ? y * plan.W + x : -1;
+          const f = Math.max(0, 1 - Math.hypot(x + 0.5 - v.hx, y + 0.5 - v.hy) / 4.6);
+          const near = 0.42 * f * f * (3 - 2 * f);
+          const wave = v.still || i < 0 ? 1 : 1 + 0.04 * Math.sin(v.t * 3.7 + plan.phase[i]) + 0.025 * Math.sin(v.t * 8.3 + plan.phase[i] * 3);
+          let r = DUSK[0] + 255 * near + (i < 0 ? 0 : plan.r[i] * wave);
+          let g = DUSK[1] + 226 * near + (i < 0 ? 0 : plan.g[i] * wave);
+          let b = DUSK[2] + 176 * near + (i < 0 ? 0 : plan.b[i] * wave);
+          const top = Math.max(r, g, b);
+          if (top > 215) {
+            const cut = (215 + 40 * (1 - Math.exp((215 - top) / 90))) / top;
+            r *= cut;
+            g *= cut;
+            b *= cut;
+          }
+          d[j] = r;
+          d[j + 1] = g;
+          d[j + 2] = b;
+          d[j + 3] = 255;
+          j += 4;
+        }
+      }
+      showLight(x0, y0, w, h);
+    }
+    function townGround() {
+      const green = function (x, y) {
+        const k = kindAt(x, y);
+        return k === KIND.grass || k === KIND.dirt;
+      };
+      each(function (x, y) {
+        const X = sx(x, y);
+        const Y = sy(x, y);
+        if (green(x, y)) put(grass(Math.floor(hash(x, y, 3) * 12)), X, Y);
+        else put(earth(Math.floor(hash(x, y, 4) * 8)), X, Y);
+      });
+      each(function (x, y) {
+        if (green(x, y)) return;
+        const X = sx(x, y);
+        const Y = sy(x, y);
+        const n = Math.floor(hash(x, y, 5) * 3);
+        if (green(x, y - 1)) put(verge(0, n), X, Y);
+        if (green(x - 1, y)) put(verge(1, n), X, Y);
+        if (green(x, y + 1)) put(verge(2, n), X, Y);
+        if (green(x + 1, y)) put(verge(3, n), X, Y);
+      });
+      each(function (x, y) {
+        const k = level.kind[y][x];
+        if (k !== KIND.grass && k !== KIND.floor) return;
+        if (kindAt(x, y - 1) === KIND.building) put(contact(0), sx(x, y), sy(x, y));
+        if (kindAt(x - 1, y) === KIND.building) put(contact(1), sx(x, y), sy(x, y));
+      });
+    }
+    // Windows this file adds to a house's wall tile.
+    function townWall(x, y) {
+      for (let side = 0; side < 2; side += 1) {
+        if (plan.face[y * level.w + x + "_" + side]) put(pane(side), sx(x, y), sy(x, y));
+      }
+    }
+    // Smoke from a chimney at a point of the screen.
+    function smoke(x, y) {
+      for (let n = 0; n < 5; n += 1) {
+        const life = v.still ? (n + 0.5) / 5 : (v.t * 0.16 + n / 5) % 1;
+        ctx.globalAlpha = 0.34 * Math.sin(Math.min(1, life * 1.15) * Math.PI);
+        ctx.fillStyle = "#aeb0c2";
+        ctx.beginPath();
+        ctx.arc(x + Math.sin(life * 5 + n) * 3 + life * 9, y - life * 34, 2.4 + life * 6, 0, 7);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // Over everything but the writing: the dusk, the lamps' glow, fireflies over the grass.
+    function townAir() {
+      layLight();
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      plan.lamps.forEach(function (l) {
+        const s = l.x + l.y;
+        const d = l.x - l.y;
+        if (s < v.s0 - 2 || s > v.s1 + 2 || d < v.d0 - 2 || d > v.d1 + 2) return;
+        const f = v.still ? 1 : 1 + 0.07 * Math.sin(v.t * 3.3 + l.n * 2) + 0.04 * Math.sin(v.t * 9.1 + l.n);
+        glow(l.rgb, sx(l.x, l.y), sy(l.x, l.y) + TH / 2 - l.up, l.r, l.a * f);
+      });
+      if (v.quality) {
+        const RW = 420;
+        const RH = 260;
+        const hx = sx(v.hx, v.hy);
+        const hy = sy(v.hx, v.hy);
+        const t = v.still ? 3 : v.t;
+        for (let n = 0; n < 16; n += 1) {
+          const wx = hash(n, 11) * RW + Math.sin(t * 0.32 + n * 1.9) * 22;
+          const wy = hash(n, 13) * RH + Math.sin(t * 0.41 + n * 2.7) * 13;
+          const x = hx + ((wx + v.ox - hx) % RW + RW * 1.5) % RW - RW / 2;
+          const y = hy + ((wy + v.oy - hy) % RH + RH * 1.5) % RH - RH / 2;
+          // Only over grass.
+          const gx = (x - v.ox) / TW + (y + 6 - v.oy) / TH;
+          const gy = (y + 6 - v.oy) / TH - (x - v.ox) / TW;
+          if (kindAt(Math.floor(gx), Math.floor(gy)) !== KIND.grass) continue;
+          const a = Math.max(0, Math.sin(t * 1.1 + n * 2.3));
+          if (!a) continue;
+          glow("214,255,130", x, y, 5.5, a * 0.5);
+          glow("240,255,190", x, y, 1.6, a);
+        }
+      }
+      ctx.restore();
+    }
+
     // --- A frame ------------------------------------------------------------------------------
     // view: { level, objects, lit, explored, hx, hy, camX, camY, zoom, t (s), dt, still, quality, radius }
     function begin(view) {
@@ -1167,7 +1481,7 @@
       level = v.level;
       if (fresh) {
         const n = level.w * level.h;
-        plan = makePlan(v.objects);
+        plan = level.dlvl === 0 ? makeTown() : makePlan(v.objects);
         vis = new Float32Array(n);
         known = new Float32Array(n);
         bright = new Float32Array(n);
@@ -1182,7 +1496,12 @@
       v.s0 = Math.max(0, Math.floor((v.camY - hh) / (TH / 2)) - 2);
       // Walls and pillars below the edge still reach up into view.
       v.s1 = Math.min(level.w + level.h - 2, Math.ceil((v.camY + hh) / (TH / 2)) + 4);
-      makeLight(fresh || v.still);
+      v.town = level.dlvl === 0;
+      // The cathedral is tall: its walls show long before its foot does.
+      if (v.town) {
+        v.s1 = Math.min(level.w + level.h - 2, v.s1 + 5);
+        townLight();
+      } else makeLight(fresh || v.still);
     }
     // Runs fn(x, y) over the tiles in view, back to front.
     function each(fn) {
@@ -1190,9 +1509,26 @@
         const y0 = Math.max(0, s - level.w + 1, Math.ceil((s - v.d1) / 2));
         const y1 = Math.min(level.h - 1, s, Math.floor((s - v.d0) / 2));
         for (let y = y0; y <= y1; y += 1) {
-          if (v.explored[y][s - y]) fn(s - y, y);
+          if (v.town || v.explored[y][s - y]) fn(s - y, y);
         }
       }
+    }
+    function sizeLight(w, h) {
+      if (map.width === w && map.height === h && mapImg) return;
+      map.width = w;
+      map.height = h;
+      mapImg = mapCtx.createImageData(w, h);
+    }
+    // Lays the light over what has been drawn so far.
+    function layLight() {
+      if (!v.map) return;
+      ctx.save();
+      ctx.globalCompositeOperation = "multiply";
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "low";
+      ctx.transform(TW / 2, TH / 2, -TW / 2, TH / 2, sx(v.map[0], v.map[1]), sy(v.map[0], v.map[1]));
+      ctx.drawImage(soft, 0, 0, map.width, map.height);
+      ctx.restore();
     }
     function makeLight(now) {
       const x0 = Math.max(0, Math.floor((v.s0 + v.d0) / 2) - 1);
@@ -1202,11 +1538,7 @@
       const w = x1 - x0 + 1;
       const h = y1 - y0 + 1;
       if (w < 1 || h < 1) { v.map = null; return; }
-      if (map.width !== w || map.height !== h || !mapImg) {
-        map.width = w;
-        map.height = h;
-        mapImg = mapCtx.createImageData(w, h);
-      }
+      sizeLight(w, h);
       const d = mapImg.data;
       const W = level.w;
       const ease = now ? 1 : Math.min(1, v.dt * 7);
@@ -1245,6 +1577,10 @@
           bright[i] = Math.min(1, (r * 0.5 + g * 0.38 + b * 0.12) / 200);
         }
       }
+      showLight(x0, y0, w, h);
+    }
+    // The finished light picture, smoothed.
+    function showLight(x0, y0, w, h) {
       mapCtx.putImageData(mapImg, 0, 0);
       if (soft.width !== w * 4 || soft.height !== h * 4) {
         soft.width = w * 4;
@@ -1299,15 +1635,7 @@
         if (w) put(contact(1), X, Y);
         if (!n && !w && solid(x - 1, y - 1)) put(contact(2), X, Y);
       });
-      if (v.map) {
-        ctx.save();
-        ctx.globalCompositeOperation = "multiply";
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "low";
-        ctx.transform(TW / 2, TH / 2, -TW / 2, TH / 2, sx(v.map[0], v.map[1]), sy(v.map[0], v.map[1]));
-        ctx.drawImage(soft, 0, 0, map.width, map.height);
-        ctx.restore();
-      }
+      layLight();
       // Light that lies on the floor by itself.
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
@@ -1503,7 +1831,7 @@
     }
 
     return {
-      begin: begin, each: each, ground: ground, tile: tile, air: air, shadow: shadow, glow: glow,
+      begin: begin, each: each, ground: ground, tile: tile, air: air, townGround: townGround, townWall: townWall, townAir: townAir, smoke: smoke, shadow: shadow, glow: glow,
       brightAt: brightAt,
       sprites: function () { return Object.keys(cache).length; }
     };

@@ -7919,10 +7919,7 @@
         ctx.fillRect(ch.x, ch.y - chH, tall ? 10 : 8, chH);
         ctx.fillStyle = tall ? "#8a7a62" : "#4a3a2c";
         ctx.fillRect(ch.x - 2, ch.y - chH - 6, tall ? 14 : 12, tall ? 8 : 7);
-        ctx.fillStyle = "rgba(80,80,90,0.4)";
-        ctx.beginPath();
-        ctx.ellipse(ch.x + (tall ? 5 : 4), ch.y - chH - 12, 6, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
+        SCENE.smoke(ch.x + (tall ? 5 : 4), ch.y - chH - 7);
       }
       if (b.label === "healerSign" && !b.nosign) {
         const mid = { x: (roof.r1.x + roof.r2.x) / 2, y: (roof.r1.y + roof.r2.y) / 2 };
@@ -9911,75 +9908,6 @@
     else drawBarrel(sx, sy, !!o.opened, k);
   }
 
-  function tileColor(k, x, y) {
-    let c = "#1a120c";
-    if (k === KIND.grass) {
-      const n = (x * 3 + y * 7) % 4;
-      c = n === 0 ? "#3a7a40" : n === 1 ? "#4a8c4c" : n === 2 ? "#2f6a38" : "#45824a";
-    } else if (k === KIND.floor) {
-      if (level && level.dlvl === 0) c = (x + y) % 2 ? "#c4ae86" : "#a89068";
-      else {
-        const n = (x * 5 + y * 11) % 3;
-        c = n === 0 ? "#6e6864" : n === 1 ? "#5c5654" : "#7a726c";
-      }
-    }
-    if (k === KIND.wall || k === KIND.building) c = level && level.dlvl === 0 ? "#6a5340" : "#4a4650";
-    if (k === KIND.pillar) c = level && level.dlvl === 0 ? "#8a7358" : "#6a6470";
-    if (k === KIND.dirt) c = level && level.dlvl === 0 ? "#163820" : "#241810";
-    if (k === KIND.stairsUp) c = "#d4c48a";
-    if (k === KIND.stairsDown) c = "#8a3030";
-    if (k === KIND.door) c = "#6a5340";
-    const light = lit[y] ? lit[y][x] : 0;
-    if (!light) return shadeHex(c, 0.24);
-    return shadeHex(c, light);
-  }
-
-  function drawGround(x, y, k) {
-    drawDiamond(x, y, tileColor(k, x, y), 0);
-    const light = lit[y] ? lit[y][x] : 0;
-    if (!light) return;
-    const p = iso(x, y);
-    const sx = p.x - cam.x + canvas.width / 2;
-    const sy = p.y - cam.y + canvas.height / 2;
-    if (k === KIND.grass) {
-      ctx.strokeStyle = shadeHex("#245830", light);
-      ctx.lineWidth = 1;
-      const n = 1 + ((x * 7 + y * 13) % 3);
-      for (let i = 0; i < n; i += 1) {
-        const ox = ((x * 5 + y * 3 + i * 11) % 13) - 6;
-        const oy = ((x * 3 + y * 9 + i * 7) % 8);
-        ctx.beginPath();
-        ctx.moveTo(sx + ox, sy + 14 + oy);
-        ctx.lineTo(sx + ox, sy + 8 + oy);
-        ctx.stroke();
-      }
-      return;
-    }
-    if (k === KIND.floor && level && level.dlvl === 0) {
-      ctx.fillStyle = shadeHex("#8a7358", light);
-      const spots = [[-8, 12], [7, 11], [1, 19], [-3, 9], [10, 16]];
-      for (let i = 0; i < spots.length; i += 1) {
-        if ((x + y + i) % 2) continue;
-        ctx.beginPath();
-        ctx.ellipse(sx + spots[i][0], sy + spots[i][1], 2.2, 1.1, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      return;
-    }
-    if (k === KIND.floor) {
-      ctx.strokeStyle = shadeHex("#3a3638", light);
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.moveTo(sx - TW / 2, sy + TH / 2);
-      ctx.lineTo(sx + TW / 2, sy + TH / 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx, sy + TH);
-      ctx.stroke();
-    }
-  }
-
   function strokeDiamond(x, y, color, width) {
     const p = iso(x, y);
     const sx = p.x - cam.x + canvas.width / 2;
@@ -10626,21 +10554,13 @@
       cam.y += (Math.random() * 2 - 1) * mag * 0.6;
     }
     const under = level.dlvl !== 0;
-    if (under) {
-      SCENE.begin({
-        level: level, objects: objects, lit: lit, explored: explored, hx: hero.px, hy: hero.py, camX: cam.x, camY: cam.y,
-        zoom: zoom, t: performance.now() / 1000, dt: frameDt, still: stillScene(), quality: look.quality, radius: T.lightRadius
-      });
-    }
-    // The dungeon draws only the tiles in view (already back to front).
+    SCENE.begin({
+      level: level, objects: objects, lit: lit, explored: explored, hx: hero.px, hy: hero.py, camX: cam.x, camY: cam.y,
+      zoom: zoom, t: performance.now() / 1000, dt: frameDt, still: stillScene(), quality: look.quality, radius: T.lightRadius
+    });
+    // Only the tiles in view, back to front.
     const order = [];
-    if (under) SCENE.each(function (x, y) { order.push({ x: x, y: y, s: x + y }); });
-    else for (let y = 0; y < level.h; y += 1) {
-      for (let x = 0; x < level.w; x += 1) {
-        order.push({ x: x, y: y, s: x + y });
-      }
-    }
-    if (!under) order.sort(function (a, b) { return a.s - b.s; });
+    SCENE.each(function (x, y) { order.push({ x: x, y: y, s: x + y }); });
     const actors = [];
     const itemNames = [];
     // tx/ty: the tile the actor stands on, so it draws right after that tile
@@ -10730,21 +10650,7 @@
       }
     }
     if (under) SCENE.ground();
-    else order.forEach(function (t) {
-      const k = level.kind[t.y][t.x];
-      if (k === KIND.stairsUp || k === KIND.stairsDown || k === KIND.door) {
-        drawGround(t.x, t.y, KIND.floor);
-        return;
-      }
-      if (k === KIND.wall || k === KIND.building || k === KIND.pillar) {
-        const b = buildingAt(t.x, t.y);
-        // The well and the games hall's prize barrel stand on the yard floor (no wall block).
-        if (b && (b.label === "well" || b.label === "hallProp")) drawGround(t.x, t.y, KIND.floor);
-        return;
-      }
-      if (k === KIND.grate) return;
-      drawGround(t.x, t.y, k);
-    });
+    else SCENE.townGround();
     // Portal depth: after west (left) facade wall, before east (right) facade wall.
     order.forEach(function (t) {
       flushActors(t.s - 1e-6);
@@ -10770,6 +10676,7 @@
         const b = buildingAt(t.x, t.y);
         if (!(b && (b.label === "well" || b.label === "hallProp"))) {
           drawWall(t.x, t.y, b ? townWallH(b.label) : k === KIND.building ? 30 : k === KIND.pillar ? 26 : 24);
+          SCENE.townWall(t.x, t.y);
         }
       } else if (k === KIND.door) drawDoor(t.x, t.y);
       else if (k === KIND.dirt) {
@@ -10787,6 +10694,7 @@
       ctx.globalAlpha = 1;
     }
     if (under) SCENE.air();
+    else SCENE.townAir();
     itemNames.forEach(function (fn) { fn(); });
     drawWorldLabels();
     drawHoverWorld();
@@ -12813,7 +12721,7 @@
       const t0 = performance.now();
       frameDt = dt;
       render();
-      if (!still && level && level.dlvl !== 0) measureLook(dt, performance.now() - t0);
+      if (!still && level) measureLook(dt, performance.now() - t0);
     }
     stillDrawn = stillKey;
     window.requestAnimationFrame(loop);
