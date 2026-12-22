@@ -222,7 +222,7 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 1, ja: "人[ひと]です。", romaji: "hito desu", en: "Person.", kr: "사람이에요." },
         { scene: 1, ja: "なまえです。", romaji: "namae desu", en: "Name.", kr: "이름이에요." },
         { scene: 1, ja: "しゃいんです。", romaji: "shain desu", en: "Employee.", kr: "사원이에요." },
-        { scene: 1, ja: "ブブです。", romaji: "bubu desu", en: "Bub.", kr: "부부예요." },
+        { scene: 1, ja: "ブブです。", romaji: "bubu desu", en: "Bub.", kr: "부브예요." },
         { scene: 2, ja: "学校[がっこう]です。", romaji: "gakkou desu", en: "School.", kr: "학교예요." },
         { scene: 2, ja: "先生[せんせい]です。", romaji: "sensei desu", en: "Teacher.", kr: "선생님이에요." },
         { scene: 2, ja: "七[なな]さいです。", romaji: "nanasai desu", en: "Seven years old.", kr: "일곱 살이에요." },
