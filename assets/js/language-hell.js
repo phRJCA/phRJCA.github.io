@@ -5120,7 +5120,7 @@
     fillTalk();
   }
 
-  function openKanaSchool() {
+  function openKanaSchool(o) {
     if (guide) endGuide();
     pendingTalk = null;
     showMap = false;
@@ -5131,7 +5131,7 @@
     toastTimer = 0;
     showOverlay("kana");
     sfx.talkOpen();
-    KANA.open();
+    KANA.open(o);
   }
 
   // The word school (Learn English), in the same mode.
@@ -5807,7 +5807,10 @@
   }
   function recordLine(mon) {
     const e = pbEntry(mon.raw, talkKey(mon));
-    if (!e.n) run.fresh.push(mon.raw);
+    if (!e.n) {
+      run.fresh.push(mon.raw);
+      if (KANA && KANA.goalTick) KANA.goalTick(); // a new line counts toward the daily goal
+    }
     e.n += 1;
     if (mon.lineT) e.ms += Math.round(performance.now() - mon.lineT);
     run.lines += 1;
@@ -12824,6 +12827,63 @@
         mode = "play";
         showOverlay(null);
         refreshHud();
+      }
+    });
+  }
+
+  // The progress page (language-hell-progress.js): the town's goal ring and a pause-card button.
+  if (window.LANGUAGE_HELL_PROGRESS) {
+    window.LANGUAGE_HELL_PROGRESS.init({
+      stage: stage,
+      lang: lang,
+      study: function () { return study; },
+      hero: function () { return hero; },
+      playUrl: playUrl,
+      say: function (raw, talk) { speakLine(raw, talk || "warrior"); },
+      unlock: unlockAudio,
+      // The town's HUD only, and not over the first steps.
+      ring: function () { return mode === "play" && !!hero && hero.dlvl === 0 && !guide && !gamesOnly; },
+      // The game waits while the page is up, as for the schools.
+      enter: function () {
+        const was = mode;
+        if (was !== "play" && was !== "pause") return "";
+        pendingTalk = null;
+        showMap = false;
+        mode = "kana";
+        els.toast.hidden = true;
+        toastTimer = 0;
+        showOverlay(null);
+        return was;
+      },
+      leave: function (was) {
+        mode = was === "pause" ? "pause" : "play";
+        showOverlay(was === "pause" ? "pause" : null);
+        refreshHud();
+      },
+      go: function (where) {
+        if (where === "words") openWordSchool();
+        else openKanaSchool({ review: where === "kana-review" });
+      },
+      line: function (raw) {
+        const e = ((hero && hero.phrasebook) || {})[raw];
+        return { text: displayOf(raw, hero && hero.name), reading: romajiOf(raw), meaning: glossOf(raw), talk: e && e.talk, beaten: !!(e && e.n) };
+      },
+      beaten: function () {
+        const pb = (hero && hero.phrasebook) || {};
+        return Object.keys(pb).filter(function (raw) { return pb[raw].n > 0 && isKanaLine(raw) === (study === "ja"); });
+      },
+      scenes: function () {
+        const pb = (hero && hero.phrasebook) || {};
+        const top = sceneTop();
+        return Object.keys(SCENE_LINES).map(Number).sort(function (a, b) { return a - b; }).map(function (n) {
+          return {
+            n: n,
+            lines: SCENE_LINES[n],
+            done: SCENE_LINES[n].filter(function (raw) { return pb[raw] && pb[raw].n > 0; }).length,
+            open: n <= top,
+            cleared: sceneCleared(n)
+          };
+        });
       }
     });
   }
