@@ -1034,6 +1034,24 @@ if (DATA_JA && DATA_JA.talks) {
       check(GAMES.aimOf(drops, "m").u === "も" && GAMES.aimOf(drops, "ma").u === "ま" && GAMES.aimOf(drops, "") === null && GAMES.aimOf(drops, "s") === null, "fill: only the kana that would be caught");
       check(GAMES.aimOf([{ u: "な", y: 0.8 }, { u: "ん", y: 0.1 }], "n").u === "ん", "fill: n fills ん, which it would catch, not な");
     }
+    // The start cards' pictures: every game has one for each kind it is played in, a right answer, a miss
+    // and a still, and every step names a piece that is in the picture.
+    for (const id of GAMES.GAMES.concat("party")) {
+      const d = GAMES.DEMOS[id];
+      check(!!d, `demo ${id}: missing`);
+      if (!d) continue;
+      if (id !== "party") check(!!d.kanji === GAMES.KANJI_GAMES.includes(id), `demo ${id}: a kanji picture exactly when it has a kanji kind`);
+      for (const kanji of [false, true]) {
+        if (!(kanji ? d.kanji : d.kana || d.kanji)) continue;
+        const s = GAMES.demoFor(id, kanji);
+        const has = (n) => s.svg.includes(`data-d="${n}"`);
+        for (const [part, steps] of [["right", s.right.map((x) => x.slice(1))], ["miss", (s.miss || []).map((x) => x.slice(1))], ["still", s.still]]) {
+          for (const x of steps) check(has(x[1]) && (x[0] !== "hand" || !!s.at[x[1]]), `demo ${id} ${part}: no piece ${x[1]}`);
+          if (id !== "party") check(steps.some((x) => x[0] === (part === "miss" ? "no" : "ok")), `demo ${id} ${part}: no mark`);
+        }
+        check(!/undefined|NaN/.test(s.svg), `demo ${id}: broken picture`);
+      }
+    }
     // Brush Lantern: each stroke can be drawn (also with a small wobble), and not backwards, out of
     // order or in a straight line from end to end past its curves; the arrow keys draw it too.
     {
