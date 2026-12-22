@@ -4153,7 +4153,7 @@
         b.appendChild(num);
       }
       const k = el("span", "hell-kg-kana", "");
-      k.lang = "ja";
+      k.lang = ulang();
       b.appendChild(k);
       els.field.appendChild(b);
       els.holes.push(b);
@@ -4739,7 +4739,7 @@
     els.time.setAttribute("aria-hidden", "true");
     [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
     root.appendChild(hud);
-    els.word.lang = "ja";
+    els.word.lang = ulang();
     els.word.setAttribute("aria-hidden", "true");
     root.appendChild(els.word);
     els.bar.setAttribute("aria-hidden", "true");

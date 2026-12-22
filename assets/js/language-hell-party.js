@@ -189,7 +189,8 @@
       "kgTilesHow", "kgTilesInput", "kgTilesPick", "kgTilesPool", "kgChainHow", "kgChainWas", "kgSortHow",
       "kgTruthHow", "kgTruthWas", "kgBingoName", "kgBingoHow", "kgBingoPickTouch", "kgPool", "kgEndLives",
       "kgInput", "kgMpShare", "kgLanded", "kgMixed", "kgTipRain", "kgTipTwins", "kgTipPairs", "kgTipTiles", "kgTipChain",
-      "kgTipSort", "kgTipTruth", "kgTipBingo", "kgGapHow", "kgGapSay", "kgGapPick", "kgGapPickTouch", "kgGapWas", "kgTipGap"].forEach(function (k) { keys[k] = "pg" + k.slice(2); });
+      "kgTipSort", "kgTipTruth", "kgTipBingo", "kgGapHow", "kgGapSay", "kgGapPick", "kgGapPickTouch", "kgGapWas", "kgTipGap",
+      "kgPopName", "kgPopHow", "kgPopPickTouch", "kgPopNew", "kgTipPop"].forEach(function (k) { keys[k] = "pg" + k.slice(2); });
     keys.kanaInput = "pgInputShort";
     keys.tipIme = "pgTipIme";
     return {

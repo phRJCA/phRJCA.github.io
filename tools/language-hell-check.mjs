@@ -925,6 +925,17 @@ if (DATA_JA && DATA_JA.talks) {
       GAMES.withSource(english, () => {
         for (const u of english.ALL) for (const n of [2, 3]) check(GAMES.twinChoices(u, english.ALL, n).length === n, `english twin trouble ${u}: fewer than ${n} choices`);
       });
+      // Its texts speak of phrases and words, never of kana or romaji.
+      for (const id of en) {
+        const cap = id[0].toUpperCase() + id.slice(1);
+        for (const k of [`kg${cap}Name`, `kg${cap}How`, `kg${cap}Pick`, `kg${cap}PickTouch`, `kgTip${cap}`]) {
+          for (const l of ["en", "jp", "kr"]) {
+            const s = ui[l][english.keys[k] || k];
+            if (english.keys[k]) check(!!s, `english hall ${id} ${l}: no text for ${english.keys[k]}`);
+            check(!/kana|romaji|かな|カナ|ローマ字|가나|로마자/i.test(s || ""), `english hall ${id} ${l}: ${k} speaks of kana`);
+          }
+        }
+      }
       check(en.includes("gap") && !en.includes("search"), `english hall: games ${en.join(",")}`);
     }
     // Word Search: the grid hides each word along touching cells; the path check is strict.
@@ -1540,6 +1551,33 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
     const [a, b] = [m[1], m[2]].map((x) => x.split(",").map(Number));
     check(a.length === b.length && a.length % 2 === 0 && a.concat(b).every(Number.isFinite), `kana picture stroke "${m[1].slice(0, 24)}...": points do not pair up`);
   }
+}
+
+// The kana school fills the kana being typed. A test line's fill counts sounds without looking at the
+// answer (it must say nothing about right or wrong): on a right line it must sit where a word's does.
+{
+  const K = window.LANGUAGE_HELL_KANA;
+  const R = window.LANGUAGE_HELL_ROMAJI;
+  Object.values(K.TEST_SENT).flat().concat(K.WORDS.map((w) => w[0])).forEach((text) => {
+    const units = K.tokens(text);
+    const canon = K.wordRomaji(text);
+    [canon, canon.replace(/shi/g, "si").replace(/tsu/g, "tu").replace(/chi/g, "ti").replace(/fu/g, "hu").replace(/ji/g, "zi")].forEach((full) => {
+      let last = 0;
+      for (let n = 1; n <= full.length; n += 1) {
+        const typed = full.slice(0, n);
+        if (!R.matchPrefix(text, typed).ok) continue;
+        const at = K.wordAt(text, typed);
+        const blind = K.testAt(typed, units);
+        check(at > last - 1e-9 && at <= units.length, `kana fill "${text}" typed "${typed}": ${last} went to ${at}`);
+        last = at;
+        // A last n may still be ん or the start of な, and a っ is settled one letter later.
+        check(Math.floor(blind) === Math.floor(at) || (blind < at && at - blind <= 1), `kana test fill "${text}" typed "${typed}": ${blind}, a word's is ${at}`);
+      }
+      if (R.isComplete(text, full)) check(last === units.length && K.testAt(full, units) === units.length, `kana fill "${text}": "${full}" fills ${last} / ${K.testAt(full, units)} of ${units.length}`);
+    });
+  });
+  [["も", "m", 0.5], ["し", "s", 0.5], ["し", "sh", 2 / 3], ["あ", "a", 1], ["きゃ", "ky", 2 / 3], ["きって", "kit", 2], ["きって", "kitt", 2.5]].forEach(([w, v, want]) =>
+    check(Math.abs(K.wordAt(w, v) - want) < 1e-9, `kana fill ${w} "${v}": ${K.wordAt(w, v)}, want ${want}`));
 }
 
 if (failures.length) {

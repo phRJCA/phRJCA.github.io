@@ -2858,6 +2858,7 @@ html.hell-kana-page body {
 .hell-kana-drill {
   display: grid;
   justify-items: center;
+  align-content: center; /* taller than its content on a phone: the letters stay by their kana */
   gap: 0.4rem;
   margin: 0;
   padding: 0.7rem 0.6rem;
@@ -2988,6 +2989,108 @@ html.hell-kana-page body {
   line-height: 1.35;
   text-align: center;
   text-wrap: balance;
+}
+
+/* Typing fills the kana with light from the left (--p, set by the school at every key): an amber
+   band behind it and a deeper glyph over the ink, cut at the same place. */
+.hell-kana-u {
+  --p: 0%;
+  position: relative;
+}
+
+.hell-kana-run {
+  position: relative;
+  z-index: 0;
+}
+
+/* Both layers are one line high and centred on the kana's own line, so the glyph over the ink falls
+   exactly on it. */
+.hell-kana-u::before,
+.hell-kana-u::after {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: 1em;
+  margin-top: -0.5em;
+  line-height: 1;
+  clip-path: inset(-0.2em calc(100% - var(--p)) -0.2em 0);
+  transition: clip-path 0.14s ease-out;
+  pointer-events: none;
+}
+
+.hell-kana-u::before {
+  content: "";
+  right: -0.6px; /* no seam to the next kana */
+  z-index: -1;
+  height: 1.18em;
+  margin-top: -0.59em;
+  background: linear-gradient(#ffd75e, #ffb01f);
+  box-shadow: inset 0 -0.06em 0 #c2410c;
+}
+
+.hell-kana-u:only-child::before {
+  border-radius: 0.12em;
+}
+
+.hell-kana-u::after {
+  content: attr(data-u);
+  content: attr(data-u) / "";
+  right: 0;
+  white-space: nowrap;
+  color: #9a2c00;
+}
+
+.hell-kana-big.is-pic .hell-kana-u::after {
+  color: transparent;
+}
+
+.hell-kana-big.is-full-on {
+  box-shadow: 0 0 1.3rem rgba(255, 190, 50, 0.5);
+}
+
+/* A miss: the kana it went wrong on is full in red, and a cross sits on the tile's corner. */
+.hell-kana-u.is-slip::before,
+.hell-kana-big.is-sent .hell-kana-u::before {
+  background: #f8a3a3;
+  box-shadow: inset 0 -0.06em 0 #b91c1c;
+}
+
+.hell-kana-u.is-slip::after,
+.hell-kana-big.is-sent .hell-kana-u::after {
+  color: #991b1b;
+}
+
+.hell-kana-big.is-wrong::before,
+.hell-kana-big.is-sent::before,
+.hell-kana-big:has(.is-slip)::before {
+  content: "\2715";
+  content: "\2715" / "";
+  position: absolute;
+  top: -0.55rem;
+  left: -0.55rem;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #fff;
+  -webkit-text-fill-color: #fff; /* also while a picture hides the kana */
+  font: 700 0.85rem/1 "DM Sans", sans-serif;
+  pointer-events: none;
+}
+
+.is-still .hell-kana-u::before,
+.is-still .hell-kana-u::after {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kana-u::before,
+  .hell-kana-u::after {
+    transition: none;
+  }
 }
 
 /* Speaker icon on the lesson / review tile when its kana has a baked clip (.has-clip, set by the
@@ -3135,19 +3238,6 @@ html.hell-kana-page body {
   font: 600 1.2rem "DM Sans", sans-serif;
   text-align: center;
   letter-spacing: 0.06em;
-}
-
-/* A checkpoint test line is a whole sentence: the answer box gets room for all of it. */
-.hell-kana-answer:has(.hell-kana-input.is-long) {
-  width: 100%;
-}
-
-.hell-kana .hell-kana-input.is-long {
-  width: min(26rem, 100%);
-  padding-left: 0.4rem;
-  padding-right: 0.4rem;
-  font-size: clamp(0.85rem, 4vw, 1.05rem);
-  letter-spacing: 0.01em;
 }
 
 /* A locked Words/Kanji tab has nothing to answer: no box that looks typeable (space kept so nothing jumps). */
@@ -3477,11 +3567,6 @@ html.hell-kana-page body {
     font-size: 2.1rem;
   }
 
-  .hell-kana-input {
-    padding: 0.35rem 0.6rem;
-    font-size: 1.1rem;
-  }
-
   /* Six tabs on one line ran together ("HiraganaKatakanaWords..."): the row takes the sheet's side
      padding for room and a thin rule separates the tabs. */
   .hell-kana-tabs {
@@ -3783,16 +3868,69 @@ html.hell-kana-page body {
   width: min(22rem, 90%);
 }
 
-/* Speak in the kana school's Words/Kanji drills: the mic sits inline after the answer box. */
+/* What is typed, small under the kana (the kana itself shows the progress). The real text field lies
+   over it unseen: focusable, tappable, 16 px so an iPhone does not zoom in. Speak's mic comes after. */
 .hell-kana-answer {
-  display: inline-flex;
+  position: relative;
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  max-width: 100%;
+  width: min(26rem, 100%);
+  min-height: 1.7rem;
+}
+
+.hell-kana-answer[hidden] {
+  display: none;
+}
+
+.hell-kana .hell-kana-answer .hell-kana-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+}
+
+.hell-kana-typed {
+  min-width: 0;
+  color: var(--muted);
+  font: 500 1rem/1.35 "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  letter-spacing: 0.08em;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hell-kana-answer.is-long .hell-kana-typed {
+  font-size: 1rem;
+  letter-spacing: 0.03em;
+}
+
+.hell-kana-answer.is-tap .hell-kana-typed {
+  padding: 0.2rem 0.8rem;
+  border: 1px dashed rgba(253, 230, 138, 0.45);
+  border-radius: 999px;
+  color: #fde68a;
+  font-size: 0.82rem;
+  letter-spacing: 0;
+}
+
+.hell-kana-caret {
+  display: inline-block;
+  width: 1px;
+  height: 1.1em;
+  margin: 0 1px;
+  background: currentColor;
+  vertical-align: -0.2em;
 }
 
 .hell-kana-mic {
+  position: relative;
   flex: 0 0 auto;
   width: 2.4rem;
   height: 2.4rem;
@@ -4804,8 +4942,8 @@ html.hell-kana-page body {
     font-size: 2.8rem;
   }
 
-  .hell-kana-drill > .hell-kana-input {
-    width: 100%;
+  .hell-kana-drill > .hell-kana-answer {
+    justify-content: flex-start;
     scroll-margin-bottom: 3.6rem;
   }
 
@@ -4922,10 +5060,8 @@ html.hell-kana-page body {
     font-size: calc(var(--kz) * var(--kz-hint));
   }
 
-  .hell-kana-drill .hell-kana-input:not(.is-long) {
-    width: min(var(--kz) * 11, 100%);
-    padding: calc(var(--kz) * 0.5) calc(var(--kz) * 0.7);
-    font-size: calc(var(--kz) * 1.2);
+  .hell-kana-drill .hell-kana-answer:not(.is-long, .is-tap) .hell-kana-typed {
+    font-size: calc(var(--kz) * 1.05);
   }
 
   .hell-kana-drill .hell-kana-mic {
