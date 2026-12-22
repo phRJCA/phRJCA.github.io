@@ -3461,7 +3461,7 @@
     // Back with a pile of reviews: those first (in rounds of ten), then new kana. Learning mode
     // mixes in only a few due ones, so the pile would keep growing.
     const due = dueList().length;
-    const first = f >= 0 && due >= REVIEW_FIRST;
+    const first = f >= 0 && (due >= REVIEW_FIRST || !!(o && o.review && due > 0));
     // Very first visit: one line on how the school works (cleared by the first answer).
     const fresh = !ALL.some(function (u) { const s = peek(u); return s && s.s; });
     drill = { row: Math.max(0, f), review: f < 0 || first, words: false, cur: null, banner: first ? t("kanaReviewFirst", { n: due }) : fresh ? t(touch() ? "kanaWelcomeTouch" : "kanaWelcome") : "", state: "ask" };
@@ -4111,6 +4111,7 @@
     troubleList: troubleList,
     dayKey: dayKey,
     GOAL: GOAL,
+    goalTick: goalTick, // the word school and new lines in fights count toward it too
     recap: recap,
     isKnown: isKnown,
     knowsLine: knowsLine,

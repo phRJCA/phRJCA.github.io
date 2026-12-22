@@ -15,11 +15,15 @@
  *
  * talks mirrors LANGUAGE_HELL_DATA.talks (same monsters and floors) but is built from scenes:
  * each entry has scene: n, and the scenes follow the order of a beginner course (Basic
- * Japanese 1, Minna no Nihongo lessons 1-5): 1 new in town (です, じゃ ありません, jobs),
+ * Japanese 1, Minna no Nihongo lessons 1-8): 1 new in town (です, じゃ ありません, jobs),
  * 2 who's who (だれ, の, も, なんさい), 3 what's this (これ, なんの, だれの), 4 a small gift (この,
  * ちがいます), 5 the market (どこ, いくら), 6 upstairs (なんがい, どちら), 7 what time (なんじ,
  * ようび, から/まで), 8 a long day (ます/ました/ません), 9 going places (へ いきます), 10 by train
- * (で, と), 11 when (いつ, dates). Every line is original (no textbook dialogue or cast).
+ * (で, と), 11 when (いつ, dates), 12 lunch with Bob (を, ませんか, place で), 13 shall we (ませんか/
+ * ましょう), 14 in Japanese (tool で, 〜ごで), 15 birthday flowers (あげます/もらいます, もう/まだです),
+ * 16 how is it (adjectives, とても/あまり, が), 17 tea at the ghoul's (いかがですか, adjectives).
+ * From scene 12 one monster tells the scene: its lines are its own half of a talk with the hero
+ * (the hero's replies are left to the imagination), floor 1 then floor 2. Every line is original (no textbook dialogue or cast).
  * Within one monster, floor and scene the lines pair up into a short exchange, in order, and
  * start with different romaji letters; word monsters say one word as a short polite line.
  * talkScript() serves one unlocked scene's lines (the newest most often). Every monster has
@@ -46,7 +50,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 9, ja: "あした どこへ いきますか。", romaji: "ashita doko e ikimasu ka", en: "Where are you going tomorrow?", kr: "내일 어디에 가요?" },
         { scene: 9, ja: "やまへ いきます。", romaji: "yama e ikimasu", en: "I am going to the mountains.", kr: "산에 가요." },
         { scene: 9, ja: "きのうは どこへ いきましたか。", romaji: "kinou wa doko e ikimashita ka", en: "Where did you go yesterday?", kr: "어제는 어디에 갔어요?" },
-        { scene: 9, ja: "どこも いきませんでした。", romaji: "doko mo ikimasen deshita", en: "I did not go anywhere.", kr: "아무 데도 안 갔어요." }
+        { scene: 9, ja: "どこも いきませんでした。", romaji: "doko mo ikimasen deshita", en: "I did not go anywhere.", kr: "아무 데도 안 갔어요." },
+        { scene: 12, ja: "ゆうしゃさんは なにを たべますか。", romaji: "yuusha san wa nani wo tabemasu ka", en: "Hero, what do you eat?", kr: "용사님은 뭘 먹어요?" },
+        { scene: 12, ja: "わたしは やさいを たべます。", romaji: "watashi wa yasai wo tabemasu", en: "I eat vegetables.", kr: "저는 채소를 먹어요." },
+        { scene: 12, ja: "にくですか。いいえ、たべません。", romaji: "niku desu ka iie tabemasen", en: "Meat? No, I do not eat it.", kr: "고기요? 아니요, 안 먹어요." },
+        { scene: 12, ja: "トマトジュースを のみます。", romaji: "tomatoju-su wo nomimasu", en: "I drink tomato juice.", kr: "토마토 주스를 마셔요." },
+        { scene: 15, ja: "ははに はなを あげます。", romaji: "haha ni hana wo agemasu", en: "I am giving my mother flowers.", kr: "어머니께 꽃을 드려요." },
+        { scene: 15, ja: "きょうは たんじょうびです。", romaji: "kyou wa tanjoubi desu", en: "Today is her birthday.", kr: "오늘은 생일이에요." },
+        { scene: 15, ja: "おかあさんに なにを あげますか。", romaji: "okaasan ni nani wo agemasu ka", en: "What do you give your mother?", kr: "어머니께 뭘 드려요?" },
+        { scene: 15, ja: "すてきな プレゼントですね。", romaji: "suteki na purezento desu ne", en: "What a lovely present.", kr: "멋진 선물이네요." }
       ],
       2: [
         { scene: 1, ja: "こんにちは。また ボブです。", romaji: "konnichiwa mata bobu desu", en: "Hello. It's Bob again.", kr: "안녕하세요. 또 밥이에요." },
@@ -72,7 +84,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 10, ja: "だれと 山[やま]へ 行[い]きましたか。", romaji: "dare to yama e ikimashita ka", en: "Who did you go to the mountains with?", kr: "누구랑 산에 갔어요?" },
         { scene: 10, ja: "ともだちと 行[い]きました。", romaji: "tomodachi to ikimashita", en: "I went with a friend.", kr: "친구랑 갔어요." },
         { scene: 10, ja: "ゴブリンさんは？", romaji: "goburin san wa", en: "And the goblin?", kr: "고블린 씨는요?" },
-        { scene: 10, ja: "ひとりで 行[い]きました。", romaji: "hitori de ikimashita", en: "He went alone.", kr: "혼자 갔어요." }
+        { scene: 10, ja: "ひとりで 行[い]きました。", romaji: "hitori de ikimashita", en: "He went alone.", kr: "혼자 갔어요." },
+        { scene: 12, ja: "さあ、昼[ひる]ごはんです。", romaji: "saa hirugohan desu", en: "Right, it is lunchtime.", kr: "자, 점심이에요." },
+        { scene: 12, ja: "いっしょに たべませんか。", romaji: "issho ni tabemasen ka", en: "Won't you eat with me?", kr: "같이 먹지 않을래요?" },
+        { scene: 12, ja: "あの みせで パンを かいましょう。", romaji: "ano mise de pan wo kaimashou", en: "Let's buy bread at that shop.", kr: "저 가게에서 빵을 사요." },
+        { scene: 12, ja: "トマトも かいましょう。", romaji: "tomato mo kaimashou", en: "Let's buy tomatoes too.", kr: "토마토도 사요." },
+        { scene: 15, ja: "あしたは 先生[せんせい]の たんじょうびです。", romaji: "ashita wa sensei no tanjoubi desu", en: "Tomorrow is the teacher's birthday.", kr: "내일은 선생님 생일이에요." },
+        { scene: 15, ja: "もう プレゼントを かいましたか。", romaji: "mou purezento wo kaimashita ka", en: "Have you bought a present yet?", kr: "벌써 선물을 샀어요?" },
+        { scene: 15, ja: "わたしも まだです。", romaji: "watashi mo mada desu", en: "I have not either.", kr: "저도 아직이에요." },
+        { scene: 15, ja: "トマトを あげましょう。", romaji: "tomato wo agemashou", en: "Let's give tomatoes.", kr: "토마토를 드려요." }
       ]
     },
     bub: {
@@ -94,6 +114,12 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 9, ja: "あしたも 会社[かいしゃ]へ 来[き]ます！", romaji: "ashita mo kaisha e kimasu", en: "Tomorrow you come to the office too!", kr: "내일도 회사에 와요!" },
         { scene: 10, ja: "駅[えき]から あるいて 来[き]ます。", romaji: "eki kara aruite kimasu", en: "I walk here from the station.", kr: "역에서 걸어서 와요." },
         { scene: 11, ja: "来週[らいしゅう]の 月曜日[げつようび]も しごとです。", romaji: "raishuu no getsuyoubi mo shigoto desu", en: "Next Monday is a workday too.", kr: "다음 주 월요일도 일이에요." },
+        { scene: 12, ja: "あなたの 昼[ひる]やすみは 五[ご]ふんです。", romaji: "anata no hiruyasumi wa gofun desu", en: "Your lunch break is five minutes.", kr: "당신의 점심시간은 오 분이에요." },
+        { scene: 13, ja: "土曜日[どようび]も いっしょに はたらきましょう！", romaji: "doyoubi mo issho ni hatarakimashou", en: "Let's work together on Saturday too!", kr: "토요일도 같이 일해요!" },
+        { scene: 14, ja: "よる 十[じゅう]じに でんわを かけます。", romaji: "yoru juuji ni denwa wo kakemasu", en: "I will call you at ten at night.", kr: "밤 열 시에 전화해요." },
+        { scene: 15, ja: "わたしは 毎日[まいにち] プレゼントを もらいます！", romaji: "watashi wa mainichi purezento wo moraimasu", en: "I get presents every day!", kr: "저는 매일 선물을 받아요!" },
+        { scene: 16, ja: "わたしは とても しんせつな ボスです。", romaji: "watashi wa totemo shinsetsu na bosu desu", en: "I am a very kind boss.", kr: "저는 아주 친절한 보스예요." },
+        { scene: 17, ja: "あなたの しごとは あまり よくないです。", romaji: "anata no shigoto wa amari yokunai desu", en: "Your work is not very good.", kr: "당신의 일은 별로 좋지 않아요." },
         { scene: 1, ja: "いまから クビです！", romaji: "ima kara kubi desu", en: "As of now, you are fired!", kr: "지금부터 해고예요!" }
       ]
     },
@@ -122,7 +148,13 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 10, ja: "何[なん]で 学校[がっこう]へ 行[い]きますか。", romaji: "nan de gakkou e ikimasu ka", en: "How do you get to school?", kr: "뭘 타고 학교에 가요?" },
         { scene: 10, ja: "自転車[じてんしゃ]で 行[い]きます。", romaji: "jitensha de ikimasu", en: "I go by bicycle.", kr: "자전거로 가요." },
         { scene: 10, ja: "先生[せんせい]は？", romaji: "sensei wa", en: "And the teacher?", kr: "선생님은요?" },
-        { scene: 10, ja: "電車[でんしゃ]で 来[き]ます。", romaji: "densha de kimasu", en: "The teacher comes by train.", kr: "전철로 와요." }
+        { scene: 10, ja: "電車[でんしゃ]で 来[き]ます。", romaji: "densha de kimasu", en: "The teacher comes by train.", kr: "전철로 와요." },
+        { scene: 17, ja: "いらっしゃい。どうぞ。", romaji: "irasshai douzo", en: "Welcome. Please come in.", kr: "어서 와요. 들어오세요." },
+        { scene: 17, ja: "うちは ふるいですが、しずかです。", romaji: "uchi wa furui desu ga shizuka desu", en: "My home is old, but quiet.", kr: "제 집은 오래됐지만 조용해요." },
+        { scene: 17, ja: "おちゃは いかがですか。", romaji: "ocha wa ikaga desu ka", en: "Would you like some tea?", kr: "차 드실래요?" },
+        { scene: 17, ja: "この おかしは おいしいですよ。", romaji: "kono okashi wa oishii desu yo", en: "These sweets are tasty.", kr: "이 과자는 맛있어요." },
+        { scene: 17, ja: "もう 六[ろく]じですか。", romaji: "mou rokuji desu ka", en: "Is it six already?", kr: "벌써 여섯 시예요?" },
+        { scene: 17, ja: "あしたも 来[き]ませんか。", romaji: "ashita mo kimasen ka", en: "Won't you come tomorrow too?", kr: "내일도 오지 않을래요?" }
       ]
     },
     fallen: {
@@ -150,7 +182,23 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 11, ja: "たんじょうびです。", romaji: "tanjoubi desu", en: "Birthday.", kr: "생일이에요." },
         { scene: 11, ja: "ようかです。", romaji: "youka desu", en: "The eighth (day).", kr: "팔일이에요." },
         { scene: 11, ja: "さんがつです。", romaji: "sangatsu desu", en: "March.", kr: "삼월이에요." },
-        { scene: 11, ja: "ろくがつです。", romaji: "rokugatsu desu", en: "June.", kr: "유월이에요." }
+        { scene: 11, ja: "ろくがつです。", romaji: "rokugatsu desu", en: "June.", kr: "유월이에요." },
+        { scene: 12, ja: "パンです。", romaji: "pan desu", en: "Bread.", kr: "빵이에요." },
+        { scene: 12, ja: "トマトです。", romaji: "tomato desu", en: "Tomato.", kr: "토마토예요." },
+        { scene: 12, ja: "やさいです。", romaji: "yasai desu", en: "Vegetables.", kr: "채소예요." },
+        { scene: 12, ja: "にくです。", romaji: "niku desu", en: "Meat.", kr: "고기예요." },
+        { scene: 14, ja: "はしです。", romaji: "hashi desu", en: "Chopsticks.", kr: "젓가락이에요." },
+        { scene: 14, ja: "にほんごです。", romaji: "nihongo desu", en: "Japanese (language).", kr: "일본어예요." },
+        { scene: 14, ja: "てがみです。", romaji: "tegami desu", en: "Letter.", kr: "편지예요." },
+        { scene: 14, ja: "かきます。", romaji: "kakimasu", en: "I write.", kr: "써요." },
+        { scene: 16, ja: "ちいさいです。", romaji: "chiisai desu", en: "Small.", kr: "작아요." },
+        { scene: 16, ja: "きれいです。", romaji: "kirei desu", en: "Pretty, clean.", kr: "예뻐요." },
+        { scene: 16, ja: "さむいです。", romaji: "samui desu", en: "Cold.", kr: "추워요." },
+        { scene: 16, ja: "たかいです。", romaji: "takai desu", en: "Expensive.", kr: "비싸요." },
+        { scene: 17, ja: "おちゃです。", romaji: "ocha desu", en: "Tea.", kr: "차예요." },
+        { scene: 17, ja: "ふるいです。", romaji: "furui desu", en: "Old.", kr: "오래됐어요." },
+        { scene: 17, ja: "しずかです。", romaji: "shizuka desu", en: "Quiet.", kr: "조용해요." },
+        { scene: 17, ja: "どうぞ。", romaji: "douzo", en: "Please, go ahead.", kr: "자, 어서요." }
       ],
       2: [
         { scene: 1, ja: "学生[がくせい]です。", romaji: "gakusei desu", en: "Student.", kr: "학생이에요." },
@@ -160,7 +208,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 7, ja: "月曜日[げつようび]です。", romaji: "getsuyoubi desu", en: "Monday.", kr: "월요일이에요." },
         { scene: 7, ja: "土曜日[どようび]です。", romaji: "doyoubi desu", en: "Saturday.", kr: "토요일이에요." },
         { scene: 7, ja: "金曜日[きんようび]です。", romaji: "kin'youbi desu", en: "Friday.", kr: "금요일이에요." },
-        { scene: 7, ja: "木曜日[もくようび]です。", romaji: "mokuyoubi desu", en: "Thursday.", kr: "목요일이에요." }
+        { scene: 7, ja: "木曜日[もくようび]です。", romaji: "mokuyoubi desu", en: "Thursday.", kr: "목요일이에요." },
+        { scene: 13, ja: "サッカーです。", romaji: "sakka- desu", en: "Soccer.", kr: "축구예요." },
+        { scene: 13, ja: "ボールです。", romaji: "bo-ru desu", en: "Ball.", kr: "공이에요." },
+        { scene: 13, ja: "駅[えき]です。", romaji: "eki desu", en: "Station.", kr: "역이에요." },
+        { scene: 13, ja: "あいます。", romaji: "aimasu", en: "I meet.", kr: "만나요." },
+        { scene: 15, ja: "プレゼントです。", romaji: "purezento desu", en: "Present.", kr: "선물이에요." },
+        { scene: 15, ja: "おかあさんです。", romaji: "okaasan desu", en: "Mother.", kr: "어머니예요." },
+        { scene: 15, ja: "まだです。", romaji: "mada desu", en: "Not yet.", kr: "아직이에요." },
+        { scene: 15, ja: "かいます。", romaji: "kaimasu", en: "I buy.", kr: "사요." }
       ]
     },
     carver: {
@@ -176,7 +232,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 9, ja: "学校[がっこう]です。", romaji: "gakkou desu", en: "School.", kr: "학교예요." },
         { scene: 9, ja: "川[かわ]です。", romaji: "kawa desu", en: "River.", kr: "강이에요." },
         { scene: 9, ja: "らいげつです。", romaji: "raigetsu desu", en: "Next month.", kr: "다음 달이에요." },
-        { scene: 9, ja: "日本[にほん]へ 行[い]きます。", romaji: "nihon e ikimasu", en: "I go to Japan.", kr: "일본에 가요." }
+        { scene: 9, ja: "日本[にほん]へ 行[い]きます。", romaji: "nihon e ikimasu", en: "I go to Japan.", kr: "일본에 가요." },
+        { scene: 13, ja: "えいがです。", romaji: "eiga desu", en: "Movie.", kr: "영화예요." },
+        { scene: 13, ja: "ジュースです。", romaji: "ju-su desu", en: "Juice.", kr: "주스예요." },
+        { scene: 13, ja: "日曜日[にちようび]です。", romaji: "nichiyoubi desu", en: "Sunday.", kr: "일요일이에요." },
+        { scene: 13, ja: "みます。", romaji: "mimasu", en: "I watch.", kr: "봐요." },
+        { scene: 16, ja: "いそがしいです。", romaji: "isogashii desu", en: "Busy.", kr: "바빠요." },
+        { scene: 16, ja: "しんせつです。", romaji: "shinsetsu desu", en: "Kind.", kr: "친절해요." },
+        { scene: 16, ja: "ボスです。", romaji: "bosu desu", en: "Boss.", kr: "보스예요." },
+        { scene: 16, ja: "たかいです。", romaji: "takai desu", en: "Expensive.", kr: "비싸요." }
       ]
     },
     skeleton: {
@@ -204,7 +268,19 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 10, ja: "ともだちです。", romaji: "tomodachi desu", en: "Friend.", kr: "친구예요." },
         { scene: 10, ja: "でんしゃです。", romaji: "densha desu", en: "Train.", kr: "전철이에요." },
         { scene: 10, ja: "じてんしゃです。", romaji: "jitensha desu", en: "Bicycle.", kr: "자전거예요." },
-        { scene: 10, ja: "ひとりです。", romaji: "hitori desu", en: "Alone.", kr: "혼자예요." }
+        { scene: 10, ja: "ひとりです。", romaji: "hitori desu", en: "Alone.", kr: "혼자예요." },
+        { scene: 13, ja: "サッカーです。", romaji: "sakka- desu", en: "Soccer.", kr: "축구예요." },
+        { scene: 13, ja: "ボールです。", romaji: "bo-ru desu", en: "Ball.", kr: "공이에요." },
+        { scene: 13, ja: "えいがです。", romaji: "eiga desu", en: "Movie.", kr: "영화예요." },
+        { scene: 13, ja: "あいます。", romaji: "aimasu", en: "I meet.", kr: "만나요." },
+        { scene: 15, ja: "はなです。", romaji: "hana desu", en: "Flower.", kr: "꽃이에요." },
+        { scene: 15, ja: "プレゼントです。", romaji: "purezento desu", en: "Present.", kr: "선물이에요." },
+        { scene: 15, ja: "おかあさんです。", romaji: "okaasan desu", en: "Mother.", kr: "어머니예요." },
+        { scene: 15, ja: "あげます。", romaji: "agemasu", en: "I give.", kr: "줘요." },
+        { scene: 17, ja: "うちです。", romaji: "uchi desu", en: "Home.", kr: "집이에요." },
+        { scene: 17, ja: "おいしいです。", romaji: "oishii desu", en: "Tasty.", kr: "맛있어요." },
+        { scene: 17, ja: "いらっしゃい。", romaji: "irasshai", en: "Welcome. (at home)", kr: "어서 와요." },
+        { scene: 17, ja: "きます。", romaji: "kimasu", en: "I come.", kr: "와요." }
       ],
       2: [
         { scene: 1, ja: "ボブです。", romaji: "bobu desu", en: "Bob.", kr: "밥이에요." },
@@ -214,7 +290,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 6, ja: "かいぎしつです。", romaji: "kaigishitsu desu", en: "Meeting room.", kr: "회의실이에요." },
         { scene: 6, ja: "エレベーターです。", romaji: "erebe-ta- desu", en: "Elevator.", kr: "엘리베이터예요." },
         { scene: 6, ja: "ぎんこうです。", romaji: "ginkou desu", en: "Bank.", kr: "은행이에요." },
-        { scene: 6, ja: "へやです。", romaji: "heya desu", en: "Room.", kr: "방이에요." }
+        { scene: 6, ja: "へやです。", romaji: "heya desu", en: "Room.", kr: "방이에요." },
+        { scene: 12, ja: "パンです。", romaji: "pan desu", en: "Bread.", kr: "빵이에요." },
+        { scene: 12, ja: "トマトです。", romaji: "tomato desu", en: "Tomato.", kr: "토마토예요." },
+        { scene: 12, ja: "かいます。", romaji: "kaimasu", en: "I buy.", kr: "사요." },
+        { scene: 12, ja: "みせです。", romaji: "mise desu", en: "Shop.", kr: "가게예요." },
+        { scene: 16, ja: "ちいさいです。", romaji: "chiisai desu", en: "Small.", kr: "작아요." },
+        { scene: 16, ja: "さむいです。", romaji: "samui desu", en: "Cold.", kr: "추워요." },
+        { scene: 16, ja: "きれいです。", romaji: "kirei desu", en: "Pretty, clean.", kr: "예뻐요." },
+        { scene: 16, ja: "あたらしいです。", romaji: "atarashii desu", en: "New.", kr: "새로워요." }
       ]
     },
     corpse: {
@@ -230,7 +314,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 8, ja: "朝[あさ]です。", romaji: "asa desu", en: "Morning.", kr: "아침이에요." },
         { scene: 8, ja: "晩[ばん]です。", romaji: "ban desu", en: "Evening.", kr: "밤이에요." },
         { scene: 8, ja: "毎日[まいにち]です。", romaji: "mainichi desu", en: "Every day.", kr: "매일이에요." },
-        { scene: 8, ja: "ねます。", romaji: "nemasu", en: "I sleep.", kr: "자요." }
+        { scene: 8, ja: "ねます。", romaji: "nemasu", en: "I sleep.", kr: "자요." },
+        { scene: 12, ja: "ごはんです。", romaji: "gohan desu", en: "Meal, rice.", kr: "밥이에요." },
+        { scene: 12, ja: "みせです。", romaji: "mise desu", en: "Shop.", kr: "가게예요." },
+        { scene: 12, ja: "たべます。", romaji: "tabemasu", en: "I eat.", kr: "먹어요." },
+        { scene: 12, ja: "のみます。", romaji: "nomimasu", en: "I drink.", kr: "마셔요." },
+        { scene: 15, ja: "たんじょうびです。", romaji: "tanjoubi desu", en: "Birthday.", kr: "생일이에요." },
+        { scene: 15, ja: "はなです。", romaji: "hana desu", en: "Flower.", kr: "꽃이에요." },
+        { scene: 15, ja: "もらいます。", romaji: "moraimasu", en: "I get, receive.", kr: "받아요." },
+        { scene: 15, ja: "あげます。", romaji: "agemasu", en: "I give.", kr: "줘요." }
       ]
     },
     "skel-bow": {
@@ -246,7 +338,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 10, ja: "電車[でんしゃ]です。", romaji: "densha desu", en: "Train.", kr: "전철이에요." },
         { scene: 10, ja: "自転車[じてんしゃ]です。", romaji: "jitensha desu", en: "Bicycle.", kr: "자전거예요." },
         { scene: 10, ja: "ともだちです。", romaji: "tomodachi desu", en: "Friend.", kr: "친구예요." },
-        { scene: 10, ja: "山[やま]です。", romaji: "yama desu", en: "Mountain.", kr: "산이에요." }
+        { scene: 10, ja: "山[やま]です。", romaji: "yama desu", en: "Mountain.", kr: "산이에요." },
+        { scene: 14, ja: "はしです。", romaji: "hashi desu", en: "Chopsticks.", kr: "젓가락이에요." },
+        { scene: 14, ja: "てがみです。", romaji: "tegami desu", en: "Letter.", kr: "편지예요." },
+        { scene: 14, ja: "かきます。", romaji: "kakimasu", en: "I write.", kr: "써요." },
+        { scene: 14, ja: "おくります。", romaji: "okurimasu", en: "I send.", kr: "보내요." },
+        { scene: 17, ja: "おいしいです。", romaji: "oishii desu", en: "Tasty.", kr: "맛있어요." },
+        { scene: 17, ja: "いらっしゃい。", romaji: "irasshai", en: "Welcome. (at home)", kr: "어서 와요." },
+        { scene: 17, ja: "来[き]ます。", romaji: "kimasu", en: "I come.", kr: "와요." },
+        { scene: 17, ja: "あしたです。", romaji: "ashita desu", en: "Tomorrow.", kr: "내일이에요." }
       ]
     },
     scavenger: {
@@ -266,7 +366,16 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 10, ja: "なんで まちへ きましたか。", romaji: "nan de machi e kimashita ka", en: "How did you come to town?", kr: "뭘 타고 마을에 왔어요?" },
         { scene: 10, ja: "あるいて きました。", romaji: "aruite kimashita", en: "I came on foot.", kr: "걸어서 왔어요." },
         { scene: 10, ja: "だれと きましたか。", romaji: "dare to kimashita ka", en: "Who did you come with?", kr: "누구랑 왔어요?" },
-        { scene: 10, ja: "ひとりで きました。", romaji: "hitori de kimashita", en: "I came alone.", kr: "혼자 왔어요." }
+        { scene: 10, ja: "ひとりで きました。", romaji: "hitori de kimashita", en: "I came alone.", kr: "혼자 왔어요." },
+        { scene: 14, ja: "これは にほんごで なんですか。", romaji: "kore wa nihongo de nan desu ka", en: "What is this in Japanese?", kr: "이건 일본어로 뭐예요?" },
+        { scene: 14, ja: "はしですか。ありがとう ございます。", romaji: "hashi desu ka arigatou gozaimasu", en: "Chopsticks? Thank you.", kr: "젓가락이요? 감사합니다." },
+        { scene: 14, ja: "わたしは いつも てで たべます。", romaji: "watashi wa itsumo te de tabemasu", en: "I always eat with my hands.", kr: "저는 항상 손으로 먹어요." },
+        { scene: 14, ja: "じゃ、きょうは はしで たべましょう。", romaji: "ja kyou wa hashi de tabemashou", en: "Then let's eat with chopsticks today.", kr: "그럼 오늘은 젓가락으로 먹어요." },
+        // Lesson 8: a guest at the Ghoul's (the Ghoul is missing from half of the floor 2 maps)
+        { scene: 17, ja: "グールさんの うちで おちゃを のみました。", romaji: "gu-ru san no uchi de ocha wo nomimashita", en: "I had tea at the Ghoul's home.", kr: "구울 씨 집에서 차를 마셨어요." },
+        { scene: 17, ja: "とても しんせつな ひとです。", romaji: "totemo shinsetsu na hito desu", en: "The Ghoul is a very kind person.", kr: "아주 친절한 사람이에요." },
+        { scene: 17, ja: "あの うちは ふるいですが、きれいです。", romaji: "ano uchi wa furui desu ga kirei desu", en: "That home is old, but clean.", kr: "그 집은 오래됐지만 깨끗해요." },
+        { scene: 17, ja: "いっしょに いきませんか。", romaji: "issho ni ikimasen ka", en: "Shall we go there together?", kr: "같이 가지 않을래요?" }
       ],
       2: [
         { scene: 1, ja: "しつれいですが、どなたですか。", romaji: "shitsurei desu ga donata desu ka", en: "Excuse me, but who are you?", kr: "실례지만, 누구세요?" },
@@ -292,7 +401,11 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 11, ja: "たんじょうびは いつですか。", romaji: "tanjoubi wa itsu desu ka", en: "When is your birthday?", kr: "생일은 언제예요?" },
         { scene: 11, ja: "九月[くがつ] 一日[ついたち]です。", romaji: "kugatsu tsuitachi desu", en: "It is September 1st.", kr: "구월 일일이에요." },
         { scene: 11, ja: "あしたは なんにちですか。", romaji: "ashita wa nannichi desu ka", en: "What is the date tomorrow?", kr: "내일은 며칠이에요?" },
-        { scene: 11, ja: "二十日[はつか]です。", romaji: "hatsuka desu", en: "It is the 20th.", kr: "이십일이에요." }
+        { scene: 11, ja: "二十日[はつか]です。", romaji: "hatsuka desu", en: "It is the 20th.", kr: "이십일이에요." },
+        { scene: 14, ja: "日本[にほん]ごで てがみを かきました。", romaji: "nihongo de tegami wo kakimashita", en: "I wrote a letter in Japanese.", kr: "일본어로 편지를 썼어요." },
+        { scene: 14, ja: "ともだちに おくります。", romaji: "tomodachi ni okurimasu", en: "I will send it to a friend.", kr: "친구에게 보내요." },
+        { scene: 14, ja: "いいえ、中国[ちゅうごく]の ともだちです。", romaji: "iie chuugoku no tomodachi desu", en: "No, a friend in China.", kr: "아니요, 중국 친구예요." },
+        { scene: 14, ja: "じゃ、中国[ちゅうごく]ごで かきます。", romaji: "ja chuugokugo de kakimasu", en: "Then I will write it in Chinese.", kr: "그럼 중국어로 쓸게요." }
       ]
     },
     captain: {
@@ -316,7 +429,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 11, ja: "いつ まちへ きましたか。", romaji: "itsu machi e kimashita ka", en: "When did you come to town?", kr: "언제 마을에 왔어요?" },
         { scene: 11, ja: "さんがつ とおかに きました。", romaji: "sangatsu tooka ni kimashita", en: "I came on March 10th.", kr: "삼월 십일에 왔어요." },
         { scene: 11, ja: "たんじょうびは いつですか。", romaji: "tanjoubi wa itsu desu ka", en: "When is your birthday?", kr: "생일은 언제예요?" },
-        { scene: 11, ja: "ろくがつ ようかです。", romaji: "rokugatsu youka desu", en: "It is June 8th.", kr: "유월 팔일이에요." }
+        { scene: 11, ja: "ろくがつ ようかです。", romaji: "rokugatsu youka desu", en: "It is June 8th.", kr: "유월 팔일이에요." },
+        { scene: 13, ja: "どようびに なにを しますか。", romaji: "doyoubi ni nani wo shimasu ka", en: "What are you doing on Saturday?", kr: "토요일에 뭐 해요?" },
+        { scene: 13, ja: "いっしょに サッカーを しませんか。", romaji: "issho ni sakka- wo shimasen ka", en: "Won't you play soccer with me?", kr: "같이 축구하지 않을래요?" },
+        { scene: 13, ja: "じゃ、まちで あいましょう。", romaji: "ja machi de aimashou", en: "Then let's meet in town.", kr: "그럼 마을에서 만나요." },
+        { scene: 13, ja: "ボールは わたしの あたまです。", romaji: "bo-ru wa watashi no atama desu", en: "The ball is my head.", kr: "공은 제 머리예요." },
+        { scene: 16, ja: "この まちは どうですか。", romaji: "kono machi wa dou desu ka", en: "How do you like this town?", kr: "이 마을은 어때요?" },
+        { scene: 16, ja: "ちいさいですが、とても きれいです。", romaji: "chiisai desu ga totemo kirei desu", en: "It is small, but very pretty.", kr: "작지만 아주 예뻐요." },
+        { scene: 16, ja: "わたしの へやは さむいです。", romaji: "watashi no heya wa samui desu", en: "My room is cold.", kr: "제 방은 추워요." },
+        { scene: 16, ja: "あたらしい へやは たかいです。", romaji: "atarashii heya wa takai desu", en: "A new room is expensive.", kr: "새 방은 비싸요." }
       ],
       2: [
         { scene: 1, ja: "どうも、ナイトです。", romaji: "doumo naito desu", en: "Hi, I am a knight.", kr: "안녕하세요, 기사예요." },
@@ -342,7 +463,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 11, ja: "いつ まちへ 来[き]ましたか。", romaji: "itsu machi e kimashita ka", en: "When did you come to town?", kr: "언제 마을에 왔어요?" },
         { scene: 11, ja: "去年[きょねん]の 四月[しがつ]に 来[き]ました。", romaji: "kyonen no shigatsu ni kimashita", en: "I came in April last year.", kr: "작년 사월에 왔어요." },
         { scene: 11, ja: "らいねんの 一月[いちがつ]に かえります。", romaji: "rainen no ichigatsu ni kaerimasu", en: "I will go back home in January next year.", kr: "내년 일월에 돌아가요." },
-        { scene: 11, ja: "そうですか。", romaji: "sou desu ka", en: "I see.", kr: "그래요?" }
+        { scene: 11, ja: "そうですか。", romaji: "sou desu ka", en: "I see.", kr: "그래요?" },
+        { scene: 13, ja: "日曜日[にちようび]に えいがを みませんか。", romaji: "nichiyoubi ni eiga wo mimasen ka", en: "Won't you see a movie with me on Sunday?", kr: "일요일에 영화 보지 않을래요?" },
+        { scene: 13, ja: "午後[ごご] 三[さん]じに 駅[えき]で あいましょう。", romaji: "gogo sanji ni eki de aimashou", en: "Let's meet at the station at three p.m.", kr: "오후 세 시에 역에서 만나요." },
+        { scene: 13, ja: "ジュースを のみますか。", romaji: "ju-su wo nomimasu ka", en: "Will you have some juice?", kr: "주스 마실래요?" },
+        { scene: 13, ja: "わたしは なにも のみません。", romaji: "watashi wa nani mo nomimasen", en: "I do not drink anything.", kr: "저는 아무것도 안 마셔요." },
+        { scene: 16, ja: "しごとは どうですか。", romaji: "shigoto wa dou desu ka", en: "How is your work?", kr: "일은 어때요?" },
+        { scene: 16, ja: "わたしは 毎日[まいにち] いそがしいです。", romaji: "watashi wa mainichi isogashii desu", en: "I am busy every day.", kr: "저는 매일 바빠요." },
+        { scene: 16, ja: "ボスは あまり しんせつじゃ ありません。", romaji: "bosu wa amari shinsetsu ja arimasen", en: "The boss is not very kind.", kr: "보스는 별로 친절하지 않아요." },
+        { scene: 16, ja: "あ、ボスです。しつれいします。", romaji: "a bosu desu shitsurei shimasu", en: "Oh, it is the boss. Excuse me, I must go.", kr: "아, 보스예요. 실례할게요." }
       ]
     },
     fiend: {
@@ -358,7 +487,15 @@ window.LANGUAGE_HELL_DATA_JA = {
         { scene: 11, ja: "一月[いちがつ]です。", romaji: "ichigatsu desu", en: "January.", kr: "일월이에요." },
         { scene: 11, ja: "四月[しがつ]です。", romaji: "shigatsu desu", en: "April.", kr: "사월이에요." },
         { scene: 11, ja: "来週[らいしゅう]です。", romaji: "raishuu desu", en: "Next week.", kr: "다음 주예요." },
-        { scene: 11, ja: "たんじょうびです。", romaji: "tanjoubi desu", en: "Birthday.", kr: "생일이에요." }
+        { scene: 11, ja: "たんじょうびです。", romaji: "tanjoubi desu", en: "Birthday.", kr: "생일이에요." },
+        { scene: 14, ja: "中国[ちゅうごく]ごです。", romaji: "chuugokugo desu", en: "Chinese (language).", kr: "중국어예요." },
+        { scene: 14, ja: "日本[にほん]ごです。", romaji: "nihongo desu", en: "Japanese (language).", kr: "일본어예요." },
+        { scene: 14, ja: "かきます。", romaji: "kakimasu", en: "I write.", kr: "써요." },
+        { scene: 14, ja: "おくります。", romaji: "okurimasu", en: "I send.", kr: "보내요." },
+        { scene: 17, ja: "おちゃです。", romaji: "ocha desu", en: "Tea.", kr: "차예요." },
+        { scene: 17, ja: "うちです。", romaji: "uchi desu", en: "Home.", kr: "집이에요." },
+        { scene: 17, ja: "しずかです。", romaji: "shizuka desu", en: "Quiet.", kr: "조용해요." },
+        { scene: 17, ja: "ふるいです。", romaji: "furui desu", en: "Old.", kr: "오래됐어요." }
       ]
     }
   },
