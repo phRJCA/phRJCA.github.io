@@ -1395,8 +1395,8 @@
       if (game.hud) game.hud();
       return;
     }
-    stageSync();
     root.innerHTML = "";
+    stageSync();
     removeSheet();
     tip = null;
     if (countdown) renderCountdown();
@@ -1942,25 +1942,16 @@
     box.appendChild(resultFigure(r));
     box.appendChild(el("h3", "hell-kg-name", t(r.why === "time" ? "kgEndTime" : r.why === "stop" ? "kgMpStopped" : "kgEndLives")));
     box.appendChild(el("p", "hell-kg-how", gameName(r.game)));
-    box.appendChild(el("p", "hell-kg-big-score", t("kgScore", { n: r.score })));
+    box.appendChild(bigScore("kgScore", r.score, r));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
     box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
-    if (r.landed.length) {
-      const p = el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : "kgMixed") + " ");
-      r.landed.forEach(function (u) {
-        const s = el("span", "hell-kg-chip");
-        const k = el("b", "", u);
-        k.lang = ulang();
-        s.appendChild(k);
-        s.appendChild(document.createTextNode(" " + unitLabel(u)));
-        p.appendChild(s);
-      });
-      box.appendChild(p);
-    }
+    if (r.practised) box.appendChild(el("p", "hell-kg-pracdone", t("kgPracDone", { n: r.practised })));
+    if (r.landed.length) missedCards(box, r);
     if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
     const again = resultActions(box);
     root.appendChild(box);
+    resultShow(r);
     setTimeout(function () { if (again.isConnected) again.focus({ preventScroll: true }); }, 0);
   }
 
@@ -1970,10 +1961,157 @@
     const box = el("div", "hell-kg-result-char");
     if (!C) return box;
     const id = curChar();
-    const ic = C.icon(id, { size: 56, pose: r.win ? "cheer" : "idle" });
+    const ic = C.icon(id, { size: 128, pose: r.win ? "cheer" : "idle" });
     C.animate(ic, id, { pose: r.win ? "cheer" : "idle" });
     box.appendChild(ic);
     return box;
+  }
+
+  // The score counts up once. A screen reader gets the final number straight away.
+  function bigScore(key, n, r) {
+    const p = el("p", "hell-kg-big-score");
+    p.appendChild(el("span", "hell-kana-sr", t(key, { n: n })));
+    const seen = el("span", "", t(key, { n: n }));
+    seen.setAttribute("aria-hidden", "true");
+    p.appendChild(seen);
+    if (r.shown || n < 2 || (ST() && ST().isStill())) return p;
+    const T0 = now();
+    const step = function () {
+      const k = Math.min(1, (now() - T0) / 1000);
+      seen.textContent = t(key, { n: Math.round(n * (1 - Math.pow(1 - k, 3))) });
+      if (k < 1 && result === r) requestAnimationFrame(step);
+    };
+    seen.textContent = t(key, { n: 0 });
+    requestAnimationFrame(step);
+    return p;
+  }
+
+  // The score screen's scene: a new best (or a gold medal) lights the whole festival, with slow
+  // fireworks; a good round cheers; a lost one stumbles. Once per result.
+  function resultShow(r) {
+    root.classList.toggle("is-newbest", !!r.newBest);
+    const s = ST();
+    const party5 = r.newBest || r.medal === "gold";
+    if (s) s.set({ mult: party5 ? 5 : r.win ? 3 : 1 });
+    if (r.shown) return;
+    r.shown = true;
+    if (!s) return;
+    if (party5) s.celebrate();
+    else if (r.win) s.pose("cheer", 2600);
+    else s.pose("hit", 900);
+  }
+
+  // The missed kana or words as cards: a tap says one, with the lesson tile's speaker icon, where
+  // its clip is baked; the others are plain cards.
+  function clipOf(u) {
+    const kana = window.LANGUAGE_HELL_KANA;
+    if (src || !kana || !kana.hasClip || !host || !host.playUrl) return "";
+    const url = kana.soundUrl(u);
+    return kana.hasClip(url) ? url : "";
+  }
+  function missedCards(box, r) {
+    box.appendChild(el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : "kgMixed")));
+    const list = el("div", "hell-kg-missed");
+    list.setAttribute("role", "list");
+    r.landed.forEach(function (u) {
+      const label = unitLabel(u);
+      const url = clipOf(u);
+      const item = el("div", "hell-kg-miss-item");
+      item.setAttribute("role", "listitem");
+      const c = url ? button("hell-kg-miss has-clip", "", function () { host.playUrl(url); }) : el("div", "hell-kg-miss");
+      const k = el("b", "", u);
+      k.lang = ulang();
+      c.appendChild(k);
+      if (label) c.appendChild(el("span", "", label));
+      if (url) c.setAttribute("aria-label", t("kgHearCard", { k: u, r: label }));
+      item.appendChild(c);
+      list.appendChild(item);
+    });
+    box.appendChild(list);
+  }
+
+  // --- Practise these ------------------------------------------------------------------
+  // A calm round of only the missed ones, on Kana Rain's typing (type-ahead, nn, the phone keyboard,
+  // the red tips). One hangs in the lantern light until it is typed: no timer, no lives, no score,
+  // no best, no review credit. One that was mistyped or shown comes back once at the end. Then, or
+  // on Stop or Escape, back to the same score screen.
+  function kanjiRow(u) {
+    const kana = K();
+    return !src && kana && kana.kanjiList ? kana.kanjiList().filter(function (e) { return e[0] === u; })[0] : null;
+  }
+  function practiceUnits(r) {
+    if (!r || r.room || !r.landed || party || inRoom() || !K()) return [];
+    return r.landed.filter(function (u) { return src ? !!judge(u, "") && !!u : K().UNITS[u] || kanjiRow(u); });
+  }
+  function startPractise() {
+    const back = result;
+    const units = practiceUnits(back);
+    if (game || !units.length) return;
+    const reads = {}, read = {};
+    let kanji = false;
+    units.forEach(function (u) {
+      const e = src || K().UNITS[u] ? null : kanjiRow(u);
+      if (!e) return;
+      kanji = true;
+      reads[u] = e[4] && e[4].length ? e[4] : [e[1]];
+      read[u] = e[1];
+    });
+    result = null;
+    game = {
+      kind: "practise", calm: true, back: back, kanji: false, words: kanji, reads: kanji ? reads : null, read: read,
+      queue: shuffle(units.slice()), total: units.length, done: 0, redo: {}, drops: [], typed: "",
+      score: 0, streak: 0, top: 0, right: 0, lives: LIVES, id: 0, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: renderHud, end: endPractise
+    };
+    rainPanel();
+    stageSync();
+    toTop();
+    nextCalm();
+  }
+  function nextCalm() {
+    const g = game;
+    if (!g || !g.calm || g.ended) return;
+    if (!g.queue.length) {
+      // The last one's light first, then the score screen.
+      g.timer = setTimeout(function () { if (game === g) endPractise("done"); }, 700);
+      return;
+    }
+    const u = g.queue.shift();
+    const node = el("span", "hell-kg-drop is-calm" + (Array.from(u).length > 1 ? " is-combo" : "") + (Array.from(u).length > 2 ? " is-word" : ""), u);
+    node.lang = ulang();
+    node.style.left = "50%";
+    els.field.appendChild(node);
+    g.drops = [{ id: ++g.id, u: u, h: node.offsetHeight, y: 0, node: node }];
+    els.say.textContent = u;
+    renderHud();
+  }
+  // Show me: its reading and its sound; it still has to be typed.
+  function showCalm() {
+    const g = game;
+    const d = g && g.calm ? g.drops[0] : null;
+    if (!d) return;
+    redoCalm(d.u);
+    els.tip.textContent = t("kgPracIs", { k: d.u, r: unitLabel(d.u) }) + (g.redo[d.u] === 1 ? " " + t("kgPracAgain") : "");
+    const url = clipOf(d.u);
+    if (url && !(host.muted && host.muted())) host.playUrl(url);
+    els.input.focus({ preventScroll: true });
+  }
+  function redoCalm(u) {
+    const g = game;
+    if (g.redo[u]) return;
+    g.redo[u] = 1;
+    g.queue.push(u);
+  }
+  function endPractise(why) {
+    const g = game;
+    if (!g || !g.calm || g.ended) return;
+    g.ended = true;
+    clearTimeout(g.timer);
+    game = null;
+    els = null;
+    result = g.back;
+    if (why === "done") result.practised = g.total;
+    render();
   }
 
   // A kana's romaji, or a kanji word's reading.
@@ -2099,6 +2237,14 @@
       t0: now(), last: now(), nextSpawn: 0, id: 0, lastLane: -1, lastUnit: "",
       caught: {}, landed: {}, slipped: {}, ended: false, hud: renderHud, end: end
     };
+    rainPanel();
+    renderHud();
+    raf = requestAnimationFrame(tick);
+  }
+
+  // The field, the score line and the answer box (Practise these uses them too).
+  function rainPanel() {
+    const calm = !!game.calm;
     root.innerHTML = "";
     const hud = el("div", "hell-kg-hud");
     els = {
@@ -2112,7 +2258,7 @@
       input: el("input", "hell-kana-input hell-kg-input")
     };
     els.time.setAttribute("aria-hidden", "true");
-    [els.score, els.streak, els.lives, els.time].forEach(function (e) { hud.appendChild(e); });
+    (calm ? [els.score] : [els.score, els.streak, els.lives, els.time]).forEach(function (e) { hud.appendChild(e); });
     root.appendChild(hud);
     els.field.setAttribute("aria-hidden", "true");
     root.appendChild(els.field);
@@ -2128,23 +2274,27 @@
     inp.setAttribute("autocapitalize", "off");
     inp.setAttribute("autocorrect", "off");
     inp.spellcheck = false;
-    inp.maxLength = src ? 40 : game.kanji ? 16 : 6;
+    inp.maxLength = src ? 40 : game.kanji || game.words ? 16 : 6;
     // The placeholder is the school's short "romaji" (the full "Type the romaji" is the label): at
     // 320 px the long one was cut off beside the Stop button.
     inp.placeholder = t("kanaInput");
     inp.setAttribute("aria-label", t("kgInput"));
     inp.addEventListener("input", onInput);
     row.appendChild(inp);
-    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { end("stop"); }));
+    if (calm) row.appendChild(button("quiz-btn hell-kg-skip", t("kgPracShow"), showCalm));
+    row.appendChild(button("quiz-btn hell-kg-stop", t("kgStop"), function () { if (game) game.end("stop"); }));
     root.appendChild(row);
     root.appendChild(els.tip);
-    renderHud();
+    if (calm) els.tip.textContent = t("kgPracHow");
     inp.focus({ preventScroll: true });
-    raf = requestAnimationFrame(tick);
   }
 
   function renderHud() {
     if (!game || !els) return;
+    if (game.calm) {
+      els.score.textContent = t("kgPracHud", { n: Math.min(game.total, game.done + 1), m: game.total });
+      return;
+    }
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
     streakLook();
@@ -2244,13 +2394,18 @@
     lightAt(d.node);
     d.node.classList.add("is-caught");
     setTimeout(function () { if (d.node.parentNode) d.node.parentNode.removeChild(d.node); }, 380);
-    const url = !K() ? "" : g.kanji ? (K().wordSoundUrl ? K().wordSoundUrl(g.read[d.u]) : "") : K().soundUrl(d.u);
+    const url = !K() ? "" : g.calm ? clipOf(d.u) : g.kanji ? (K().wordSoundUrl ? K().wordSoundUrl(g.read[d.u]) : "") : K().soundUrl(d.u);
     if (url && host && host.playUrl && !(host.muted && host.muted())) host.playUrl(url);
     else if (host && host.sfx) host.sfx("right");
     // The next one comes sooner after a catch, so an empty field never waits long.
     if (!g.drops.length) g.nextSpawn = Math.min(g.nextSpawn, 300);
     els.tip.textContent = "";
     renderHud();
+    if (g.calm) {
+      // Done with it, unless it is still to come back.
+      if (g.queue.indexOf(d.u) < 0) g.done += 1;
+      nextCalm();
+    }
   }
 
   // The shared matcher's tip for a wrong key, from the first kana on screen the letters were aimed
@@ -2301,6 +2456,9 @@
 
   function slip(typed, ch) {
     const g = game;
+    // Practise these: a key after the last one is no slip.
+    if (g.calm && !g.drops.length) return;
+    if (g.calm) redoCalm(g.drops[0].u);
     g.streak = 0;
     // Every kana this key could have been aimed at counts as slipped (no review credit).
     g.drops.forEach(function (d) { if (judge(d.u, typed)) g.slipped[d.u] = 1; });
@@ -5023,10 +5181,11 @@
     const r = result;
     const box = el("div", "hell-kg-menu hell-kg-result");
     box.setAttribute("role", "status");
+    box.appendChild(resultFigure(r));
     box.appendChild(el("h3", "hell-kg-name", t("kgPartyDone")));
     const m = el("p", "hell-kg-medal" + (r.medal ? " is-" + r.medal : ""), t({ gold: "kgMedalGold", silver: "kgMedalSilver", bronze: "kgMedalBronze" }[r.medal] || "kgMedalNone"));
     box.appendChild(m);
-    box.appendChild(el("p", "hell-kg-big-score", t("kgPartyTotal", { n: r.total })));
+    box.appendChild(bigScore("kgPartyTotal", r.total, r));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
     const ul = el("ul", "hell-kg-rounds");
@@ -5035,6 +5194,7 @@
     if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
     const again = resultActions(box);
     root.appendChild(box);
+    resultShow(r);
     setTimeout(function () { if (again.isConnected) again.focus({ preventScroll: true }); }, 0);
   }
 
@@ -5206,6 +5366,7 @@
     } else {
       first = button("quiz-btn primary", t("kgAgain"), play);
       row.appendChild(first);
+      if (practiceUnits(result).length) row.appendChild(button("quiz-btn hell-kg-practise", t("kgPractise"), startPractise));
     }
     row.appendChild(back);
     box.appendChild(row);
@@ -5224,7 +5385,7 @@
   let actorAge = 0;
   function ST() { return typeof window !== "undefined" ? window.LANGUAGE_HELL_STAGE || null : null; }
   function stageTheme() {
-    if (game) return game.kind || "rain";
+    if (game) return game.calm ? game.back.game : game.kind || "rain";
     if (party) return party.order[party.i] || "party";
     if (countdown) return countdown.game;
     return result ? result.game : "party";
@@ -5275,7 +5436,7 @@
     const g = game;
     if (g && !g.ended) s.set({ mult: mult(g.streak) });
     else if (!result) s.set({ mult: 1 });
-    if (g && g.drops && els && els.field) {
+    if (g && g.drops && !g.calm && els && els.field) {
       const f = els.field.getBoundingClientRect();
       s.drops(g.drops.map(function (d) {
         const h = d.h || 40;

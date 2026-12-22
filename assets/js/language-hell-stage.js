@@ -1622,6 +1622,11 @@ void main() {
       return;
     }
     const DECK = 0.42;
+    // Feet at or over the horizon: nowhere to stand (we would look at the jetty from below).
+    if (ray(a.x, a.y)[1] > -0.06) {
+      S.feet = null;
+      return;
+    }
     const depth = depthAt(a.x, a.y, DECK, 2.2, 15);
     const p = pointAt(a.x, a.y, depth);
     S.feet = p;

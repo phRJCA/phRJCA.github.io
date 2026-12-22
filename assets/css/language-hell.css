@@ -7846,3 +7846,193 @@ html.hell-full-page .hell-update {
     padding: 0.25em 0.6em;
   }
 }
+
+/* The score screen: the character stands large in the scene beside the panel (above it on a phone). */
+.is-round .hell-kana-games:has(> .hell-kg-result) {
+  container: kg / size;
+}
+
+.is-round .hell-kana-games > .hell-kg-result {
+  gap: 0.5rem;
+}
+
+.is-round .hell-kana-games:has(> .hell-kg-result) > .hell-kg-actor {
+  width: 8rem;
+  height: min(44cqh, 21rem);
+}
+
+.has-gl ~ .hell-kana-body .hell-kg-result-char {
+  display: none;
+}
+
+.is-round .hell-kg-big-score {
+  color: #fff6de;
+  font-size: clamp(1.9rem, 8cqh, 3.6rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.is-newbest .hell-kg-big-score {
+  color: #ffd45a;
+}
+
+.is-round .hell-kg-newbest {
+  padding: 0.2rem 1.1rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b8481a, #e08a1e);
+  color: #fff8e2;
+  font-size: 1.15rem;
+}
+
+.is-round .hell-kg-result .hell-kg-how,
+.is-round .hell-kg-between .hell-kg-how {
+  color: #d9d2c2;
+}
+
+.hell-kg-pracdone {
+  margin: 0;
+  color: #8ee0b0;
+  font-weight: 600;
+}
+
+.hell-kg-missed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.hell-kg-miss {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.15rem;
+  min-width: 4.4rem;
+  min-height: 4.4rem;
+  padding: 0.35rem 0.7rem;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #f1e8d2;
+  color: #1a1208;
+  font: 600 0.85rem/1.15 "DM Sans", "Noto Sans JP", sans-serif;
+}
+
+button.hell-kg-miss {
+  padding-right: 1.5rem;
+  padding-left: 1.5rem;
+  cursor: pointer;
+}
+
+.hell-kg-miss b {
+  font: 600 1.9rem/1.15 "Noto Sans JP", "DM Sans", sans-serif;
+  white-space: nowrap;
+}
+
+.is-en .hell-kg-miss b {
+  font: 600 1rem/1.25 "DM Sans", sans-serif;
+  white-space: normal;
+}
+
+button.hell-kg-miss:hover,
+button.hell-kg-miss:focus-visible {
+  border-color: var(--accent);
+}
+
+.hell-kg-miss.has-clip::after {
+  content: "";
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  opacity: 0.6;
+  -webkit-mask: var(--hell-speaker) center / contain no-repeat;
+  mask: var(--hell-speaker) center / contain no-repeat;
+}
+
+.is-round .hell-kg-result .hell-kg-actions {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.is-round .hell-kg-result .hell-kg-practise {
+  border-color: rgba(255, 212, 90, 0.7);
+  color: #ffd45a;
+}
+
+/* Practise these: one big lantern that waits. */
+.is-round .hell-kg-drop.is-calm {
+  --d: clamp(5rem, min(38cqh, 52cqw), 15rem);
+  top: calc(50% - var(--d) / 2);
+  max-width: 100%;
+  transform: translate(-50%, 0);
+}
+
+.is-round .hell-kg-drop.is-calm.is-word {
+  font-size: calc(var(--d) * 0.36);
+}
+
+@container kg (min-width: 760px) {
+  .is-round .hell-kana-games > .hell-kg-result {
+    margin-left: 34%;
+  }
+
+  .is-round .hell-kana-games:has(> .hell-kg-result) > .hell-kg-actor {
+    right: auto;
+    left: 10%;
+    bottom: 9cqh;
+  }
+}
+
+@container kg (max-width: 759px) {
+  .is-round .hell-kana-games:has(> .hell-kg-result) > .hell-kg-actor {
+    right: 14%;
+    bottom: 2cqh;
+    width: 6rem;
+    height: min(20cqh, 11rem);
+  }
+
+  .is-round .hell-kana-games > .hell-kg-result {
+    max-height: 76cqh;
+    margin-bottom: auto;
+  }
+}
+
+/* A phone on its side: the panel needs the height. */
+@container kg (max-width: 759px) and (max-height: 420px) {
+  .is-round .hell-kana-games:has(> .hell-kg-result) > .hell-kg-actor {
+    display: none;
+  }
+
+  .is-round .hell-kana-games > .hell-kg-result {
+    max-height: 100%;
+  }
+}
+
+@container kg (max-width: 480px) {
+  .is-round .hell-kg-result {
+    padding: 0.7rem 0.6rem;
+  }
+
+  .is-round .hell-kg-result .hell-kg-actions {
+    gap: 0.35rem;
+  }
+
+  .is-round .hell-kg-result .hell-kg-actions .quiz-btn {
+    padding: 0.5rem 0.65rem;
+    font-size: min(0.82rem, 4cqw);
+  }
+
+  .is-round .hell-kg-miss {
+    min-width: 3.9rem;
+    min-height: 3.9rem;
+    padding-right: 1.25rem;
+    padding-left: 1.25rem;
+  }
+
+  .is-round .is-live:has(.is-calm) > .hell-kg-actor {
+    bottom: 7rem;
+  }
+}

@@ -3314,6 +3314,7 @@
     wordSoundUrl: wordSoundUrl,
     progress: progress,
     gameData: gameData,
+    hasClip: hasClip,
     credit: credit,
     speakRefresh: function () { if (isOpen()) updateMic(); },
     renderFull: renderFull
