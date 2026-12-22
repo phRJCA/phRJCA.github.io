@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
 import { runWordChecks } from "./language-hell-words-check.mjs";
 import { runFestivalChecks } from "./language-hell-festival-check.mjs";
+import { runDealChecks } from "./language-hell-deal-check.mjs";
 import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -371,6 +372,8 @@ if (DATA_JA && DATA_JA.talks) {
   }
   const courseTop = lessonScene[lessonScene.length - 1];
   check(courseTop === lastScene, `language-hell.js: LESSON_SCENE ends at scene ${courseTop}, the last scene is ${lastScene}`);
+  // Playing Step by step, no player is ever stuck in a scene, however hard they hit.
+  runDealChecks(gameSrc, DATA, GEN, DATA_JA, check);
   if (DATA_JA.tutor) checkJaEntry(DATA_JA.tutor, "DATA_JA tutor");
   for (const [w, e] of Object.entries(DATA_JA.words || {})) checkJaEntry(e, `DATA_JA word ${w}`);
 }

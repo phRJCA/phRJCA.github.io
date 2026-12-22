@@ -3135,21 +3135,25 @@
     return shown.slice(0, i);
   }
 
-  function talkScript(type) {
+  function talkScript(type, want) {
     const talks = talksSrc();
     const talk = (type && type.talk) || (type && type.id);
     const pack = talks[talk] || {};
     const dlvl = (level && level.dlvl) || 1;
     const floor = pack[dlvl] && pack[dlvl].length ? dlvl : (pack[1] && pack[1].length ? 1 : 0);
     if (!floor) return [isJa() ? "こんにちは。" : "Hello."];
-    if (isJa() && JA_SCENE[talk] && JA_SCENE[talk][floor]) return sceneScript(pack[floor], JA_SCENE[talk][floor], type);
+    if (isJa() && JA_SCENE[talk] && JA_SCENE[talk][floor]) return sceneScript(pack[floor], JA_SCENE[talk][floor], type, want);
     return pack[floor];
   }
 
   // Japanese talk by scene: a monster says one unlocked scene's lines (in order: they pair up
   // into a small exchange), the newest scene half the time; the other unlocked lines follow for
   // the monsters that need more lines. A boss says every unlocked line, in order.
-  function sceneScript(lines, scenes, type) {
+  // want: how many lines this monster will say. The next one of its kind goes on in the scene where
+  // this one stopped, the first starts at a line not yet beaten: a monster says one to three lines,
+  // so with everyone starting at the top the rest of a scene was never heard, and never cleared.
+  let sceneNext = {};
+  function sceneScript(lines, scenes, type, want) {
     const top = sceneTop();
     const open = lines.filter(function (raw, i) { return scenes[i] <= top; });
     if (!open.length) return lines.slice();
@@ -3158,7 +3162,18 @@
     scenes.forEach(function (n) { if (n <= top && have.indexOf(n) < 0) have.push(n); });
     const newest = Math.max.apply(null, have);
     const pick = have.length === 1 || Math.random() < 0.5 ? newest : have[Math.floor(Math.random() * have.length)];
-    const first = lines.filter(function (raw, i) { return scenes[i] === pick; });
+    let first = lines.filter(function (raw, i) { return scenes[i] === pick; });
+    if (want > 0) {
+      const key = ((type && (type.talk || type.id)) || "") + ":" + pick;
+      const pb = (hero && hero.phrasebook) || {};
+      if (sceneNext[key] == null) {
+        const fresh = first.findIndex(function (raw) { return !(pb[raw] && pb[raw].n > 0); });
+        sceneNext[key] = fresh >= 0 ? fresh : Math.floor(Math.random() * first.length);
+      }
+      const at = sceneNext[key];
+      first = first.slice(at).concat(first.slice(0, at));
+      sceneNext[key] = (at + Math.min(want, first.length)) % first.length;
+    }
     return first.concat(shuffled(open.filter(function (raw) { return first.indexOf(raw) < 0; })));
   }
   function shuffled(list) {
@@ -3211,7 +3226,7 @@
     if (!level || !(level.dlvl > 0)) return;
     monsters.forEach(function (m) {
       if (m.awake || m.typed || m.lineIndex > 0 || m === target || m === picked) return;
-      const script = talkScript(m.type);
+      const script = talkScript(m.type, m.lines.length);
       m.lines = m.type.boss ? script : withWeakLine(script, m.lines.length);
       setLine(m, 0);
       m.swapLeft = m.swap ? swapTime(m) : 0;
@@ -3265,15 +3280,15 @@
   }
 
   function spawnMonsters(list) {
+    sceneNext = {};
     if (hero && hero.bossDefeated) list = list.filter(function (m) { return !byId(m.type).boss; });
     monsters = list.map(function (m, i) {
       const type = byId(m.type);
       const roll = type.hpMin + Math.random() * (type.hpMax - type.hpMin + 1);
       const hp = Math.max(1, Math.floor(type.unique || type.boss ? roll : roll / 2)) * T.hpMul;
-      const script = talkScript(type);
-      const n = type.boss
-        ? script.length
-        : Math.max(1, Math.min(script.length, Math.ceil(hp / Math.max(1, avgHit(hero)))));
+      const want = Math.max(1, Math.ceil(hp / Math.max(1, avgHit(hero))));
+      const script = talkScript(type, want);
+      const n = type.boss ? script.length : Math.min(script.length, want);
       const lines = type.boss ? script.slice(0, n) : withWeakLine(script, n);
       return {
         id: i,
