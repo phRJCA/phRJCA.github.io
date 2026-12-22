@@ -150,6 +150,15 @@ export function runSavesChecks() {
     B.moveSlot("1", "en");
     is([A.currentSlot("ja"), A.currentSlot("en")], [null, "1"], "the other tab sees the move");
   }
+  {
+    // A save that can't be read keeps its slot: a new hero takes another one.
+    const st = shelf(['{"name":"Ann","level":12', "", Object.assign({}, HERO, { study: "en" })]);
+    const T = page(st);
+    const was = saved(st);
+    is(shown(T), "|3", "unreadable saves are not shown");
+    is(T.newSlotId(), "4", "and a new hero takes none of their slots");
+    is(saved(st), was, "their text is kept");
+  }
   return { checks, bad };
 }
 

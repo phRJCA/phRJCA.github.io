@@ -2348,9 +2348,10 @@
     const all = listSlots(c);
     return all.length ? all[0].id : null;
   }
+  // The first free slot. A save that can't be read is not shown, but its text is kept.
   function newSlotId() {
     let n = 1;
-    while (slotRaw(String(n))) n += 1;
+    while (storedText(String(n)) !== null) n += 1;
     return String(n);
   }
   // The active slot's text as this tab last read or wrote it. Anything else in storage was put
@@ -2375,6 +2376,9 @@
     } catch (err) { /* ignore */ }
   }
 
+  // A save that did not go through (storage full or off): said once, in play, when no other
+  // message is up. The last one that did is still there.
+  let saveWarn = ""; // "", "due", "said"
   function save() {
     // Mini games from the title card play with a copy of the saved hero (or a new visitor's
     // stand-in): nothing they do reaches the save.
@@ -2405,7 +2409,10 @@
       });
       localStorage.setItem(slotKey(activeSlot), text);
       slotText = text;
-    } catch (err) { /* ignore */ }
+      if (saveWarn === "due") saveWarn = "";
+    } catch (err) {
+      if (!saveWarn) saveWarn = "due";
+    }
   }
 
   // This save went on in another tab: nothing more is saved here, and a card over everything
@@ -11959,6 +11966,10 @@
       toastTimer -= dt;
       if (toastTimer <= 0) els.toast.hidden = true;
       else placeToast();
+    } else if (saveWarn === "due" && mode === "play") {
+      saveWarn = "said";
+      toast(t("saveFailed"));
+      toastTimer = 6;
     }
     if (guide) guideTick();
     if (mode === "tutor" && tutorStep === 1 && tutorTyped && tipStallAt !== tutorKeyAt && ts - tutorKeyAt > TIP_STALL * 1000) {
@@ -12385,7 +12396,10 @@
       const ok = moveSlot(moved, to);
       refreshTitleSaves();
       if (ok) openSaves(to, moved);
-      else cancelAskSave();
+      else {
+        // Nothing changed: said in the question's place, which stays open.
+        document.getElementById("saves-confirm-text").textContent = t("saveFailed");
+      }
       return;
     }
     const id = savesDel;
