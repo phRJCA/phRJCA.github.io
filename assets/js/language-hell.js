@@ -7831,6 +7831,15 @@
     if (!document.fonts || document.fonts.status === "loaded") pillInkCache[font] = ink;
     return ink;
   }
+  // The first use of a label's fonts takes the browser a long moment: have it over with on the
+  // title, not on the first steps in town.
+  function warmLabels() {
+    ctx.save();
+    ["600 11px", "700 10px"].forEach(function (size) { pillInk(size + " DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif"); });
+    ctx.restore();
+  }
+  if (window.requestIdleCallback) window.requestIdleCallback(warmLabels, { timeout: 1500 });
+  else setTimeout(warmLabels, 600);
   const coarseMq = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
   function coarsePointer() {
     return !!(coarseMq && coarseMq.matches);
@@ -11906,7 +11915,8 @@
       const t0 = performance.now();
       frameDt = dt;
       render();
-      if (!still && level) measureLook(dt, performance.now() - t0);
+      // Painting new ground passes: it says nothing about how heavy the picture is.
+      if (!still && level) measureLook(dt, performance.now() - t0 - (level.dlvl === 0 ? SCENE.town.painted() : 0));
     }
     stillDrawn = stillKey;
     window.requestAnimationFrame(loop);
