@@ -6,7 +6,7 @@
 // Listen (hear a known word: pick its picture, type it), Sounds (language-hell-sounds.js: which of two
 // words that differ in one hard sound was said; best score of ten in sch.snd[sound]) and Sentences
 // (language-hell-sentences.js: put word tiles in order; best score of six in sch.snt[pattern]).
-// Progress lives in hero.kana.en.sch = { l: lesson, p: { word: { b: box, d: due ms, k: learned, s: seen } } }.
+// Progress lives in hero.kana.en.sch = { l: lesson, p: { word: { b: box, d: due ms, k: learned, s: seen, m: missed lately } } }.
 // The data and logic run without a page (tools/language-hell-words-check.mjs); init() wires the overlay.
 (function () {
   const NPC = "scribe";
@@ -140,10 +140,56 @@
     s.s = 1;
     if (how === "right") s.b = Math.min(INTERVAL.length - 1, (s.b | 0) + 1);
     else if (how === "miss") s.b = s.k ? 1 : 0;
+    if (how !== "help") lately(s, how === "right" ? -1 : 1);
     if (s.b >= LEARNED_BOX) s.k = 1;
     s.d = now() + (s.k ? Math.max(10 * MIN, INTERVAL[s.b]) : 0);
     if (s.k && !was) fresh += 1;
   }
+  // Missed lately, 0 to 3: up with a miss, down with a right answer. Only the games hall reads it.
+  function lately(s, by) {
+    const m = Math.max(0, Math.min(3, (s.m | 0) + by));
+    if (m) s.m = m;
+    else delete s.m;
+  }
+
+  // --- The games hall (language-hell-party.js) ------------------------------------
+  // Easy words to start with: most of them the learner has in Japanese or Korean already.
+  const EASY = ["bus", "cat", "piano", "dog", "camera", "tomato", "fish", "hotel", "melon", "cake", "bed", "tennis", "car", "juice", "star", "radio", "pen", "butter"];
+  const PLAY_MIN = 8;    // fewer of the learner's own: easy ones join
+  const PLAY_FILL = 10;
+  // How many of the words have pictures that cannot be mistaken for another's.
+  function apart(list) {
+    const out = [];
+    list.forEach(function (w) { if (!out.some(function (x) { return alike(w, x); })) out.push(w); });
+    return out.length;
+  }
+  // The words for a round: the learner's own (learned, or met in a lesson) and, with too few of them,
+  // easy ones. wt: how often one comes up; more for a word missed lately, due for review or just learned.
+  function playWords() {
+    const own = ALL.filter(function (w) { const s = peek(w); return !!(s && (s.k || s.s)); });
+    const list = own.slice();
+    if (apart(own) < PLAY_MIN) shuffle(EASY).forEach(function (w) { if (list.indexOf(w) < 0 && apart(list) < PLAY_FILL) list.push(w); });
+    const n = now();
+    return list.map(function (w) {
+      const s = peek(w) || {};
+      return { w: w, known: !!s.k, own: own.indexOf(w) >= 0, wt: 1 + 2 * (s.m | 0) + (s.k && s.d <= n ? 1 : 0) + (s.k ? (s.b <= LEARNED_BOX ? 1 : 0) : s.s ? 1 : 0) };
+    });
+  }
+  // An answer in a game. It never teaches or takes away: a picked picture proves less than a typed word,
+  // so the box, "learned" and a later review stay as they are. Only a wrong pick ("miss") brings a
+  // learned word's review forward to now, where the school asks properly. "late" (the time ran out) and
+  // "right" only change how often the games bring the word.
+  function played(w, how) {
+    if (!WORD[w]) return;
+    const known = peek(w);
+    if (how === "right" && !(known && known.m)) return;
+    const s = st(w);
+    lately(s, how === "right" ? -1 : 1);
+    if (how === "miss" && s.k) s.d = Math.min(s.d, now());
+    // An easy word the school has not reached leaves nothing behind once it is right again.
+    if (!s.k && !s.s && !s.b && !s.m) delete store().p[w];
+  }
+
   // Known already, shown in the test: learned, back for review over the next days.
   function pass(w) {
     const s = st(w);
@@ -1298,6 +1344,12 @@
     badge: badge,
     guide: guide,
     nudge: nudge,
+    // For the games hall.
+    playWords: playWords,
+    played: played,
+    picture: drawing,
+    // The game's sound (the hall's own host has only the effects).
+    sound: function () { return host && host.playUrl ? { playUrl: host.playUrl, stopUrl: host.stopUrl, unmute: host.unmute } : null; },
     // For the node check.
     LESSONS: LESSONS,
     WORD: WORD,
