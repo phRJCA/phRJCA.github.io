@@ -28,6 +28,9 @@
 // gets shorter with the streak. 45 seconds.
 // Listen & Look: a word is spoken; tap its picture (language-hell-word-pics.js). Nothing to read, so
 // every word with a clip and a drawing is in play from the start. 45 seconds.
+// The English hall's school words (src.school, language-hell-party.js): Listen & Look, Pair Up, the rain
+// and Fill the Gap play the word school's words with their pictures and voice (opts.kind "words"); the
+// last three can play the monsters' phrases instead ("phrases"), as rooms always do.
 // Party: every game that has enough kana, 30 seconds each in a random order, one running total, a
 // card between rounds and a bronze, silver or gold medal at the end.
 // Rooms (language-hell-kana-mp.js): a player hosts a room, friends join with its code, the host
@@ -67,6 +70,10 @@
   const NEW_GAMES = ["echo", "brush", "stones", "listen"];
   // All listening: no sound, no game.
   const EAR_GAMES = ["echo", "listen"];
+  // The English hall's games that play school words or phrases, and what a caught picture scores.
+  const WORD_GAMES = ["pairs", "rain", "gap"];
+  const RAIN_WORD_PTS = 8;
+  const BACK_AFTER = 3; // a missed school word is asked again after this many others
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
@@ -201,8 +208,44 @@
   let kanaHost = null;
   let kanaRoot = null;
   const kanaOpts = opts;
-  const srcOpts = { game: "rain", set: "kana", script: "hira", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana", party: "kana", kLearned: true, kSets: [] };
+  const srcOpts = { game: "listen", kind: "words", set: "kana", script: "hira", all: false, ear: false, mode: "romaji", words: "kana", twins: "kana", party: "kana", kLearned: true, kSets: [] };
   function K() { return src || window.LANGUAGE_HELL_KANA; }
+  // --- The word school's words in the English hall
+  // [{ w, mean, url, svg, rom, known, near, wt }], or [] while the drawings load (and in the Japanese course).
+  function schoolSet() { return src && src.school && wordPics() ? src.school() : []; }
+  // This game plays school words now, not phrases. Rooms play phrases: the same for everyone.
+  function wordKind(id) {
+    return !!(src && src.school) && opts.kind === "words" && WORD_GAMES.indexOf(id) >= 0 && !inRoom() && (!party || party.words);
+  }
+  function schoolWord(u) { return src && src.schoolWord ? src.schoolWord(u) : null; }
+  function schoolSays(w, how) { if (src && src.answered) src.answered(w, how); }
+  // One of a list, by weight where its words have one (the heavier, the more often).
+  function drawOne(list, rnd) {
+    if (!list.length || list[0].wt === undefined) return list[Math.floor(rnd() * list.length)];
+    let n = rnd() * list.reduce(function (a, x) { return a + x.wt; }, 0);
+    for (let i = 0; i < list.length; i += 1) if ((n -= list[i].wt) < 0) return list[i];
+    return list[list.length - 1];
+  }
+  // A word missed in this round comes back after a few others: its name when it is due, else "".
+  function missedAgain(g, w) { (g.back = g.back || []).push({ w: w, at: (g.asked | 0) + BACK_AFTER }); }
+  function cameBack(g) {
+    g.asked = (g.asked | 0) + 1;
+    return g.back && g.back.length && g.back[0].at < g.asked ? g.back.shift().w : "";
+  }
+  function picBox(svg) {
+    const p = el("span", "hell-kg-pic");
+    p.innerHTML = svg;
+    return p;
+  }
+  // A school word by its letters, each unseen until it is typed or shown.
+  function blankWord(w) {
+    const run = el("span", "hell-kg-blanks");
+    w.split("").forEach(function (c) { run.appendChild(el("span", c === " " ? "is-gap" : "", c)); });
+    return run;
+  }
+  function lightBlanks(node, n) {
+    node.querySelectorAll(".hell-kg-blanks > span:not(.is-gap)").forEach(function (e, i) { e.classList.toggle("is-in", i < n); });
+  }
   // The language of the items on cards, tiles and drops.
   // The page's language (en / jp / kr), for hints written per language.
   function hostLang() { return host && host.lang ? host.lang() : "en"; }
@@ -528,7 +571,7 @@
     const list = kanji ? [] : pool(script, all);
     const full = list.length >= MIN_POOL;
     if (id === "echo") return echoQ(echoSet(script, all, kanji), "", 3);
-    if (id === "listen") return kanji ? null : listenQ(listenSet(), [], 3, 0);
+    if (id === "listen") return kanji || inRoom() && src ? null : listenQ(listenSet(), [], 3, 0);
     if (id === "stones") {
       const ws = src ? [] : tilesPool(script, all, kanji ? "kanji" : "kana");
       return ws.length >= TILES_MIN ? stoneChoices(K().tokens(ws[0][0]), 0, 3) : null;
@@ -579,7 +622,9 @@
   // hides kana in a grid), rather than show a Start that is always off.
   function offered(kanji) {
     if (kanji) return KANJI_GAMES.slice();
-    return GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0 && (!src || !!firstQ(id, "both", true)); });
+    const list = GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0 && (!src || id !== "listen" && !!firstQ(id, "both", true)); });
+    // The English hall opens with Listen & Look (its window says so while the pictures load).
+    return src && src.school ? ["listen"].concat(list) : list;
   }
   function partyGames(script, all, kanji) {
     const out = [];
@@ -941,7 +986,7 @@
     return null;
   }
   // A kanji game's own best (rainKanji...), apart from the kana one.
-  function bestId(id, kanji) { return kanji && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0 ? id + "Kanji" : id; }
+  function bestId(id, kanji) { return wordKind(id) ? id + "Words" : kanji && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0 ? id + "Kanji" : id; }
 
   // --- Kanji Math helpers ----------------------------------------------------------
   // The number kanji and their values.
@@ -1087,16 +1132,28 @@
     }
     return pool(script, all).map(function (u) { return { key: u, a: u, b: kana.romajiOf(u), units: [u] }; });
   }
+  // School words: the word and its picture (b: what the picture shows, for a screen reader).
+  function pairsWords(set) {
+    return set.map(function (x) {
+      return { key: x.w, a: x.w, b: x.mean || t("pgPicture"), units: [x.w], svg: x.svg, wt: x.wt, near: function (p) { return x.near(p.key); } };
+    });
+  }
   // One board: up to n pairs whose cards all read differently (じ and ぢ are both "ji"), as
   // 2n shuffled cards { id, key, face, side ("a" kana, "b" romaji or katakana) }. avoid: keys of the last board.
   function pairsDeal(pairs, n, avoid, rnd) {
     rnd = rnd || Math.random;
     const fresh = pairs.filter(function (p) { return !avoid || avoid.indexOf(p.key) < 0; });
-    const order = shuffle(fresh, rnd).concat(shuffle(pairs.filter(function (p) { return fresh.indexOf(p) < 0; }), rnd));
+    // School words: the ones to practise first, and no two pictures on a board that could swap words.
+    if (pairs.length && pairs[0].wt !== undefined) {
+      const left = fresh.slice();
+      fresh.length = 0;
+      while (left.length) fresh.push(left.splice(left.indexOf(drawOne(left, rnd)), 1)[0]);
+    }
+    const order = (pairs.length && pairs[0].wt !== undefined ? fresh : shuffle(fresh, rnd)).concat(shuffle(pairs.filter(function (p) { return fresh.indexOf(p) < 0; }), rnd));
     const faces = [];
     const pick = [];
     order.forEach(function (p) {
-      if (pick.length >= n || faces.indexOf(p.a) >= 0 || faces.indexOf(p.b) >= 0) return;
+      if (pick.length >= n || faces.indexOf(p.a) >= 0 || (!p.svg && faces.indexOf(p.b) >= 0) || (p.near && pick.some(p.near))) return;
       pick.push(p);
       faces.push(p.a, p.b);
     });
@@ -1104,7 +1161,7 @@
     const cards = [];
     pick.forEach(function (p) {
       cards.push({ id: id++, key: p.key, face: p.a, side: "a", units: p.units });
-      cards.push({ id: id++, key: p.key, face: p.b, side: "b", units: p.units });
+      cards.push({ id: id++, key: p.key, face: p.b, side: "b", units: p.units, svg: p.svg });
     });
     return shuffle(cards, rnd);
   }
@@ -1703,7 +1760,7 @@
   function wordPics() {
     const P = window.LANGUAGE_HELL_WORD_PICS || null;
     const late = window.LANGUAGE_HELL_LATE;
-    if (P || src || picsAsked || picsLost || !late) return P;
+    if (P || (src && !src.school) || picsAsked || picsLost || !late) return P;
     picsAsked = true;
     const show = function () {
       picsAsked = false;
@@ -1724,13 +1781,15 @@
     "しんぶん まんが", "テスト えんぴつ ペン", "いしゃ びょういん", "かいしゃ ホテル びょういん"].map(function (x) { return x.split(" "); });
   // Every practice word with a clip and a drawing: [{ w, url, svg, rom, en, kr }].
   function listenSet() {
-    const kana = K(), P = src ? null : wordPics();
+    if (src) return schoolSet();
+    const kana = K(), P = wordPics();
     if (!kana || !P) return [];
     return kana.WORDS.filter(function (w) { return P.has(w[0]) && baked(kana.wordSoundUrl(w[0])); }).map(function (w) {
       return { w: w[0], url: kana.wordSoundUrl(w[0]), svg: P.get(w[0], "en", { quiet: true }).svg, rom: kana.wordRomaji(w[0]), en: P.get(w[0], "en").name, kr: P.get(w[0], "kr").name };
     });
   }
   function samePic(a, b) {
+    if (a.near) return a.w === b.w || a.near(b.w);
     return a.svg === b.svg || a.url === b.url || PIC_NEAR.some(function (s) { return s.indexOf(a.w) >= 0 && s.indexOf(b.w) >= 0; });
   }
   // How alike two words sound, 0 to 1: the letters one shares with the other, in order; the same start counts more.
@@ -1747,11 +1806,13 @@
   }
   // A question: { url, right (its place), choices: n of listenSet's }. near: how many of the wrong ones
   // sound like the word; the others sound nothing like it. recent: the words asked lately.
-  function listenQ(set, recent, n, near, rnd) {
+  // must: the word to ask, when one is to come back.
+  function listenQ(set, recent, n, near, rnd, must) {
     rnd = rnd || Math.random;
-    const fresh = set.filter(function (x) { return recent.indexOf(x.w) < 0; });
+    const back = must ? set.filter(function (x) { return x.w === must; }) : [];
+    const fresh = back.length ? back : set.filter(function (x) { return recent.indexOf(x.w) < 0; });
     if (!fresh.length) return null;
-    const a = fresh[Math.floor(rnd() * fresh.length)];
+    const a = drawOne(fresh, rnd);
     const others = set.filter(function (x) { return !samePic(a, x); }).map(function (x) { return { x: x, s: soundsLike(a.rom, x.rom) }; })
       .sort(function (p, q) { return q.s - p.s; }).map(function (o) { return o.x; });
     const out = [a];
@@ -1762,6 +1823,8 @@
     };
     add(others.slice(0, 5), 1 + near);
     add(others.slice(others.length >> 1), n);
+    // A small set of school words: any of its others.
+    if (a.near) add(others, n);
     if (out.length < n) return null;
     const choices = shuffle(out, rnd);
     return { url: a.url, right: choices.indexOf(a), choices: choices };
@@ -1769,7 +1832,7 @@
   function listenCount(streak) { return streak >= 4 ? 4 : 3; }
   function listenNear(streak) { return streak >= 10 ? 3 : streak >= 6 ? 2 : streak >= 2 ? 1 : 0; }
   function listenMs(streak) { return Math.max(3000, 7500 - 150 * streak); }
-  function listenMeaning(x) { const l = hostLang(); return l === "jp" ? "" : l === "kr" ? x.kr : x.en; }
+  function listenMeaning(x) { if (src) return x.mean; const l = hostLang(); return l === "jp" ? "" : l === "kr" ? x.kr : x.en; }
 
   // --- Brush Lantern helpers -------------------------------------------------------
   // Each hiragana's strokes in writing order, each from where the brush goes down to where it lifts:
@@ -2015,6 +2078,7 @@
     return howKeyKana(id);
   }
   function howKeyKana(id) {
+    if (wordKind(id)) return "pg" + id.charAt(0).toUpperCase() + id.slice(1) + "WordsHow";
     return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", math: "kgMathHow", odd: "kgOddHow", sentence: "kgSentHow", echo: "kgEchoHow", brush: "kgBrushHow", stones: "kgStonesHow", listen: "kgListenHow", party: "kgPartyHow" }[id] || "kgRainHow";
   }
   let tip = null;
@@ -2101,6 +2165,9 @@
     grid.style.setProperty("--cols", over(5) >= over(4) ? 5 : 4);
     wrap.appendChild(solo);
     wrap.appendChild(grid);
+    // The English hall on a phone, before the first game ever: the games stand above rooms and Party.
+    const scores = src && src.school && src.gameData() || null;
+    if (scores && !Object.keys(scores).some(function (k) { return scores[k] > 0; })) wrap.classList.add("is-first");
     if (top) {
       solo.appendChild(top);
       solo.classList.add("has-top");
@@ -2178,11 +2245,21 @@
     flash: [["さかな", "Thanks"], ["fish", "ありがとう"], ["sky", "だいじょうぶ"]],
     party: [["あ", "Hi"], ["ka", "やあ"], ["ネ", "No"]]
   };
+  // The same with the school's words: "@cat" is the cat's picture.
+  const THUMB_WORDS = {
+    rain: [["あ", "@cat"], ["か", "@fish"], ["さ", "@star"], ["ka", "cat"]],
+    pairs: [["か", "cat"], ["ka", "@cat"], ["ね", "fish"], ["ne", "@fish"]],
+    gap: [["cat", "@cat"], ["ね", "ca"], ["ろ", "p"], ["こ", "t"]]
+  };
   function thumbFor(id) {
     let svg = thumbSvg(id);
-    const subs = src ? THUMB_EN[id] : opts.set === "kanji" ? THUMB_KANJI[id] : null;
+    const subs = wordKind(id) ? THUMB_WORDS[id] : src ? THUMB_EN[id] : opts.set === "kanji" ? THUMB_KANJI[id] : null;
     if (!subs) return svg;
     subs.forEach(function (p) { svg = svg.split(">" + p[0] + "<").join(">" + p[1] + "<"); });
+    if (wordKind(id) && id === "pairs") svg = svg.replace(/font-size="\d+">(cat|fish)</g, 'font-size="11">$1<');
+    if (wordKind(id)) svg = svg.replace(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>@(\w+)<\/text>/g, function (m, x, y, k) {
+      return '<g transform="translate(' + x + " " + (y - (id === "gap" ? 3 : 5)) + ') scale(' + (id === "gap" ? 0.4 : 0.55) + ')">' + DEMO_PICS[k] + "</g>";
+    });
     return svg;
   }
   // Small moving pictures of each game (SVG + CSS, so they stay sharp and follow the theme; still
@@ -2338,16 +2415,16 @@
   };
   // What each demo is about, for kana, kanji words and English phrases. The node check reads this too.
   const DEMOS = {
-    rain: { kana: ["か", "ka", "さ"], kanji: ["山", "yama", "川"], en: ["Hi.", "hi", "Yes."] },
+    rain: { kana: ["か", "ka", "さ"], kanji: ["山", "yama", "川"], en: ["Hi.", "hi", "Yes."], words: ["@cat", "cat", "@fish"] },
     twins: { kana: ["nu", "ぬ", "め"], kanji: ["ひと", "人", "入"], en: ["$no", "No.", "Go."] },
-    pairs: { kana: ["か", "ka", "ね", "sa"], kata: ["か", "カ", "ね", "サ"], kanji: ["山", "やま", "川", "ひ"], en: ["Hi.", "$hi", "Yes.", "$no"] },
+    pairs: { kana: ["か", "ka", "ね", "sa"], kata: ["か", "カ", "ね", "サ"], kanji: ["山", "やま", "川", "ひ"], en: ["Hi.", "$hi", "Yes.", "$no"], words: ["cat", "@cat", "fish", "@star"] },
     tiles: { kana: ["$cat", ["ね", "こ"]], kanji: ["山", ["や", "ま"]], en: ["$please", ["Come", "in."]] },
     chain: { kana: ["ね", "こ", "こえ", "えき"], en: ["ca", "t", "tea", "sun"] },
     sort: { kana: ["あ", "ア", "か", "カ"], en: ["?", ".", "Who?", "Hi."] },
     truth: { kana: ["し", "shi", "ツ"], kanji: ["山", "やま", "川"], en: ["Hi.", "$hi", "No."] },
     bingo: { kana: ["あきすてのひむよる", "no", "me"], kanji: ["一二三四五六七八九", "ご", "に"], en: [["Hi.", "No.", "Go.", "Up.", "Yes.", "Sit.", "Run.", "Me.", "So."], "はい", "いいえ"] },
     pop: { kana: ["ka", "か", "が"], kanji: ["やま", "山", "出"], en: ["$hi", "Hi.", "He."] },
-    gap: { kana: ["$cat", "ね", "こ", "ろ"], kanji: ["かいしゃ", "会", "社", "私"], en: ["$how", "How are", "you", "tea"] },
+    gap: { kana: ["$cat", "ね", "こ", "ろ"], kanji: ["かいしゃ", "会", "社", "私"], en: ["$how", "How are", "you", "tea"], words: ["@cat", "ca", "t", "p"] },
     search: { kana: ["neko", "ぬねるわめれこたそのにあうろてか", 1, 6, 2] },
     flash: { kana: ["さかな", "$fish", "$sky"], kanji: ["先生", "$teacher", "$doctor"], en: ["Thanks.", "$thanks", "$fine"] },
     math: { kanji: ["三 ＋ 四 ＝", "七", "六", "八"] },
@@ -2356,12 +2433,12 @@
     echo: { kana: ["chi", "ち", "し", "ひ"], kanji: ["yama", "山", "川", "出"] },
     brush: { kana: ["ku", "く"] },
     stones: { kana: ["$cat", "ね", "こ", "ぬ", "わ"], kanji: ["猫", "ね", "こ", "ぬ", "わ"] },
-    listen: { kana: ["neko", "cat", "fish", "star"] },
+    listen: { kana: ["neko", "cat", "fish", "star"], en: ["cat", "cat", "fish", "star"] },
     party: { kana: ["か", "ぬ", "○"], kanji: ["山", "人", "○"], en: ["Hi.", "No.", "○"] }
   };
   function demoData(id, kanji) {
     const d = DEMOS[id] || DEMOS.rain;
-    return (src && d.en) || (kanji && d.kanji) || (id === "pairs" && opts.mode === "kata" && d.kata) || d.kana || d.kanji;
+    return (wordKind(id) && d.words) || (src && d.en) || (kanji && d.kanji) || (id === "pairs" && opts.mode === "kata" && d.kata) || d.kana || d.kanji;
   }
   function demoFor(id, kanji) {
     const c = demoData(id, kanji);
@@ -2374,6 +2451,7 @@
     const wide = function (s) { return Array.from(s).reduce(function (n, x) { return n + (x.charCodeAt(0) > 0x2e7f ? 1 : 0.63); }, 0); };
     // A text no wider than w.
     const text = function (x, y, s, size, cls, w) {
+      if (String(s).charAt(0) === "@") return '<g transform="translate(' + x + " " + y + ") scale(" + r1(Math.min(1.1, size / 20)) + ')">' + DEMO_PICS[s.slice(1)] + "</g>";
       const z = w ? Math.min(size, w / Math.max(0.6, wide(s))) : size;
       return '<text x="' + x + '" y="' + r1(y + z * 0.36) + '" font-size="' + r1(z) + '" class="' + (cls || "") + '">' + s + "</text>";
     };
@@ -2617,6 +2695,7 @@
   function gameName(id) {
     // Under the Kanji filter: Kanji Rain, Kanji Bingo, Kanji Pop.
     if (opts.set === "kanji" && !src && ["rain", "bingo", "pop"].indexOf(id) >= 0) return t({ rain: "kgRainNameKanji", bingo: "kgBingoNameKanji", pop: "kgPopNameKanji" }[id]);
+    if (id === "rain" && wordKind(id)) return t("pgRainWordsName");
     return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", math: "kgMathName", odd: "kgOddName", sentence: "kgSentName", echo: "kgEchoName", brush: "kgBrushName", stones: "kgStonesName", listen: "kgListenName", party: "kgPartyName" }[id] || "kgRainName");
   }
 
@@ -2654,6 +2733,8 @@
     else box.appendChild(setFilter());
     const kanji = opts.set === "kanji";
     syncSet();
+    // The hall's school words need their drawings: asked for as it opens.
+    if (src && src.school) wordPics();
     // In a room: only the games the room server can start.
     const list = inRoom() ? offered(kanji).filter(function (id) { return ROOM_GAMES.indexOf(id) >= 0; }) : offered(kanji);
     if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
@@ -2704,6 +2785,13 @@
       const muted = !!(host && host.muted && host.muted());
       pane.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
     }
+    if (src && src.school && !inRoom() && WORD_GAMES.indexOf(opts.game) >= 0) {
+      pane.appendChild(radios(t("pgKind"), "data-kg-kind", [["words", t("pgKindWords")], ["phrases", t("pgKindPhrases")]], opts.kind, function (v) { opts.kind = v; }));
+      if (wordKind(opts.game)) {
+        newGameFoot(pane, schoolSet().length > 0, schoolLine());
+        return;
+      }
+    }
     if (NEW_GAMES.indexOf(opts.game) >= 0) {
       newGameFoot(pane, firstQ(opts.game, newScript(opts.game), opts.all), newGameCount(opts.game));
       return;
@@ -2728,17 +2816,25 @@
       (few ? t("kgPairsFew", { n: min }) : t("kgPairsPool", { n: n })) : tiles || gap || opts.game === "search" || opts.game === "flash" ?
       (few ? t("kgTilesFew", { n: min }) : t("kgTilesPool", { n: n })) :
       (few ? t("kgFew", { n: min }) : t("kgPool", { n: n }))));
-    const b = best(opts.game);
+    const b = best(bestId(opts.game));
     if (b) pane.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t(inRoom() ? "kgMpStartAll" : "kgStart"), play);
     go.disabled = few;
     pane.appendChild(go);
+  }
+  // What the school words in play are: the learner's own, a few easy ones, or both.
+  function schoolLine() {
+    const set = schoolSet();
+    if (!set.length) return t(picsLost ? "kgListenLost" : "kgListenLoad");
+    const mine = set.filter(function (x) { return x.own; }).length;
+    return t(!mine ? "pgWordsEasy" : mine < set.length ? "pgWordsMixed" : "pgWordsMine", { n: mine || set.length });
   }
   // The foot of a newer game's window: what is in play, the best score, Start. The listening game says
   // so when the sound is off, and can turn it on.
   // Brush Lantern writes hiragana whatever script was picked for another game.
   function newScript(id) { return id === "brush" ? "hira" : opts.script; }
   function newGameCount(id) {
+    if (src) return schoolLine();
     if (id === "stones") {
       const n = tilesPool(opts.script, opts.all, "kana").length;
       return n >= TILES_MIN ? t("kgTilesPool", { n: n }) : t("kgTilesFew", { n: TILES_MIN });
@@ -2970,18 +3066,21 @@
   // The missed kana or words as cards: a tap says one, with the lesson tile's speaker icon, where
   // its clip is baked; the others are plain cards.
   function clipOf(u) {
+    const own = schoolWord(u);
+    if (own && canHear()) return own.url;
     const kana = window.LANGUAGE_HELL_KANA;
     if (src || !kana || !kana.hasClip || !host || !host.playUrl) return "";
     const url = kana.soundUrl(u);
     return kana.hasClip(url) ? url : "";
   }
   function missedCards(box, r) {
-    box.appendChild(el("p", "hell-kg-landed", t(r.game === "rain" ? "kgLanded" : r.game === "listen" ? "kgListenMixed" : "kgMixed")));
+    box.classList.toggle("is-words", !!r.words);
+    box.appendChild(el("p", "hell-kg-landed", t(r.words ? (canHear() ? "kgListenMixed" : "pgWordsMissed") : r.game === "rain" ? "kgLanded" : r.game === "listen" ? "kgListenMixed" : "kgMixed")));
     const list = el("div", "hell-kg-missed");
     list.setAttribute("role", "list");
-    const seen = r.game === "listen" ? listenSet() : [];
+    const seen = r.game === "listen" && !src ? listenSet() : [];
     r.landed.forEach(function (u) {
-      const pic = seen.filter(function (x) { return x.w === u; })[0];
+      const pic = schoolWord(u) || seen.filter(function (x) { return x.w === u; })[0];
       const label = pic ? listenMeaning(pic) : unitLabel(u);
       const url = clipOf(u);
       const item = el("div", "hell-kg-miss-item");
@@ -3057,12 +3156,17 @@
     }
     const u = g.queue.shift();
     const node = el("span", "hell-kg-drop is-calm" + (Array.from(u).length > 1 ? " is-combo" : "") + (Array.from(u).length > 2 ? " is-word" : ""));
-    node.appendChild(fillText(dropPieces(u)));
+    const own = schoolWord(u);
+    if (own) {
+      node.classList.add("is-pic");
+      node.appendChild(picBox(own.svg));
+      node.appendChild(blankWord(u));
+    } else node.appendChild(fillText(dropPieces(u)));
     node.lang = ulang();
     node.style.left = "50%";
     els.field.appendChild(node);
     g.drops = [{ id: ++g.id, u: u, h: node.offsetHeight, y: 0, node: node }];
-    els.say.textContent = u;
+    els.say.textContent = own && own.mean || u;
     renderHud();
   }
   // Show me: its reading and its sound; it still has to be typed.
@@ -3071,7 +3175,8 @@
     const d = g && g.calm ? g.drops[0] : null;
     if (!d) return;
     redoCalm(d.u);
-    els.tip.textContent = (src ? d.u + " = " + unitLabel(d.u) : t("kgPracIs", { k: d.u, r: unitLabel(d.u) })) + (g.redo[d.u] === 1 ? " " + t("kgPracAgain") : "");
+    d.node.classList.add("is-told");
+    els.tip.textContent = (src ? d.u + (unitLabel(d.u) ? " = " + unitLabel(d.u) : "") : t("kgPracIs", { k: d.u, r: unitLabel(d.u) })) + (g.redo[d.u] === 1 ? " " + t("kgPracAgain") : "");
     const url = clipOf(d.u);
     if (url && !(host.muted && host.muted())) host.playUrl(url);
     els.input.focus({ preventScroll: true });
@@ -3096,6 +3201,8 @@
 
   // A kana's romaji, or a kanji word's reading.
   function unitLabel(u) {
+    const own = schoolWord(u);
+    if (own) return own.mean;
     // The English hall: a phrase's or a whole sentence's meaning.
     if (src) return K().romajiOf(u) || "";
     const kana = K();
@@ -3308,6 +3415,8 @@
     cancelAnimationFrame(raf);
     clearTimeout(g.timer);
     let credited = 0;
+    // School words answered in the round are kept, whatever the score.
+    if (g.school && host && host.save) host.save();
     if (why !== "stop" && earnsCredit(g) && K() && K().credit) {
       credited = K().credit(creditUnits(g), CREDIT_MAX);
     }
@@ -3339,7 +3448,7 @@
     stoppedNote = why === "stop" && !room ? { id: id, score: g.score } : null;
     result = why === "stop" && (!room || hostStop) ? null : {
       game: id, why: why, score: g.score, right: g.right, top: g.top, best: old, newBest: newBest && old > 0,
-      landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0, bingos: g.bingos | 0, room: room
+      landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0, bingos: g.bingos | 0, room: room, words: !!g.school
     };
     if (result) result.win = sayEnd(g.score, old, newBest, why);
     game = null;
@@ -3353,7 +3462,8 @@
     // Kanji: kanji words fall; type a reading.
     const kanji = kanjiOn() && !src;
     const rows = kanji ? kanjiWords(opts.all) : null;
-    const list = kanji ? rows.map(function (e) { return e[0]; }) : pool(opts.script, opts.all);
+    const set = wordKind("rain") ? schoolSet() : null;
+    const list = set ? set.map(function (x) { return x.w; }) : kanji ? rows.map(function (e) { return e[0]; }) : pool(opts.script, opts.all);
     if (list.length < (kanji ? TWIN_KANJI_MIN : MIN_POOL)) return;
     stop();
     result = null;
@@ -3364,7 +3474,7 @@
     }
     game = {
       kanji: kanji, reads: reads, read: kanji ? kanjiRead(rows) : null,
-      pool: list, drops: [], typed: "", score: 0, streak: 0, top: 0, right: 0, lives: LIVES,
+      school: set, pool: list, drops: [], typed: "", score: 0, streak: 0, top: 0, right: 0, lives: LIVES,
       t0: now(), last: now(), nextSpawn: 0, id: 0, lastLane: -1, lastUnit: "",
       caught: {}, landed: {}, slipped: {}, ended: false, hud: renderHud, end: end
     };
@@ -3438,22 +3548,42 @@
     const onScreen = g.drops.map(function (d) { return d.u; });
     const choice = easy(g.pool.filter(function (u) { return u !== g.lastUnit && onScreen.indexOf(u) < 0; }), function (u) { const k = keysLeft(u, g).all; return k.length + (k === "n" ? 1 : 0); });
     const list = choice.length ? choice : g.pool;
-    const u = list[Math.floor(Math.random() * list.length)];
+    const own = g.school ? nextPicture(g, choice) : null;
+    if (g.school && !own) return;
+    const u = own ? own.w : list[Math.floor(Math.random() * list.length)];
     // English phrases need room: a narrow field has three wide lanes instead of five.
     const lanes = src && els.field.clientWidth < 480 ? 3 : LANES;
     let lane = Math.floor(Math.random() * lanes);
     if (lane === g.lastLane) lane = (lane + 1 + Math.floor(Math.random() * (lanes - 1))) % lanes;
     const node = el("span", "hell-kg-drop" + (u.length > 1 ? " is-combo" : "") + (g.kanji && u.length > 2 ? " is-word" : ""));
-    node.appendChild(fillText(dropPieces(u)));
+    if (own) {
+      node.classList.add("is-pic");
+      node.appendChild(picBox(own.svg));
+      node.appendChild(blankWord(u));
+      // A word not learned yet is written out until it was caught once; then, as for one that another
+      // picture could pass for, only its first letter shows.
+      node.classList.toggle("is-told", !own.known && !g.caught[u]);
+      node.classList.toggle("is-hint", own.alike || !own.known);
+    } else node.appendChild(fillText(dropPieces(u)));
     node.lang = ulang();
     node.style.left = ((lane + 0.5) * 100 / lanes) + "%";
     els.field.appendChild(node);
     // Its height once (the size follows the window): how far it falls before it lands.
-    g.drops.push({ id: ++g.id, u: u, h: node.offsetHeight, y: easyFirst ? 0.35 : 0, speed: 1 / rainFallMs(g.streak, g.kanji, Math.random()), node: node });
+    g.drops.push({ id: ++g.id, u: u, h: node.offsetHeight, y: easyFirst ? 0.35 : 0, speed: 1 / (own ? pictureFallMs(g.streak, u) : rainFallMs(g.streak, g.kanji, Math.random())), node: node });
     g.lastLane = lane;
     g.lastUnit = u;
-    els.say.textContent = u;
+    els.say.textContent = own && own.mean || u;
   }
+  // The next falling picture: none like one that is up, and no word that starts another ("pen" would
+  // wait for "pencil").
+  function nextPicture(g, choice) {
+    const list = g.school.filter(function (x) {
+      return choice.indexOf(x.w) >= 0 && !g.drops.some(function (d) { return x.near(d.u) || d.u.indexOf(x.w) === 0 || x.w.indexOf(d.u) === 0; });
+    });
+    return list.length ? drawOne(list, Math.random) : null;
+  }
+  // A picture's word has to come to mind first, and a long one takes longer to type.
+  function pictureFallMs(streak, w) { return fallMs(streak) * (1.2 + 0.07 * Math.max(0, w.length - 4)); }
 
   function tick() {
     const g = game;
@@ -3484,6 +3614,8 @@
       }
       d.node.style.transform = "translate(-50%, " + Math.round(d.y * (h - (d.h || 40))) + "px)";
       d.node.classList.toggle("is-near", d.y > 0.75);
+      // Halfway down, a picture gives its first letter away.
+      if (g.school && d.y > 0.5) d.node.classList.add("is-hint");
     }
     // Which one the letters go to changes as kana come, land and pass each other.
     if (g.typed) fillDrops();
@@ -3503,9 +3635,13 @@
     g.streak = 0;
     // Show what it was where it fell, then let it fade.
     d.node.classList.add("is-landed");
-    d.node.textContent = d.u + " " + (g.kanji ? g.read[d.u] : K() ? K().romajiOf(d.u) : "");
+    if (g.school) {
+      d.node.classList.add("is-told");
+      schoolSays(d.u, "late");
+      g.school.forEach(function (x) { if (x.w === d.u) x.wt += 4; });
+    } else d.node.textContent = d.u + " " + (g.kanji ? g.read[d.u] : K() ? K().romajiOf(d.u) : "");
     d.node.style.transform = "translate(-50%, " + Math.max(0, (els.field.clientHeight || 200) - (d.h || 40)) + "px)";
-    setTimeout(function () { if (d.node.parentNode) d.node.parentNode.removeChild(d.node); }, 1200);
+    setTimeout(function () { if (d.node.parentNode) d.node.parentNode.removeChild(d.node); }, g.school ? 1800 : 1200);
     missed(d.node, true);
     els.field.classList.remove("is-hit");
     void els.field.offsetWidth;
@@ -3525,9 +3661,11 @@
     g.right += 1;
     g.streak += 1;
     g.top = Math.max(g.top, g.streak);
-    g.score += (g.kanji ? RAIN_KANJI_PTS : RAIN_PTS) * mult(g.streak);
+    g.score += (g.kanji ? RAIN_KANJI_PTS : g.school ? RAIN_WORD_PTS : RAIN_PTS) * mult(g.streak);
+    if (g.school) schoolSays(d.u, "right");
     lightAt(d.node);
-    setFill(d.node, dropPieces(d.u).map(function () { return 1; }));
+    if (schoolWord(d.u)) lightBlanks(d.node, 99);
+    else setFill(d.node, dropPieces(d.u).map(function () { return 1; }));
     d.node.classList.add("is-caught");
     setTimeout(function () { if (d.node.parentNode) d.node.parentNode.removeChild(d.node); }, 380);
     const url = !K() ? "" : g.calm ? clipOf(d.u) : g.kanji ? (K().wordSoundUrl ? K().wordSoundUrl(g.read[d.u]) : "") : K().soundUrl(d.u);
@@ -3724,7 +3862,8 @@
     const g = game;
     const aim = aimOf(g.drops, g.typed);
     g.drops.forEach(function (d) {
-      setFill(d.node, d === aim ? dropParts(d.u, g.typed, g.reads && g.reads[d.u]) : null);
+      if (schoolWord(d.u)) lightBlanks(d.node, d === aim ? letters(g.typed).length : 0);
+      else setFill(d.node, d === aim ? dropParts(d.u, g.typed, g.reads && g.reads[d.u]) : null);
     });
   }
 
@@ -4008,12 +4147,13 @@
   function startPairs() {
     // A party plays the kana modes (kana + romaji, kana words).
     const mode = party ? (party.kanji ? "kanji" : "romaji") : opts.mode;
-    const pairs = pairsPool(mode, opts.script, opts.all);
+    const set = wordKind("pairs") ? schoolSet() : null;
+    const pairs = set ? pairsWords(set) : pairsPool(mode, opts.script, opts.all);
     if (pairs.length < PAIRS_MIN) return;
     stop();
     result = null;
     game = {
-      kind: "pairs", pairs: pairs, mode: mode, kanji: mode === "kanji", score: 0, streak: 0, top: 0, right: 0, boards: 0, board: 0,
+      kind: "pairs", school: set, pairs: pairs, mode: mode, kanji: mode === "kanji", score: 0, streak: 0, top: 0, right: 0, boards: 0, board: 0,
       endAt: now() + roundMs(PAIRS_MS), cards: [], up: [], seen: {}, lock: true, focus: 0, last: null, timer: 0,
       caught: {}, landed: {}, slipped: {}, ended: false, hud: pairsHud, end: endPairs
     };
@@ -4105,7 +4245,11 @@
         g.focus = i;
         flip(i);
       });
-      const f = el("span", "hell-kg-face", c.open || c.done ? c.face : "?");
+      const f = el("span", "hell-kg-face", up && c.svg ? "" : c.open || c.done ? c.face : "?");
+      if (up && c.svg) {
+        b.classList.add("is-pic");
+        f.appendChild(picBox(c.svg));
+      } else if (up && g.school) b.classList.add("is-en-word");
       f.lang = c.open || c.done ? (c.side === "b" && g.mode === "romaji" ? "en" : "ja") : "en";
       b.appendChild(f);
       b.setAttribute("aria-label", cardLabel(c, i));
@@ -4156,6 +4300,8 @@
     if (g.up.length === 2) judgePair();
     else {
       els.say.textContent = c.face;
+      // An English word says itself as it turns.
+      if (g.school && c.side === "a" && canHear() && host.playUrl) host.playUrl(K().soundUrl(c.units[0]));
       drawCards();
     }
   }
@@ -5544,14 +5690,15 @@
   function startGap() {
     // Kanji: a kanji word with one kanji missing, its reading and meaning the clue.
     const kanji = kanjiOn() && !src;
-    const words = kanji ? kanjiGapWords(opts.all) : tilesPool(opts.script, opts.all, "kana");
+    const set = wordKind("gap") ? schoolSet() : null;
+    const words = set || (kanji ? kanjiGapWords(opts.all) : tilesPool(opts.script, opts.all, "kana"));
     // Look-alikes come from the kana in play first (twinChoices fills up from the whole script).
     const list = kanji ? [] : pool(opts.script, opts.all);
-    if (words.length < TILES_MIN || !(kanji ? gapQK(words, "", 2) : gapQ(words, list, "", 2))) return;
+    if (words.length < TILES_MIN || !(set ? src.letterGap(drawOne(set, Math.random), 2) : kanji ? gapQK(words, "", 2) : gapQ(words, list, "", 2))) return;
     stop();
     result = null;
     game = {
-      kind: "gap", words: words, list: list, kanji: kanji, score: 0, streak: 0, top: 0, right: 0,
+      kind: "gap", school: set, recent: [], words: words, list: list, kanji: kanji, score: 0, streak: 0, top: 0, right: 0,
       t0: now(), endAt: now() + roundMs(GAP_MS), q: null, last: "", lock: false, timer: 0,
       caught: {}, landed: {}, slipped: {}, ended: false, hud: gapHud, end: endGap
     };
@@ -5573,6 +5720,12 @@
     [els.score, els.streak, els.time].forEach(function (e) { hud.appendChild(e); });
     root.appendChild(hud);
     els.word.lang = ulang();
+    if (set) {
+      els.pic = el("div", "hell-kg-gap-pic");
+      els.pic.setAttribute("aria-hidden", "true");
+      root.appendChild(els.pic);
+      els.word.classList.add("is-letters");
+    }
     [els.word, els.mean].forEach(function (e) { e.setAttribute("aria-hidden", "true"); root.appendChild(e); });
     els.bar.setAttribute("aria-hidden", "true");
     els.bar.appendChild(els.fill);
@@ -5595,7 +5748,15 @@
     els.score.textContent = scoreText(game.score);
     els.streak.textContent = t("kgStreak", { n: game.streak }) + (mult(game.streak) > 1 ? " ×" + mult(game.streak) : "");
     streakLook();
-    els.choices.setAttribute("aria-label", hint("kgGapPick"));
+    els.choices.setAttribute("aria-label", hint(game.school ? "pgGapWordsPick" : "kgGapPick"));
+  }
+  // School words: the next word and its missing letters.
+  function nextLetters(g) {
+    const back = cameBack(g);
+    const fresh = g.words.filter(function (x) { return back ? x.w === back : g.recent.indexOf(x.w) < 0; });
+    const x = drawOne(fresh.length ? fresh : g.words, Math.random);
+    g.recent = g.recent.concat(x.w).slice(-Math.min(12, g.words.length >> 1));
+    return src.letterGap(x, twinCount(g.streak)) || src.letterGap(x, 2);
   }
 
   // The word with its gap (or, filled: the missing kana lit).
@@ -5604,7 +5765,7 @@
     const toks = gapToks(g, g.q.w);
     els.word.innerHTML = "";
     toks.forEach(function (tk, i) {
-      if (src && i) els.word.appendChild(document.createTextNode(" "));
+      if (src && i && !g.school) els.word.appendChild(document.createTextNode(" "));
       if (i !== g.q.i) els.word.appendChild(document.createTextNode(tk));
       else {
         els.word.appendChild(el("mark", filled ? "hell-kg-tail" : "hell-kg-gap", filled ? g.q.u : "?"));
@@ -5615,21 +5776,22 @@
   }
 
   // A word's pieces: kana tokens, or a kanji word's characters.
-  function gapToks(g, w) { return g.kanji ? Array.from(w[0]) : K().tokens(w[0]); }
+  function gapToks(g, w) { return g.school ? g.q.toks : g.kanji ? Array.from(w[0]) : K().tokens(w[0]); }
   function nextGap() {
     const g = game;
     if (!g || g.ended) return;
-    const q = g.kanji ? gapQK(g.words, g.last, twinCount(g.streak)) || gapQK(g.words, g.last, 2) :
+    const q = g.school ? nextLetters(g) : g.kanji ? gapQK(g.words, g.last, twinCount(g.streak)) || gapQK(g.words, g.last, 2) :
       gapQ(g.words, g.list, g.last, twinCount(g.streak)) || gapQ(g.words, g.list, g.last, 2);
     if (!q) {
       endGap("time");
       return;
     }
     g.last = q.w[0];
-    g.q = { w: q.w, i: q.i, u: q.u, choices: q.choices, t0: now(), limit: gapMs(g.streak) };
+    g.q = { w: q.w, i: q.i, u: q.u, choices: q.choices, toks: q.toks, t0: now(), limit: gapMs(g.streak) };
+    if (g.school) els.pic.innerHTML = schoolWord(q.w[0]).svg;
     g.lock = false;
     drawGap(false);
-    els.mean.textContent = g.kanji ? q.w[3] + " · " + meaning(q.w) : meaning(q.w);
+    els.mean.textContent = g.school ? "" : g.kanji ? q.w[3] + " · " + meaning(q.w) : meaning(q.w);
     els.note.textContent = "";
     els.choices.innerHTML = "";
     els.choices.classList.toggle("is-three", q.choices.length > 2);
@@ -5647,8 +5809,8 @@
       els.choices.appendChild(b);
     });
     const toks = gapToks(g, q.w);
-    const shown = toks.map(function (tk, i) { return i === q.i ? (src ? "___" + tk.slice(q.u.length) : "＿") : tk; }).join(src ? " " : "");
-    els.say.textContent = (g.kanji ? t("kgGapSayKanji", { w: shown, r: q.w[3], m: meaning(q.w) }) : t("kgGapSay", { w: shown, m: meaning(q.w) })) + " " +
+    const shown = toks.map(function (tk, i) { return i === q.i ? (src ? "___" + tk.slice(q.u.length) : "＿") : tk; }).join(src && !g.school ? " " : "");
+    els.say.textContent = (g.school ? t("pgGapWordsSay", { w: shown, m: q.w[1] }) : g.kanji ? t("kgGapSayKanji", { w: shown, r: q.w[3], m: meaning(q.w) }) : t("kgGapSay", { w: shown, m: meaning(q.w) })) + " " +
       q.choices.map(function (c, i) { return tap ? c : (i + 1) + " " + c; }).join(jp ? "、" : ", ");
     gapHud();
     els.choices.focus({ preventScroll: true });
@@ -5668,6 +5830,7 @@
       g.streak += 1;
       g.top = Math.max(g.top, g.streak);
       g.score += (g.kanji ? GAP_KANJI_PTS : GAP_PTS) * mult(g.streak);
+      if (g.school) schoolSays(q.w[0], "right");
       // A kanji word or an English sentence is credited (and missed) whole.
       g.caught[g.kanji || src ? q.w[0] : q.u] = 1;
       btns[i].classList.add("is-right");
@@ -5678,6 +5841,10 @@
     } else {
       g.streak = 0;
       g.landed[g.kanji || src ? q.w[0] : q.u] = 1;
+      if (g.school) {
+        schoolSays(q.w[0], i >= 0 ? "miss" : "late");
+        missedAgain(g, q.w[0]);
+      }
       g.endAt -= TWIN_PENALTY;
       if (i >= 0) loseMiss(g, g.kanji ? GAP_KANJI_PTS : GAP_PTS);
       if (i >= 0) btns[i].classList.add("is-wrong");
@@ -5685,7 +5852,8 @@
         if (c === q.u) btns[j].classList.add("is-right");
         if (!g.kanji && !src) btns[j].appendChild(el("span", "hell-kg-romaji", kana.romajiOf(c)));
       });
-      els.note.textContent = t("kgGapWas", { k: q.u, w: q.w[0], r: g.kanji ? q.w[3] : kana.wordRomaji(q.w[0]) });
+      if (g.school) els.note.textContent = q.w[0] + (q.w[1] ? " · " + q.w[1] : "");
+      else els.note.textContent = t("kgGapWas", { k: q.u, w: q.w[0], r: g.kanji ? q.w[3] : kana.wordRomaji(q.w[0]) });
       els.say.textContent = els.note.textContent;
       missed();
       els.time.classList.remove("is-pen");
@@ -6568,7 +6736,7 @@
     stop();
     result = null;
     const g = game = {
-      kind: "listen", set: set, q: null, recent: [], bad: {}, fails: 0, score: 0, streak: 0, top: 0, right: 0,
+      kind: "listen", school: src ? set : null, set: set, q: null, recent: [], bad: {}, fails: 0, score: 0, streak: 0, top: 0, right: 0,
       t0: now(), seen: now(), endAt: now() + roundMs(LISTEN_MS), lock: true, timer: 0,
       caught: {}, landed: {}, slipped: {}, ended: false, hud: listenHud, end: endEcho, next: nextListen, answer: answerListen
     };
@@ -6586,12 +6754,12 @@
     const g = game;
     if (!g || g.ended) return;
     const set = g.set.filter(function (x) { return !g.bad[x.url]; });
-    const q = listenQ(set, g.recent, listenCount(g.streak), listenNear(g.streak)) || listenQ(set, [], 3, 0);
+    const q = listenQ(set, g.recent, listenCount(g.streak), listenNear(g.streak), null, g.school ? cameBack(g) : "") || listenQ(set, [], 3, 0);
     if (!q) {
       g.end("time");
       return;
     }
-    g.recent = g.recent.concat(q.choices[q.right].w).slice(-12);
+    g.recent = g.recent.concat(q.choices[q.right].w).slice(-(g.school ? Math.min(12, set.length >> 1) : 12));
     q.limit = listenMs(g.streak);
     q.t0 = 0;
     g.q = q;
@@ -6609,7 +6777,7 @@
       b.appendChild(num);
       b.appendChild(el("span", "hell-kg-pic")).innerHTML = c.svg;
       // What the picture shows, in the player's language.
-      const name = jp ? c.w : listenMeaning(c);
+      const name = src ? c.mean || c.w : jp ? c.w : listenMeaning(c);
       b.setAttribute("aria-label", touch() ? name : (i + 1) + (jp ? "：" : ": ") + name);
       els.choices.appendChild(b);
     });
@@ -6625,6 +6793,10 @@
     const btns = els.choices.querySelectorAll(".hell-kg-choice");
     const means = listenMeaning(a);
     btns[q.right].classList.add("is-right");
+    if (g.school) {
+      schoolSays(a.w, ok ? "right" : i >= 0 ? "miss" : "late");
+      if (!ok) missedAgain(g, a.w);
+    }
     if (ok) {
       g.right += 1;
       g.streak += 1;
@@ -6637,7 +6809,7 @@
       roundMiss(g, i >= 0 ? LISTEN_PTS : 0);
       g.landed[a.w] = 1;
       if (i >= 0) btns[i].classList.add("is-wrong");
-      els.note.textContent = t("kgEchoWas", { w: a.w, r: a.rom }) + (means && means.toLowerCase() !== a.rom ? " " + means.charAt(0).toUpperCase() + means.slice(1) + "." : "");
+      els.note.textContent = src ? a.w + (means ? " · " + means : "") : t("kgEchoWas", { w: a.w, r: a.rom }) + (means && means.toLowerCase() !== a.rom ? " " + means.charAt(0).toUpperCase() + means.slice(1) + "." : "");
       els.say.textContent = els.note.textContent;
       missed();
       // The word once more, over its picture.
@@ -7323,7 +7495,7 @@
     stop();
     // A room party plays the host's order (the games this player can play of it).
     const mine = order && order.length ? order.filter(function (g) { return list.indexOf(g) >= 0; }) : [];
-    party = { order: mine.length >= 2 ? mine : shuffle(list).slice(0, PARTY_MAX), i: -1, total: 0, rounds: [], credited: 0, between: false, timer: 0, kanji: kanji };
+    party = { order: mine.length >= 2 ? mine : shuffle(list).slice(0, PARTY_MAX), i: -1, total: 0, rounds: [], credited: 0, between: false, timer: 0, kanji: kanji, words: !!src && schoolSet().length > 0 };
     nextRound();
     if (party) {
       sayAs("start");
@@ -7387,6 +7559,7 @@
   }
 
   function partyTip(id, kanji) {
+    if (wordKind(id)) return t("pgTip" + id.charAt(0).toUpperCase() + id.slice(1) + "Words");
     const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash", math: "kgTipMath", odd: "kgTipOdd", sentence: "kgTipSent", echo: "kgTipEcho", brush: "kgTipBrush", stones: "kgTipStones", listen: "kgTipListen" }[id] || "kgTipRain";
     return t(kanji && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0 ? key + "Kanji" : key);
   }
@@ -7794,6 +7967,13 @@
     els.streak.classList.toggle("is-hot", m > 1);
     els.streak.classList.toggle("is-max", m >= MULT_MAX);
     els.streak.style.setProperty("--to-next", m >= MULT_MAX ? 1 : (n % MULT_EVERY) / MULT_EVERY);
+    // The English hall: a star beside the score from the moment it passes the best one.
+    if (!src || party || !src.school) return;
+    if (game.old === undefined) game.old = best(bestId(game.kind || "rain"));
+    const past = game.old > 0 && game.score > game.old;
+    if (past && !game.past && ST() && ST().isOpen()) ST().pose("cheer", 1500);
+    game.past = past;
+    els.score.classList.toggle("is-past", past);
   }
   // A phone's keyboard covers the page's foot without changing its height: the window ends above it.
   function fitKeyboard() {
@@ -8380,6 +8560,10 @@
     kanjiLookAlike: kanjiLookAlike,
     TWIN_KANJI_MIN: TWIN_KANJI_MIN,
     pairsPool: pairsPool,
+    pairsWords: pairsWords,
+    schoolSet: schoolSet,
+    drawOne: drawOne,
+    WORD_GAMES: WORD_GAMES,
     pairsDeal: pairsDeal,
     rainFallMs: rainFallMs,
     missPts: missPts,

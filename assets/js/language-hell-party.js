@@ -5,6 +5,8 @@
 // (language-hell-kana-mp.js, the same relay). This file is the games' English content source:
 // phrases fall in Phrase Rain, sentences become word tiles in Tile Scramble, words from the lines
 // make the Word Chain, and Sort Rush sorts phrases by question, length or floor theme.
+// Listen & Look, Pair Up, the rain and Fill the Gap play the word school's words instead, with their
+// pictures and voice (schoolWords; which ones: language-hell-words.js playWords).
 // Best scores live in hero.kana.en.g, the typed room name in hero.kana.en.mpn.
 (function () {
   const NPC = "jester";
@@ -162,6 +164,47 @@
     return null;
   }
 
+  // --- The word school's words --------------------------------------------------
+  function W() { return window.LANGUAGE_HELL_WORDS || null; }
+  // One word as the games take it. alike: some other word's picture could pass for this one's.
+  function schoolWord(w) {
+    const S = W();
+    const x = S && Object.prototype.hasOwnProperty.call(S.WORD, w) ? S.WORD[w] : null;
+    const svg = x ? S.picture(w) : "";
+    if (!svg) return null;
+    return {
+      w: w, mean: lang() === "jp" ? x.jp : lang() === "kr" ? x.kr : "", url: S.clipUrl(w), svg: svg, rom: norm(w),
+      near: function (o) { return S.alike(w, o); }, alike: Object.keys(S.WORD).some(function (o) { return o !== w && S.alike(w, o); })
+    };
+  }
+  function schoolWords() {
+    return W().playWords().map(function (p) {
+      const x = schoolWord(p.w);
+      return x && Object.assign(x, { known: p.known, own: p.own, wt: p.wt });
+    }).filter(Boolean);
+  }
+  // Fill the Gap with a word: letters a learner mixes up (r and l, b and v, a and u...), two-letter
+  // sounds first. The wrong ones never spell the word another way.
+  const MIX = {
+    sh: ["s", "ch", "th"], ch: ["sh", "t", "j"], th: ["s", "t", "f"], ee: ["i", "ea"], ea: ["i", "ee"], oo: ["u", "o"], ou: ["o", "au"],
+    r: ["l", "w"], l: ["r", "n"], b: ["v", "p"], v: ["b", "f"], f: ["h", "v"], h: ["f", "w"], m: ["n", "b"], n: ["m", "l"],
+    s: ["sh", "z"], t: ["d", "ch"], d: ["t", "b"], p: ["b", "t"], c: ["s", "g"], k: ["g", "t"], g: ["k", "j"], j: ["z", "g"], w: ["v", "r"],
+    a: ["u", "e"], u: ["a", "o"], e: ["i", "a"], i: ["e", "a"], o: ["a", "u"]
+  };
+  const HARD = ["r", "l", "b", "v", "th", "sh", "f", "h", "a", "u"];
+  function graphs(w) { return w.match(/sh|ch|th|ee|ea|oo|ou|./g) || []; }
+  // x: a word (schoolWord). { w: [word, meaning], toks, i, u, choices }.
+  function letterGap(x, n, rnd) {
+    rnd = rnd || Math.random;
+    const toks = graphs(x.w);
+    const can = toks.map(function (k, i) { return i; }).filter(function (i) { return !!MIX[toks[i]]; });
+    if (!can.length) return null;
+    const hard = can.filter(function (i) { return HARD.indexOf(toks[i]) >= 0; });
+    const from = hard.length && rnd() < 0.7 ? hard : can;
+    const i = from[Math.floor(rnd() * from.length)];
+    return { w: [x.w, x.mean], toks: toks, i: i, u: toks[i], choices: shuffled([toks[i]].concat(MIX[toks[i]].slice(0, n - 1)), rnd) };
+  }
+
   // Typed letters against a phrase or the rest of a sentence's tiles: punctuation and spaces are
   // skipped. doneKana is the part of target the letters cover (with the punctuation after them).
   function matchPrefix(target, typed) {
@@ -185,6 +228,8 @@
       if (!g) return "";
       return lang() === "kr" ? g.kr : g.jp;
     };
+    // Only the school's words have a voice of their own.
+    const clip = function (u) { const S = W(); return S && Object.prototype.hasOwnProperty.call(S.WORD, u) ? S.clipUrl(u) : ""; };
     const keys = {};
     ["kgRainName", "kgRainHow", "kgTwinsHow", "kgTwinsAsk", "kgTwinsPick", "kgTwinsPickTouch", "kgPairsHow",
       "kgTilesHow", "kgTilesInput", "kgTilesPick", "kgTilesPool", "kgChainHow", "kgChainWas", "kgSortHow",
@@ -192,10 +237,18 @@
       "kgInput", "kgMpShare", "kgLanded", "kgMixed", "kgTipRain", "kgTipTwins", "kgTipPairs", "kgTipTiles", "kgTipChain",
       "kgTipSort", "kgTipTruth", "kgTipBingo", "kgGapHow", "kgGapSay", "kgGapPick", "kgGapPickTouch", "kgGapWas", "kgTipGap",
       "kgPopName", "kgPopHow", "kgPopPickTouch", "kgPopNew", "kgTipPop"].forEach(function (k) { keys[k] = "pg" + k.slice(2); });
+    keys.kgListenHow = "pgListenHow";
     keys.kanaInput = "pgInputShort";
     keys.tipIme = "pgTipIme";
+    const S = W();
+    const school = S && S.playWords ? schoolWords : null;
     return {
       lang: "en",
+      // The word school's words (null without the school).
+      school: school,
+      schoolWord: school ? schoolWord : null,
+      answered: school ? S.played : null,
+      letterGap: letterGap,
       ALL: b.all.slice(),
       UNITS: b.units,
       WORDS: b.words,
@@ -211,8 +264,8 @@
         s = String(s || "");
         return /\s/.test(s) ? s.split(/\s+/).filter(Boolean) : s.split("");
       },
-      soundUrl: function () { return ""; },
-      wordSoundUrl: function () { return ""; },
+      soundUrl: clip,
+      wordSoundUrl: clip,
       looks: function (u) { return looksIn(b, u); },
       sortRules: function (list, rnd) { return sortRulesIn(b, list, rnd); },
       gapQ: gapIn,
@@ -252,6 +305,21 @@
 
   function lang() { return host && host.lang ? host.lang() : "en"; }
 
+  // The game's side with the word school's sound. A phrase has no clip: the plain "right" sound instead.
+  function gameHost() {
+    const s = W() && W().sound ? W().sound() : null;
+    if (!s) return host;
+    return Object.assign({}, host, {
+      stopUrl: s.stopUrl,
+      unmute: s.unmute,
+      playUrl: function (url, vol) {
+        if (url) return s.playUrl(url, vol);
+        if (host.sfx) host.sfx("right");
+        return Promise.resolve(0);
+      }
+    });
+  }
+
   function texts() {
     if (!els) return;
     els.title.textContent = t("hallSign");
@@ -276,7 +344,7 @@
     if (!built) built = build(window.LANGUAGE_HELL_DATA, host && host.gloss ? host.gloss : null);
     open = true;
     texts();
-    g.use(els.panel, source(built, lang, store), host);
+    g.use(els.panel, source(built, lang, store), gameHost());
     g.show();
   }
 
@@ -328,6 +396,9 @@
     looksIn: looksIn,
     gapIn: gapIn,
     gapNear: gapNear,
+    letterGap: letterGap,
+    graphs: graphs,
+    MIX: MIX,
     sortRulesIn: sortRulesIn
   };
 })();

@@ -9589,6 +9589,104 @@ html.hell-full-page .hell-update {
   }
 }
 
+/* The English hall's first visit on a phone: the games before rooms and Party. */
+@media (max-width: 639.98px) {
+  .hell-kg-pick.is-first > .hell-kg-cards {
+    order: -1;
+  }
+}
+
+/* The English hall's school words. Pair Up: a word and its picture. */
+.is-round .is-en.is-live .hell-kg-card.is-pic .hell-kg-face .hell-kg-pic {
+  width: min(18cqh, 19cqw);
+}
+
+.is-round .is-en.is-live .hell-kg-card.is-en-word .hell-kg-face {
+  font-size: clamp(0.8rem, min(5.6cqh, calc(20cqw / var(--len, 1))), 2.2rem);
+}
+
+/* Picture Rain: a picture with its word's letters under it, unseen until typed, given away or landed. */
+.is-round .is-en.is-live .hell-kg-drop.is-pic,
+.is-round .is-en .hell-kg-drop.is-calm.is-pic {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  max-width: none;
+  padding: 0.35rem 0.5rem 0.4rem;
+  white-space: nowrap;
+}
+
+.hell-kg-drop.is-pic .hell-kg-pic {
+  width: clamp(3.2rem, min(15cqh, 17cqw), 6.5rem);
+}
+
+.hell-kg-drop.is-calm.is-pic .hell-kg-pic {
+  width: min(24cqh, 40cqw);
+}
+
+.hell-kg-blanks {
+  display: flex;
+  gap: 0.14em;
+  font: 700 clamp(0.8rem, min(3.4cqh, 3.8cqw), 1.3rem)/1.2 "DM Sans", sans-serif;
+}
+
+.is-calm .hell-kg-blanks {
+  font-size: clamp(1.3rem, 6cqh, 2.4rem);
+}
+
+.hell-kg-blanks > span {
+  min-width: 0.5em;
+  border-bottom: 2px solid rgba(26, 18, 8, 0.45);
+  color: transparent;
+  text-align: center;
+}
+
+.hell-kg-blanks > .is-gap {
+  border-color: transparent;
+}
+
+.is-told .hell-kg-blanks > span,
+.is-hint .hell-kg-blanks > span:first-child {
+  color: #6b5a40;
+}
+
+.hell-kg-blanks > .is-in,
+.is-told .hell-kg-blanks > .is-in,
+.is-hint .hell-kg-blanks > .is-in:first-child {
+  border-color: #b4460f;
+  color: #b4460f;
+}
+
+/* Fill the Gap: the picture is the clue. */
+.hell-kg-gap-pic {
+  flex: none;
+  align-self: center;
+  box-sizing: border-box;
+  width: min(30cqh, 44cqw);
+  aspect-ratio: 1;
+  padding: min(2cqh, 0.8rem);
+  border-radius: 18px;
+  background: #f6ecd4;
+}
+
+.hell-kg-gap-pic svg {
+  display: block;
+}
+
+.is-round .is-en.is-live > .hell-kg-chain-word.is-letters {
+  font-size: clamp(1.8rem, min(11cqh, 12cqw), 4rem);
+  letter-spacing: 0.04em;
+}
+
+/* The score, once it is past the best one. */
+.hell-kg-score.is-past {
+  color: #ffd76a;
+}
+
+.hell-kg-score.is-past::after {
+  content: " ★";
+}
+
 /* The missed words on the score screen, with their drawings. */
 .hell-kg-miss .hell-kg-pic {
   width: 3.4rem;
@@ -10137,6 +10235,32 @@ button.hell-kg-miss:focus-visible {
 
   .is-round .is-live:has(.is-calm) > .hell-kg-actor {
     bottom: 7rem;
+  }
+}
+
+/* School words on a phone: smaller picture cards, and Play again stays in sight below them. */
+@container kg (max-width: 480px) {
+  .is-round .hell-kg-result.is-words .hell-kg-big-score {
+    font-size: clamp(1.7rem, 5.5cqh, 2.4rem);
+  }
+
+  .is-round .is-words .hell-kg-miss {
+    min-width: 4.9rem;
+    padding: 0.3rem 0.4rem;
+    font-size: 0.78rem;
+  }
+
+  .is-round .is-words .hell-kg-miss .hell-kg-pic {
+    width: 2.6rem;
+  }
+
+  .is-round .hell-kg-result.is-words .hell-kg-actions {
+    position: sticky;
+    z-index: 1;
+    bottom: -0.7rem;
+    align-self: stretch;
+    padding: 0.5rem 0;
+    background: #0c0f20;
   }
 }
 
