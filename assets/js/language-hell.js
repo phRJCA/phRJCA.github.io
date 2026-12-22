@@ -2441,7 +2441,7 @@
         premium: hero.premium, premiumLevel: hero.premiumLevel,
         spells: hero.spells, bestiary: hero.bestiary, sawHint: !!hero.sawHint,
         tutorialDone: !!hero.tutorialDone, fresh: hero.fresh, bossDefeated: !!hero.bossDefeated, beaten: hero.beaten, stats: hero.stats, phrasebook: hero.phrasebook,
-        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji, fest: hero.fest,
+        dlvl: hero.dlvl, seed: hero.seed, kana: hero.kana, kanji: hero.kanji, fest: hero.fest, story: hero.story,
         x: hero.x, y: hero.y, townX: hero.townX, townY: hero.townY
       });
       localStorage.setItem(slotKey(activeSlot), text);
@@ -2551,6 +2551,7 @@
       if (typeof raw.premiumLevel === "number") h.premiumLevel = raw.premiumLevel;
       if (raw.spells) h.spells = raw.spells;
       if (raw.sawHint) h.sawHint = true;
+      if (Array.isArray(raw.story)) h.story = raw.story.filter(function (n) { return n > 0; });
       // Saves from before the tutorial existed skip it.
       h.tutorialDone = raw.tutorialDone !== undefined ? !!raw.tutorialDone : true;
       if (raw.fresh) h.fresh = 1; // not been in the cathedral yet: a shorter HUD
@@ -3639,6 +3640,7 @@
       showOverlay(null);
       refreshHud();
       syncAmbient();
+      if (storyDue()) window.LANGUAGE_HELL_LATE.load("story").catch(function () { /* asked again at the stairs */ });
       // Kana school: one gentle reminder per town visit when reviews are due (town only, never in a fight).
       const nudge = WORDS && !isJa() ? WORDS.nudge() : KANA && KANA.townNudge ? KANA.townNudge() : "";
       if (nudge) {
@@ -5506,6 +5508,54 @@
     }
   }
 
+  // The Japanese course's picture stories (language-hell-story.js): the newest open scene's plays once,
+  // on the way down. hero.story keeps the scenes seen.
+  function storyDue() {
+    const n = hero && isJa() && window.LANGUAGE_HELL_LATE ? sceneTop() : 0;
+    return n && (hero.story || []).indexOf(n) < 0 ? n : 0;
+  }
+  function storyTime() {
+    const n = storyDue();
+    if (!n) return;
+    const h = hero;
+    const by = performance.now() + 2500; // not here by then: next time
+    window.LANGUAGE_HELL_LATE.load("story", true).then(function () {
+      const S = window.LANGUAGE_HELL_STORY;
+      if (hero !== h || mode !== "play" || !hero.dlvl || typed || performance.now() > by || !S.has(n)) return;
+      const tip = toastTimer > 0 ? els.toast.textContent : "";
+      S.play(n, {
+        onEnd: function () {
+          h.story = (h.story || []).concat(n);
+          save();
+          if (tip) toast(tip);
+        }
+      });
+    }).catch(function () { /* no story this time */ });
+  }
+  window.LANGUAGE_HELL_STORY_HOST = {
+    stage: stage, lang: lang, sceneName: sceneName, help: helpRomaji, gloss: glossOf,
+    load: loadClip, playBuf: function (buf) { return playClipBuf(buf, 1); }, say: speakLine,
+    stop: function () { stopClipPlay(); if (window.speechSynthesis) speechSynthesis.cancel(); },
+    muted: function () { return muted; }, still: stillScene, sfx: function (k) { if (sfx[k]) sfx[k](); },
+    look: function () { return { helm: !!(hero && hero.helm), armor: !!(hero && hero.armor) }; },
+    // The game waits while a story is up, as for the schools.
+    enter: function () {
+      const was = mode;
+      hold = false;
+      mode = "kana";
+      els.toast.hidden = true;
+      toastTimer = 0;
+      if (els.typeIn) els.typeIn.blur();
+      showOverlay(null);
+      return was;
+    },
+    leave: function (was) {
+      mode = was === "pause" ? "pause" : "play";
+      showOverlay(was === "pause" ? "pause" : null);
+      refreshHud();
+    }
+  };
+
   function useStairs(kind, checked) {
     if (level.dlvl === 0 && kind === KIND.stairsDown) {
       if (!checked && stairsBlocked(1, function () { useStairs(kind, true); })) return;
@@ -5515,6 +5565,7 @@
       sfx.stairs();
       run = newRun();
       enterLevel(1, "up", hero.seed);
+      storyTime();
       return;
     }
     if (kind === KIND.stairsUp) {
@@ -5531,6 +5582,7 @@
         if (!checked && stairsBlocked(next, function () { useStairs(kind, true); })) return;
         sfx.stairs();
         enterLevel(next, "up", hero.seed);
+        storyTime();
       } else {
         toast(t("trial"));
         sfx.blocked();
