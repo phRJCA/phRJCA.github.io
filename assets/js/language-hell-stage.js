@@ -566,7 +566,7 @@ vec3 lampPos(vec3 p, vec4 m, out float size, out float lit, out float sway) {
     float z = -40. + mod(p.z + 40. + uT * .34, 47.);
     float cx = -5.5 * ss(-15., -40., z);
     p = vec3(cx + p.x + sin(uT * .3 + m.w * 30.) * .35, .13 + sin(uT * 1.3 + m.w * 50.) * .03, z);
-    size = ss(-40., -34., z) * ss(7., 4., z);
+    size = ss(-40., -34., z) * ss(5., 2., z);
     if (g > .5) size *= lit;
   } else if (m.z > 1.5 && m.z < 2.5) {
     float y = mod(p.y + uT * (.36 + m.w * .3), 17.);

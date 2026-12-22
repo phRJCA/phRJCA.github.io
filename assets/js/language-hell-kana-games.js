@@ -5249,6 +5249,7 @@
     }
     actorAge = 0;
     fitKeyboard();
+    watchWords();
     const s = ST();
     if (!s) return;
     s.open(box, { theme: stageTheme(), char: curChar(), frame: stageFrame });
@@ -5257,6 +5258,8 @@
   }
   function stageOff() {
     if (ST()) ST().close();
+    if (fitter) fitter.disconnect();
+    fitter = null;
     if (stageBox) {
       stageBox.classList.remove("is-round");
       stageBox.style.maxHeight = "";
@@ -5302,6 +5305,33 @@
     if (b) s.miss(b.left + b.width / 2, b.bottom, { splash: !!splash });
     else s.miss();
   }
+  // How wide a word is, in kana (a Latin letter is a little over half of one), as --len on its box:
+  // the play area's CSS shrinks a long word to fit. Set before the next picture, whatever wrote it.
+  const FIT = ".hell-kg-chain-word, .hell-kg-kanji, .hell-kg-kana, .hell-kg-face, .hell-kg-truth";
+  function textLen(node) {
+    let n = 0;
+    Array.from(node.textContent).forEach(function (c) { n += c.charCodeAt(0) > 0x2e7f ? 1 : 0.6; });
+    return Math.max(1, Math.round(n * 10) / 10);
+  }
+  function fitWords(list) {
+    const seen = [];
+    list.forEach(function (m) {
+      const at = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+      if (!at) return;
+      const up = at.closest(FIT);
+      if (up && seen.indexOf(up) < 0) seen.push(up);
+      if (m.addedNodes.length) at.querySelectorAll(FIT).forEach(function (e) { if (seen.indexOf(e) < 0) seen.push(e); });
+    });
+    seen.forEach(function (e) { e.style.setProperty("--len", textLen(e)); });
+  }
+  let fitter = null;
+  function watchWords() {
+    if (fitter || typeof MutationObserver === "undefined") return;
+    fitter = new MutationObserver(fitWords);
+    fitter.observe(root, { childList: true, subtree: true, characterData: true });
+    root.querySelectorAll(FIT).forEach(function (e) { e.style.setProperty("--len", textLen(e)); });
+  }
+
   // The streak's pill: gold from x2, how far to the next step along its foot, and x5's own look.
   function streakLook() {
     const n = game.streak;

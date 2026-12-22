@@ -6033,23 +6033,6 @@ html.hell-kana-page body {
 }
 
 /* The school full-window on a phone has room: Bingo's card and Kana Pop's holes at full size. */
-#overlay-kana.is-full .hell-kg-bingo {
-  grid-template-columns: repeat(3, 4rem);
-  gap: 0.4rem;
-}
-
-#overlay-kana.is-full .hell-kg-bcell {
-  height: 4rem;
-}
-
-#overlay-kana.is-full .hell-kg-bcell .hell-kg-kana {
-  font-size: 2.2rem;
-}
-
-#overlay-kana.is-full .hell-kg-bcell.is-two .hell-kg-kana {
-  font-size: 1.5rem;
-}
-
 /* Party (every game at random) in a box of its own: alone on top with a short line under it in the
    window; a floating box to the left of the games when the school fills the screen. */
 .hell-kg-pick {
@@ -6320,19 +6303,6 @@ html.hell-kana-page body {
   }
 }
 
-#overlay-kana.is-full .hell-kg-search {
-  grid-template-columns: repeat(4, 3.4rem);
-  gap: 0.35rem;
-}
-
-#overlay-kana.is-full .hell-kg-search .hell-kg-bcell {
-  height: 3.4rem;
-}
-
-#overlay-kana.is-full .hell-kg-search .hell-kg-bcell .hell-kg-kana {
-  font-size: 1.8rem;
-}
-
 /* Kana school games: a tapped game opens its own window (rules, options, Start) over the picker. */
 .has-kg-sheet {
   position: relative;
@@ -6449,8 +6419,7 @@ html.hell-kana-page body {
   white-space: nowrap;
 }
 
-.hell-kg-bcell.is-word .hell-kg-kana,
-#overlay-kana.is-full .hell-kg-bcell.is-word .hell-kg-kana {
+.hell-kg-bcell.is-word .hell-kg-kana {
   font-size: 0.86rem;
   letter-spacing: -0.08em;
   white-space: nowrap;
@@ -7451,5 +7420,429 @@ html.hell-full-page .hell-update {
 
   .is-round .hell-kg-field.is-hit::after {
     animation-duration: 0.01s;
+  }
+}
+
+/* Room to play: every game takes the window's height. Sizes are shares of the play area (kg, the
+   games panel while a round runs), so a laptop, Fill tab, full screen and a phone with its keyboard
+   open all use what they have. --len is the text's width in kana (kana-games.js measures it), so a
+   long word shrinks to fit instead of running out. The score line stays on top, Stop at the foot. */
+.is-round .is-live > .hell-kg-hud {
+  margin-bottom: auto;
+}
+
+.is-round .is-live > .hell-kg-actions {
+  align-items: flex-end;
+  margin-top: auto;
+}
+
+.is-round .is-live > .hell-kg-qbar {
+  flex: none;
+  align-self: center;
+  width: min(100%, 110cqh);
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(9, 12, 28, 0.7);
+}
+
+.is-round .is-live > .hell-kg-ask {
+  min-width: 26cqh;
+  font-size: min(10cqh, 17cqw);
+}
+
+.is-round .is-live > .hell-kg-choices {
+  flex: none;
+  align-self: center;
+  width: min(100%, 96cqh);
+  gap: min(2.4cqh, 0.9rem);
+}
+
+.is-round .is-live > .hell-kg-choices.is-three {
+  width: min(100%, 124cqh);
+}
+
+.is-round .is-live .hell-kg-choice {
+  min-height: min(38cqh, 46cqw);
+}
+
+.is-round .is-live .hell-kg-choice .hell-kg-kana {
+  font-size: min(22cqh, calc(36cqw / var(--len, 1)), calc(38cqh / var(--len, 1)));
+}
+
+.is-round .is-live .is-three > .hell-kg-choice {
+  min-height: min(34cqh, 40cqw);
+}
+
+.is-round .is-live .is-three > .hell-kg-choice .hell-kg-kana {
+  font-size: min(20cqh, calc(26cqw / var(--len, 1)), calc(34cqh / var(--len, 1)));
+}
+
+.is-round .is-live .is-four > .hell-kg-choice {
+  min-height: min(23cqh, 30cqw);
+}
+
+.is-round .is-live .is-four > .hell-kg-choice .hell-kg-kana {
+  font-size: min(12cqh, calc(38cqw / var(--len, 1)), calc(38cqh / var(--len, 1)));
+}
+
+/* Word Chain and Flash Read: answers in a list. */
+.is-round .is-live > .hell-kg-choices.is-list {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 100cqh);
+  gap: min(1.8cqh, 0.7rem);
+}
+
+.is-round .is-live .is-list > .hell-kg-choice,
+.is-round .is-live .is-list > .hell-kg-choice:nth-child(3) {
+  grid-column: auto;
+  min-height: min(13cqh, 5.6rem);
+  padding: 0.2rem 1rem;
+}
+
+.is-round .is-live .is-list > .hell-kg-choice .hell-kg-kana {
+  font-size: min(7.5cqh, calc(66cqw / var(--len, 1)), 3.4rem);
+}
+
+.is-round .is-live .is-list > .hell-kg-choice .hell-kg-romaji {
+  position: static;
+  font-size: min(3.4cqh, 1.1rem);
+}
+
+.is-round .is-live .hell-kg-mean-txt {
+  font-size: clamp(0.95rem, 4.6cqh, 1.9rem);
+}
+
+.is-round .is-live > .hell-kg-chain-word {
+  font-size: min(13cqh, calc(96cqw / (var(--len, 1) + 1.5)));
+}
+
+.is-round .is-live > .hell-kg-chain-mean {
+  font-size: clamp(0.8rem, 3.4cqh, 1.3rem);
+}
+
+.is-round .is-live > .hell-kg-chain-next {
+  font-size: clamp(0.85rem, 3.8cqh, 1.4rem);
+}
+
+.is-round .is-live > .hell-kg-pick-odd {
+  color: #efe6d2;
+  font-size: clamp(1rem, 4.6cqh, 1.7rem);
+  white-space: normal;
+}
+
+.is-round .is-live > .hell-kg-pick-sentence {
+  max-width: min(100%, 120cqh);
+  font-size: clamp(1.1rem, min(7.4cqh, 6.4cqw), 3rem);
+  line-height: 1.95;
+  white-space: normal;
+}
+
+/* Pair Up: three rows of four. */
+.is-round .is-live > .hell-kg-board:not(.is-live) {
+  flex: none;
+  align-self: center;
+  width: min(100%, 116cqh);
+}
+
+.is-round .is-live .hell-kg-grid,
+.is-round .is-live .hell-kg-row {
+  gap: min(1.8cqh, 0.7rem);
+}
+
+.is-round .is-live .hell-kg-row > .hell-kg-cell > .hell-kg-card {
+  min-height: min(21cqh, 27cqw);
+  font-size: 8cqh;
+}
+
+.is-round .is-live .hell-kg-card.is-open .hell-kg-face {
+  /* A long reading breaks over two lines rather than going under 12 px. */
+  font-size: max(0.75rem, min(12cqh, calc(17cqw / var(--len, 1)), calc(24cqh / var(--len, 1))));
+}
+
+/* Tile Scramble. */
+.is-round .is-live > .hell-kg-kanji {
+  font-size: min(15cqh, calc(96cqw / (var(--len, 1) + 1.5)));
+}
+
+.is-round .is-live > .hell-kg-clue {
+  font-size: clamp(0.95rem, 4.8cqh, 1.8rem);
+}
+
+.is-round .is-live > .hell-kg-slots,
+.is-round .is-live > .hell-kg-tiles {
+  --s: clamp(2.2rem, min(14cqh, 17cqw), 6.4rem);
+  flex: none;
+  align-self: center;
+  max-width: min(100%, 130cqh);
+  gap: calc(var(--s) * 0.13);
+  min-height: 0;
+}
+
+.is-round .is-live .hell-kg-slot {
+  min-width: calc(var(--s) * 0.86);
+  height: calc(var(--s) * 0.86);
+  border-bottom-color: rgba(255, 255, 255, 0.6);
+  border-radius: 10px 10px 4px 4px;
+  background: rgba(9, 12, 28, 0.82);
+  font-size: calc(var(--s) * 0.55);
+}
+
+.is-round .is-live .hell-kg-tile {
+  min-width: var(--s);
+  min-height: var(--s);
+}
+
+.is-round .is-live .hell-kg-tile .hell-kg-kana {
+  font-size: calc(var(--s) * 0.58);
+}
+
+.is-round .is-live > .hell-kg-tiles + .hell-kg-play {
+  margin-top: auto;
+}
+
+/* Sort Rush. */
+.is-round .is-live > .hell-kg-sort-card {
+  flex: none;
+  width: min(36cqh, 52cqw);
+  height: min(36cqh, 52cqw);
+  font-size: min(23cqh, 33cqw);
+}
+
+.is-round .is-live > .hell-kg-bins {
+  flex: none;
+  align-self: center;
+  width: min(100%, 110cqh);
+}
+
+.is-round .is-live .hell-kg-bin {
+  min-height: min(17cqh, 7rem);
+  font-size: clamp(0.95rem, 4cqh, 1.6rem);
+}
+
+/* True or False. */
+.is-round .is-live > .hell-kg-truth {
+  gap: 0.35em;
+  padding: 1.5cqh 5cqh;
+  font-size: min(18cqh, calc(66cqw / var(--len, 3)));
+}
+
+.is-round .is-live .hell-kg-truth-kana,
+.is-round .is-live .hell-kg-truth.is-kanji .hell-kg-truth-romaji {
+  font-size: 1em;
+}
+
+.is-round .is-live .hell-kg-truth-romaji {
+  font-size: 0.8em;
+}
+
+.is-round .is-live .hell-kg-truth-eq {
+  font-size: 0.5em;
+}
+
+.is-round .is-live .hell-kg-tf > .hell-kg-choice {
+  min-height: min(26cqh, 34cqw);
+}
+
+.is-round .is-live .hell-kg-mark {
+  font-size: min(13cqh, 20cqw);
+}
+
+.is-round .is-live .hell-kg-mark-name {
+  font-size: clamp(0.8rem, 3.2cqh, 1.2rem);
+}
+
+/* Kana Bingo, Kana Pop (3 x 3) and Word Search (4 x 4): the square takes the height there is. */
+.is-round .is-live > .hell-kg-call {
+  min-height: 0;
+  margin: 0;
+  font-size: clamp(1.15rem, min(6.6cqh, 9cqw), 3rem);
+}
+
+.is-round .is-live .hell-kg-call-or {
+  font-size: 0.62em;
+}
+
+.is-round .is-live > .hell-kg-bingo {
+  --g: min(1.6cqh, 0.65rem);
+  --c: calc((min(64cqh, 96cqw) - 2 * var(--g)) / 3);
+  flex: none;
+  grid-template-columns: repeat(3, var(--c));
+  gap: var(--g);
+}
+
+.is-round .is-live > .hell-kg-search {
+  --c: calc((min(64cqh, 96cqw) - 3 * var(--g)) / 4);
+  grid-template-columns: repeat(4, var(--c));
+}
+
+.is-round .is-live > .hell-kg-bingo > .hell-kg-bcell {
+  height: var(--c);
+}
+
+.is-round .is-live > .hell-kg-bingo > .hell-kg-bcell .hell-kg-kana {
+  font-size: min(calc(var(--c) * 0.62), calc(var(--c) * 0.88 / var(--len, 1)));
+  letter-spacing: normal;
+}
+
+/* English phrases (the games hall) wrap inside their card instead of shrinking to one line. */
+.is-round .is-en.is-live .hell-kg-kana {
+  font-family: "DM Sans", "Noto Sans JP", sans-serif;
+}
+
+.is-round .is-en.is-live .hell-kg-choice .hell-kg-kana {
+  font-size: clamp(1rem, min(6cqh, 5.4cqw), 2.3rem);
+  white-space: normal;
+}
+
+.is-round .is-en.is-live .hell-kg-choice {
+  min-height: min(22cqh, 34cqw);
+}
+
+.is-round .is-en.is-live .is-list > .hell-kg-choice {
+  min-height: min(13cqh, 5.6rem);
+}
+
+.is-round .is-en.is-live .hell-kg-card.is-open .hell-kg-face {
+  font-size: clamp(0.72rem, min(4.2cqh, 3.5cqw), 1.7rem);
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.is-round .is-en.is-live > .hell-kg-sort-card {
+  width: min(70cqh, 92cqw);
+  height: auto;
+  min-height: 26cqh;
+  font-size: clamp(1.3rem, min(8cqh, 7.4cqw), 3.2rem);
+}
+
+.is-round .is-en.is-live > .hell-kg-truth {
+  max-width: min(100%, 130cqh);
+  font-size: clamp(1.2rem, min(7.4cqh, 6.6cqw), 3rem);
+}
+
+.is-round .is-en.is-live > .hell-kg-ask,
+.is-round .is-en.is-live > .hell-kg-call {
+  font-size: clamp(1.1rem, min(6.4cqh, 6.4cqw), 2.8rem);
+}
+
+.is-round .is-en.is-live > .hell-kg-chain-word {
+  font-size: clamp(1.1rem, min(8cqh, 6.8cqw), 3.2rem);
+  white-space: normal;
+}
+
+.is-round .is-en.is-live > .hell-kg-bingo:not(.hell-kg-search) {
+  --cw: calc((min(110cqh, 100cqw) - 2 * var(--g)) / 3);
+  --c: calc((min(62cqh, 110cqw) - 2 * var(--g)) / 3);
+  grid-template-columns: repeat(3, var(--cw));
+  width: auto;
+}
+
+.is-round .is-en.is-live > .hell-kg-bingo:not(.hell-kg-search) > .hell-kg-bcell .hell-kg-kana {
+  font-size: clamp(0.8rem, min(4.4cqh, 3.7cqw), 1.8rem);
+}
+
+.is-round .is-en.is-live .hell-kg-drop {
+  max-width: 24%;
+  height: auto;
+  min-height: 2.6rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 14px;
+  font-size: clamp(0.85rem, min(3.8cqh, 3.2cqw), 1.6rem);
+}
+
+.is-round .is-en.is-live .hell-kg-slot {
+  min-width: calc(var(--s) * 0.6);
+  font-size: calc(var(--s) * 0.4);
+}
+
+.is-round .is-en.is-live .hell-kg-tile .hell-kg-kana {
+  font-size: calc(var(--s) * 0.4);
+}
+
+/* Phones upright: the character stands at the end of the Stop row, or by the water above the answer box. */
+@container kg (max-width: 700px) {
+  .is-round .hell-kg-actor {
+    right: 0.2rem;
+    bottom: 0;
+    width: 3rem;
+    height: clamp(3rem, 11cqh, 5rem);
+  }
+
+  .is-round .is-live > .hell-kg-actions {
+    min-height: clamp(3rem, 11cqh, 5rem);
+  }
+
+  .is-round .is-live:has(> .hell-kg-play) > .hell-kg-actor {
+    bottom: 4.6rem;
+  }
+}
+
+/* Short windows (a phone on its side, a keyboard open): Stop sits in the corner beside the play
+   area and answers in a list go side by side, so nothing has to scroll. */
+@container kg (max-height: 430px) {
+  .is-round .is-live > .hell-kg-actions {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    min-height: 0;
+  }
+
+  .is-round .hell-kg-actor {
+    height: clamp(2.6rem, 24cqh, 5rem);
+  }
+
+  /* The play area sits between the score line and the foot, not on the foot. */
+  .is-round .is-live:not(:has(> .hell-kg-play))::after {
+    content: "";
+    margin-top: auto;
+  }
+
+  .is-round .is-live .hell-kg-row > .hell-kg-cell > .hell-kg-card {
+    min-height: 20cqh;
+  }
+
+  .is-round .is-live > .hell-kg-board .hell-kg-note {
+    /* Beside the cards, never on one. */
+    top: 0;
+    left: calc(100% + 0.5rem);
+    transform: none;
+  }
+
+  .is-round .is-live > .hell-kg-tip:empty,
+  .is-round .is-live > .hell-kg-sort-note:empty {
+    min-height: 0;
+  }
+
+  .is-round .is-live > .hell-kg-choices.is-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .is-round .is-live .is-list > .hell-kg-choice {
+    padding: 0.15rem 0.5rem;
+    gap: 0.3rem;
+  }
+
+  .is-round .is-live .is-list > .hell-kg-choice .hell-kg-kana {
+    font-size: min(9cqh, calc(32cqw / var(--len, 1)));
+  }
+}
+
+/* Phones upright: the whole score line on one row (Fill tab and Full screen are on the menu). */
+@media (max-width: 480px) {
+  .hell-kana.is-round .hell-kana-fullbtns {
+    display: none;
+  }
+
+  .is-round:has(.hell-kana-fullbtns) .hell-kana-games > :first-child {
+    margin-right: 0;
+  }
+
+  .is-round .hell-kg-hud {
+    gap: 0.3rem;
+    font-size: min(0.86rem, 3.7vw);
+  }
+
+  .is-round .hell-kg-hud > span {
+    padding: 0.25em 0.6em;
   }
 }
