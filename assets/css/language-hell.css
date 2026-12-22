@@ -5515,6 +5515,19 @@ html.hell-kana-page body {
     max-width: 9rem;
   }
 }
+/* A low screen: closer rows, so everything stays in view. */
+@media (max-height: 720px) {
+  .hell-pause-card > .hell-settings {
+    gap: 0.3rem;
+    margin-top: 0.4rem;
+  }
+  .hell-pause-card .hell-set {
+    min-height: 2.35rem;
+  }
+  .hell-pause-card .hell-seg button {
+    min-height: 1.9rem;
+  }
+}
 @media (max-width: 345px) {
   .hell-set {
     grid-template-columns: 1.4rem auto 1fr auto;
@@ -5530,7 +5543,7 @@ html.hell-kana-page body {
     min-height: 2.35rem;
   }
   .hell-pause-card {
-    padding-top: 0.8rem;
+    padding-top: 0.7rem;
   }
   .hell-seg button {
     padding: 0.15rem 0.3rem;
@@ -5563,6 +5576,22 @@ html.hell-kana-page body {
   .hell-pause-card .hell-set-group {
     break-inside: avoid;
     margin-bottom: 0.1rem;
+  }
+}
+/* The same in a low window on a computer, which has a row or two more. */
+@media (max-height: 520px) and (min-width: 700px) and (pointer: fine) {
+  .hell-pause-card {
+    padding-top: 0.5rem;
+  }
+  .hell-pause-card .hell-set {
+    min-height: 1.72rem;
+    padding-block: 0;
+  }
+  .hell-pause-card .hell-seg button {
+    min-height: 1.45rem;
+  }
+  .hell-pause-card .hell-set-list {
+    min-height: 1.55rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
