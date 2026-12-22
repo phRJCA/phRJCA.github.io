@@ -1,0 +1,206 @@
+#!/usr/bin/env node
+// Can every player hear, and clear, every Japanese scene? Simulated players (Step by step) go down
+// floors 1 and 2 of their one map again and again and beat every monster. The dealing is the game's
+// own code, lifted out of language-hell.js, so a change there is what gets tested here. It fails if a
+// player is still short of the last scene after MAX_TRIPS trips.
+// Then many floor 2 maps for scenes 12-17: the newest scene's own kind must be on every one, the floor
+// hardly harder for it, and the scene's conversation heard whole more often than without it.
+// By itself: node tools/language-hell-deal-check.mjs [another language-hell.js]
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const JS = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), "assets", "js");
+// Average damage of a hit: the first sword, a better one, a strong one. The stronger the hero, the
+// fewer lines each monster lives to say.
+const HITS = [4, 6, 9];
+const MAPS = 12;
+const MAX_TRIPS = 30;
+const REAL = ["talkScript", "sceneScript", "shuffled", "sceneCleared", "sceneTop", "noteScene", "freshTalk", "setLine", "byId", "spawnMonsters", "accOf", "withWeakLine", "chebyshev", "withSceneKind"];
+const KIND_MAPS = 200;
+
+function random(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// A game with nothing but its dealing: the real functions, the few things they use as stand-ins.
+function dealer(src, DATA, DATA_JA, without) {
+  const lift = REAL.map((name) => {
+    const at = src.indexOf(`\n  function ${name}(`);
+    const end = src.indexOf("\n  }\n", at);
+    if (at < 0 || end < 0) throw new Error(`language-hell.js has no function ${name}()`);
+    return name === without ? `\n  function ${name}(list) { return list; }\n` : src.slice(at, end + 5);
+  }).join("");
+  const line = (re) => (src.match(re) || [""])[0];
+  const talks = {}, scenes = {}, sceneLines = {};
+  let last = 1;
+  for (const [talk, pack] of Object.entries(DATA_JA.talks)) {
+    talks[talk] = {};
+    scenes[talk] = {};
+    for (const [floor, list] of Object.entries(pack)) {
+      talks[talk][floor] = list.map((e) => e.ja);
+      scenes[talk][floor] = list.map((e) => e.scene || 1);
+      for (const e of list) {
+        const s = sceneLines[e.scene || 1] = sceneLines[e.scene || 1] || [];
+        if (!s.includes(e.ja)) s.push(e.ja);
+        last = Math.max(last, e.scene || 1);
+      }
+    }
+  }
+  return new Function("DATA", "TALKS", "JA_SCENE", "SCENE_LINES", "SCENE_LAST", "Math", "avg", `
+    "use strict";
+    const T = DATA.tuning;
+    const hero = { name: "Hero", phrasebook: {}, bossDefeated: false };
+    let level = null, monsters = [], target = null, picked = null, lesson = 0;
+    ${line(/const SCENE_CLEAR = \d+;/)}
+    ${line(/const LESSON_SCENE = \[[^\]]*\];/)}
+    const SET = { map: JA_SCENE, lines: SCENE_LINES, max: SCENE_LAST, lesson: LESSON_SCENE };
+    const sceneSet = () => SET, courseLesson = () => lesson, sceneName = () => "";
+    ${line(/let sceneNext = \{\};/)}
+    ${line(/const SCENE_KIND_N = \d+;/)}
+    ${line(/const SCENE_KIND_FAR = \d+;/)}
+    const isJa = () => true, talksSrc = () => TALKS, avgHit = () => avg;
+    const lineGoal = () => "", swapTime = () => 0, toast = () => {}, t = () => "";
+    ${lift}
+    return {
+      sceneTop,
+      // The floor as a player finds it whose newest open scene is n.
+      visit(lv, n) {
+        level = lv;
+        LESSON_SCENE[1] = n;
+        lesson = 1;
+        spawnMonsters(lv.monsters);
+        return monsters;
+      },
+      // One floor: every monster in a random order, line by line, until its health or lines run out.
+      floor(lv) {
+        level = lv;
+        spawnMonsters(lv.monsters);
+        for (const m of shuffled(monsters)) {
+          for (let i = 0; i < m.lines.length && m.hp > 0; i += 1) {
+            const pb = hero.phrasebook[m.lines[i]] = hero.phrasebook[m.lines[i]] || { n: 0, keys: 9, miss: 0 };
+            pb.n += 1;
+            m.awake = true;
+            noteScene();
+            if (!m.type.boss) m.hp -= avg * (0.6 + 0.8 * Math.random());
+          }
+          if (m.type.boss) hero.bossDefeated = true;
+        }
+      }
+    };`).bind(null, DATA, talks, scenes, sceneLines, last);
+}
+
+export function runDealChecks(src, DATA, GEN, DATA_JA, check) {
+  const make = dealer(src, DATA, DATA_JA);
+  const last = Math.max(...Object.values(DATA_JA.talks).flatMap((p) => Object.values(p).flat().map((e) => e.scene || 1)));
+  const maps = [];
+  for (let i = 1; i <= MAPS; i += 1) maps.push([1, 2].map((f) => GEN.createLevel(f, i * 7919, DATA)));
+  const trips = {};
+  for (const avg of HITS) {
+    const short = [];
+    trips[avg] = 0;
+    maps.forEach((floors, i) => {
+      const rng = random(avg * 1000 + i);
+      const g = make(Object.create(Math, { random: { value: rng } }), avg);
+      let n = 0;
+      while (n < MAX_TRIPS && g.sceneTop() < last) {
+        n += 1;
+        floors.forEach((lv) => g.floor(lv));
+      }
+      trips[avg] = Math.max(trips[avg], n);
+      if (g.sceneTop() < last) short.push(g.sceneTop());
+    });
+    check(!short.length, `dealing: hitting for ${avg}, ${short.length} of ${MAPS} players never open scene ${last} in ${MAX_TRIPS} trips (they stop at scene ${[...new Set(short)].join(", ")})`);
+  }
+  return { trips, kinds: runKindChecks(src, DATA, GEN, DATA_JA, check) };
+}
+
+// Scenes 12-17 on floor 2, with withSceneKind() and as it was without it.
+function runKindChecks(src, DATA, GEN, DATA_JA, check) {
+  const seeds = random(2026);
+  const maps = Array.from({ length: KIND_MAPS }, () => GEN.createLevel(2, Math.floor(seeds() * 4294967296), DATA));
+  const talkOf = (id) => DATA.monsters.find((d) => d.id === id).talk;
+  const make = (without) => dealer(src, DATA, DATA_JA, without)(Object.create(Math, { random: { value: random(7) } }), 4.3);
+  const now = make(), before = make("withSceneKind");
+  const out = [];
+  // Floor 1 nearly always has every kind: a map there changes only if the newest scene's kind is missing.
+  const speaks = (t, floor, scene) => ((DATA_JA.talks[t] || {})[floor] || []).some((e) => e.scene === scene);
+  let first = 0;
+  for (let i = 0; i < 40; i += 1) {
+    const lv = GEN.createLevel(1, Math.floor(seeds() * 4294967296), DATA);
+    for (let scene = 1; scene <= 17; scene += 1) {
+      const has = (list, id) => list.some((m) => DATA.monsters.some((d) => d.id === id(m) && d.text === "sentence" && speaks(d.talk, 1, scene)));
+      const ms = now.visit(lv, scene);
+      if (has(lv.monsters, (m) => m.type) ? ms.some((m, k) => m.type.id !== lv.monsters[k].type) : !has(ms, (m) => m.type.id)) first += 1;
+    }
+  }
+  check(!first, `floor 1: ${first} visits without the newest scene's kind, or changed although it was there`);
+  for (let scene = 12; scene <= 17; scene += 1) {
+    const own = [...new Set(DATA.monsters.filter((d) => !d.boss && d.text === "sentence" && ((DATA_JA.talks[d.talk] || {})[2] || []).some((e) => e.scene === scene)).map((d) => d.talk))];
+    const r = { scene, own: own.join("/"), missing: 0, whole: [0, 0], health: [0, 0], damage: [0, 0] };
+    let absent = 0, moved = 0, near = 0, stripped = 0;
+    for (const lv of maps) {
+      const count = {};
+      lv.monsters.forEach((m) => { const t = talkOf(m.type); count[t] = (count[t] || 0) + 1; });
+      const lacks = !own.some((t) => count[t]);
+      if (lacks) r.missing += 1;
+      [before, now].forEach((g, k) => {
+        const ms = g.visit(lv, scene);
+        if (own.some((t) => {
+          const said = new Set(ms.filter((m) => m.type.talk === t).flatMap((m) => m.lines));
+          const all = DATA_JA.talks[t][2].filter((e) => e.scene === scene);
+          return all.length && all.every((e) => said.has(e.ja));
+        })) r.whole[k] += 1;
+        if (lacks) for (const m of ms) {
+          if (m.type.boss) continue;
+          r.health[k] += (m.type.hpMin + m.type.hpMax) / 2;
+          r.damage[k] += (m.type.dmgMin + m.type.dmgMax) / 2;
+        }
+        if (!k) return;
+        if (!ms.some((m) => own.includes(m.type.talk))) absent += 1;
+        if (ms.length !== lv.monsters.length || ms.some((m, i) => m.x !== lv.monsters[i].x || m.y !== lv.monsters[i].y)) moved += 1;
+        const left = {};
+        ms.forEach((m, i) => {
+          left[m.type.talk] = (left[m.type.talk] || 0) + 1;
+          if (m.type.id === lv.monsters[i].type) return;
+          if (Math.max(Math.abs(m.x - lv.up.x), Math.abs(m.y - lv.up.y)) < 12) near += 1;
+          if (!lacks || lv.monsters[i].type === "bub") moved += 1;
+        });
+        for (const t in count) if ((left[t] || 0) < Math.min(3, count[t])) stripped += 1;
+      });
+    }
+    const more = (a) => a[1] / a[0] - 1;
+    const where = `scene ${scene} on floor 2`;
+    check(!absent, `${where}: ${absent} of ${KIND_MAPS} maps have no ${r.own}`);
+    check(!moved, `${where}: ${moved} maps changed in more than the kind of a few monsters`);
+    check(!near, `${where}: ${near} monsters changed right by the stairs`);
+    check(!stripped, `${where}: another kind lost its last monsters on ${stripped} maps`);
+    check(more(r.health) < 0.06 && more(r.damage) < 0.06, `${where}: harder by ${(100 * more(r.health)).toFixed(1)}% health, ${(100 * more(r.damage)).toFixed(1)}% damage`);
+    check(r.whole[1] > r.whole[0], `${where}: the talk is heard whole on ${r.whole[1]} of ${KIND_MAPS} maps, ${r.whole[0]} without its own kind`);
+    out.push(r);
+  }
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const window = {};
+  const box = vm.createContext({ window });
+  for (const f of ["data", "gen", "romaji", "ja-data"]) vm.runInContext(fs.readFileSync(path.join(JS, `language-hell-${f}.js`), "utf8"), box);
+  const bad = [];
+  let n = 0;
+  const { trips, kinds } = runDealChecks(fs.readFileSync(process.argv[2] || path.join(JS, "language-hell.js"), "utf8"),
+    window.LANGUAGE_HELL_DATA, window.LANGUAGE_HELL_GEN, window.LANGUAGE_HELL_DATA_JA, (ok, msg) => { n += 1; if (!ok) bad.push(msg); });
+  bad.forEach((m) => console.log("FAIL " + m));
+  console.log(bad.length ? `${bad.length} of ${n} dealing checks failed.` : `ok: ${n} dealing checks (most trips to the last scene: ${HITS.map((h) => `${trips[h]} hitting for ${h}`).join(", ")}).`);
+  const pct = (x) => Math.round((100 * x) / KIND_MAPS) + "%";
+  const plus = (a) => ((a[1] / a[0] - 1) * 100).toFixed(1) + "%";
+  for (const k of kinds) console.log(`scene ${k.scene} (${k.own}): missing on ${pct(k.missing)} of floor 2 maps; heard whole ${pct(k.whole[0])} -> ${pct(k.whole[1])}; on those maps health ${plus(k.health)}, damage ${plus(k.damage)}`);
+  process.exit(bad.length ? 1 : 0);
+}

@@ -331,3 +331,56 @@
     padding-block: 0.3rem;
   }
 }
+
+/* The notice where the mini games or the festival will be, while their files load
+   (language-hell-late.js). Quick loads never show it. */
+.hell-late {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.8rem;
+  min-height: 9rem;
+  padding: 1.2rem 0.8rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.hell-late p {
+  margin: 0;
+}
+
+.hell-late.is-load p {
+  animation: hell-late-in 0.3s 0.25s both;
+}
+
+.hell-late.is-load::before,
+.hell-late.is-slow::before {
+  content: "";
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 3px solid rgba(var(--accent-rgb), 0.25);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: hell-late-in 0.3s 0.25s both, hell-late-turn 0.9s linear infinite;
+}
+
+/* The festival's own buttons do nothing yet. */
+.hell-fest.is-waiting #btn-fest-room,
+.hell-fest.is-waiting #btn-fest-mode {
+  display: none;
+}
+
+@keyframes hell-late-in {
+  from { opacity: 0; }
+}
+
+@keyframes hell-late-turn {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-late.is-load::before,
+  .hell-late.is-slow::before {
+    animation: none;
+  }
+}

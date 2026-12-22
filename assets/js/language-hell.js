@@ -434,7 +434,9 @@
     else if (soundVol <= 0.001) stopAmbient(0.2);
   }
 
-  function ensureGraph() {
+  // Making the sound system takes a quarter of a second at a phone's speed: done while the title is idle, still
+  // off, so that the first press does not wait for it. The press turns it on (ensureGraph).
+  function makeGraph() {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return null;
     if (!audioCtx) {
@@ -449,6 +451,10 @@
       ambGain.gain.value = 1;
       ambGain.connect(master);
     }
+    return audioCtx;
+  }
+  function ensureGraph() {
+    if (!makeGraph()) return null;
     if (audioCtx.state === "suspended") audioCtx.resume();
     applyMasterGain();
     return audioCtx;
@@ -2257,7 +2263,7 @@
   // Save slots. Slot "1" is the original single save's own key (SAVE), so an existing save is
   // slot 1 as it stands: nothing to copy, and an older page still open reads and writes the same
   // hero. Other slots are SAVE + ":" + n. Each save carries when it was last played (at) and the
-  // language being learned (study), which never changes. SLOT_KEY remembers the slot played last,
+  // language being learned (study), which only the Saves card changes (moveSlot). SLOT_KEY remembers the slot played last,
   // SLOT_KEY + "-ja" / "-en" the one played last in each course.
   // The slots are found by their keys, so no list can fall out of step with them.
   const SLOT_KEY = "rjca-language-hell-slot";
@@ -2274,19 +2280,66 @@
       return null;
     }
   }
-  // The course a save belongs to. Saves from before slots don't say: Japanese when they hold kana
-  // or kanji progress, or lines met in Japanese script; "" when nothing tells (it is then shown
-  // under both, until it is played once and written with its course).
+  // The course a save was played in, by what is in it: lines met and beaten, kana, kanji and words
+  // learned, in Japanese and in English. One must have at least twice the other's; "" when not.
+  function learnedIn(raw) {
+    let ja = 0;
+    let en = 0;
+    const each = function (o, fn) { if (o && typeof o === "object") Object.keys(o).forEach(function (k) { fn(k, o[k]); }); };
+    const line = function (text, n) {
+      if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(text)) ja += n;
+      else if (/[a-z]/i.test(text)) en += n;
+    };
+    // A kana, kanji or word of the schools. (An entry without an answer says nothing.)
+    const card = function (s) { return !s ? 0 : s.k ? 2 : s.s > 0 || s.r > 0 || s.w > 0 || s.b > 0 ? 1 : 0; };
+    each(raw.phrasebook, function (k, e) { line(k, e && e.n > 0 ? 2 : 1); });
+    each(raw.bestiary, function (k, e) { if (e && Array.isArray(e.seen)) e.seen.forEach(function (x) { line(String(x), 1); }); });
+    const kana = raw.kana && typeof raw.kana === "object" ? raw.kana : {};
+    each(kana.p, function (k, s) { ja += card(s); });
+    each(kana.w, function (k, n) { if (n > 0) ja += 1; });
+    each(raw.kanji, function (k, r) { if (r) ja += r.ok > 0 ? 2 : r.met ? 1 : 0; });
+    each(kana.en && kana.en.sch && kana.en.sch.p, function (k, s) { en += card(s); });
+    if (raw.name === JA_HERO) ja += 1; // only the Japanese course names a hero so
+    return ja && ja >= en * 2 ? "ja" : en && en >= ja * 2 ? "en" : "";
+  }
+  // Saves from before slots don't say their course, and the page they were made with went by the
+  // course setting. That is noted once, before playing changes it, for the ones that don't tell.
+  const STUDY_WAS_KEY = "rjca-language-hell-study-was";
+  let studyWas = "";
+  function noteOldStudy() {
+    try {
+      const was = localStorage.getItem(STUDY_WAS_KEY);
+      studyWas = was !== null ? was : localStorage.getItem(STUDY_KEY) || "";
+      if (was === null && listSlots().some(function (s) { return STUDIES.indexOf(s.raw.study) < 0; })) localStorage.setItem(STUDY_WAS_KEY, studyWas);
+    } catch (err) { /* ignore */ }
+  }
+  // The course a save belongs to: as written in it, else as it was played, else by the old setting;
+  // "" when nothing tells (it is then shown under both).
   function studyOf(raw) {
     if (STUDIES.indexOf(raw.study) >= 0) return raw.study;
-    const any = function (o) { return !!o && typeof o === "object" && Object.keys(o).length > 0; };
-    if (raw.kana && (raw.kana.u > 0 || any(raw.kana.p)) || any(raw.kanji)) return "ja";
-    const met = Object.keys(raw.phrasebook || {});
-    Object.keys(raw.bestiary || {}).forEach(function (k) {
-      const e = raw.bestiary[k];
-      if (e && Array.isArray(e.seen)) met.push(e.seen.join(" "));
-    });
-    return /[\u3040-\u30ff\u4e00-\u9fff]/.test(met.join(" ")) ? "ja" : "";
+    return learnedIn(raw) || (STUDIES.indexOf(studyWas) >= 0 ? studyWas : "");
+  }
+  // What a save writes as its course. One that never said (unsure) goes on saying nothing until
+  // what was learned tells: opening it under a course moves it nowhere.
+  function studyToSave(h) {
+    if (h.unsure && learnedIn(h) === h.study) h.unsure = false;
+    return h.unsure ? undefined : h.study || study;
+  }
+  // Puts a save in the other course. Only that changes: all it holds stays, for both languages.
+  // The course it goes to still goes on with the hero played last there.
+  function moveSlot(id, course) {
+    const raw = slotRaw(id);
+    if (!raw || STUDIES.indexOf(course) < 0) return false;
+    raw.study = course;
+    try {
+      localStorage.setItem(slotKey(id), JSON.stringify(raw));
+      STUDIES.forEach(function (c) {
+        if (c !== course && localStorage.getItem(SLOT_KEY + "-" + c) === id) localStorage.removeItem(SLOT_KEY + "-" + c);
+      });
+    } catch (err) {
+      return false;
+    }
+    return true;
   }
   function inCourse(raw, course) {
     const of = studyOf(raw);
@@ -2329,9 +2382,10 @@
     const all = listSlots(c);
     return all.length ? all[0].id : null;
   }
+  // The first free slot. A save that can't be read is not shown, but its text is kept.
   function newSlotId() {
     let n = 1;
-    while (slotRaw(String(n))) n += 1;
+    while (storedText(String(n)) !== null) n += 1;
     return String(n);
   }
   // The active slot's text as this tab last read or wrote it. Anything else in storage was put
@@ -2356,6 +2410,9 @@
     } catch (err) { /* ignore */ }
   }
 
+  // A save that did not go through (storage full or off): said once, in play, when no other
+  // message is up. The last one that did is still there.
+  let saveWarn = ""; // "", "due", "said"
   function save() {
     // Mini games from the title card play with a copy of the saved hero (or a new visitor's
     // stand-in): nothing they do reaches the save.
@@ -2370,7 +2427,7 @@
     }
     try {
       const text = JSON.stringify({
-        at: Date.now(), study: hero.study || study,
+        at: Date.now(), study: studyToSave(hero),
         name: hero.name,
         str: hero.str, mag: hero.mag, dex: hero.dex, vit: hero.vit,
         level: hero.level, xp: hero.xp, points: hero.points,
@@ -2386,7 +2443,10 @@
       });
       localStorage.setItem(slotKey(activeSlot), text);
       slotText = text;
-    } catch (err) { /* ignore */ }
+      if (saveWarn === "due") saveWarn = "";
+    } catch (err) {
+      if (!saveWarn) saveWarn = "due";
+    }
   }
 
   // This save went on in another tab: nothing more is saved here, and a card over everything
@@ -2439,6 +2499,8 @@
     if (e.key !== null && e.key !== slotKey(activeSlot)) return;
     if (storedText(activeSlot) !== slotText) stopElsewhere();
   });
+
+  noteOldStudy();
 
   // The hero in a slot (by default the one Continue loads), or null.
   function loadSave(id) {
@@ -3190,7 +3252,7 @@
     return shown.slice(0, i);
   }
 
-  function talkScript(type) {
+  function talkScript(type, want) {
     const talks = talksSrc();
     const talk = (type && type.talk) || (type && type.id);
     const pack = talks[talk] || {};
@@ -3198,14 +3260,18 @@
     const floor = pack[dlvl] && pack[dlvl].length ? dlvl : (pack[1] && pack[1].length ? 1 : 0);
     if (!floor) return [isJa() ? "こんにちは。" : "Hello."];
     const map = sceneSet().map[talk];
-    if (map && map[floor]) return sceneScript(pack[floor], map[floor], type);
+    if (map && map[floor]) return sceneScript(pack[floor], map[floor], type, want);
     return pack[floor];
   }
 
   // Talk by scene: a monster says one unlocked scene's lines (in order: they pair up
   // into a small exchange), the newest scene half the time; the other unlocked lines follow for
   // the monsters that need more lines. A boss says every unlocked line, in order.
-  function sceneScript(lines, scenes, type) {
+  // want: how many lines this monster will say. The next one of its kind goes on in the scene where
+  // this one stopped, the first starts at a line not yet beaten: a monster says one to three lines,
+  // so with everyone starting at the top the rest of a scene was never heard, and never cleared.
+  let sceneNext = {};
+  function sceneScript(lines, scenes, type, want) {
     const top = sceneTop();
     const open = lines.filter(function (raw, i) { return scenes[i] <= top; });
     if (!open.length) return lines.slice();
@@ -3214,7 +3280,18 @@
     scenes.forEach(function (n) { if (n <= top && have.indexOf(n) < 0) have.push(n); });
     const newest = Math.max.apply(null, have);
     const pick = have.length === 1 || Math.random() < 0.5 ? newest : have[Math.floor(Math.random() * have.length)];
-    const first = lines.filter(function (raw, i) { return scenes[i] === pick; });
+    let first = lines.filter(function (raw, i) { return scenes[i] === pick; });
+    if (want > 0) {
+      const key = ((type && (type.talk || type.id)) || "") + ":" + pick;
+      const pb = (hero && hero.phrasebook) || {};
+      if (sceneNext[key] == null) {
+        const fresh = first.findIndex(function (raw) { return !(pb[raw] && pb[raw].n > 0); });
+        sceneNext[key] = fresh >= 0 ? fresh : Math.floor(Math.random() * first.length);
+      }
+      const at = sceneNext[key];
+      first = first.slice(at).concat(first.slice(0, at));
+      sceneNext[key] = (at + Math.min(want, first.length)) % first.length;
+    }
     return first.concat(shuffled(open.filter(function (raw) { return first.indexOf(raw) < 0; })));
   }
   function shuffled(list) {
@@ -3250,10 +3327,11 @@
   }
   function sceneTop() {
     if (!hero) return 1;
-    let top = 1;
     const set = sceneSet();
+    // From the Course setting's scene on: a player who started there never cleared the ones before.
+    let top = Math.max(1, set.lesson[courseLesson()] || 0);
     while (top < set.max && sceneCleared(top)) top += 1;
-    return Math.min(set.max, Math.max(top, set.lesson[courseLesson()] || 0));
+    return Math.min(set.max, top);
   }
   // After a beaten line: a toast when it opened a new scene.
   function noteScene() {
@@ -3271,7 +3349,7 @@
     if (!level || !(level.dlvl > 0)) return;
     monsters.forEach(function (m) {
       if (m.awake || m.typed || m.lineIndex > 0 || m === target || m === picked) return;
-      const script = talkScript(m.type);
+      const script = talkScript(m.type, m.lines.length);
       m.lines = m.type.boss ? script : withWeakLine(script, m.lines.length);
       setLine(m, 0);
       m.swapLeft = m.swap ? swapTime(m) : 0;
@@ -3324,16 +3402,47 @@
     return DATA.monsters[0];
   }
 
+  // Learn Japanese: the newest open scene's talk belongs to one or two kinds of monster, and a map may
+  // have none of them (the Ghoul: half of the floor 2 maps). Then three of the commonest monsters are
+  // that kind instead (two if it is as tough as the Ghoul: three made the floor 8% harder), in the
+  // same places, none near the stairs the hero comes down. The kind they come from keeps at least
+  // three. Nothing here is random, so a map gets the same ones on every visit.
+  const SCENE_KIND_N = 3;
+  const SCENE_KIND_FAR = 12; // tiles from the stairs
+  function withSceneKind(list) {
+    if (!isJa() || !level || !(level.dlvl > 0)) return list;
+    const top = sceneTop();
+    const own = DATA.monsters.filter(function (d) {
+      const at = (JA_SCENE[d.talk] || {})[level.dlvl] || [];
+      return !d.boss && d.text === "sentence" && d.minDun <= level.dlvl && d.maxDun >= level.dlvl && at.indexOf(top) >= 0;
+    });
+    const talks = own.map(function (d) { return d.talk; });
+    if (!own.length || list.some(function (m) { return talks.indexOf(byId(m.type).talk) >= 0; })) return list;
+    const kinds = {};
+    list.forEach(function (m) {
+      const d = byId(m.type);
+      if (!d.boss) (kinds[d.talk] = kinds[d.talk] || []).push(m);
+    });
+    const most = Object.keys(kinds).sort(function (a, b) { return kinds[b].length - kinds[a].length; })[0];
+    if (!most) return list;
+    const free = kinds[most].filter(function (m) { return chebyshev(m.x, m.y, level.up.x, level.up.y) >= SCENE_KIND_FAR; });
+    const n = Math.min(own[0].hpMin > 5 ? SCENE_KIND_N - 1 : SCENE_KIND_N, free.length, kinds[most].length - SCENE_KIND_N);
+    const turn = [];
+    for (let i = 0; i < n; i += 1) turn.push(free[Math.floor((i + 0.5) * free.length / n)]);
+    return list.map(function (m) { return turn.indexOf(m) >= 0 ? { type: own[0].id, x: m.x, y: m.y } : m; });
+  }
+
   function spawnMonsters(list) {
+    sceneNext = {};
     if (hero && hero.bossDefeated) list = list.filter(function (m) { return !byId(m.type).boss; });
+    list = withSceneKind(list);
     monsters = list.map(function (m, i) {
       const type = byId(m.type);
       const roll = type.hpMin + Math.random() * (type.hpMax - type.hpMin + 1);
       const hp = Math.max(1, Math.floor(type.unique || type.boss ? roll : roll / 2)) * T.hpMul;
-      const script = talkScript(type);
-      const n = type.boss
-        ? script.length
-        : Math.max(1, Math.min(script.length, Math.ceil(hp / Math.max(1, avgHit(hero)))));
+      const want = Math.max(1, Math.ceil(hp / Math.max(1, avgHit(hero))));
+      const script = talkScript(type, want);
+      const n = type.boss ? script.length : Math.min(script.length, want);
       const lines = type.boss ? script.slice(0, n) : withWeakLine(script, n);
       return {
         id: i,
@@ -3467,20 +3576,33 @@
     save();
   }
 
+  // Where a hero comes back to in town: the saved tile, or the nearest free one that can be walked
+  // to if something stands there now (the town changes between versions).
+  function freeTownTile(x, y) {
+    if (tileWalkable(x, y, true) && !npcAt(x, y)) return { x: x, y: y };
+    const dist = GEN.bfs(level.kind, level.start.x, level.start.y, function (a, b) { return !tileWalkable(a, b, false) || !!npcAt(a, b); });
+    let best = level.start;
+    let bd = Infinity;
+    dist.forEach(function (row, j) {
+      row.forEach(function (d, i) {
+        const far = Math.hypot(i - x, j - y);
+        if (d >= 0 && level.kind[j][i] !== KIND.door && far < bd) { bd = far; best = { x: i, y: j }; }
+      });
+    });
+    return best;
+  }
+
   function enterLevel(dlvl, at, seed) {
     if (level && level.dlvl > 0 && dlvl > 0 && dlvl !== level.dlvl) snapshotFloor();
     if (dlvl === 0) {
       dungeonMem = {};
       drops = [];
-      // Learn English: the games hall (the kana school's party games) where the school stands in Japanese.
+      // Learn English: the games hall (the kana school's party games) at the end of its own road.
       level = GEN.createTown(Object.assign({}, KANA ? KANA.townOpts() : null, WORDS && !isJa() ? { school: true } : null, { hall: !!PARTY && !isJa(), fest: !!FEST && isJa() }));
       hero.dlvl = 0;
-      let sx = at && at.x != null ? at.x : (hero.townX || level.start.x);
-      let sy = at && at.y != null ? at.y : (hero.townY || level.start.y);
-      if (sy < 0 || sx < 0 || sy >= level.h || sx >= level.w || !tileWalkable(sx, sy, true)) {
-        sx = level.start.x;
-        sy = level.start.y;
-      }
+      const spot = freeTownTile(at && at.x != null ? at.x : (hero.townX || level.start.x), at && at.y != null ? at.y : (hero.townY || level.start.y));
+      const sx = spot.x;
+      const sy = spot.y;
       hero.moving = false;
       path = [];
       pendingTalk = null;
@@ -3727,13 +3849,14 @@
     for (let i = 0; i < level.trees.length; i += 1) {
       if (level.trees[i][0] === x && level.trees[i][1] === y) return true;
     }
-    // The festival road's signpost and lantern posts stand in the way too.
+    // The signpost and the posts along the festival's or the games hall's road stand in the way too.
     if (level.sign && level.sign.x === x && level.sign.y === y) return true;
     if (level.lanterns) {
       for (let i = 0; i < level.lanterns.length; i += 1) {
         if (level.lanterns[i][0] === x && level.lanterns[i][1] === y) return true;
       }
     }
+    if (level.flagPosts && level.flagPosts.some(function (p) { return p[0] === x && p[1] === y; })) return true;
     return false;
   }
 
@@ -5138,7 +5261,7 @@
     fillTalk();
   }
 
-  function openKanaSchool() {
+  function openKanaSchool(o) {
     if (guide) endGuide();
     pendingTalk = null;
     showMap = false;
@@ -5149,7 +5272,7 @@
     toastTimer = 0;
     showOverlay("kana");
     sfx.talkOpen();
-    KANA.open();
+    KANA.open(o);
   }
 
   // The word school (Learn English), in the same mode.
@@ -5257,6 +5380,17 @@
       if (d < bd) { bd = d; best = n; }
     });
     return best;
+  }
+
+  // The games hall's picture sign: a click on its board or post goes to the one it points to.
+  function signNpcAt(px, py, tx, ty) {
+    const sg = level && level.sign;
+    if (!sg || !sg.to) return null;
+    const p = screenOf(sg.x, sg.y);
+    const x = (px - canvas.width / 2) / zoom + canvas.width / 2 - p.x;
+    const y = (py - canvas.height / 2) / zoom + canvas.height / 2 - p.y;
+    const on = (sg.x === tx && sg.y === ty) || (x > -28 && x < 22 && y > -44 && y < 20);
+    return on ? level.npcs.filter(function (n) { return n.id === sg.to; })[0] || null : null;
   }
 
   function goToNpc(npc) {
@@ -5427,7 +5561,50 @@
     return out;
   }
 
+  // The dry tile beside this water. near: the closest one; else, of the banks round it, the one
+  // with the shortest way from (fx, fy), so a click on the brook does not lead over a far bridge.
+  function bankNear(tx, ty, fx, fy, near) {
+    const dist = GEN.bfs(level.kind, fx, fy, function (x, y) { return treeAt(x, y) || !!npcAt(x, y); });
+    for (let r = 1; r < level.w; r += 1) {
+      let best = null;
+      for (let y = ty - r; y <= ty + r; y += 1) {
+        for (let x = tx - r; x <= tx + r; x += 1) {
+          if (!dist[y] || !(dist[y][x] >= 0)) continue;
+          const far = Math.hypot(x - tx, y - ty);
+          const cost = near ? far : dist[y][x] + far / 10;
+          if (!best || cost < best.cost) best = { x: x, y: y, cost: cost };
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  // The brook's tile where its painted water covers this point of the ground (not on a bridge).
+  function brookUnder(x, y) {
+    const k = level.kind[Math.floor(y)] ? level.kind[Math.floor(y)][Math.floor(x)] : undefined;
+    if (k !== KIND.water && k !== KIND.grass) return null;
+    if (!level.brookLine) level.brookLine = GEN.brookLine(level.brook);
+    if (k === KIND.grass && !level.brookLine.some(function (q) { return Math.hypot(q.x - x, q.y - y) < GEN.BROOK_W; })) return null;
+    let best = null;
+    let near = 99;
+    level.brook.forEach(function (q) {
+      const d = Math.hypot(q.x + 0.5 - x, q.y + 0.5 - y);
+      if (d < near && level.kind[q.y] && level.kind[q.y][q.x] === KIND.water) {
+        near = d;
+        best = q;
+      }
+    });
+    return best;
+  }
+
   function pathFrom(fx, fy, tx, ty) {
+    if (level.dlvl === 0 && level.kind[ty] && level.kind[ty][tx] === KIND.water) {
+      const bank = bankNear(tx, ty, fx, fy);
+      if (!bank) return [];
+      tx = bank.x;
+      ty = bank.y;
+    }
     if (ty < 0 || tx < 0 || ty >= level.h || tx >= level.w) return [];
     const blocked = !tileWalkable(tx, ty, false);
     if (blocked && level.kind[ty][tx] !== KIND.building && level.kind[ty][tx] !== KIND.grate && level.kind[ty][tx] !== KIND.door && !unitBlocked(tx, ty)) return [];
@@ -5482,6 +5659,18 @@
     };
   }
 
+  // The tile a click or a held button means. At the brook what is seen under the pointer decides:
+  // the painted water, or the bank beside it.
+  function tileUnder(sx, sy) {
+    const at = screenToIso(sx, sy);
+    const out = { x: Math.round(at.x), y: Math.round(at.y) };
+    if (!level.brook || npcAt(out.x, out.y)) return out;
+    const wet = brookUnder(at.x, at.y);
+    if (wet) return { x: wet.x, y: wet.y };
+    if (level.kind[out.y] && level.kind[out.y][out.x] === KIND.water) return { x: Math.floor(at.x), y: Math.floor(at.y) };
+    return out;
+  }
+
   function clickWorld(sx, sy) {
     if (mode !== "play" || stunned()) return;
     const p = canvasPoint(sx, sy);
@@ -5507,7 +5696,7 @@
         const tx = Math.floor((p.x - m.ox) / m.cell);
         const ty = Math.floor((p.y - m.oy) / m.cell);
         if (tx >= 0 && ty >= 0 && tx < level.w && ty < level.h) {
-          const n = npcAt(tx, ty);
+          const n = npcAt(tx, ty) || signNpcAt(-1e4, -1e4, tx, ty);
           if (n && goToNpc(n)) return;
           pendingTalk = null;
           path = pathTo(tx, ty);
@@ -5523,7 +5712,7 @@
         const j = Math.floor((p.y - m.y0) / m.cell);
         const tx = hero.x + i - m.range;
         const ty = hero.y + j - m.range;
-        const n = npcAt(tx, ty);
+        const n = npcAt(tx, ty) || signNpcAt(-1e4, -1e4, tx, ty);
         if (n && goToNpc(n)) return;
         pendingTalk = null;
         path = pathTo(tx, ty);
@@ -5535,10 +5724,12 @@
     // behind it, so the tile under the pointer is often not theirs).
     const fig = npcAtFigure(p.x, p.y);
     if (fig && goToNpc(fig)) return;
-    const iso = screenToIso(sx, sy);
-    const tx = Math.round(iso.x);
-    const ty = Math.round(iso.y);
-    const n = npcAt(tx, ty);
+    const spot = tileUnder(sx, sy);
+    const tx = spot.x;
+    const ty = spot.y;
+    const far = signNpcAt(p.x, p.y, tx, ty);
+    if (far) hold = false; // else holding the button re-aims at the tile under the sign
+    const n = npcAt(tx, ty) || far;
     if (n && goToNpc(n)) return;
     pendingTalk = null;
     const drop = groundAt(tx, ty);
@@ -5825,7 +6016,10 @@
   }
   function recordLine(mon) {
     const e = pbEntry(mon.raw, talkKey(mon));
-    if (!e.n) run.fresh.push(mon.raw);
+    if (!e.n) {
+      run.fresh.push(mon.raw);
+      if (KANA && KANA.goalTick) KANA.goalTick(); // a new line counts toward the daily goal
+    }
     e.n += 1;
     if (mon.lineT) e.ms += Math.round(performance.now() - mon.lineT);
     run.lines += 1;
@@ -6547,6 +6741,21 @@
       return false;
     });
   }
+  // "I know ..." pressed by mistake: the school is closed again with nothing learned, and the way
+  // there is shown as before.
+  let guideKept = null;
+  function guideKnown() {
+    const k = hero.kana || {};
+    return Object.keys(k.p || {}).length + Object.keys((k.en && k.en.sch && k.en.sch.p) || {}).length;
+  }
+  function resumeGuide() {
+    const kept = guideKept;
+    guideKept = null;
+    if (!kept || guide || !level || level.dlvl !== 0 || guideKnown() !== kept.known || !guideGoal()) return;
+    guide = kept.guide;
+    guide.goal = guideGoal();
+    guide.barStep = "";
+  }
   function endGuide() {
     if (!guide) return;
     guide = null;
@@ -6681,33 +6890,107 @@
     });
     placeGuide();
   }
+  // Where something in the town is on the stage, in page pixels from its corner: from "left" to
+  // "right" of the tile's middle and from "up" over it to "down" under it (the town's own units).
+  function stageBox(rect, x, y, left, up, right, down) {
+    const k = zoom * (rect.width / canvas.width);
+    const p = iso(x, y);
+    const at = { x: rect.width / 2 + (p.x - cam.x) * k, y: rect.height / 2 + (p.y - cam.y) * k };
+    return { l: at.x - left * k, t: at.y - up * k, r: at.x + right * k, b: at.y + down * k };
+  }
+  function boxesMeet(a, b, room) {
+    return a.l < b.r + room && a.r > b.l - room && a.t < b.b + room && a.b > b.t - room;
+  }
+  // The hero, the lantern and the place shown now: what the guide's own buttons must never cover.
+  function guideKeepsFree(rect) {
+    const out = [stageBox(rect, hero.px, hero.py, 24, 58, 24, 26)];
+    if (guide.step === "go") out.push(stageBox(rect, guide.goal.x, guide.goal.y, 36, 62, 36, 36));
+    else {
+      out.push(stageBox(rect, guide.lamp.x, guide.lamp.y, 14, 62, 30, 24));
+      if (guide.step === "walk") out.push(stageBox(rect, guide.stand.x, guide.stand.y, 36, 10, 36, 48));
+    }
+    return out;
+  }
   // The word stands over the lantern, inside what is seen of the stage (a phone's keyboard covers
-  // the lower half).
+  // the lower half). Where there is no height for that (a phone held sideways), beside it.
   function placeGuide() {
     const box = document.getElementById("hell-guide");
-    if (!guide || box.hidden) return;
+    if (!guide) return;
     const rect = canvas.getBoundingClientRect();
-    const s = rect.width / canvas.width;
-    const p = screenOf(guide.lamp.x, guide.lamp.y);
-    const x = (canvas.width / 2 + zoom * (p.x - canvas.width / 2)) * s;
-    const y = (canvas.height / 2 + zoom * (p.y - 62 - canvas.height / 2)) * s;
-    const vv = window.visualViewport;
-    const low = Math.min(rect.height, (vv ? vv.offsetTop + vv.height : window.innerHeight) - rect.top);
-    const w = box.offsetWidth / 2;
-    const left = Math.max(w + 8, Math.min(rect.width - w - 8, x));
-    const top = Math.max(48, Math.min(low - box.offsetHeight - 8, y - box.offsetHeight));
-    box.style.transform = "translate(" + Math.round(left - w) + "px," + Math.round(top) + "px)";
+    const free = guideKeepsFree(rect);
+    let word = null;
+    if (!box.hidden) {
+      const lamp = stageBox(rect, guide.lamp.x, guide.lamp.y, 0, 62, 0, 0);
+      const vv = window.visualViewport;
+      const low = Math.min(rect.height, (vv ? vv.offsetTop + vv.height : window.innerHeight) - rect.top);
+      const w = box.offsetWidth;
+      const h = box.offsetHeight;
+      const at = function (x, y) {
+        const l = Math.max(8, Math.min(rect.width - w - 8, x));
+        const t0 = Math.max(48, Math.min(low - h - 8, y));
+        return { l: l, t: t0, r: l + w, b: t0 + h };
+      };
+      const l = Math.min.apply(null, free.map(function (f) { return f.l; }));
+      const r = Math.max.apply(null, free.map(function (f) { return f.r; }));
+      const places = [at(lamp.l - w / 2, lamp.t - h), at(l - w - 10, lamp.t - h / 2), at(r + 10, lamp.t - h / 2)];
+      word = places.filter(function (q) { return !free.some(function (f) { return boxesMeet(q, f, -4); }); })[0] || places[0];
+      box.style.transform = "translate(" + Math.round(word.l) + "px," + Math.round(word.t) + "px)";
+      free.push(word);
+    }
+    placeGuideBar(rect, free);
+  }
+  // The guide's buttons wait in the lower right corner. When what they must not cover comes near,
+  // they go to another corner, and stay there until that one is needed.
+  let guideCorner = "";
+  let guideBarMoved = 0;
+  function placeGuideBar(rect, free) {
+    const bar = document.getElementById("hell-guide-bar");
+    const w = bar.offsetWidth;
+    const h = bar.offsetHeight;
+    const pad = 13;
+    let top = 0;
+    [".hell-top", ".hell-view"].forEach(function (sel) {
+      const el = document.querySelector(sel);
+      const q = el && el.getBoundingClientRect();
+      if (q && q.height) top = Math.max(top, q.bottom - rect.top);
+    });
+    const at = function (corner) {
+      const l = corner.charAt(1) === "r" ? rect.width - pad - w : pad;
+      const t0 = corner.charAt(0) === "b" ? rect.height - pad - h : top + 10;
+      return { l: l, t: t0, r: l + w, b: t0 + h };
+    };
+    const clear = function (corner, room) { return !free.some(function (f) { return boxesMeet(at(corner), f, room); }); };
+    // Footprints under it are no harm, but another corner is better.
+    const steps = guide.step === "go" ? guide.way.slice(0, 12).map(function (q) { return stageBox(rect, q.x, q.y, 12, 0, 12, 26); }) : [];
+    const on = function (corner) { return steps.filter(function (f) { return boxesMeet(at(corner), f, 0); }).length; };
+    const fresh = guide.barStep !== guide.step;
+    if (fresh || !guideCorner || !clear(guideCorner, 4)) {
+      const corners = ["br", "bl", "tr", "tl"];
+      const good = corners.filter(function (c) { return clear(c, 20); });
+      const best = (good.length ? good : corners.filter(function (c) { return clear(c, 4); })).sort(function (a, b) { return on(a) - on(b); })[0];
+      if (best && best !== guideCorner) {
+        guideCorner = best;
+        guideBarMoved = performance.now();
+      }
+      if (fresh) guideBarMoved = performance.now();
+      guide.barStep = guide.step;
+    }
+    const q = at(guideCorner || "br");
+    bar.style.transform = "translate(" + Math.round(q.l) + "px," + Math.round(q.t) + "px)";
   }
   document.getElementById("hell-guide-walk").addEventListener("click", guideWalk);
   document.getElementById("hell-guide-skip").addEventListener("click", endGuide);
   // Someone who reads hiragana already: the school, on its test, which opens the cathedral.
-  document.getElementById("hell-guide-know").addEventListener("click", function () {
+  document.getElementById("hell-guide-know").addEventListener("click", function (e) {
+    // Just come under the finger (e.detail: a real press, not a key): that tap was for the town.
+    if (e.detail && performance.now() - guideBarMoved < 400) return;
     unlockAudio();
-    if (!isJa()) {
-      openWordSchool(true);
-      return;
-    }
-    openKanaSchool();
+    const kept = guide;
+    const known = guideKnown();
+    if (!isJa()) openWordSchool(true);
+    else openKanaSchool();
+    guideKept = kept && { guide: kept, known: known };
+    if (!isJa()) return;
     const test = document.querySelector("#overlay-kana .hell-kana-test");
     if (test && !test.hidden && !test.disabled) test.click();
   });
@@ -7007,19 +7290,33 @@
     refreshTutor();
   }
 
-  // Arrow keys walk one tile per press (held, they keep walking): without them a keyboard-only
-  // player could not move at all.
+  // Arrow keys walk the hero across the screen: one arrow goes straight up, down, left or right (a
+  // diagonal of the grid), two together go along the grid, so every tile can be reached. A tap is
+  // one step; held, the hero walks on from the game's own loop (stepWalk asks arrowNext for the
+  // next tile), not from the keyboard's repeat, which waits after the first step.
   // Walking into a townsperson talks to them, onto stairs uses them, over loot picks it up.
   const ARROW_DIR = { ArrowUp: [-1, -1], ArrowDown: [1, 1], ArrowLeft: [-1, 1], ArrowRight: [1, -1] };
   const arrowsHeld = {};
-  let arrowFlip = 0;
-  function arrowWalk(e) {
-    const d0 = ARROW_DIR[e.key];
-    if (!d0) return false;
-    if (e.target && e.target.closest && e.target.closest("input, select, textarea") && e.target !== els.typeIn) return false;
-    e.preventDefault();
-    if (mode !== "play" || !level) return true;
-    arrowsHeld[e.key] = true;
+  // Presses still to be walked: made while a step was under way (at most two).
+  let arrowTaps = [];
+  // The step the arrows are walking (a click's path is another), and how long ago it began.
+  let arrowPath = null;
+  let arrowAge = 1;
+  let arrowFace = 0;
+  let arrowSlide = null;
+  // Whom an arrow last talked to from the tile beside them: the next press there walks on.
+  let arrowMet = null;
+  // A second arrow this soon after the first (in seconds) was meant together with it.
+  const ARROW_PAIR = 0.09;
+  // Nobody lets go of two arrows at the same moment: for this long (ms) the one still down is not
+  // taken for a new way to go.
+  const ARROW_LOOSE = 70;
+  let arrowLoose = -1e9;
+  function dropArrows() {
+    Object.keys(arrowsHeld).forEach(function (k) { arrowsHeld[k] = false; });
+    arrowTaps = [];
+  }
+  function arrowDir() {
     let dx = 0;
     let dy = 0;
     Object.keys(arrowsHeld).forEach(function (k) {
@@ -7027,80 +7324,109 @@
       dx += ARROW_DIR[k][0];
       dy += ARROW_DIR[k][1];
     });
-    dx = Math.sign(dx);
-    dy = Math.sign(dy);
-    if (!dx && !dy) return true;
-    // Mid-step, the next tile counts from the last one queued, so quick taps each count and a
-    // held key walks smoothly; at most two queued tiles, so a turn answers at once.
-    if (path.length > 2) path = path.slice(0, 2);
-    const from = path.length ? path[path.length - 1] : { x: hero.x, y: hero.y };
-    // One arrow is a screen direction, a diagonal on the grid: steps alternate between its two
-    // grid sides (up = up-left, up-right, ...), so every tile can be reached, a townsperson
-    // included; if one side is blocked the other is tried.
-    let opts = [[dx, dy]];
-    if (dx && dy) {
-      arrowFlip = 1 - arrowFlip;
-      opts = arrowFlip ? [[dx, 0], [0, dy]] : [[0, dy], [dx, 0]];
-      // In town, an arrow held down on a road or path: if only one of the two sides stays on
-      // that ground, take it, so a road running along the grid is followed instead of
-      // zig-zagging off it (the festival road west, say). Single taps still alternate, so a tap
-      // steps off the road; on open ground both sides match and steps alternate as before.
-      if (e.repeat && level.dlvl === 0 && level.kind[from.y]) {
-        const here = level.kind[from.y][from.x];
-        const same = function (o) {
-          const row = level.kind[from.y + o[1]];
-          return !!row && row[from.x + o[0]] === here && tileWalkable(from.x + o[0], from.y + o[1], false);
-        };
-        const a = same(opts[0]);
-        const b = same(opts[1]);
-        if (a !== b) opts = a ? [opts[0], opts[1]] : [opts[1], opts[0]];
-      }
+    return dx || dy ? [Math.sign(dx), Math.sign(dy)] : null;
+  }
+  // The step from (x, y) for an arrow direction, or null to stand still. walk: ground; busy: someone
+  // on it; door: a closed one; last: the side taken before. When the way is shut the hero slides
+  // along the one side that is free. Every step goes some way in the direction pressed, so there
+  // is no walking back and forth.
+  function arrowStep(x, y, dx, dy, walk, busy, door, last) {
+    const free = function (ax, ay) { return walk(ax, ay) && !busy(ax, ay); };
+    if (!dx || !dy) return free(x + dx, y + dy) ? [dx, dy] : null;
+    if (free(x + dx, y + dy) && walk(x + dx, y) && walk(x, y + dy)) return [dx, dy];
+    // A closed door beside the wall walked along: stop at it. (The next press goes on past.)
+    if (door(x + dx, y) || door(x, y + dy)) return null;
+    const a = free(x + dx, y);
+    const b = free(x, y + dy);
+    if (a !== b) return a ? [dx, 0] : [0, dy];
+    if (!a) return null;
+    // Both sides are free: the one that gets past what is in the way (round the end of a wall, through
+    // an open door), then into a gap in the wall rather than along it, then on as before.
+    const pastA = walk(x + 2 * dx, y + dy);
+    const pastB = walk(x + dx, y + 2 * dy);
+    if (pastA !== pastB) return pastA ? [dx, 0] : [0, dy];
+    const gapA = !walk(x + dx, y - dy);
+    const gapB = !walk(x - dx, y + dy);
+    if (gapA !== gapB) return gapA ? [dx, 0] : [0, dy];
+    return last && !last[0] ? [0, dy] : [dx, 0];
+  }
+  // The next tile for the arrows: into path, or a talk with who stands there. again: a step begun
+  // a moment ago is being aimed anew.
+  function arrowNext(again) {
+    const tap = arrowTaps.shift();
+    const d = arrowDir() || tap;
+    if (arrowDir()) arrowTaps = [];
+    if (d && !tap && performance.now() - arrowLoose < ARROW_LOOSE) return false;
+    if (!d) {
+      arrowSlide = null;
+      return false;
     }
-    let tx = from.x + opts[0][0];
-    let ty = from.y + opts[0][1];
-    hold = false;
-    pendingLoot = null;
-    for (let i = 0; i < opts.length; i += 1) {
-      const ox = from.x + opts[i][0];
-      const oy = from.y + opts[i][1];
-      if (npcAt(ox, oy) || (tileWalkable(ox, oy, false) && !unitBlocked(ox, oy))) {
-        tx = ox;
-        ty = oy;
-        break;
-      }
+    const x = hero.x;
+    const y = hero.y;
+    const dx = d[0];
+    const dy = d[1];
+    // During the first steps a stray arrow key opens no shop: only the place shown.
+    const who = function (ax, ay) {
+      const n = npcAt(ax, ay);
+      return n && (!guide || (guide.step === "go" && guide.goal.x === n.x && guide.goal.y === n.y)) ? n : null;
+    };
+    const beside = function () { return dx && dy ? who(x + dx, y) || who(x, y + dy) : null; };
+    const step = arrowStep(x, y, dx, dy, function (ax, ay) { return tileWalkable(ax, ay, false); }, unitBlocked,
+      function (ax, ay) {
+        return !tap && ax >= 0 && ay >= 0 && ay < level.h && ax < level.w && level.kind[ay][ax] === KIND.door && !tileWalkable(ax, ay, false);
+      }, arrowSlide);
+    let npc = who(x + dx, y + dy) || (step ? null : beside());
+    // Pressed left or right towards someone at the hero's side (up and down pass them by).
+    if (!npc && tap && dx === -dy) {
+      const n = beside();
+      if (n && !(arrowMet && arrowMet.npc === n && arrowMet.x === x && arrowMet.y === y)) npc = n;
     }
-    const npc = npcAt(tx, ty);
     if (npc) {
-      // During the first steps a stray arrow key opens no shop: only the place shown.
-      if (!guide || (guide.step === "go" && guide.goal.x === npc.x && guide.goal.y === npc.y)) goToNpc(npc);
-      return true;
+      if (again) return false;
+      arrowMet = { npc: npc, x: x, y: y };
+      goToNpc(npc);
+      return false;
     }
-    if (!tileWalkable(tx, ty, false) || unitBlocked(tx, ty)) {
-      // A closed door ahead opens the way pathTo would (it walks up to it); walls stop.
-      if (level.kind[ty] && level.kind[ty][tx] === KIND.door && !path.length) {
-        path = pathTo(tx, ty);
-        hero.moving = path.length > 0;
-      }
-      return true;
-    }
+    if (!step) return false;
     pendingTalk = null;
-    path.push({ x: tx, y: ty });
+    path = [{ x: x + step[0], y: y + step[1] }];
     arrowPath = path;
+    arrowAge = tap ? 0 : 1;
+    arrowFace = Math.sign(dx - dy);
+    arrowSlide = dx && dy && !(step[0] && step[1]) ? step : null;
     hero.moving = true;
     return true;
   }
-  // The path the arrows queued (to stop it when they are let go; a click's path is another).
-  let arrowPath = null;
+  function arrowWalk(e) {
+    if (!ARROW_DIR[e.key]) return false;
+    if (e.target && e.target.closest && e.target.closest("input, select, textarea") && e.target !== els.typeIn) return false;
+    e.preventDefault();
+    if (e.repeat || mode !== "play" || !level) return true;
+    arrowsHeld[e.key] = true;
+    const d = arrowDir();
+    if (!d) return true;
+    hold = false;
+    pendingLoot = null;
+    if (arrowTaps.length > 1) arrowTaps.shift();
+    arrowTaps.push(d);
+    if (path.length && path !== arrowPath) {
+      // A click's way ends here: only the step under way is finished.
+      path = hero.px !== hero.x || hero.py !== hero.y ? path.slice(0, 1) : [];
+      pendingTalk = null;
+    } else if (path.length && arrowAge < ARROW_PAIR && Object.keys(arrowsHeld).filter(function (k) { return arrowsHeld[k]; }).length > 1) {
+      arrowNext(true);
+    }
+    return true;
+  }
   window.addEventListener("keyup", function (e) {
     if (!ARROW_DIR[e.key]) return;
+    const was = arrowDir();
     arrowsHeld[e.key] = false;
-    // All arrows up: finish the step under way, drop the tiles queued ahead (no sliding on).
-    const any = Object.keys(arrowsHeld).some(function (k) { return arrowsHeld[k]; });
-    if (!any && path === arrowPath && path.length > 1) path = path.slice(0, 1);
+    if (was && !(was[0] && was[1])) arrowLoose = performance.now();
   });
-  window.addEventListener("blur", function () {
-    Object.keys(arrowsHeld).forEach(function (k) { arrowsHeld[k] = false; });
-  });
+  // A Mac sends no keyup for an arrow let go while Command is down.
+  window.addEventListener("keydown", function (e) { if (e.key === "Meta") dropArrows(); });
+  window.addEventListener("blur", dropArrows);
 
   function onKey(e) {
     if (elsewhere) return;
@@ -7140,6 +7466,7 @@
       toggleMap();
       return;
     }
+    if (arrowWalk(e)) return;
     if (stunned()) {
       if (e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter" || e.key === "Backspace") e.preventDefault();
       const typing =
@@ -7160,7 +7487,6 @@
       }
       return;
     }
-    if (arrowWalk(e)) return;
     if (guideKey(e)) return;
     if (e.key === "Tab" || e.key === " " || e.key === "'" || e.key === "/" || e.key === "Enter") e.preventDefault();
     // Japanese lines skip spaces (words run together in romaji); "-" types the long mark ー.
@@ -7337,63 +7663,89 @@
     return isKanaLine(raw) && /n$/.test(typedText) && !/nn$/.test(typedText) && /[んン][^ぁ-んァ-ヶー]*$/.test(displayOf(raw, hero.name));
   }
 
+  // Tiles a second towards (dx, dy): the same speed on the screen whichever way the hero goes. (By
+  // tiles alone, straight up the screen took twice as long as straight across it.)
+  function walkRate(dx, dy) {
+    const p = iso(dx, dy);
+    const side = iso(1, 0);
+    return T.walkSpeed * Math.hypot(side.x, side.y) * Math.hypot(dx, dy) / Math.hypot(p.x, p.y);
+  }
+  // How far the hero has walked, for the bob of the figure.
+  let stride = 0;
   function stepWalk(dt) {
     if (stunned()) {
       path = [];
+      arrowTaps = [];
       hero.moving = false;
       return;
     }
-    if (!path.length) {
-      hero.moving = false;
-      return;
-    }
-    const next = path[0];
-    if (!tileWalkable(next.x, next.y, false) || unitBlocked(next.x, next.y)) {
-      path = [];
-      hero.moving = false;
-      hero.px = hero.x;
-      hero.py = hero.y;
-      return;
-    }
-    const dx = next.x - hero.px;
-    const dy = next.y - hero.py;
-    if (dx || dy) hero.face = (dx - dy) >= 0 ? 1 : -1;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    const step = T.walkSpeed * dt;
-    if (dist <= step || dist < 0.02) {
-      const stepDx = next.x - hero.x;
-      const stepDy = next.y - hero.y;
-      if (stepDx || stepDy) {
-        hero.aimDx = stepDx;
-        hero.aimDy = stepDy;
-      }
-      hero.px = next.x;
-      hero.py = next.y;
-      path.shift();
-      const changed = hero.x !== next.x || hero.y !== next.y;
-      hero.x = next.x;
-      hero.y = next.y;
-      if (changed) {
-        sfx.walk();
-        updateLight();
-        rebuildDist();
-        const k = level.kind[hero.y][hero.x];
-        if (k === KIND.stairsUp || k === KIND.stairsDown) useStairs(k);
-        else {
-          tryPickup();
-          if (pendingLoot && pendingLoot.x === hero.x && pendingLoot.y === hero.y) pendingLoot = null;
-          maybeTalk();
-        }
-      }
-      if (!path.length) {
+    arrowAge += dt;
+    // What is left of the frame when a tile is reached goes into the next one: no hitch at each tile.
+    let left = dt;
+    for (let n = 0; n < 6; n += 1) {
+      if (!path.length) arrowNext();
+      if (!path.length || mode !== "play") {
         hero.moving = false;
-        maybeTalk();
+        return;
       }
-    } else {
-      hero.px += (dx / dist) * step;
-      hero.py += (dy / dist) * step;
+      const next = path[0];
+      if (!tileWalkable(next.x, next.y, false) || unitBlocked(next.x, next.y)) {
+        path = [];
+        hero.moving = false;
+        hero.px = hero.x;
+        hero.py = hero.y;
+        return;
+      }
+      const dx = next.x - hero.px;
+      const dy = next.y - hero.py;
+      // Straight up and down the hero keeps looking the way they did.
+      const face = path === arrowPath ? arrowFace : Math.abs(dx - dy) > 0.01 ? Math.sign(dx - dy) : 0;
+      if (face) hero.face = face;
+      const dist = Math.hypot(dx, dy);
+      const step = dist < 0.02 ? 1 : walkRate(dx, dy) * left;
       hero.moving = true;
+      if (dist > step) {
+        hero.px += (dx / dist) * step;
+        hero.py += (dy / dist) * step;
+        stride += T.walkSpeed * left;
+        return;
+      }
+      const used = dist < 0.02 ? 0 : left * (dist / step);
+      left -= used;
+      stride += T.walkSpeed * used;
+      if (reachTile(next)) return;
     }
+  }
+  // The hero stands on the next tile of the path. True when it took them somewhere else.
+  function reachTile(next) {
+    const stepDx = next.x - hero.x;
+    const stepDy = next.y - hero.y;
+    if (stepDx || stepDy) {
+      hero.aimDx = stepDx;
+      hero.aimDy = stepDy;
+    }
+    hero.px = next.x;
+    hero.py = next.y;
+    path.shift();
+    hero.x = next.x;
+    hero.y = next.y;
+    if (stepDx || stepDy) {
+      sfx.walk();
+      updateLight();
+      rebuildDist();
+      const k = level.kind[hero.y][hero.x];
+      if (k === KIND.stairsUp || k === KIND.stairsDown) {
+        // A key still held must not walk straight back.
+        dropArrows();
+        if (!path.length) hero.moving = false;
+        useStairs(k);
+        return true;
+      }
+      tryPickup();
+      if (pendingLoot && pendingLoot.x === hero.x && pendingLoot.y === hero.y) pendingLoot = null;
+    }
+    maybeTalk();
+    return false;
   }
 
   const DIR8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
@@ -7871,6 +8223,26 @@
     if (!document.fonts || document.fonts.status === "loaded") pillInkCache[font] = ink;
     return ink;
   }
+  // The first use of a label's fonts takes the browser a long moment: have it over with on the
+  // title, not on the first steps in town.
+  function warmLabels() {
+    ctx.save();
+    ["600 11px", "700 10px"].forEach(function (size) { pillInk(size + " DM Sans, \"Noto Sans JP\", \"Noto Sans KR\", sans-serif"); });
+    ctx.restore();
+  }
+  function warmSoon() {
+    if (window.requestIdleCallback) window.requestIdleCallback(warmLabels, { timeout: 1500 });
+    else setTimeout(warmLabels, 600);
+  }
+  warmSoon();
+  if (window.requestIdleCallback) window.requestIdleCallback(function () { makeGraph(); }, { timeout: 3000 });
+  // The page does not wait for its fonts: once they are in, measure again.
+  if (document.fonts && document.fonts.addEventListener) {
+    document.fonts.addEventListener("loadingdone", function () {
+      Object.keys(pillInkCache).forEach(function (f) { delete pillInkCache[f]; });
+      warmSoon();
+    });
+  }
   const coarseMq = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
   function coarsePointer() {
     return !!(coarseMq && coarseMq.matches);
@@ -8216,7 +8588,8 @@
     drawPerson(s.x, s.y, {
       hurt: hero.hurt > 0,
       face: hero.face || 1,
-      bob: hero.moving ? Math.sin((hero.px + hero.py) * 14) * 1.3 : 0,
+      // One soft step a tile. (Quicker, it looked as if the ground were bumpy.)
+      bob: hero.moving ? -Math.abs(Math.sin(stride * Math.PI)) * 0.9 : 0,
       body: hero.armor ? "#5c6a48" : "#6a8a4a",
       pants: "#3a4a30",
       belt: "#c9a227",
@@ -9859,7 +10232,12 @@
     }
     if (level.sign) {
       const sg = level.sign;
-      addActor(sg.x + sg.y, 4, function () { drawFestSign(sg); }, sg.x, sg.y);
+      addActor(sg.x + sg.y, 4, function () { if (sg.to) SCENE.town.capSign(sg); else drawFestSign(sg); }, sg.x, sg.y);
+    }
+    if (level.flagPosts) {
+      level.flagPosts.forEach(function (pos, i) {
+        addActor(pos[0] + pos[1], 4, function () { SCENE.town.flagPost(i); }, pos[0], pos[1]);
+      });
     }
     if (level.torii) {
       const tr = level.torii;
@@ -10149,7 +10527,8 @@
     // On screen (even near an edge): its own sign/name pill shows where it is, and an arrow at
     // the inset edge would land right on top of it (a phone's narrow stage).
     const e0 = 10 * s;
-    if (X > e0 && X < cw - e0 && Y > e0 && Y < ch - 120 * s) return null;
+    // (The lower 120 px are a phone's buttons, which are away during the first steps.)
+    if (X > e0 && X < cw - e0 && Y > e0 && Y < ch - (guide ? 10 : 120) * s) return null;
     const dx = X - cw / 2;
     const dy = Y - ch / 2;
     const len = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -10375,6 +10754,7 @@
     const k = level.kind[y][x];
     const litNow = lit[y] && lit[y][x];
     if (k === KIND.grass) return litNow ? "#3d7a44" : "#1a3a20";
+    if (k === KIND.water) return "#2f6690";
     if (k === KIND.floor) return litNow ? (level.dlvl === 0 ? "#b89a72" : "#6a6460") : "#3a3028";
     if (k === KIND.wall || k === KIND.building || k === KIND.pillar) return level.dlvl === 0 ? "#c4b49a" : "#8a8490";
     if (k === KIND.dirt) return level.dlvl === 0 ? "#163820" : "#140f0c";
@@ -10653,9 +11033,35 @@
     applyLabels();
   }
 
-  // Title card: two pictures, one per language to learn. Each goes on with its own course's hero
+  // Title card: two flags, one per language to learn. Each goes on with its own course's hero
   // (name, level and place under it), or starts the first one; other saves are behind Saves.
-  const START_PIC = { ja: "あ", en: "Abc" };
+  // The flags are drawn here (Windows shows no flag emoji): Japan, and the United States for the
+  // game's en-US voice. small: for the mini games' switch, where 50 stars would only be noise.
+  function flagSvg(id, small) {
+    const svg = function (box, body) {
+      return '<svg class="hell-flag" viewBox="0 0 ' + box + '" aria-hidden="true" focusable="false">' + body + "</svg>";
+    };
+    // 3:2, the disc 3/5 of the height, centred.
+    if (id === "ja") return svg("150 100", '<path fill="#fff" d="M0 0h150v100H0z"/><circle cx="75" cy="50" r="30" fill="#bc002d"/>');
+    // 19:10, 13 stripes; the canton is 7 stripes tall and 0.76 of the height wide.
+    let body = '<path fill="#fff" d="M0 0h247v130H0z"/><path fill="#b22234" d="';
+    for (let i = 0; i < 13; i += 2) body += "M0 " + i * 10 + "h247v10H0z";
+    body += '"/><path fill="#3c3b6e" d="M0 0h98.8v70H0z"/>';
+    let stars = "";
+    if (small) {
+      for (let y = 1; y <= 3; y += 1) {
+        for (let x = 1; x <= 4; x += 1) stars += '<circle cx="' + (x * 19.76).toFixed(2) + '" cy="' + y * 17.5 + '" r="4.5"/>';
+      }
+    } else {
+      // Nine rows, six and five stars in turn: 50.
+      for (let r = 1; r <= 9; r += 1) {
+        for (let k = r % 2 ? 1 : 2; k <= 11; k += 2) {
+          stars += '<path d="M' + (k * 8.233).toFixed(2) + " " + (r * 7 - 4) + 'l.9 2.76h2.9l-2.35 1.7.9 2.77-2.35-1.7-2.35 1.7.9-2.77-2.35-1.7h2.9z"/>';
+        }
+      }
+    }
+    return svg("247 130", body + '<g fill="#fff">' + stars + "</g>");
+  }
   function canStudy(id) {
     return id !== "ja" || !!(ROMAJI && DATA_JA);
   }
@@ -10679,8 +11085,8 @@
       b.type = "button";
       b.id = "btn-start-" + id;
       b.setAttribute("data-study", id);
-      const pic = el("span", "hell-start-pic", START_PIC[id]);
-      pic.lang = id;
+      const pic = el("span", "hell-start-pic");
+      pic.innerHTML = flagSvg(id);
       b.appendChild(pic);
       b.appendChild(el("span", "hell-start-name", name));
       if (raw) {
@@ -10733,7 +11139,7 @@
       const b = document.createElement("button");
       b.type = "button";
       b.setAttribute("data-study", id);
-      b.textContent = START_PIC[id];
+      b.innerHTML = flagSvg(id, true);
       b.setAttribute("aria-label", t(id === "ja" ? "studyJaShort" : "studyEnShort"));
       b.setAttribute("aria-pressed", study === id ? "true" : "false");
       b.addEventListener("click", function () { setStudy(id); });
@@ -11896,7 +12302,12 @@
       toastTimer -= dt;
       if (toastTimer <= 0) els.toast.hidden = true;
       else placeToast();
+    } else if (saveWarn === "due" && mode === "play") {
+      saveWarn = "said";
+      toast(t("saveFailed"));
+      toastTimer = 6;
     }
+    if (mode !== "play" || elsewhere) dropArrows();
     if (guide) guideTick();
     if (mode === "tutor" && tutorStep === 1 && tutorTyped && tipStallAt !== tutorKeyAt && ts - tutorKeyAt > TIP_STALL * 1000) {
       tipStallAt = tutorKeyAt;
@@ -11917,8 +12328,8 @@
       if (hold) {
         if (showMap) clickWorld(mouse.x, mouse.y);
         else {
-          const isoT = screenToIso(mouse.x, mouse.y);
-          path = pathTo(Math.round(isoT.x), Math.round(isoT.y));
+          const spot = tileUnder(mouse.x, mouse.y);
+          path = pathTo(spot.x, spot.y);
           hero.moving = path.length > 0;
         }
       }
@@ -11946,7 +12357,8 @@
       const t0 = performance.now();
       frameDt = dt;
       render();
-      if (!still && level) measureLook(dt, performance.now() - t0);
+      // Painting new ground passes: it says nothing about how heavy the picture is.
+      if (!still && level) measureLook(dt, performance.now() - t0 - (level.dlvl === 0 ? SCENE.town.painted() : 0));
     }
     stillDrawn = stillKey;
     window.requestAnimationFrame(loop);
@@ -12151,12 +12563,14 @@
     } else dy = r.top - inset;
     if (Math.abs(dy) > 2) window.scrollBy({ top: dy, behavior: "smooth" });
   }
-  // The save picker: five saves a page, last played first. A row loads its save; the red bin asks
-  // before deleting (it can't be undone); New save makes a hero in a new slot. ◀ ▶ (and the Left
+  // The save picker: five saves a page, last played first. A row loads its save; the flag moves it to
+  // the other course and the red bin deletes it, both after a question (deleting can't be undone); New save makes a hero in a new slot. ◀ ▶ (and the Left
   // and Right keys) turn the pages when there are more than five.
   const SAVES_PER_PAGE = 5;
   let savesPage = 0;
   let savesDel = null; // the slot whose delete is being asked about
+  let savesMove = null; // the slot whose move to the other course is
+  const MOVE_SVG = '<svg class="hell-save-to" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2 8h11M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const TRASH_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M4 7h16M9.5 7V4.8c0-.4.3-.8.8-.8h3.4c.5 0 .8.4.8.8V7M6.5 7l.9 12.2c.1.9.8 1.8 1.8 1.8h5.6c1 0 1.7-.9 1.8-1.8L17.5 7M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function playedAgo(at) {
     if (!(at > 0) || typeof Intl === "undefined" || !Intl.RelativeTimeFormat) return "";
@@ -12203,7 +12617,9 @@
     document.getElementById("btn-saves-back").textContent = t("back");
     document.getElementById("btn-saves-new").textContent = "+ " + t("newHero");
     document.getElementById("btn-saves-keep").textContent = t("saveDelNo");
-    document.getElementById("btn-saves-del").textContent = t("saveDelYes");
+    const to = savesStudy === "ja" ? "en" : "ja";
+    const toName = t(to === "ja" ? "studyJaShort" : "studyEnShort");
+    document.getElementById("btn-saves-del").textContent = t(savesMove ? "saveMoveYes" : "saveDelYes");
     const cur = currentSlot(savesStudy);
     const list = document.getElementById("saves-list");
     list.innerHTML = "";
@@ -12230,8 +12646,19 @@
       del.innerHTML = TRASH_SVG;
       del.setAttribute("aria-label", t("saveDelete", { name: saveName(sl.raw, sl.id) }));
       del.title = t("saveDelete", { name: saveName(sl.raw, sl.id) });
-      del.addEventListener("click", function () { askDeleteSave(sl.id); });
+      del.addEventListener("click", function () { askSave(sl.id, false); });
       li.appendChild(go);
+      if (canStudy(to)) {
+        const mv = el("button", "hell-save-move");
+        mv.type = "button";
+        mv.dataset.slot = sl.id;
+        mv.innerHTML = MOVE_SVG + flagSvg(to, true);
+        mv.appendChild(el("span", "", t("saveMove", { lang: toName })));
+        mv.title = t("saveMove", { lang: toName });
+        mv.setAttribute("aria-label", saveName(sl.raw, sl.id) + ariaColon() + t("saveMove", { lang: toName }));
+        mv.addEventListener("click", function () { askSave(sl.id, true); });
+        li.appendChild(mv);
+      }
       li.appendChild(del);
       list.appendChild(li);
     });
@@ -12249,11 +12676,13 @@
     prev.title = t("pagePrev");
     next.title = t("pageNext");
     const confirm = document.getElementById("saves-confirm");
-    confirm.hidden = !savesDel;
-    list.classList.toggle("is-asking", !!savesDel);
-    if (savesDel) {
-      const raw = slotRaw(savesDel);
-      document.getElementById("saves-confirm-text").textContent = t("saveDelAsk", { name: raw ? saveName(raw, savesDel) : "" });
+    const asked = savesDel || savesMove;
+    confirm.hidden = !asked;
+    confirm.classList.toggle("is-move", !!savesMove);
+    list.classList.toggle("is-asking", !!asked);
+    if (asked) {
+      const raw = slotRaw(asked);
+      document.getElementById("saves-confirm-text").textContent = t(savesMove ? "saveMoveAsk" : "saveDelAsk", { name: raw ? saveName(raw, asked) : "", lang: toName });
     }
   }
   function focusSaves(sel, scroll) {
@@ -12262,16 +12691,16 @@
       try { el.focus({ preventScroll: !scroll }); } catch (err) { /* ignore */ }
     }
   }
-  function openSaves(course) {
-    savesDel = null;
+  // at: the save to open on; else the one the title card goes on with.
+  function openSaves(course, at) {
+    savesDel = savesMove = null;
     savesStudy = course;
-    // Open on the page with the save the title card goes on with.
-    const cur = currentSlot(course);
+    const cur = at || currentSlot(course);
     const i = listSlots(course).findIndex(function (x) { return x.id === cur; });
     savesPage = i > 0 ? Math.floor(i / SAVES_PER_PAGE) : 0;
     showOverlay("saves");
     renderSaves();
-    focusSaves(".hell-save-row.is-current .hell-save-load, .hell-save-load");
+    focusSaves(at ? '.hell-save-load[data-slot="' + at + '"]' : ".hell-save-row.is-current .hell-save-load, .hell-save-load");
   }
   function turnSavesPage(d) {
     const pages = Math.max(1, Math.ceil(listSlots(savesStudy).length / SAVES_PER_PAGE));
@@ -12280,22 +12709,36 @@
     savesPage = p;
     renderSaves();
   }
-  function askDeleteSave(id) {
+  function askSave(id, move) {
     if (!slotRaw(id)) return;
-    savesDel = id;
+    savesDel = move ? null : id;
+    savesMove = move ? id : null;
     renderSaves();
     // The question sits under the list: on a short phone screen, bring it into view.
     focusSaves("#btn-saves-keep", true);
   }
-  function cancelDeleteSave() {
-    const id = savesDel;
-    savesDel = null;
+  function cancelAskSave() {
+    const back = savesMove ? '.hell-save-move[data-slot="' + savesMove + '"]' : '.hell-save-del[data-slot="' + savesDel + '"]';
+    savesDel = savesMove = null;
     renderSaves();
-    focusSaves('.hell-save-del[data-slot="' + id + '"]');
+    focusSaves(back);
   }
   // Delete for good. The picker stays (deleting the save Continue would load included), unless
   // no save is left: then the title card.
-  function confirmDeleteSave() {
+  function confirmAskSave() {
+    if (savesMove) {
+      // The picker goes along: the save is seen where it is now.
+      const moved = savesMove;
+      const to = savesStudy === "ja" ? "en" : "ja";
+      const ok = moveSlot(moved, to);
+      refreshTitleSaves();
+      if (ok) openSaves(to, moved);
+      else {
+        // Nothing changed: said in the question's place, which stays open.
+        document.getElementById("saves-confirm-text").textContent = t("saveFailed");
+      }
+      return;
+    }
     const id = savesDel;
     savesDel = null;
     if (id) deleteSlot(id);
@@ -12315,22 +12758,22 @@
   }
   document.getElementById("btn-saves-new").addEventListener("click", function () { startHero(savesStudy); });
   document.getElementById("btn-saves-back").addEventListener("click", function () {
-    savesDel = null;
+    savesDel = savesMove = null;
     showOverlay("title");
     refreshTitleSaves();
     focusTitle("btn-saves-" + savesStudy);
   });
   document.getElementById("btn-saves-prev").addEventListener("click", function () { turnSavesPage(-1); });
   document.getElementById("btn-saves-next").addEventListener("click", function () { turnSavesPage(1); });
-  document.getElementById("btn-saves-keep").addEventListener("click", cancelDeleteSave);
-  document.getElementById("btn-saves-del").addEventListener("click", confirmDeleteSave);
+  document.getElementById("btn-saves-keep").addEventListener("click", cancelAskSave);
+  document.getElementById("btn-saves-del").addEventListener("click", confirmAskSave);
   document.addEventListener("keydown", function (e) {
     if (!els.saves || els.saves.hidden || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === "Escape") {
       e.preventDefault();
-      if (savesDel) cancelDeleteSave();
+      if (savesDel || savesMove) cancelAskSave();
       else document.getElementById("btn-saves-back").click();
-    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !savesDel) {
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !savesDel && !savesMove) {
       e.preventDefault();
       turnSavesPage(e.key === "ArrowLeft" ? -1 : 1);
     }
@@ -12358,6 +12801,7 @@
     useSlot(id);
     hero = sv;
     hero.study = study;
+    hero.unsure = STUDIES.indexOf(slotRaw(id).study) < 0;
     // Scenes already open are not news: without this the first line beaten after every Continue
     // said "New talk opened" for a scene opened long ago.
     hero.sceneTop = sceneTop();
@@ -12406,24 +12850,50 @@
   // took[i] says whether the game took the field's i-th character (the dots of the baseline count
   // as taken: a Backspace past them deletes the last letter typed, as a key would). A letter the
   // game refused (a miss) is still in the field while a keyboard composes a word; when the keyboard
-  // then corrects that word, removing the refused letter must not delete a good one. Smart
-  // punctuation folds to what a key would type: ’ ‘ ʼ to ', – — to -.
+  // then corrects that word, removing the refused letter must not delete a good one. took[i] is 0
+  // for a letter of a line already done (see spendField): the keyboard may still correct that word
+  // (evening -> Evenings), and none of it may reach the next line. Smart punctuation folds to what
+  // a key would type: ’ ‘ ʼ to ', – — to -. A capital alone is no change.
+  // keep, then gone (corrected letters of a done line), then add, then tail is the field's new text.
   function fieldDiff(last, v, took) {
+    const fold = function (s) {
+      return s.replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u2010-\u2015]/g, "-").replace(/[A-Z]/g, function (c) { return c.toLowerCase(); });
+    };
+    const a = fold(last);
+    const b = fold(v);
     let p = 0;
-    while (p < v.length && p < last.length && v.charAt(p) === last.charAt(p)) p += 1;
+    while (p < b.length && p < a.length && b.charAt(p) === a.charAt(p)) p += 1;
+    const spent = took.lastIndexOf(0) + 1;
+    let tail = 0;
+    if (p < spent) {
+      const most = Math.min(a.length - spent, b.length - p);
+      while (tail < most && a.charAt(a.length - 1 - tail) === b.charAt(b.length - 1 - tail)) tail += 1;
+    }
     let back = 0;
-    for (let i = p; i < last.length; i += 1) if (took[i] !== false) back += 1;
-    const add = v.slice(p).replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u2010-\u2015]/g, "-").split("");
-    return { keep: p, back: back, add: add };
+    for (let i = p; i < a.length - tail; i += 1) if (took[i] !== false && took[i] !== 0) back += 1;
+    return {
+      keep: p,
+      back: back,
+      gone: p < spent ? b.length - tail - p : 0,
+      add: p < spent ? [] : b.slice(p).split(""),
+      tail: tail
+    };
   }
-  // Length of the line being typed now (whichever it is): a key that leaves it unchanged was refused.
+  // Nothing of a line is typed any more: the letters the game took belong to a line that is over.
+  function spendField(took) {
+    const end = took.lastIndexOf(true);
+    return took.map(function (x, i) { return i <= end ? 0 : x; });
+  }
+  // The line being typed now (whichever it is): a key that leaves it unchanged was refused. Letters
+  // held while the hero is stunned count: a Backspace takes them back too.
   function typedNow() {
     if (pbPractice) return "p" + pbPractice.typed;
     if (mode === "tutor") return "t" + tutorTyped;
     if (guide && guide.step === "word") return "w" + guide.typed;
     if (casting) return "c" + chant;
-    return "g" + typed + "|" + (target && target.typed || "") + "|" + (objTarget && objTarget.typed || "");
+    return "g" + typed + "|" + (target && target.typed || "") + "|" + (objTarget && objTarget.typed || "") + "|" + stunQueue.join("");
   }
+  function nothingTyped() { return /^[a-z]\|*$/.test(typedNow()); }
   (function touchType() {
     const btn = els.typeBtn;
     const inp = els.typeIn;
@@ -12494,15 +12964,24 @@
     if (window.visualViewport) window.visualViewport.addEventListener("resize", fit);
     inp.addEventListener("input", function (e) {
       const v = inp.value;
+      if (nothingTyped()) took = spendField(took);
       const d = fieldDiff(last, v, took);
       for (let i = 0; i < d.back; i += 1) send("Backspace");
-      const now = took.slice(0, d.keep);
+      const end = took.slice(took.length - d.tail, took.length);
+      let now = took.slice(0, d.keep);
+      for (let i = 0; i < d.gone; i += 1) now.push(0);
       d.add.forEach(function (ch) {
+        // The space a keyboard adds after a word: no line starts with one.
+        if (ch === " " && nothingTyped()) {
+          now.push(false);
+          return;
+        }
         const before = typedNow();
         send(ch);
         now.push(typedNow() !== before);
+        if (nothingTyped()) now = spendField(now);
       });
-      took = now;
+      took = now.concat(end);
       last = v;
       if (!e.isComposing) reset();
     });
@@ -12758,6 +13237,7 @@
           return;
         }
         mode = "play";
+        resumeGuide();
         showOverlay(null);
         refreshHud();
         const recap = KANA.recap ? KANA.recap() : "";
@@ -12807,6 +13287,64 @@
     });
   }
 
+  // The progress page (language-hell-progress.js): the town's goal ring and a pause-card button.
+  if (window.LANGUAGE_HELL_PROGRESS) {
+    window.LANGUAGE_HELL_PROGRESS.init({
+      stage: stage,
+      lang: lang,
+      study: function () { return study; },
+      hero: function () { return hero; },
+      playUrl: playUrl,
+      say: function (raw, talk) { speakLine(raw, talk || "warrior"); },
+      unlock: unlockAudio,
+      // The town's HUD only, and not over the first steps.
+      ring: function () { return mode === "play" && !!hero && hero.dlvl === 0 && !guide && !gamesOnly; },
+      // The game waits while the page is up, as for the schools.
+      enter: function () {
+        const was = mode;
+        if (was !== "play" && was !== "pause") return "";
+        pendingTalk = null;
+        showMap = false;
+        mode = "kana";
+        els.toast.hidden = true;
+        toastTimer = 0;
+        showOverlay(null);
+        return was;
+      },
+      leave: function (was) {
+        mode = was === "pause" ? "pause" : "play";
+        showOverlay(was === "pause" ? "pause" : null);
+        refreshHud();
+      },
+      go: function (where) {
+        if (where === "words") openWordSchool();
+        else openKanaSchool({ review: where === "kana-review" });
+      },
+      line: function (raw) {
+        const e = ((hero && hero.phrasebook) || {})[raw];
+        return { text: displayOf(raw, hero && hero.name), reading: romajiOf(raw), meaning: glossOf(raw), talk: e && e.talk, beaten: !!(e && e.n) };
+      },
+      beaten: function () {
+        const pb = (hero && hero.phrasebook) || {};
+        return Object.keys(pb).filter(function (raw) { return pb[raw].n > 0 && isKanaLine(raw) === (study === "ja"); });
+      },
+      scenes: function () {
+        const pb = (hero && hero.phrasebook) || {};
+        const top = sceneTop();
+        const lines = sceneSet().lines;
+        return Object.keys(lines).map(Number).sort(function (a, b) { return a - b; }).map(function (n) {
+          return {
+            n: n,
+            lines: lines[n],
+            done: lines[n].filter(function (raw) { return pb[raw] && pb[raw].n > 0; }).length,
+            open: n <= top,
+            cleared: sceneCleared(n)
+          };
+        });
+      }
+    });
+  }
+
   if (WORDS) {
     WORDS.init({
       t: t,
@@ -12823,6 +13361,7 @@
       sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       onClose: function (recap) {
         mode = "play";
+        resumeGuide();
         showOverlay(null);
         refreshHud();
         if (recap) toast(recap);
@@ -12904,6 +13443,8 @@
       setStudy: setStudy,
       get target() { return target; },
       get look() { return look; },
+      get guide() { return guide; },
+      get zoom() { return zoom; },
       speakScore: function (text, goal) {
         const want = goalWords(norm(goal, hero.name));
         const heard = spokenWords(text);
@@ -13053,6 +13594,7 @@
     if (saved) useSlot(currentSlot());
     hero = saved || newHero("Hero");
     hero.study = study;
+    hero.unsure = !!saved && STUDIES.indexOf(slotRaw(activeSlot).study) < 0;
     hero.seed = qSeed ? (Number(qSeed) >>> 0) : hero.seed;
     enterLevel(qLvl, "up", hero.seed);
   }

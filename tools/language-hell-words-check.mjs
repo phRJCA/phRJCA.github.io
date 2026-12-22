@@ -4,14 +4,15 @@
 // Run: node tools/language-hell-words-check.mjs   (language-hell-check.mjs runs it too)
 import fs from "node:fs";
 import vm from "node:vm";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 export function runWordChecks() {
   const read = (f) => fs.readFileSync(new URL("../assets/js/" + f, import.meta.url), "utf8");
   const window = {};
   const box = vm.createContext({ window });
-  for (const f of ["language-hell-word-pics.js", "language-hell-gen.js", "language-hell-words.js"]) vm.runInContext(read(f), box, { filename: f });
-  const W = window.LANGUAGE_HELL_WORDS, P = window.LANGUAGE_HELL_WORD_PICS, GEN = window.LANGUAGE_HELL_GEN;
+  for (const f of ["language-hell-word-pics.js", "language-hell-gen.js", "language-hell-words.js", "language-hell-sounds.js"]) vm.runInContext(read(f), box, { filename: f });
+  const W = window.LANGUAGE_HELL_WORDS, P = window.LANGUAGE_HELL_WORD_PICS, GEN = window.LANGUAGE_HELL_GEN, S = window.LANGUAGE_HELL_SOUNDS;
   const bad = [];
   let checks = 0;
   const ok = (c, m) => { checks += 1; if (!c) bad.push("word school: " + m); };
@@ -53,7 +54,7 @@ export function runWordChecks() {
   const words = Object.keys(W.WORD);
   const clips = new URL("../assets/audio/language-hell/en-words/", import.meta.url);
   const files = fs.existsSync(clips) ? fs.readdirSync(clips).filter((f) => f.endsWith(".mp3")).sort() : [];
-  ok(JSON.stringify(files) === JSON.stringify(words.map((w) => W.clipUrl(w).split("/").pop()).sort()), "the clips on disk are not the school's words");
+  ok(JSON.stringify(files) === JSON.stringify([...new Set(words.concat(Object.keys(S.WORD)))].map((w) => W.clipUrl(w).split("/").pop()).sort()), "the clips on disk are not the school's words and sounds");
   files.forEach((f) => { const n = fs.statSync(new URL(f, clips)).size; ok(n > 2000 && n < 40000, `${f}: ${n} bytes`); });
   for (const known of [words.slice(0, 4), words.slice(0, 7), words]) for (let i = 0; i < 60; i += 1) {
     const list = W.listenList(known);
@@ -61,6 +62,21 @@ export function runWordChecks() {
     const w = known[i % known.length];
     const o = W.options(w, known);
     ok(o.length === 4 && new Set(o).size === 4 && o.includes(w) && !o.some((x, k) => o.some((y, j) => j > k && W.alike(x, y))), `${w}: four pictures ${o}`);
+  }
+
+  // --- Sounds: pairs of two different words, each with its meanings, a tip a phone can show, and a picture.
+  const seenWord = new Set();
+  for (const g of S.GROUPS) {
+    ok(["en", "jp", "kr"].every((k) => g.tip[k] && g.tip[k].length <= 90), `sound ${g.id}: tip missing or long`);
+    ok(g.pairs.length === 4 && g.pairs.every((x) => x.length === 2 && x[0] !== x[1]), `sound ${g.id}: four pairs of two`);
+    for (const w of g.pairs.flat()) {
+      ok(!seenWord.has(w), `sound word ${w} twice`);
+      seenWord.add(w);
+      ok(/[\u3041-\u30ff\u4e00-\u9fff]/.test(S.WORD[w].jp) && /[가-힣]/.test(S.WORD[w].kr), `${w}: Japanese or Korean meaning missing`);
+      ok(!!S.svg(w) !== !!W.WORD[w], `${w}: one picture, its own or the school word's`);
+      ok(!/NaN|undefined/.test(S.svg(w)), `${w}: broken drawing`);
+    }
+    for (let i = 0; i < 40; i += 1) { const l = W.listenList(g.pairs.flat()); ok(l.length === 10 && new Set(l).size === 8, `sound ${g.id}: a round asks every word`); }
   }
 
   // --- A learner who types everything right finishes every lesson, and never meets a new word blank.
@@ -106,6 +122,33 @@ export function runWordChecks() {
   ok(dist[t.down.y][t.down.x] >= 0, "town: the cathedral cannot be reached");
   ok(["schoolSign", "hallSign"].every((s) => t.buildings.filter((b) => b.label === s).length === 1), "town: one school and one hall");
   ok(t.trees.every(([x, y]) => t.kind[y][x] !== GEN.KIND.floor), "town: a tree on a road");
+  // Walked as the game walks it: trees, posts, the sign and the people stand in the way.
+  const stands = new Set([...t.trees, ...t.flagPosts, [t.sign.x, t.sign.y], ...t.npcs.map((n) => [n.x, n.y])].map(([x, y]) => x + "," + y));
+  const walk = GEN.bfs(t.kind, t.start.x, t.start.y, (x, y) => stands.has(x + "," + y) || t.kind[y][x] === GEN.KIND.door);
+  const beside = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => (walk[y + b] || [])[x + a] >= 0);
+  for (const n of t.npcs) ok(beside(n.x, n.y), `town: ${n.id} cannot be walked to past what stands about`);
+  ok(beside(t.sign.x, t.sign.y), "town: the sign cannot be reached");
+  ok(t.npcs.some((n) => n.id === t.sign.to), "town: the sign points to nobody");
+  ok([...t.flagPosts, [t.sign.x, t.sign.y]].every(([x, y]) => t.kind[y][x] === GEN.KIND.grass), "town: a post or the sign on a road");
+  // The hall keeps well away from the brook (its line is read from the map's code).
+  const line = read("language-hell-gen.js").match(/const BROOK = (\[[\s\S]*?\]);/);
+  ok(!!line, "town: no BROOK in language-hell-gen.js");
+  if (line) {
+    const brook = JSON.parse(line[1]);
+    const hall = t.buildings.find((b) => b.label === "hallSign");
+    let near = Infinity;
+    for (let i = 0; i + 1 < brook.length; i += 1) for (let j = 0; j <= 20; j += 1) {
+      const x = brook[i][0] + (brook[i + 1][0] - brook[i][0]) * j / 20;
+      const y = brook[i][1] + (brook[i + 1][1] - brook[i][1]) * j / 20;
+      near = Math.min(near, Math.hypot(Math.max(hall.x - x, 0, x - hall.x - hall.w), Math.max(hall.y - y, 0, y - hall.y - hall.h)));
+    }
+    ok(near >= 6, `town: the games hall is ${near.toFixed(1)} tiles from the brook (want 6)`);
+  }
+  // The Japanese town's map. If it is changed on purpose, put the new sum here.
+  const j = GEN.createTown({ school: true, fest: true });
+  ok(!j.flagPosts && !j.sign.to && !j.npcs.some((n) => n.id === "jester"), "japanese town: something of the games hall is in it");
+  const sum = createHash("sha1").update(JSON.stringify([j.kind, j.start, j.npcs, j.buildings, j.trees, j.lanterns, j.torii, j.sign])).digest("hex").slice(0, 12);
+  ok(sum === "b9d95be145a1", `japanese town: its map changed (${sum})`);
   return { bad, checks };
 }
 

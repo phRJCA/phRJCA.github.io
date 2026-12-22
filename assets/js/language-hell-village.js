@@ -1,5 +1,6 @@
 /* Language Hell: how the village looks. An evening village between a forest and a lake, with a
-   brook round it. Only drawing: the map, what blocks the way and the saves are not touched.
+   brook round it. Only drawing: the map says where the brook runs (language-hell-gen.js) and what
+   blocks the way.
 
    The ground is painted in large pieces, once, and then copied; every house and tree is one
    picture. Two villages on the same map: the Japanese one (tiled roofs, paper windows, cherry
@@ -14,13 +15,6 @@
   const CW = 128; // a piece of ground, in units
   const CH = 128;
 
-  // Where the brook runs, in tiles: in from the forest, round the houses, out to the lake.
-  const BROOK = [
-    [22.6, -7], [21.9, -1], [22.5, 5], [21.4, 10], [21.7, 13.6], [19.2, 15.2], [15.4, 15.1], [13, 16.2],
-    [12.4, 18.6], [12.7, 21.4], [12.3, 24.6], [12.8, 27.4], [15.4, 29.3], [19.6, 29.2], [23.6, 30.6], [27.4, 30.2],
-    [31, 32.6], [34, 35.4], [37.4, 38.4], [42.5, 41.5]
-  ];
-  const BROOK_W = 0.42;
   const WATER = [92, 146, 164];
   const BANK = [84, 92, 84];
 
@@ -40,13 +34,15 @@
     }
   };
   // Three flower beds, where the way passes: by the cathedral road, by the square, by the lake.
-  const BEDS = [[12.2, 11.4, 0.75], [25.6, 14.6, 0.75], [31.6, 30.4, 0.9]];
+  const BEDS = [[12.2, 11.4, 0.75], [25.6, 14.6, 0.75], [33, 30, 0.9]];
 
   function create(k) {
     const ctx = k.ctx;
     const canvas = k.canvas;
     const KIND = k.KIND;
     const hash = k.hash;
+    const GEN = window.LANGUAGE_HELL_GEN;
+    const BROOK_W = GEN.BROOK_W;
     const rngOf = k.rngOf;
     const poly = k.poly;
     const tone = k.tone;
@@ -61,6 +57,9 @@
     let todo = [];
     let ducks = 0;
     let pieces = {}; // painted ground
+    let job = null; // the piece being painted
+    let rough = null; // all of it, small and soft
+    let paintMs = 0; // what painting took this frame
     let pieceZ = 0;
     let wild = null; // the trees of the forest edge
     let back = null; // sky and hills
@@ -88,26 +87,12 @@
 
     // --- The brook -----------------------------------------------------------------------------
     function makeBrook() {
-      const out = [];
-      const p = BROOK;
+      const out = GEN.brookLine(level.brook);
       let len = 0;
-      for (let i = 0; i < p.length - 1; i += 1) {
-        const a = p[Math.max(0, i - 1)];
-        const b = p[i];
-        const c = p[i + 1];
-        const d = p[Math.min(p.length - 1, i + 2)];
-        const n = 8;
-        for (let j = 0; j < n; j += 1) {
-          const t = j / n;
-          const f = function (q) {
-            return 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t * t * t);
-          };
-          const q = { x: f(0), y: f(1), len: 0 };
-          if (out.length) len += Math.hypot(q.x - out[out.length - 1].x, q.y - out[out.length - 1].y);
-          q.len = len;
-          out.push(q);
-        }
-      }
+      out.forEach(function (q, i) {
+        if (i) len += Math.hypot(q.x - out[i - 1].x, q.y - out[i - 1].y);
+        q.len = len;
+      });
       brook = { p: out, len: len };
       // The ducks keep to the water below the bridges.
       ducks = 0;
@@ -175,26 +160,85 @@
       }
       return near9[key];
     }
-    // How deep inside the paving (tiles from its nearest edge, up to 1).
+    // How deep inside the paving (tiles from its edge, up to 1; below 0: outside). The edge runs
+    // straight along the tiles and takes every corner in a gentle bend: it is where half of what
+    // lies round a point is paved. Houses count as neither.
+    const BEND = 0.9;
     function pathDeep(x, y) {
       const ix = Math.floor(x);
       const iy = Math.floor(y);
       const at9 = around(ix, iy);
       if (!at9) return -9;
       if (at9 === 2) return 1;
-      if (!paved(ix, iy)) return -pathDist(x, y);
-      let d = 1;
+      const fx = x - ix;
+      const fy = y - iy;
+      const wx = [Math.max(0, BEND - fx), 0, Math.max(0, BEND - 1 + fx)];
+      const wy = [Math.max(0, BEND - fy), 0, Math.max(0, BEND - 1 + fy)];
+      wx[1] = 2 * BEND - wx[0] - wx[2];
+      wy[1] = 2 * BEND - wy[0] - wy[2];
+      let on = 0;
+      let all = 0;
       for (let j = -1; j <= 1; j += 1) {
+        if (!wy[j + 1]) continue;
         for (let i = -1; i <= 1; i += 1) {
-          if (paved(ix + i, iy + j) || kindAt(ix + i, iy + j) === KIND.building) continue;
-          const dx = i < 0 ? x - ix : i > 0 ? ix + 1 - x : 0;
-          const dy = j < 0 ? y - iy : j > 0 ? iy + 1 - y : 0;
-          d = Math.min(d, Math.hypot(dx, dy));
+          const w = wx[i + 1] * wy[j + 1];
+          if (!w || kindAt(ix + i, iy + j) === KIND.building) continue;
+          all += w;
+          if (paved(ix + i, iy + j)) on += w;
         }
       }
-      return d;
+      return all ? (on / all - 0.5) * 2 * BEND : -9;
     }
-    function paintPiece(cx, cy) {
+    // The ground's colours (meadow, paving, lake) for a small picture whose dot [i, j] lies at
+    // X0 + i * D, Y0 + j * D. From one row to another.
+    function colourRows(px, X0, Y0, W, D, from, to) {
+      const G = L.grass;
+      const P = L.path;
+      let o = from * W * 4;
+      for (let j = from; j < to; j += 1) {
+        for (let i = 0; i < W; i += 1, o += 4) {
+          const wx = X0 + (i + 0.5) * D;
+          const wy = Y0 + (j + 0.5) * D;
+          const x = wx / TW + wy / TH;
+          const y = wy / TH - wx / TW;
+          const land = x > 0 && y > 0 ? 9 : Math.min(x, y) + 5.5 + noise(x * 0.8, y * 0.8, 9) * 1.5;
+          if (land < 0) continue;
+          const f = smooth(0.2, 0.8, noise(x * 0.16, y * 0.16, 1));
+          let r = lerp(G[0][0], G[1][0], f);
+          let gg = lerp(G[0][1], G[1][1], f);
+          let bb = lerp(G[0][2], G[1][2], f);
+          // The forest floor beyond the fence.
+          const out = smooth(2.2, -1.5, Math.min(x, y)) * 0.65;
+          if (out) { r = lerp(r, 34, out); gg = lerp(gg, 58, out); bb = lerp(bb, 52, out); }
+          const p = smooth(-0.03, 0.05, pathDeep(x, y));
+          if (p) {
+            const h = 0.95 + f * 0.08;
+            r = lerp(r, P[0] * h, p); gg = lerp(gg, P[1] * h, p); bb = lerp(bb, P[2] * h, p);
+          }
+          const lake = lakeAt(x, y);
+          if (lake > -0.4) {
+            const bank = smooth(-0.4, -0.05, lake) * 0.6;
+            r = lerp(r, BANK[0], bank); gg = lerp(gg, BANK[1], bank); bb = lerp(bb, BANK[2], bank);
+            const w = smooth(-0.04, 0.1, lake);
+            const dd = smooth(0, 2.4, lake);
+            r = lerp(r, lerp(WATER[0], 50, dd), w); gg = lerp(gg, lerp(WATER[1], 104, dd), w); bb = lerp(bb, lerp(WATER[2], 138, dd), w);
+          }
+          px[o] = r;
+          px[o + 1] = gg;
+          px[o + 2] = bb;
+          px[o + 3] = 255 * smooth(0, 0.5, land);
+        }
+      }
+    }
+    function* colours(px, X0, Y0, W, H, D) {
+      for (let j = 0; j < H; j += 4) {
+        colourRows(px, X0, Y0, W, D, j, Math.min(H, j + 4));
+        yield;
+      }
+    }
+    // Paints one piece of ground. It stops often, so that ground() can spread the work over
+    // frames: nobody should feel it while walking.
+    function* paintPiece(cx, cy) {
       const X0 = cx * CW;
       const Y0 = cy * CH;
       const c = document.createElement("canvas");
@@ -222,49 +266,13 @@
       b.height = H;
       const bg = b.getContext("2d");
       const img = bg.createImageData(W, H);
-      const px = img.data;
-      const G = L.grass;
-      const P = L.path;
-      let o = 0;
-      for (let j = 0; j < H; j += 1) {
-        for (let i = 0; i < W; i += 1, o += 4) {
-          const wx = X0 + (i - pad + 0.5) * D;
-          const wy = Y0 + (j - pad + 0.5) * D;
-          const x = wx / TW + wy / TH;
-          const y = wy / TH - wx / TW;
-          const land = x > 0 && y > 0 ? 9 : Math.min(x, y) + 5.5 + noise(x * 0.8, y * 0.8, 9) * 1.5;
-          if (land < 0) continue;
-          const f = smooth(0.2, 0.8, noise(x * 0.16, y * 0.16, 1));
-          let r = lerp(G[0][0], G[1][0], f);
-          let gg = lerp(G[0][1], G[1][1], f);
-          let bb = lerp(G[0][2], G[1][2], f);
-          // The forest floor beyond the fence.
-          const out = smooth(2.2, -1.5, Math.min(x, y)) * 0.65;
-          if (out) { r = lerp(r, 34, out); gg = lerp(gg, 58, out); bb = lerp(bb, 52, out); }
-          const p = smooth(-0.03, 0.05, pathDeep(x, y) + (noise(x * 1.3, y * 1.3, 3) - 0.5) * 0.26);
-          if (p) {
-            const h = 0.95 + f * 0.08;
-            r = lerp(r, P[0] * h, p); gg = lerp(gg, P[1] * h, p); bb = lerp(bb, P[2] * h, p);
-          }
-          const lake = lakeAt(x, y);
-          if (lake > -0.4) {
-            const bank = smooth(-0.4, -0.05, lake) * 0.6;
-            r = lerp(r, BANK[0], bank); gg = lerp(gg, BANK[1], bank); bb = lerp(bb, BANK[2], bank);
-            const w = smooth(-0.04, 0.1, lake);
-            const dd = smooth(0, 2.4, lake);
-            r = lerp(r, lerp(WATER[0], 50, dd), w); gg = lerp(gg, lerp(WATER[1], 104, dd), w); bb = lerp(bb, lerp(WATER[2], 138, dd), w);
-          }
-          px[o] = r;
-          px[o + 1] = gg;
-          px[o + 2] = bb;
-          px[o + 3] = 255 * smooth(0, 0.5, land);
-        }
-      }
+      yield* colours(img.data, X0 - pad * D, Y0 - pad * D, W, H, D);
       bg.putImageData(img, 0, 0);
       g.scale(pieceZ, pieceZ);
       g.imageSmoothingQuality = "high";
       g.drawImage(b, -pad * D, -pad * D, W * D, H * D);
       g.translate(-X0, -Y0);
+      yield;
       g.lineCap = "round";
       g.lineJoin = "round";
       const each = function (fn) {
@@ -277,39 +285,28 @@
           }
         }
       };
-      // 2. Paving: only the joints of large flat stones, fainter towards the edge.
-      const N = 2;
-      const corner = function (i, j) {
-        const row = ja ? 0 : (j & 1) * 0.5;
-        return at((i + row + (hash(i, j, 21) - 0.5) * 0.36) / N, (j + (hash(i, j, 22) - 0.5) * 0.36) / N);
-      };
-      const joints = [new Path2D(), new Path2D()];
-      const joint = function (a, e, mx, my) {
-        const deep = pathDeep(mx, my);
-        if (deep < 0.12) return;
-        const path = joints[deep < 0.6 ? 0 : 1];
-        path.moveTo(a[0], a[1]);
-        path.lineTo(e[0], e[1]);
+      // 2. Paving: large flat stones in even rows, only a hint of their joints, none at the edge.
+      const joints = new Path2D();
+      const joint = function (x0, y0, x1, y1) {
+        if (pathDeep(x0, y0) < 0.3 || pathDeep(x1, y1) < 0.3) return;
+        const a = at(x0, y0);
+        const e = at(x1, y1);
+        joints.moveTo(a[0], a[1]);
+        joints.lineTo(e[0], e[1]);
       };
       each(function (x, y) {
         if (!paved(x, y)) return;
-        for (let j = 0; j < N; j += 1) {
-          for (let i = 0; i < N; i += 1) {
-            const I = x * N + i;
-            const J = y * N + j;
-            const a = corner(I, J);
-            joint(a, corner(I + 1, J), x + (i + 0.5) / N, y + j / N);
-            joint(a, corner(I, J + 1), x + i / N, y + (j + 0.5) / N);
-          }
-        }
+        const shift = !ja && (y & 1) ? 0.5 : 0;
+        joint(x, y, x + 0.5, y);
+        joint(x + 0.5, y, x + 1, y);
+        joint(x + shift, y, x + shift, y + 1);
       });
       g.strokeStyle = L.joint;
       g.lineWidth = 0.9;
-      joints.forEach(function (path, n) {
-        g.globalAlpha = n ? 0.26 : 0.14;
-        g.stroke(path);
-      });
+      g.globalAlpha = 0.2;
+      g.stroke(joints);
       g.globalAlpha = 1;
+      yield;
       // 3. The brook: its bank, then the water, drawn along its line.
       if (near.length) {
         [[0.24, BANK, 0.12], [0.2, BANK, 0.14], [0.16, BANK, 0.18], [0.12, BANK, 0.24], [0.08, BANK, 0.4], [0, WATER, 1], [-0.08, [72, 130, 160], 0.3], [-0.14, [72, 130, 160], 0.4], [-0.2, [72, 130, 160], 0.5]].forEach(function (w) {
@@ -322,10 +319,11 @@
           g.restore();
         });
       }
+      yield;
       // 4. A few stones and reeds on its banks.
       near.forEach(function (i) {
         const r = hash(i, 0, 41);
-        if (r > 0.3) return;
+        if (r > 0.2) return;
         const a = brook.p[i];
         const e = brook.p[i + 1];
         const l = Math.hypot(e.x - a.x, e.y - a.y) || 1;
@@ -334,7 +332,7 @@
         const fy = a.y + (e.x - a.x) / l * off;
         if (lakeAt(fx, fy) > -0.2 || pathDist(fx, fy) < 0.3) return;
         const q = at(fx, fy);
-        if (r < 0.09) {
+        if (r < 0.06) {
           [[0, 0, 5], [6, 2.4, 3]].forEach(function (m) {
             g.fillStyle = "rgba(16,24,34,0.25)";
             g.beginPath();
@@ -351,13 +349,14 @@
         if (!paved(x, y) || !near.length || brookNear(x + 0.5, y + 0.5, near) > 1.2) return;
         planks(g, x, y, near);
       });
+      yield;
       // A tuft here and there where the lawn meets the paving.
       each(function (x, y) {
         if (kindAt(x, y) !== KIND.grass || hash(x, y, 45) > 0.3) return;
         const fx = x + 0.25 + hash(x, y, 46) * 0.5;
         const fy = y + 0.25 + hash(x, y, 47) * 0.5;
         const d = pathDist(fx, fy);
-        if (d < 0.2 || d > 0.7 || (near.length && brookNear(fx, fy, near) < BROOK_W + 0.2)) return;
+        if (d < 0.34 || d > 0.8 || (near.length && brookNear(fx, fy, near) < BROOK_W + 0.2)) return;
         const q = at(fx, fy);
         clump(g, q[0], q[1], x * 41 + y, 1);
       });
@@ -376,8 +375,10 @@
           g.fill();
         }
       });
+      yield;
       // 6. Shadows of houses and trees: the moon stands behind the forest, on the left.
       shadows(g);
+      yield;
       // 7. What the blossoming trees let fall, close round the trunk.
       (level.trees || []).concat(GARDEN()).forEach(function (t, n) {
         const p = at(t[0] + 0.5, t[1] + 0.5);
@@ -441,12 +442,12 @@
       [[0, y - 1], [1, y + 1]].forEach(function (s) {
         if (kindAt(x, s[1]) === KIND.floor) return;
         const yy = y + s[0];
-        const x0 = 12.5 - 0.85;
-        if (x !== 12) return;
+        const x0 = x + 0.5 - 0.95;
+        if (!level.brook.some(function (q) { return q.x === x && q.y === y; })) return;
         const col = ja ? "#b23a2c" : "#7a5436";
         const dark = ja ? "#6e2018" : "#4a3020";
         for (let i = 0; i <= 3; i += 1) {
-          const px = x0 + i * 0.57;
+          const px = x0 + i * 0.633;
           const p = at(px, yy);
           g.fillStyle = dark;
           g.fillRect(p[0] - 1.6, p[1] - 13, 3.6, 14);
@@ -456,7 +457,7 @@
           g.fillRect(p[0] - 1.8, p[1] - 14.5, 3.6, 2);
         }
         [11, 6].forEach(function (z) {
-          poly(g, [at(x0, yy, z), at(x0 + 1.71, yy, z), at(x0 + 1.71, yy, z - 2), at(x0, yy, z - 2)], col);
+          poly(g, [at(x0, yy, z), at(x0 + 1.9, yy, z), at(x0 + 1.9, yy, z - 2), at(x0, yy, z - 2)], col);
         });
       });
     }
@@ -493,10 +494,32 @@
         g.restore();
       });
     }
-    // Copies the pieces in view; new ones are painted a few at a time.
+    // The whole village's ground in one small soft picture: what is seen where a piece is not
+    // painted yet.
+    const ROUGH = 20;
+    function paintRough() {
+      const c = document.createElement("canvas");
+      c.width = 176;
+      c.height = 88;
+      const g = c.getContext("2d");
+      const img = g.createImageData(c.width, c.height);
+      const run = colours(img.data, -88 * ROUGH, -8 * ROUGH, c.width, c.height, ROUGH);
+      while (!run.next().done);
+      g.putImageData(img, 0, 0);
+      g.scale(1 / ROUGH, 1 / ROUGH);
+      g.translate(88 * ROUGH, 8 * ROUGH);
+      g.lineCap = "round";
+      g.strokeStyle = "rgb(" + WATER.join() + ")";
+      g.beginPath();
+      strokeFlat(g, brook.p.slice(1).map(function (q, i) { return i; }), BROOK_W * 2);
+      return c;
+    }
+    // Copies the pieces in view. New ones are painted a little every frame, those in view first.
     function ground(quality) {
       const z = Math.min(3, Math.round(v.zoom * (quality ? 1 : 0.55) * 100) / 100);
-      if (z !== pieceZ) { pieceZ = z; pieces = {}; }
+      // A small change (a phone's address bar sliding away) stretches the pieces; after a larger
+      // one the old ones stay until each has been painted anew.
+      if (Math.abs(z / (pieceZ || 1e-3) - 1) > 0.12) { pieceZ = z; job = null; }
       const x0 = -v.ox - canvas.width / 2 * (1 / v.zoom - 1);
       const y0 = -v.oy - canvas.height / 2 * (1 / v.zoom - 1);
       const c0 = Math.floor(x0 / CW);
@@ -504,30 +527,53 @@
       const r0 = Math.floor(y0 / CH);
       const r1 = Math.floor((y0 + canvas.height / v.zoom) / CH);
       const want = [];
-      const t0 = performance.now();
+      const due = [];
       for (let r = r0 - 1; r <= r1 + 1; r += 1) {
         for (let c = c0 - 1; c <= c1 + 1; c += 1) {
           const inside = r >= r0 && r <= r1 && c >= c0 && c <= c1;
-          want.push({ c: c, r: r, in: inside, d: Math.hypot(c - (c0 + c1) / 2, (r - (r0 + r1) / 2) * 0.7) + (inside ? 0 : 50) });
+          const w = { c: c, r: r, key: c + "_" + r, in: inside, d: Math.hypot(c - (c0 + c1) / 2, (r - (r0 + r1) / 2) * 0.7) + (inside ? 0 : 50) };
+          want.push(w);
+          if (!pieces[w.key] || pieces[w.key].z !== pieceZ) due.push(w);
         }
       }
-      want.sort(function (a, b) { return a.d - b.d; });
-      const first = !pieces.any;
-      pieces.any = true;
+      paintMs = 0;
+      if (due.length) {
+        due.sort(function (a, b) { return a.d - b.d; });
+        // Arriving, nobody walks yet: a longer first go. Later only a sliver of a frame.
+        const t0 = performance.now();
+        const time = !rough ? 40 : due[0].in ? 5 : 2;
+        let next = 0;
+        do {
+          if (!job) {
+            if (next >= due.length) break;
+            const w = due[next];
+            next += 1;
+            // The piece left over from the last frame may have been finished just now.
+            if (pieces[w.key] && pieces[w.key].z === pieceZ) continue;
+            job = { key: w.key, z: pieceZ, run: paintPiece(w.c, w.r) };
+          }
+          const step = job.run.next();
+          if (step.done) {
+            pieces[job.key] = { c: step.value, z: job.z, t: v.frame };
+            job = null;
+          }
+        } while (performance.now() - t0 < time);
+        paintMs = performance.now() - t0;
+      }
+      if (!rough) rough = paintRough();
+      if (want.some(function (w) { return w.in && !pieces[w.key]; })) {
+        ctx.drawImage(rough, -88 * ROUGH + v.ox, -8 * ROUGH + v.oy, 176 * ROUGH, 88 * ROUGH);
+      }
       want.forEach(function (w) {
-        const key = w.c + "_" + w.r;
-        let p = pieces[key];
-        if (!p) {
-          // Those on show come first; the ones round it one at a time while nothing else is due.
-          if (performance.now() - t0 > (w.in ? (first || v.still ? 1e9 : 9) : 0.8)) return;
-          p = pieces[key] = { c: paintPiece(w.c, w.r), t: 0 };
-        }
+        const p = pieces[w.key];
+        if (!p) return;
         p.t = v.frame;
-        if (w.in) ctx.drawImage(p.c, w.c * CW + v.ox, w.r * CH + v.oy, p.c.width / pieceZ, p.c.height / pieceZ);
+        if (w.in) ctx.drawImage(p.c, w.c * CW + v.ox, w.r * CH + v.oy, p.c.width / p.z, p.c.height / p.z);
       });
+      // The pieces seen longest ago make room.
       const keys = Object.keys(pieces);
       if (keys.length > want.length + 20) {
-        keys.filter(function (q) { return q !== "any"; }).sort(function (a, b) { return pieces[a].t - pieces[b].t; }).slice(0, 20).forEach(function (q) {
+        keys.sort(function (a, b) { return pieces[a].t - pieces[b].t; }).slice(0, 20).forEach(function (q) {
           if (pieces[q].t !== v.frame) delete pieces[q];
         });
       }
@@ -2014,6 +2060,95 @@
       k.put(paper(), 0, 0);
       ctx.restore();
     }
+    // The road to the English town's games hall: posts with a juggler's ball on top, and flags like
+    // the square's from a post to the next one.
+    const BALLS = ["#e8b84a", "#5a9fc8", "#cf5a56", "#6fbf94"];
+    function flagPost(n) {
+      const p = level.flagPosts[n];
+      const x = X(p[0] + 0.5, p[1] + 0.5);
+      const y = Y(p[0] + 0.5, p[1] + 0.5);
+      const to = p[2] ? level.flagPosts[n + 1] : null;
+      const x2 = to ? X(to[0] + 0.5, to[1] + 0.5) : x;
+      const y2 = to ? Y(to[0] + 0.5, to[1] + 0.5) : y;
+      if (x2 < v.x0 - 20 || x > v.x1 + 20 || y2 < v.y0 - 10 || y > v.y1 + 60) return;
+      k.put(k.sprite("flagpost" + n, 28, 62, 14, 54, function (g) {
+        g.fillStyle = "rgba(10,14,34,0.4)";
+        g.beginPath();
+        g.ellipse(1, 1, 8, 3.6, 0, 0, 7);
+        g.fill();
+        g.fillStyle = "#4a3020";
+        g.fillRect(-1.8, -40, 3.6, 41);
+        g.fillStyle = "#7a5436";
+        g.fillRect(-1.8, -40, 1.8, 41);
+        g.fillStyle = "#d8ac4c";
+        g.fillRect(-2.8, -41, 5.6, 2);
+        g.fillStyle = BALLS[n % 4];
+        g.beginPath();
+        g.arc(0, -45.4, 4.8, 0, 7);
+        g.fill();
+        g.fillStyle = "rgba(255,255,255,0.5)";
+        g.beginPath();
+        g.arc(-1.5, -47, 1.4, 0, 7);
+        g.fill();
+      }), x, y);
+      if (!to) return;
+      const sway = v.still ? 0 : Math.sin(v.t * 1.1 + n) * 1.2;
+      const pt = function (t) { return [lerp(x, x2, t) + sway * 4 * t * (1 - t), lerp(y, y2, t) - 38 + 48 * t * (1 - t)]; };
+      ctx.strokeStyle = "#1c1418";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      for (let i = 0; i <= 12; i += 1) { const q = pt(i / 12); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
+      ctx.stroke();
+      const m = Math.max(3, Math.round((x2 - x) / 11));
+      for (let i = 1; i < m; i += 1) {
+        const q = pt(i / m);
+        poly(ctx, [[q[0] - 3.4, q[1]], [q[0] + 3.4, q[1]], [q[0] + sway, q[1] + 8]], ["#b9534e", "#e6d3ac"][i % 2]);
+      }
+    }
+    // Its sign on the square: a board cut to an arrow along the road, with the jester's cap.
+    function capSign(sg) {
+      k.put(k.sprite("capSign", 84, 76, 42, 62, function (g) {
+        g.fillStyle = "rgba(10,14,34,0.4)";
+        g.beginPath();
+        g.ellipse(1, 1, 9, 4, 0, 0, 7);
+        g.fill();
+        g.fillStyle = "#4a3020";
+        g.fillRect(-2, -38, 4, 39);
+        g.fillStyle = "#7a5436";
+        g.fillRect(-2, -38, 2, 39);
+        // Most of the board is on the square's side of its post: it is whole on a phone too.
+        g.translate(-7, -2);
+        g.scale(0.8, 0.8);
+        // The board leans with the road: right and down.
+        g.transform(1, 0.5, 0, 1, 0, 0);
+        const board = [[-21, -48], [15, -48], [29, -35], [15, -22], [-21, -22]];
+        poly(g, board.map(function (q) { return [q[0] + 1.5, q[1] + 1.5]; }), "#2c1d14");
+        poly(g, board, "#d8ac4c");
+        poly(g, [[-19, -46], [14, -46], [26, -35], [14, -24], [-19, -24]], "#f0dfb8");
+        // The cap stands upright on it: three points, each with a bell.
+        g.transform(1, -0.5, 0, 1, 0, 0);
+        const half = function (d, col) {
+          g.fillStyle = col;
+          g.beginPath();
+          g.moveTo(0, -29);
+          g.lineTo(d * 7.5, -29);
+          g.quadraticCurveTo(d * 9, -36, d * 12.5, -34);
+          g.quadraticCurveTo(d * 10, -43, d * 4.5, -40);
+          g.quadraticCurveTo(d * 3, -43, 0, -47);
+          g.fill();
+        };
+        half(-1, "#a8323a");
+        half(1, "#2f5a7a");
+        g.fillStyle = "#8a6430";
+        g.fillRect(-7.8, -30, 15.6, 2.8);
+        [[-12.5, -33], [12.5, -33], [0, -47]].forEach(function (q) {
+          g.fillStyle = "#e0a52c";
+          g.beginPath();
+          g.arc(q[0], q[1], 2.1, 0, 7);
+          g.fill();
+        });
+      }), X(sg.x + 0.5, sg.y + 0.5), Y(sg.x + 0.5, sg.y + 0.5));
+    }
     function torii(tr) {
       const s = k.sprite("torii", 150, 130, 100, 92, function (g) {
         const a = at(0.5, 0);
@@ -2120,7 +2255,7 @@
         const y = p.y + p.dx / l * off;
         const q = [X(x, y), Y(x, y)];
         if (q[0] < v.x0 - 10 || q[0] > v.x1 + 10 || q[1] < v.y0 - 10 || q[1] > v.y1 + 10) continue;
-        if (lakeAt(x, y) > 0 || (p.x > 11.6 && p.x < 13.2 && paved(Math.floor(x), Math.floor(y)))) continue;
+        if (lakeAt(x, y) > 0 || paved(Math.floor(x), Math.floor(y))) continue;
         const len = 0.1 + hash(i, 4, 91) * 0.22;
         const e = [X(x + p.dx / l * len, y + p.dy / l * len), Y(x + p.dx / l * len, y + p.dy / l * len)];
         ctx.moveTo(q[0], q[1]);
@@ -2193,26 +2328,6 @@
         ctx.restore();
       });
     }
-    // Rings round the hero's feet while they wade.
-    function wade() {
-      if (!wet(v.hx + 0.5, v.hy + 0.75)) return;
-      const x = X(v.hx + 0.5, v.hy + 0.5);
-      const y = Y(v.hx + 0.5, v.hy + 0.5) + 2;
-      ctx.fillStyle = "rgba(84,136,160,0.72)";
-      ctx.beginPath();
-      ctx.ellipse(x, y, 9, 3.4, 0, 0, 7);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(235,246,255,0.75)";
-      ctx.lineWidth = 0.9;
-      for (let i = 0; i < 2; i += 1) {
-        const l = v.still ? 0.3 + i * 0.4 : (v.t * 0.8 + i * 0.5) % 1;
-        ctx.globalAlpha = 1 - l;
-        ctx.beginPath();
-        ctx.ellipse(x, y, 8 + l * 12, 3 + l * 5, 0, 0, 7);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-    }
     // 1 on the square, 0 out by the fields: petals fly there, fireflies here.
     function square() { return smooth(13, 7, Math.hypot(v.hx - 20, v.hy - 22)); }
     // A few petals or leaves on the wind.
@@ -2274,6 +2389,8 @@
         ja = !english;
         L = ja ? LOOK.ja : LOOK.en;
         pieces = {};
+        job = null;
+        rough = null;
         wild = null;
         warmZ = 0;
         near9 = [];
@@ -2281,12 +2398,12 @@
       }
     }
     // Leaving the village: its pictures can go.
-    function rest() { pieces = {}; level = null; back = null; }
+    function rest() { pieces = {}; job = null; rough = null; paintMs = 0; level = null; back = null; }
 
     return {
-      begin: begin, warm: warm, rest: rest, backdrop: backdrop, ground: ground, water: water, forest: forest, border: border, tree: townTree, house: house,
-      lantern: lantern,
-      lamp: lamp, torii: torii, cords: cords, cordLights: cordLights, wade: wade, petals: petals, square: square, mist: mist
+      begin: begin, warm: warm, rest: rest, backdrop: backdrop, ground: ground, painted: function () { return paintMs; }, water: water, forest: forest, border: border, tree: townTree, house: house,
+      lantern: lantern, flagPost: flagPost, capSign: capSign,
+      lamp: lamp, torii: torii, cords: cords, cordLights: cordLights, petals: petals, square: square, mist: mist
     };
   }
 

@@ -1211,6 +1211,7 @@
         if (size) p.lamps.push({ x: x, y: y, up: up, rgb: rgb.join(","), r: size, a: a, n: p.lamps.length });
       };
       (level.lanterns || []).forEach(function (l) { lamp(l[0] + 0.14, l[1] - 0.14, 33, [255, 150, 78], 3.4, 0.62, 27, 0.6); });
+      (level.flagPosts || []).forEach(function (l) { lamp(l[0], l[1], 45, [255, 214, 150], 2.8, 0.4); });
       if (level.torii) {
         lamp(level.torii.x, level.torii.y, 20, [255, 150, 90], 3.4, 0.5);
         lamp(level.torii.x, level.torii.y + 1, 20, [255, 150, 90], 3.4, 0.5);
@@ -1290,7 +1291,6 @@
     }
     // Over everything but the writing: the dusk, the lamps' glow, fireflies over the grass.
     function townAir() {
-      village.wade();
       layLight();
       village.mist();
       if (v.quality) village.petals();
