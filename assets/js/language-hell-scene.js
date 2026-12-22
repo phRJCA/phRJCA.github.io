@@ -1157,119 +1157,7 @@
     // --- The town, in the evening -------------------------------------------------------------
     // The whole picture (houses and people too) is laid under a blue dusk; lamps, windows and doors
     // keep their part of it warm. Signs and names are written over it afterwards, at full strength.
-    const DUSK = [122, 126, 184];
-    function grass(n) {
-      return sprite("grass" + n, TW + 2, TH + 6, TW / 2 + 1, 5.5, function (g) {
-        const rnd = rngOf(n * 41 + 11);
-        poly(g, [[0, -0.5], [TW / 2 + 1, TH / 2], [0, TH + 0.5], [-TW / 2 - 1, TH / 2]], "#4d8a4c");
-        g.save();
-        g.clip();
-        for (let i = 0; i < 26; i += 1) {
-          g.fillStyle = rnd() < 0.5 ? "rgba(28,74,40,0.16)" : "rgba(150,190,96,0.13)";
-          g.beginPath();
-          g.ellipse((rnd() - 0.5) * TW, rnd() * TH, 4 + rnd() * 7, 2 + rnd() * 3, 0, 0, 7);
-          g.fill();
-        }
-        g.restore();
-        g.lineCap = "round";
-        for (let i = 0; i < 20; i += 1) {
-          const u = rnd();
-          const w = rnd();
-          const q = P(u, w);
-          const lean = (rnd() - 0.5) * 2;
-          const tall = 1.8 + rnd() * 2.6;
-          g.strokeStyle = ["#2f6a38", "#3b7a40", "#6aa655", "#86b862"][Math.floor(rnd() * 4)];
-          g.lineWidth = 0.7;
-          for (let k = -1; k <= 1; k += 1) {
-            g.beginPath();
-            g.moveTo(q[0] + k * 0.8, q[1]);
-            g.lineTo(q[0] + k * 1.5 + lean, q[1] - tall * (k ? 0.8 : 1.1));
-            g.stroke();
-          }
-        }
-        if (n % 5 === 0) {
-          for (let i = 0; i < 5; i += 1) {
-            const q = P(0.12 + rnd() * 0.76, 0.12 + rnd() * 0.76);
-            g.fillStyle = ["#f4f0e2", "#f0cf6a", "#d99ac0"][n % 3];
-            g.beginPath();
-            g.arc(q[0], q[1] - 2, 1, 0, 7);
-            g.fill();
-          }
-        }
-      });
-    }
-    function earth(n) {
-      return sprite("earth" + n, TW + 2, TH + 1, TW / 2 + 1, 0.5, function (g) {
-        const rnd = rngOf(n * 23 + 5);
-        poly(g, [[0, -0.5], [TW / 2 + 1, TH / 2], [0, TH + 0.5], [-TW / 2 - 1, TH / 2]], "#b79c74");
-        g.clip();
-        for (let i = 0; i < 18; i += 1) {
-          g.fillStyle = rnd() < 0.5 ? "rgba(96,70,44,0.13)" : "rgba(240,220,180,0.13)";
-          g.beginPath();
-          g.ellipse((rnd() - 0.5) * TW, rnd() * TH, 4 + rnd() * 8, 2 + rnd() * 3, 0, 0, 7);
-          g.fill();
-        }
-        // Flat stones pressed into it.
-        for (let i = 0; i < 4 + n % 4; i += 1) {
-          const q = P(0.1 + rnd() * 0.8, 0.1 + rnd() * 0.8);
-          const r = 2 + rnd() * 3.2;
-          g.fillStyle = "rgba(70,50,34,0.4)";
-          g.beginPath();
-          g.ellipse(q[0] + 0.3, q[1] + 0.7, r, r * 0.52, 0, 0, 7);
-          g.fill();
-          g.fillStyle = ["#c9b795", "#a8977c", "#bcae94"][i % 3];
-          g.beginPath();
-          g.ellipse(q[0], q[1], r, r * 0.5, 0, 0, 7);
-          g.fill();
-        }
-        for (let i = 0; i < 16; i += 1) {
-          const q = P(rnd(), rnd());
-          g.fillStyle = "rgba(80,58,38,0.45)";
-          g.fillRect(q[0], q[1], 0.9, 0.6);
-        }
-      });
-    }
-    // Grass growing over the edge of a path. side 0: upper right edge, 1: upper left, 2: lower left, 3: lower right.
-    function verge(side, n) {
-      return sprite("verge" + side + n, TW + 8, TH + 10, TW / 2 + 4, 6, function (g) {
-        const rnd = rngOf(side * 19 + n * 7 + 3);
-        for (let i = 0; i < 34; i += 1) {
-          const a = i / 33;
-          const d = 0.02 + rnd() * rnd() * 0.2;
-          const q = side === 0 ? P(a, d) : side === 1 ? P(d, a) : side === 2 ? P(a, 1 - d) : P(1 - d, a);
-          g.fillStyle = ["#4d8a4c", "#437f45", "#5b9853"][i % 3];
-          g.beginPath();
-          g.ellipse(q[0], q[1], 2.2 + rnd() * 1.6, 1.2 + rnd(), 0, 0, 7);
-          g.fill();
-          if (i % 2) {
-            g.strokeStyle = "#6aa655";
-            g.lineWidth = 0.7;
-            g.beginPath();
-            g.moveTo(q[0], q[1]);
-            g.lineTo(q[0] + (rnd() - 0.5) * 2, q[1] - 2 - rnd() * 2);
-            g.stroke();
-          }
-        }
-      });
-    }
-    // A lit window on a house wall.
-    function pane(side) {
-      return sprite("pane" + side, TW + 2, TH + WALL_H + 2, TW / 2 + 1, WALL_H + 1, function (g) {
-        onFace(g, side);
-        g.fillStyle = "#3a2818";
-        g.fillRect(0.3, -15.5, 0.4, 9.5);
-        const gl = g.createLinearGradient(0, -14.5, 0, -7);
-        gl.addColorStop(0, "#ffc766");
-        gl.addColorStop(1, "#ffe9ae");
-        g.fillStyle = gl;
-        g.fillRect(0.34, -14.4, 0.32, 7.4);
-        g.fillStyle = "#4a3420";
-        g.fillRect(0.485, -14.4, 0.03, 7.4);
-        g.fillRect(0.34, -11, 0.32, 0.8);
-        g.fillStyle = "#6b4c2e";
-        g.fillRect(0.27, -6.4, 0.46, 1.4);
-      });
-    }
+    const DUSK = [122, 122, 176];
     function pool(p, x0, y0, r, rgb, power) {
       const ph = hash(Math.round(x0 * 7), Math.round(y0 * 7), 9) * 6.28;
       for (let y = Math.floor(y0 - r); y <= y0 + r; y += 1) {
@@ -1287,67 +1175,62 @@
       }
     }
     // Lamps: { x, y, up (px over the tile's middle), rgb, r, a }. They get a pool of light and a glow.
+    const WARM = [255, 176, 92];
+    const HOUSES = (function () {
+      const FIRE = [255, 118, 44];
+      const GLASS = [214, 150, 255];
+      const w = function (x, y, up, size) { return [x, y, up, WARM, 2.3, 0.44, size || 17, 0.34]; };
+      const both = {
+        cathedral: [
+          [2.5, 7.7, 16, [255, 128, 60], 4.4, 0.95, 46, 0.55], [2.5, 7.88, 82, [240, 150, 200], 3, 0.6, 34, 0.42],
+          [0.7, 8, 26, GLASS, 2.6, 0.5, 22, 0.32], [4.3, 8, 26, GLASS, 2.6, 0.5, 22, 0.32],
+          [0.7, 8, 72, GLASS, 2.2, 0.4, 22, 0.3], [4.3, 8, 72, GLASS, 2.2, 0.4, 22, 0.3],
+          [5, 1.5, 26, GLASS, 2.6, 0.45, 20, 0.28], [5, 3.5, 26, GLASS, 2.6, 0.45, 20, 0.28], [5, 5.5, 26, GLASS, 2.6, 0.45, 20, 0.28]
+        ],
+        smithSign: [[1.5, 3.1, 9, FIRE, 4, 0.85, 34, 0.55], w(0.5, 3, 17), w(2.5, 3, 17), w(3, 1.5, 17)],
+        healerSign: [[5, 0.55, 26, WARM, 2.2, 0.4, 20, 0.3], [5, 1.55, 26, WARM, 2.2, 0.4, 20, 0.3], [5, 2.55, 26, WARM, 2.2, 0.4, 20, 0.3], [4.5, 5, 24, WARM, 2, 0.4, 17, 0.3], [0.6, 3, 40, [255, 190, 200], 2.6, 0.3]],
+        healerSign2: [[1.5, 2.1, 12, WARM, 3.4, 0.66, 28, 0.4], w(0.5, 2, 18), w(2.5, 2, 18), w(3, 1, 18)],
+        herbalistSign: [w(0.8, 2.1, 15), w(2.2, 2.1, 15), [3.05, 1.5, 11, WARM, 2.8, 0.5, 20, 0.34], [3.35, 1.1, 8, [110, 255, 130], 2.6, 0.46, 22, 0.4]],
+        well: [[1, 1.4, 30, [200, 214, 255], 2.6, 0.3]]
+      };
+      const inn = [w(0.6, 3.1, 18), w(1.6, 3.1, 18), w(2.6, 3.1, 18), w(3.4, 3.1, 18), [4.1, 1.5, 16, WARM, 3.4, 0.66, 28, 0.4], w(1, 2.8, 57), w(2.9, 2.8, 57), w(3.8, 0.9, 57), w(3.8, 2.1, 57)];
+      const small = [w(0.5, 2, 17), w(1.5, 2, 17), w(2.5, 2, 17), [3.05, 1.45, 12, WARM, 3.2, 0.62, 26, 0.4]];
+      return {
+        ja: Object.assign({ innSign: inn, schoolSign: small.concat([[1.5, 1, 50, [255, 232, 196], 2.2, 0.8]]) }, both),
+        en: Object.assign({ innSign: inn, hallSign: small.concat([[1.5, 1, 40, [255, 214, 150], 2.6, 0.6, 30, 0.2]]), hallProp: [[0.5, 0.8, 8, WARM, 2, 0.4]] }, both)
+      };
+    })();
     function makeTown() {
       const W = level.w;
       const H = level.h;
       const p = { W: W, H: H, face: {}, lamps: [], r: new Float32Array(W * H), g: new Float32Array(W * H), b: new Float32Array(W * H), phase: new Float32Array(W * H) };
-      const WARM = [255, 176, 92];
       const lamp = function (x, y, up, rgb, r, power, size, a) {
         // What stands up by so many px is seen over the tiles behind it.
         const back = up / TH;
         pool(p, x - back * 0.5, y - back * 0.5, r, rgb, power);
         if (size) p.lamps.push({ x: x, y: y, up: up, rgb: rgb.join(","), r: size, a: a, n: p.lamps.length });
       };
-      (level.lanterns || []).forEach(function (l) { lamp(l[0], l[1], 24, [255, 150, 78], 3.4, 0.62, 27, 0.6); });
+      (level.lanterns || []).forEach(function (l) { lamp(l[0] + 0.14, l[1] - 0.14, 33, [255, 150, 78], 3.4, 0.62, 27, 0.6); });
       if (level.torii) {
         lamp(level.torii.x, level.torii.y, 20, [255, 150, 90], 3.4, 0.5);
         lamp(level.torii.x, level.torii.y + 1, 20, [255, 150, 90], 3.4, 0.5);
       }
       // Whatever has writing on it stands in good light.
       if (level.sign) lamp(level.sign.x, level.sign.y, 40, [255, 214, 160], 3, 0.8);
+      // Houses: where their windows, doors and lamps are ([x, y, up] in the house, colour, reach,
+      // power, size of the glow, its strength). A lamp lights the ground and the wall behind it.
+      const LIT = v.english ? HOUSES.en : HOUSES.ja;
       (level.buildings || []).forEach(function (b) {
-        if (b.label === "well" || b.label === "hallProp") return;
-        const church = b.label === "cathedral";
-        // The chapel's own windows are high up under its roof; its porch gets lit ones.
-        const nave = b.label === "healerSign" && !b.nosign;
-        for (let y = b.y; y < b.y + b.h; y += 1) {
-          for (let x = b.x; x < b.x + b.w; x += 1) {
-            if (level.kind[y][x] === KIND.door) {
-              lamp(x, y, 6, b.label === "smithSign" ? [255, 128, 50] : WARM, 3.2, 0.62); // no glow: roofs hang over most doors
-              continue;
-            }
-            if (level.kind[y][x] !== KIND.building) continue;
-            for (let side = 0; side < 2; side += 1) {
-              const ox = x + (side ? 1 : 0);
-              const oy = y + (side ? 0 : 1);
-              const k = kindAt(ox, oy);
-              if (k !== KIND.floor && k !== KIND.grass) continue;
-              // Some houses are hollow: not their inner walls.
-              if (ox < b.x + b.w && oy < b.y + b.h) continue;
-              const px = x + (side ? 0.5 : 0);
-              const py = y + (side ? 0 : 0.5);
-              if (nave) continue;
-              if (church) {
-                if (!side && x > b.x && x < b.x + b.w - 1) lamp(px, py, 34, [150, 140, 255], 3, 0.42, 24, 0.24);
-              } else if (b.label === "innSign") {
-                if (!side && x > b.x && x < b.x + b.w - 1) {
-                  lamp(px, py, 14, WARM, 2.6, 0.5, 15, 0.42);
-                  lamp(px, py, 38, WARM, 2.2, 0.4, 13, 0.34);
-                }
-              } else if (b.label === "herbalistSign") {
-                if (!side && x === b.x + 1) lamp(px, py, 8, WARM, 2.4, 0.4);
-              } else if (side ? (y - b.y) % 2 === 1 && b.h > 1 : (x - b.x) % 2 === 0) {
-                p.face[y * W + x + "_" + side] = "pane";
-                lamp(px, py, 10, WARM, 2.4, 0.46, 15, 0.4);
-              }
-            }
-          }
-        }
-        if (b.label === "herbalistSign" && !b.nosign) lamp(b.x + b.w + 0.1, b.y + b.h * 0.55 - 0.2, 4, [120, 255, 130], 2.6, 0.42, 17, 0.36);
-        // The kana on the school's board.
-        if (b.label === "schoolSign" && !b.nosign) lamp(b.x + b.w / 2 - 0.5, b.y + b.h / 2 - 0.5, 56, [255, 226, 180], 2.6, 0.75);
+        (LIT[b.label + (b.nosign ? "2" : "")] || []).forEach(function (l) {
+          const x = b.x + l[0] - 0.5;
+          const y = b.y + l[1] - 0.5;
+          const up = l[2];
+          pool(p, x + 0.4, y + 0.4, l[4], l[3], l[5]);
+          pool(p, x - up / TH, y - up / TH, l[4] * 0.62, l[3], l[5] * 0.95);
+          if (l[6]) p.lamps.push({ x: x, y: y, up: up, rgb: l[3].join(","), r: l[6], a: l[7], n: p.lamps.length });
+        });
       });
-      if (level.down) lamp(level.down.x, level.down.y, 14, [255, 150, 84], 3.6, 0.6, 26, 0.3);
+      village.cordLights().forEach(function (c) { lamp(c.x - 0.5, c.y - 0.5, c.z, WARM, 3, v.english ? 0.2 : 0.36); });
       return p;
     }
     function townLight() {
@@ -1387,38 +1270,11 @@
       showLight(x0, y0, w, h);
     }
     function townGround() {
-      const green = function (x, y) {
-        const k = kindAt(x, y);
-        return k === KIND.grass || k === KIND.dirt;
-      };
-      each(function (x, y) {
-        const X = sx(x, y);
-        const Y = sy(x, y);
-        if (green(x, y)) put(grass(Math.floor(hash(x, y, 3) * 12)), X, Y);
-        else put(earth(Math.floor(hash(x, y, 4) * 8)), X, Y);
-      });
-      each(function (x, y) {
-        if (green(x, y)) return;
-        const X = sx(x, y);
-        const Y = sy(x, y);
-        const n = Math.floor(hash(x, y, 5) * 3);
-        if (green(x, y - 1)) put(verge(0, n), X, Y);
-        if (green(x - 1, y)) put(verge(1, n), X, Y);
-        if (green(x, y + 1)) put(verge(2, n), X, Y);
-        if (green(x + 1, y)) put(verge(3, n), X, Y);
-      });
-      each(function (x, y) {
-        const k = level.kind[y][x];
-        if (k !== KIND.grass && k !== KIND.floor) return;
-        if (kindAt(x, y - 1) === KIND.building) put(contact(0), sx(x, y), sy(x, y));
-        if (kindAt(x - 1, y) === KIND.building) put(contact(1), sx(x, y), sy(x, y));
-      });
-    }
-    // Windows this file adds to a house's wall tile.
-    function townWall(x, y) {
-      for (let side = 0; side < 2; side += 1) {
-        if (plan.face[y * level.w + x + "_" + side]) put(pane(side), sx(x, y), sy(x, y));
-      }
+      village.backdrop();
+      village.ground(v.quality);
+      if (!v.still) village.warm();
+      village.water();
+      village.forest();
     }
     // Smoke from a chimney at a point of the screen.
     function smoke(x, y) {
@@ -1434,7 +1290,10 @@
     }
     // Over everything but the writing: the dusk, the lamps' glow, fireflies over the grass.
     function townAir() {
+      village.wade();
       layLight();
+      village.mist();
+      if (v.quality) village.petals();
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       plan.lamps.forEach(function (l) {
@@ -1828,6 +1687,12 @@
       ctx.restore();
     }
 
+    let frames = 0;
+    const village = window.LANGUAGE_HELL_VILLAGE.create({
+      ctx: ctx, canvas: canvas, KIND: KIND, hash: hash, rngOf: rngOf, poly: poly, tone: tone, glow: glow, sprite: sprite, put: put,
+      smoke: smoke, clear: function () { cache = {}; }
+    });
+
     // --- A frame ------------------------------------------------------------------------------
     // view: { level, objects, lit, explored, hx, hy, camX, camY, zoom, t (s), dt, still, quality, radius }
     function begin(view) {
@@ -1839,9 +1704,9 @@
       }
       const fresh = level !== v.level;
       level = v.level;
+      // (The village needs the size of the view, set below.)
       if (fresh) {
         const n = level.w * level.h;
-        plan = level.dlvl === 0 ? makeTown() : makePlan(v.objects);
         vis = new Float32Array(n);
         known = new Float32Array(n);
         bright = new Float32Array(n);
@@ -1857,6 +1722,10 @@
       // Walls and pillars below the edge still reach up into view.
       v.s1 = Math.min(level.w + level.h - 2, Math.ceil((v.camY + hh) / (TH / 2)) + 4);
       v.town = level.dlvl === 0;
+      v.frame = (frames += 1);
+      if (v.town) village.begin(v, v.english);
+      else if (fresh) village.rest();
+      if (fresh) plan = v.town ? makeTown() : makePlan(v.objects);
       // The cathedral is tall: its walls show long before its foot does.
       if (v.town) {
         v.s1 = Math.min(level.w + level.h - 2, v.s1 + 5);
@@ -2191,7 +2060,7 @@
     }
 
     return {
-      begin: begin, each: each, ground: ground, tile: tile, air: air, townGround: townGround, townWall: townWall, townAir: townAir, smoke: smoke, title: title, shadow: shadow, glow: glow,
+      begin: begin, each: each, ground: ground, tile: tile, air: air, townGround: townGround, townAir: townAir, town: village, title: title, shadow: shadow, glow: glow,
       brightAt: brightAt,
       sprites: function () { return Object.keys(cache).length; }
     };
