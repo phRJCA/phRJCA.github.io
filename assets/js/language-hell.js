@@ -6317,7 +6317,7 @@
         setSoundVol(v);
         if (muted && v > 0.001) setMute(false);
       });
-    } else if (o.opts.length > 4) {
+    } else if (o.list || o.opts.length > 4) {
       ctl = el("select", "hell-set-list");
       o.opts.forEach(function (v) {
         const op = el("option", "", v[1]);
@@ -6404,7 +6404,7 @@
           pick: function (v) { furiganaMode = v; storeSetting(FURIGANA_KEY, v); } });
       }
       // Learn Japanese: by lesson of the course; Learn English: by scene, with its name.
-      play.push({ id: "course", name: t("courseLabel"), help: t(isJa() ? "courseHelpJa" : "courseHelp"), value: String(courseLesson()),
+      play.push({ id: "course", name: t("courseLabel"), help: t(isJa() ? "courseHelpJa" : "courseHelp"), value: String(courseLesson()), list: true,
         opts: sceneSet().lesson.map(function (n, i) { return [String(i), !i ? t("courseOff") : isJa() ? t("courseLesson", { n: i }) : sceneName(n)]; }),
         pick: function (v) { storeSetting(courseKey(), v); noteScene(); } });
       sound.push({ id: "volume", name: t("setVolume"), help: t("setVolumeHelp"), range: true });
