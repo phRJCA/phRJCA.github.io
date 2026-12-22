@@ -1991,6 +1991,46 @@
     }
 
     // --- Things on the road ----------------------------------------------------------------------
+    function post() {
+      return k.sprite("post", 40, 62, 20, 54, function (g) {
+        g.fillStyle = "rgba(10,14,34,0.4)";
+        g.beginPath();
+        g.ellipse(1, 2, 9, 4, 0, 0, 7);
+        g.fill();
+        g.fillStyle = "#33221c";
+        g.fillRect(-1.6, -47, 3.6, 49);
+        g.fillStyle = "#6e4a38";
+        g.fillRect(-1.6, -47, 1.8, 49);
+        g.fillRect(-1, -46, 13, 2);
+        poly(g, [[-7, -46], [15, -46], [8, -51], [-1, -51]], "#46506c");
+      });
+    }
+    // The lantern of a new hero's first steps: bigger, and dark until its word is typed.
+    function lamp(tx, ty, lit) {
+      ctx.save();
+      ctx.translate(X(tx + 0.5, ty + 0.5), Y(tx + 0.5, ty + 0.5));
+      ctx.scale(1.3, 1.3);
+      k.put(post(), 0, 0);
+      ctx.translate(9, -44);
+      if (!v.still) ctx.rotate(Math.sin(v.t * 1.3) * 0.08);
+      k.put(lit ? paper() : k.sprite("paperOff", 20, 28, 10, 2, function (g) {
+        g.fillStyle = "#6a6470";
+        g.beginPath();
+        g.ellipse(0, 11, 6.6, 8.4, 0, 0, 7);
+        g.fill();
+        g.strokeStyle = "rgba(20,16,30,0.55)";
+        g.lineWidth = 0.6;
+        for (let i = -2; i <= 2; i += 1) {
+          g.beginPath();
+          g.ellipse(0, 11 + i * 2.9, 6.6 * Math.sqrt(1 - i * i * 0.1), 1.3, 0, 0, 3.14);
+          g.stroke();
+        }
+        g.fillStyle = "#241614";
+        g.fillRect(-3.4, 1.6, 6.8, 1.8);
+        g.fillRect(-3.4, 18.6, 6.8, 1.8);
+      }), 0, 0);
+      ctx.restore();
+    }
     function paper() {
       return k.sprite("paper", 20, 28, 10, 2, function (g) {
         const l = g.createLinearGradient(0, 2, 0, 20);
@@ -2018,18 +2058,7 @@
       const x = X(tx + 0.5, ty + 0.5);
       const y = Y(tx + 0.5, ty + 0.5);
       if (x < v.x0 - 30 || x > v.x1 + 30 || y < v.y0 - 10 || y > v.y1 + 60) return;
-      const s = k.sprite("post", 40, 62, 20, 54, function (g) {
-        g.fillStyle = "rgba(10,14,34,0.4)";
-        g.beginPath();
-        g.ellipse(1, 2, 9, 4, 0, 0, 7);
-        g.fill();
-        g.fillStyle = "#33221c";
-        g.fillRect(-1.6, -47, 3.6, 49);
-        g.fillStyle = "#6e4a38";
-        g.fillRect(-1.6, -47, 1.8, 49);
-        g.fillRect(-1, -46, 13, 2);
-        poly(g, [[-7, -46], [15, -46], [8, -51], [-1, -51]], "#46506c");
-      });
+      const s = post();
       k.put(s, x, y);
       ctx.save();
       ctx.translate(x + 9, y - 44);
@@ -2309,7 +2338,8 @@
 
     return {
       begin: begin, warm: warm, rest: rest, backdrop: backdrop, ground: ground, water: water, forest: forest, border: border, tree: townTree, house: house,
-      lantern: lantern, torii: torii, cords: cords, cordLights: cordLights, wade: wade, petals: petals, mist: mist
+      lantern: lantern,
+      lamp: lamp, torii: torii, cords: cords, cordLights: cordLights, wade: wade, petals: petals, mist: mist
     };
   }
 
