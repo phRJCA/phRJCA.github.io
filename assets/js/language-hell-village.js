@@ -548,6 +548,8 @@
             if (next >= due.length) break;
             const w = due[next];
             next += 1;
+            // The piece left over from the last frame may have been finished just now.
+            if (pieces[w.key] && pieces[w.key].z === pieceZ) continue;
             job = { key: w.key, z: pieceZ, run: paintPiece(w.c, w.r) };
           }
           const step = job.run.next();
