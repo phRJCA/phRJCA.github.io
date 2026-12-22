@@ -2976,6 +2976,35 @@ html.hell-kana-page body {
   text-wrap: balance;
 }
 
+/* The kana being typed: a warm fill with a dark bar under it, so shape tells it too. In a word or a
+   test line the ones before it are done (green, thin line). Nothing here moves or changes a width. */
+.hell-kana-big.is-now {
+  background: #ffd873;
+  border-color: #f0a500;
+  box-shadow: 0 0 0 3px rgba(240, 165, 0, 0.55), 0 0 1.4rem rgba(255, 200, 60, 0.45), inset 0 -0.07em 0 #b45309;
+}
+
+.hell-kana-u {
+  border-radius: 0.14em;
+}
+
+.hell-kana-u.is-now {
+  background: #ffc83d;
+  box-shadow: 0 0 0 0.05em #ffc83d, 0 0.1em 0 0.05em #b45309;
+}
+
+.hell-kana-u.is-done {
+  color: #0b6b52;
+  box-shadow: 0 0.08em 0 -0.02em rgba(11, 107, 82, 0.55);
+}
+
+.hell-kana-dots .hell-kana-dot.is-now {
+  border-color: #ffc83d;
+  background: #ffc83d;
+  color: #1a1208;
+  box-shadow: none;
+}
+
 /* Speaker icon on the lesson / review tile when its kana has a baked clip (.has-clip, set by the
    school): a tap already says it; the icon shows that it does. A mask, so it takes the text colour. */
 .hell-kana-big {

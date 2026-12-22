@@ -1542,6 +1542,30 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   }
 }
 
+// The kana school's light on the kana being typed. A test counts sounds without looking at the answer
+// (so the light says nothing about right or wrong): on a right answer it must sit where the matcher is.
+{
+  const K = window.LANGUAGE_HELL_KANA;
+  const R = window.LANGUAGE_HELL_ROMAJI;
+  Object.values(K.TEST_SENT).flat().concat(K.WORDS.map((w) => w[0])).forEach((text) => {
+    const units = K.tokens(text);
+    const spelled = [K.wordRomaji(text), K.wordRomaji(text).replace(/shi/g, "si").replace(/tsu/g, "tu").replace(/chi/g, "ti").replace(/fu/g, "hu").replace(/ji/g, "zi")];
+    spelled.forEach((full) => {
+      for (let n = 1; n <= full.length; n += 1) {
+        const typed = full.slice(0, n);
+        const m = R.matchPrefix(text, typed);
+        if (!m.ok) continue;
+        // The matcher takes っ with the kana after it; a doubled letter is past the っ.
+        const inside = Math.max(0, K.tokens(m.nextKana).length - 1);
+        const at = K.tokens(m.doneKana).length + Math.min(K.soundsTyped(m.pendingRomaji), inside);
+        const got = K.soundsTyped(typed);
+        // A last single n may still be ん or the start of な: the light waits on it.
+        check(got === at || (got === at - 1 && /n$/.test(typed)), `kana light "${text}" typed "${typed}": on unit ${got}, the matcher is on ${at} of ${units.length}`);
+      }
+    });
+  });
+}
+
 if (failures.length) {
   const shown = failures.slice(0, 40);
   console.log(shown.map((f) => "FAIL " + f).join("\n"));
