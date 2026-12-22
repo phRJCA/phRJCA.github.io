@@ -13222,6 +13222,9 @@
     const raw = slotRaw(id);
     if (raw && STUDIES.indexOf(raw.study) >= 0 && raw.study !== study) setStudy(raw.study);
     hero = sv;
+    // Scenes already open are not news: without this the first line beaten after every Continue
+    // said "New talk opened" for a scene opened long ago.
+    hero.sceneTop = sceneTop();
     if (hero.dlvl > 0) {
       const px = hero.x;
       const py = hero.y;
