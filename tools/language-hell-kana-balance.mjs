@@ -74,6 +74,11 @@ Object.assign(BOTS.fast, { math: 1300, mathErr: 0.03, odd: 1150, oddErr: 0.03, s
 Object.assign(BOTS.beginner, { echo: 2500, echoErr: 0.17 });
 Object.assign(BOTS.average, { echo: 1650, echoErr: 0.09 });
 Object.assign(BOTS.fast, { echo: 1050, echoErr: 0.035 });
+// Brush Lantern: time to place the brush and draw one stroke (brush), to find the kana's first dot
+// (look), slips per stroke.
+Object.assign(BOTS.beginner, { brush: 1800, look: 700, brushErr: 0.13 });
+Object.assign(BOTS.average, { brush: 1150, look: 500, brushErr: 0.06 });
+Object.assign(BOTS.fast, { brush: 700, look: 300, brushErr: 0.02 });
 const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
@@ -405,10 +410,28 @@ function echo(b, ms) {
   return { score, right };
 }
 
+function brush(b, ms) {
+  const units = Object.keys(G.STROKES);
+  let t = 0, streak = 0, score = 0, right = 0;
+  while (t < ms) {
+    const paths = G.brushPaths(units[Math.floor(Math.random() * units.length)]);
+    t += jit(b.look);
+    for (const p of paths) {
+      // A long, winding stroke takes longer than a short one (about 40 samples is the middle).
+      const take = b.brush * (0.5 + p.length / 80);
+      while (Math.random() < b.brushErr) { streak = 0; t += jit(take) * 0.6 + 400; }
+      t += jit(take);
+    }
+    if (t >= ms) break;
+    streak += 1; right += 1; score += G.brushPts(paths.length) * mult(streak); t += 650;
+  }
+  return { score, right };
+}
+
 const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
 const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
 
-const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS, search: T.SEARCH_MS, flash: T.FLASH_MS, math: T.MATH_MS, odd: T.ODD_MS, sent: T.SENT_MS, echo: T.ECHO_MS };
+const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS, search: T.SEARCH_MS, flash: T.FLASH_MS, math: T.MATH_MS, odd: T.ODD_MS, sent: T.SENT_MS, echo: T.ECHO_MS, brush: T.BRUSH_MS };
 const sets = [];
 for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
@@ -426,6 +449,7 @@ for (const [name, b] of Object.entries(BOTS)) {
   if (sw.length >= G.TUNE.TILES_MIN) games.search = (ms) => search(b, ms, sw);
   if (words.length >= G.TUNE.TILES_MIN) games.flash = (ms) => flash(b, ms);
   games.echo = (ms) => echo(b, ms);
+  games.brush = (ms) => brush(b, ms);
   sets.push([`${name}: ${b.known.length} kana, ${words.length} tile words, ${links} chain words`, games]);
 }
 for (const [name, b] of Object.entries(BOTS)) {

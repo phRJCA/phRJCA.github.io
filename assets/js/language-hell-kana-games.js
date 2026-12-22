@@ -53,7 +53,7 @@
   // A wrong answer the player picked (not one the bar ran out on) also costs half the answer's
   // points, never below 0, so tapping at random doesn't pay.
   const MISS_SHARE = 0.5;
-  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence", "echo"];
+  const GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence", "echo", "brush"];
   // Kanji-only games (Kanji Math, Odd One Out, Sentence Fill): under the Kanji filter only, no kana mode.
   const KANJI_ONLY = ["math", "odd", "sentence"];
   // The games a room can start: the room server (workers/language-hell-rooms) checks the name, so
@@ -62,7 +62,7 @@
   const KANJI_GAMES = ["rain", "twins", "pairs", "tiles", "truth", "bingo", "pop", "gap", "flash", "math", "odd", "sentence", "echo"];
   const ROOM_GAMES = ["rain", "twins", "pairs", "tiles", "chain", "sort", "truth", "bingo", "pop", "gap", "search", "flash", "math", "odd", "sentence"];
   // Not in rooms yet: the room server does not know their names.
-  const NEW_GAMES = ["echo"];
+  const NEW_GAMES = ["echo", "brush"];
   const TILES_MS = 60000;
   const TILES_MIN = 3;
   const PARTY_MS = 30000;
@@ -139,6 +139,10 @@
   const ECHO_WORD_PTS = 18;
   const ECHO_KANJI_PTS = 20;
   const ECHO_WORD_EXTRA = 900;
+  // Brush Lantern (writing): points for a kana and for each of its strokes.
+  const BRUSH_MS = 45000;
+  const BRUSH_PTS = 10;
+  const BRUSH_PER = 6;
   const RAIN_KANJI_SLOW = 1.7;
   // Kanji Rain: each word falls up to 1 s faster or slower than that, so they don't move in step.
   const RAIN_KANJI_JITTER = 1000;
@@ -495,6 +499,8 @@
     const list = kanji ? [] : pool(script, all);
     const full = list.length >= MIN_POOL;
     if (id === "echo") return echoQ(echoSet(script, all, kanji), "", 3);
+    // Hiragana only: a katakana-only party leaves it out.
+    if (id === "brush") return script !== "kata" && brushPool(all).length >= MIN_POOL ? brushPaths(brushPool(all)[0]) : null;
     if (kanji) {
       if (!kanjiReady(id, all)) return null;
       const rows = kanjiWords(all);
@@ -557,6 +563,7 @@
     if (searchWords(script, all).length >= TILES_MIN) out.push("search");
     if (flashWords(script, all).length >= TILES_MIN) out.push("flash");
     if (canHear() && firstQ("echo", script, all)) out.push("echo");
+    if (firstQ("brush", script, all)) out.push("brush");
     return out;
   }
   function partyMedal(total, rounds) {
@@ -1567,6 +1574,141 @@
   function echoCount(streak) { return streak >= 8 ? 4 : 3; }
   function echoMs(streak) { return Math.max(2600, 6000 - 110 * streak); }
 
+  // --- Brush Lantern helpers -------------------------------------------------------
+  // Each hiragana's strokes in writing order, each from where the brush goes down to where it lifts:
+  // points on the centre line (0-100 both ways; a point given twice is a sharp corner), strokes split
+  // by "/". Lines after language-hell-kana-pics.js, put in the school order by hand. ふ is left out:
+  // which way its left dot is drawn could not be settled.
+  const STROKES = {
+    あ: "14 23 33 24 56 24 81 20/43 8 40 25 39 50 41 70 45 87/68 32 62 48 52 64 38 78 24 82 15 74 19 58 35 45 57 41 74 43 86 56 85 72 74 83 56 89", い: "18 17 19 45 23 68 30 81 36 84 43 80 52 61/70 21 79 36 85 54 88 73",
+    う: "29 14 50 17 73 19/17 44 34 39 54 37 69 42 76 55 71 71 57 81 32 89", え: "30 13 50 16 71 18/18 40 40 39 70 35 70 35 43 63 16 90 16 90 36 70 36 70 45 64 53 64 59 73 64 84 75 87 91 85",
+    お: "11 30 35 30 61 25/37 7 37 40 37 75 36 84 31 87 20 84 14 73 20 60 35 54 58 50 75 53 83 66 78 79 66 85 52 87/70 23 82 29 93 37", か: "7 36 30 35 52 33 60 35 63 44 62 62 59 78 53 85 44 86 34 85/39 8 33 40 24 68 13 90/75 22 84 37 92 58",
+    き: "17 23 45 24 79 18/16 44 50 44 85 39/51 8 56 25 64 45 76 66 76 66 64 64 52 63/27 60 23 71 28 81 40 87 74 86", く: "68 11 44 33 28 46 26 50 28 54 45 67 69 91",
+    け: "21 10 16 40 16 65 21 89/39 35 65 35 92 33/71 9 72 40 71 60 64 78 50 91", こ: "22 22 50 23 78 22/24 57 21 70 26 81 42 86 84 82",
+    さ: "15 28 45 30 86 24/55 8 63 30 79 60 79 60 66 59 52 57/27 55 23 68 30 81 46 88 76 85", し: "29 9 28 45 28 72 35 84 49 88 66 83 87 66",
+    す: "9 26 50 25 93 25/58 8 58 40 61 50 59 62 49 68 39 66 34 56 37 46 48 42 57 46 62 55 60 70 50 82 31 90", せ: "5 41 48 38 93 34/69 10 69 40 67 57 63 61 56 61 50 60/30 13 30 50 31 74 38 84 52 85 82 83",
+    そ: "25 17 73 14 73 14 33 47 33 47 10 52 10 52 45 48 88 46 88 46 70 48 70 48 50 53 39 65 42 79 55 87 75 87", た: "10 28 35 29 61 25/40 8 35 38 26 65 16 90/54 44 72 43 90 44/52 63 50 74 57 83 70 86 91 84",
+    ち: "11 26 40 27 78 22/38 8 32 38 23 68 23 68 24 67 24 67 33 54 48 49 66 49 78 57 79 71 68 83 50 88 32 86", つ: "9 40 36 29 62 26 79 33 86 50 78 69 60 79 35 82",
+    て: "8 26 45 22 88 19 88 19 66 22 66 22 50 31 41 50 43 68 54 80 78 86", と: "27 11 40 41/80 24 48 41 28 56 25 71 33 82 50 86 85 83",
+    な: "9 28 33 29 57 24/40 8 31 42 13 72/67 25 80 30 91 39/65 38 65 62 66 78 60 87 50 89 38 85 37 74 46 66 60 66 74 70 88 82", に: "22 11 17 40 16 62 20 90/45 25 66 26 87 25/46 60 46 72 52 80 64 83 90 81",
+    ぬ: "17 19 26 45 38 66/55 9 51 35 40 62 28 79 18 83 12 73 15 55 30 38 50 28 70 28 82 37 84 54 78 73 70 83 62 86 53 81 54 70 64 66 78 69 95 83", ね: "34 8 32 45 31 92/7 31 36 28 36 28 22 55 8 76 8 76 28 50 28 50 40 37 55 28 68 27 79 36 82 55 78 75 70 84 60 86 50 80 51 70 62 64 76 67 94 81",
+    の: "52 24 46 50 37 70 27 80 17 76 12 60 17 42 32 26 52 20 72 25 85 42 84 62 74 78 51 87", は: "21 11 16 45 16 68 19 92/39 33 65 34 91 30/69 10 70 45 71 68 70 79 62 87 50 87 41 80 43 69 55 65 72 67 92 81",
+    ひ: "10 23 28 21 49 17 49 17 31 36 20 56 20 74 31 86 46 89 62 83 73 66 73 45 68 14 68 14 70 16 70 16 76 38 91 59", へ: "10 64 25 46 37 31 42 29 48 33 65 54 91 81",
+    ほ: "21 11 16 45 15 68 19 92/42 20 65 20 89 18/41 44 65 43 91 42/68 20 69 45 70 68 69 79 62 86 50 87 41 80 43 69 55 65 72 68 90 82", ま: "18 23 50 24 84 21/18 44 50 46 85 43/53 7 53 40 54 65 54 79 47 87 35 89 24 84 23 73 32 66 48 66 64 69 84 84",
+    み: "22 19 42 18 60 15 60 15 45 50 34 72 24 80 14 77 12 65 20 53 36 48 54 48 72 54 93 67/81 35 78 55 70 73 51 90", む: "9 26 33 26 57 23/33 8 33 40 36 54 34 65 27 72 18 69 14 58 18 46 27 43 34 46 34 46 31 68 31 68 31 80 38 87 55 88 72 85 78 77 78 60/70 21 81 29 90 40",
+    め: "21 16 30 42 42 62 50 76/63 10 57 35 44 63 30 79 20 81 13 70 16 52 31 36 52 28 70 29 84 41 86 60 75 78 53 88", も: "40 8 36 35 34 62 36 78 45 87 60 88 75 80 83 66 81 54 75 46/11 26 35 30 62 29/9 52 35 55 61 54",
+    や: "7 49 35 36 60 28 78 28 88 40 83 53 70 59 53 56/43 9 58 21/19 17 33 48 43 72 50 92", ゆ: "20 16 17 38 17 58 20 77 20 77 18 57 18 57 28 38 44 28 62 25 79 31 87 49 80 67 64 73 48 70 36 57/55 8 58 35 57 62 52 78 38 92",
+    よ: "56 33 84 31/50 8 50 40 51 65 50 78 43 87 31 88 19 84 17 73 26 64 42 63 60 66 83 83", ら: "32 13 52 18 71 21/27 26 25 45 22 68 22 68 23 66 23 66 33 53 48 47 64 47 77 56 80 69 72 82 53 88 31 87",
+    り: "29 8 26 30 25 50 26 65/59 18 70 25 75 45 72 68 60 82 37 89", る: "23 18 50 17 72 15 72 15 40 43 14 65 14 65 14 65 33 51 52 45 70 50 81 65 76 80 62 87 47 88 35 85 33 74 43 67 54 70 60 82",
+    れ: "34 8 32 45 31 92/7 31 36 28 36 28 22 55 8 76 8 76 28 51 28 51 45 34 63 27 74 33 76 48 73 68 74 80 82 84 96 76", ろ: "22 19 50 18 73 15 73 15 40 43 13 67 13 67 13 67 32 52 52 46 70 49 80 62 78 76 66 85 50 88 32 87",
+    わ: "34 8 32 45 31 92/7 31 36 28 36 28 22 55 8 76 8 76 28 50 28 50 44 37 62 31 78 35 87 50 85 66 75 78 54 84", を: "11 24 45 24 74 21/42 8 33 32 13 61 13 61 27 50 27 50 36 41 47 43 54 54 56 74/87 39 62 51 42 61 33 73 36 84 50 88 81 86",
+    ん: "50 11 30 48 12 90 12 90 22 72 22 72 32 56 45 50 55 54 56 70 59 82 67 87 78 81 91 60"
+  };
+  const BRUSH_ALL = Object.keys(STROKES);
+  const BRUSH_STEP = 2;
+  const brushMade = {};
+  // A kana's strokes as close, even points along the smooth line (about 2 apart).
+  function brushPaths(u) {
+    if (brushMade[u]) return brushMade[u];
+    if (!STROKES[u]) return null;
+    brushMade[u] = STROKES[u].split("/").map(function (s) {
+      const v = s.split(" ").map(Number);
+      const q = [];
+      for (let i = 0; i < v.length; i += 2) q.push([v[i], v[i + 1]]);
+      const fine = [q[0]];
+      for (let i = 0; i < q.length - 1; i += 1) {
+        const b = q[i], c = q[i + 1];
+        if (b[0] === c[0] && b[1] === c[1]) continue;
+        const a = q[Math.max(0, i - 1)], d = q[Math.min(q.length - 1, i + 2)];
+        const m1 = [(c[0] - a[0]) / 2, (c[1] - a[1]) / 2], m2 = [(d[0] - b[0]) / 2, (d[1] - b[1]) / 2];
+        for (let k = 1; k <= 16; k += 1) {
+          const t1 = k / 16, t2 = t1 * t1, t3 = t2 * t1;
+          fine.push([0, 1].map(function (j) {
+            return (2 * t3 - 3 * t2 + 1) * b[j] + (t3 - 2 * t2 + t1) * m1[j] + (3 * t2 - 2 * t3) * c[j] + (t3 - t2) * m2[j];
+          }));
+        }
+      }
+      const out = [fine[0]];
+      let gone = 0;
+      for (let i = 1; i < fine.length; i += 1) {
+        gone += far(fine[i], fine[i - 1]);
+        if (gone >= BRUSH_STEP) {
+          out.push(fine[i]);
+          gone = 0;
+        }
+      }
+      const last = fine[fine.length - 1];
+      if (far(out[out.length - 1], last) > 0.6) out.push(last);
+      return out;
+    });
+    return brushMade[u];
+  }
+  function far(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+  // Where a stroke may begin: "go" at its start (or where it was left off, at), "back" at its other
+  // end, "order" at another stroke still to come, "" anywhere else (no harm done). near: how close counts.
+  function brushDown(paths, si, at, p, near) {
+    const path = paths[si];
+    const d = far(p, path[at || 0]);
+    if (d <= near) return "go";
+    if (at) return "";
+    if (far(p, path[path.length - 1]) <= near) return "back";
+    for (let k = si + 1; k < paths.length; k += 1) if (far(p, paths[k][0]) <= near * 0.8) return "order";
+    return "";
+  }
+  // How far the ink gets when the brush moves from a to p: the new place along the path, or -1 when
+  // the brush has clearly left it. Only what lies just ahead can be reached, so the way round matters
+  // and a loop cannot be skipped.
+  function brushMove(path, at, a, p, tol) {
+    const n = Math.max(1, Math.ceil(far(a, p) / 3));
+    for (let i = 1; i <= n; i += 1) {
+      const q = [a[0] + (p[0] - a[0]) * i / n, a[1] + (p[1] - a[1]) * i / n];
+      // The closest place ahead, the nearer along the line the better: where a stroke turns back on
+      // itself (ん, ゆ) the ink must not run on to the way back before the brush has turned.
+      let next = at, near = Infinity, cost = Infinity;
+      for (let j = Math.max(0, at - 10); j < Math.min(path.length, at + 9); j += 1) {
+        const d = far(q, path[j]);
+        near = Math.min(near, d);
+        if (j < at || d > tol) continue;
+        const c = d + (j - at) * 0.4;
+        if (c < cost) {
+          cost = c;
+          next = j;
+        }
+      }
+      if (near > tol * 1.7) return -1;
+      at = next;
+    }
+    return at;
+  }
+  function brushDone(path, at) { return at >= path.length - 3; }
+  // Lifted just short of the end: close enough.
+  function brushLift(path, at) { return path.length - 1 - at <= Math.max(5, path.length * 0.15); }
+  // For the arrow keys: a stroke cut where it turns, [{ to, x, y }] with each part's direction. An
+  // arrow fits when it points more or less that way (a slant takes either of its two).
+  function brushTurns(path) {
+    const out = [];
+    const way = function (a, b) { return Math.atan2(path[b][1] - path[a][1], path[b][0] - path[a][0]); };
+    let from = 0;
+    for (let i = 4; i < path.length; i += 1) {
+      const whole = way(from, i - 2), here = way(Math.max(from, i - 3), i);
+      const turn = Math.abs(Math.atan2(Math.sin(here - whole), Math.cos(here - whole)));
+      if (turn > 0.95 && i - from > 5 && path.length - i > 4) {
+        out.push([from, i - 1]);
+        from = i - 1;
+      }
+    }
+    out.push([from, path.length - 1]);
+    return out.map(function (s) {
+      const w = way(s[0], s[1]);
+      return { to: s[1], x: Math.cos(w), y: Math.sin(w) };
+    });
+  }
+  const ARROWS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+  function brushKeyFits(turn, key) { const a = ARROWS[key]; return !!a && a[0] * turn.x + a[1] * turn.y > 0.38; }
+  // The hiragana a round asks for: the pool's single ones with strokes here.
+  function brushPool(all) { return src || !K() ? [] : pool("hira", all).filter(function (u) { return !!STROKES[u]; }); }
+  function brushPts(strokes) { return BRUSH_PTS + BRUSH_PER * strokes; }
+
   // --- Saved bests (hero.kana.g) ---------------------------------------------
   function best(id) {
     const g = K() && K().gameData ? K().gameData() : null;
@@ -1649,7 +1791,7 @@
     return howKeyKana(id);
   }
   function howKeyKana(id) {
-    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", math: "kgMathHow", odd: "kgOddHow", sentence: "kgSentHow", echo: "kgEchoHow", party: "kgPartyHow" }[id] || "kgRainHow";
+    return { twins: "kgTwinsHow", pairs: "kgPairsHow", tiles: "kgTilesHow", chain: "kgChainHow", sort: "kgSortHow", truth: "kgTruthHow", bingo: "kgBingoHow", pop: "kgPopHow", gap: "kgGapHow", search: "kgSearchHow", flash: "kgFlashHow", math: "kgMathHow", odd: "kgOddHow", sentence: "kgSentHow", echo: "kgEchoHow", brush: "kgBrushHow", party: "kgPartyHow" }[id] || "kgRainHow";
   }
   let tip = null;
   // The game's own window (rules, options, Start) over the picker, open after a game is tapped.
@@ -1912,6 +2054,10 @@
         [["し", 25, 40], ["ち", 60, 42], ["ひ", 95, 40]].map(function (o, i) {
           return '<rect x="' + (o[1] - 6) + '" y="' + (o[2] - 4) + '" width="12" height="4" class="t-rim"/><rect x="' + (o[1] - 13) + '" y="' + o[2] + '" width="26" height="28" rx="9" class="t-card' + (i === 1 ? " t-win" : "") + '"/>' + T(o[1], o[2] + 20, o[0], "t-kana", 16);
         }).join("");
+    } else if (id === "brush") {
+      // く is drawn on a paper lantern, a dot at the brush.
+      g = '<rect x="50" y="7" width="20" height="5" class="t-rim"/><rect x="30" y="11" width="60" height="58" rx="14" class="t-card"/><rect x="50" y="68" width="20" height="5" class="t-rim"/>' +
+        '<path d="M74 21L48 40L75 60" class="t-ghost"/><path d="M74 21L48 40L75 60" class="t-ink"/><circle cx="74" cy="21" r="4.5" class="t-dot"/>';
     } else if (id === "gap") {
       // ね_ (cat): the missing こ slides into its place.
       g = T(60, 14, "cat", "t-roma", 10) +
@@ -1950,7 +2096,7 @@
   function gameName(id) {
     // Under the Kanji filter: Kanji Rain, Kanji Bingo, Kanji Pop.
     if (opts.set === "kanji" && !src && ["rain", "bingo", "pop"].indexOf(id) >= 0) return t({ rain: "kgRainNameKanji", bingo: "kgBingoNameKanji", pop: "kgPopNameKanji" }[id]);
-    return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", math: "kgMathName", odd: "kgOddName", sentence: "kgSentName", echo: "kgEchoName", party: "kgPartyName" }[id] || "kgRainName");
+    return t({ twins: "kgTwinsName", pairs: "kgPairsName", tiles: "kgTilesName", chain: "kgChainName", sort: "kgSortName", truth: "kgTruthName", bingo: "kgBingoName", pop: "kgPopName", gap: "kgGapName", search: "kgSearchName", flash: "kgFlashName", math: "kgMathName", odd: "kgOddName", sentence: "kgSentName", echo: "kgEchoName", brush: "kgBrushName", party: "kgPartyName" }[id] || "kgRainName");
   }
 
   function renderMenu() {
@@ -2017,7 +2163,7 @@
     }
     // Hiragana with katakana always takes both scripts.
     // A source's items are all in play: no script to pick, nothing to include.
-    if ((!pairs || opts.mode === "romaji") && !src) pane.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
+    if ((!pairs || opts.mode === "romaji") && !src && opts.game !== "brush") pane.appendChild(radios(t("kgScript"), "data-kg-script", [["hira", t("kanaHira")], ["kata", t("kanaKata")], ["both", t("kgBoth")]], opts.script, function (v) { opts.script = v; }));
     if (!src) pane.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
     if (twins && !src) {
       // Listening needs sound: with the game muted the box is off and says why.
@@ -2025,7 +2171,7 @@
       pane.appendChild(checkbox("hell-kg-cb-ear", t(muted ? "kgEarMuted" : "kgEar"), opts.ear && !muted, muted, function (v) { opts.ear = v; }));
     }
     if (NEW_GAMES.indexOf(opts.game) >= 0) {
-      newGameFoot(pane, firstQ(opts.game, opts.script, opts.all), newGameCount(opts.game));
+      newGameFoot(pane, firstQ(opts.game, newScript(opts.game), opts.all), newGameCount(opts.game));
       return;
     }
     const tiles = opts.game === "tiles";
@@ -2056,9 +2202,13 @@
   }
   // The foot of a newer game's window: what is in play, the best score, Start. The listening game says
   // so when the sound is off, and can turn it on.
+  // Brush Lantern writes hiragana whatever script was picked for another game.
+  function newScript(id) { return id === "brush" ? "hira" : opts.script; }
   function newGameCount(id) {
-    const n = (function (s) { return s.units.length + s.words.length; })(echoSet(opts.script, opts.all));
-    return firstQ(id, opts.script, opts.all) ? t("kgEchoPool", { n: n }) : t("kgFew", { n: MIN_POOL });
+    if (!firstQ(id, newScript(id), opts.all)) return t("kgFew", { n: MIN_POOL });
+    if (id === "brush") return t("kgPool", { n: brushPool(opts.all).length });
+    const s = echoSet(opts.script, opts.all);
+    return t("kgEchoPool", { n: s.units.length + s.words.length });
   }
   function newGameFoot(pane, ready, line) {
     const id = opts.game;
@@ -2200,8 +2350,8 @@
     box.appendChild(bigScore("kgScore", r.score, r));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult", echo: "kgEchoResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
-    if (r.practised) box.appendChild(el("p", "hell-kg-pracdone", t("kgPracDone", { n: r.practised })));
+    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult", echo: "kgEchoResult", brush: "kgBrushResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
+    if (r.practised) box.appendChild(el("p", "hell-kg-pracdone", t(r.game === "brush" ? "kgBrushPracDone" : "kgPracDone", { n: r.practised })));
     if (r.landed.length) missedCards(box, r);
     if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
     const again = resultActions(box);
@@ -2302,6 +2452,13 @@
     const back = result;
     const units = practiceUnits(back);
     if (game || !units.length) return;
+    if (back.game === "brush") {
+      // Missed with the brush: practised with the brush.
+      startBrush(back, units);
+      stageSync();
+      toTop();
+      return;
+    }
     const reads = {}, read = {};
     let kanji = false;
     units.forEach(function (u) {
@@ -2415,6 +2572,7 @@
     else if (opts.game === "gap") startGap();
     else if (opts.game === "search") startSearch();
     else if (opts.game === "flash") startFlash();
+    else if (opts.game === "brush") startBrush();
     else if (opts.game === "echo") startEcho();
     else if (KANJI_ONLY.indexOf(opts.game) >= 0) startPick(opts.game);
     else if (opts.game === "pairs") startPairs();
@@ -5525,6 +5683,316 @@
     finish("echo", game, why);
   }
 
+  // --- Brush Lantern: writing -------------------------------------------------------
+  // A sound is named; its hiragana is traced stroke by stroke on a paper lantern, in order and from
+  // the dot. Small wobbles are fine and a lifted brush may go on where it stopped. A stroke begun at
+  // the wrong end or out of order, or a brush that clearly leaves the line, costs the streak only.
+  // Arrow keys draw too: each press inks the stroke as far as its next turn.
+  // calm: Practise these (a list of kana, no clock, no score).
+  function startBrush(back, units) {
+    const calm = !!units;
+    const list = calm ? units : brushPool(opts.all);
+    if (!calm && list.length < MIN_POOL) return;
+    if (calm) result = null;
+    else {
+      stop();
+      result = null;
+    }
+    const g = game = {
+      kind: "brush", pool: list, calm: calm, back: back, queue: calm ? shuffle(list) : [], total: list.length, done: 0,
+      q: null, last: "", score: 0, streak: 0, top: 0, right: 0, t0: now(), endAt: now() + roundMs(BRUSH_MS), lock: false, timer: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: brushHud, end: calm ? endPractise : endBrush
+    };
+    roundPanel(function () {
+      els.ask = el("p", "hell-kg-chain-word hell-kg-brush-ask");
+      root.appendChild(els.ask);
+      els.pad = el("div", "hell-kg-pad");
+      els.pad.tabIndex = 0;
+      els.pad.setAttribute("role", "group");
+      els.pad.innerHTML = '<svg viewBox="-9 -9 118 118" aria-hidden="true" focusable="false"><g class="p-ghost"></g><g class="p-way"></g><g class="p-ink"></g><g class="p-dot"></g></svg>';
+      els.svg = els.pad.firstChild;
+      els.pad.addEventListener("pointerdown", brushOn);
+      els.pad.addEventListener("pointermove", brushOver);
+      ["pointerup", "pointercancel"].forEach(function (k) { els.pad.addEventListener(k, brushOff); });
+      els.pad.addEventListener("keydown", brushKey);
+      root.appendChild(els.pad);
+    }, [button("quiz-btn hell-kg-skip", t("kgTilesSkip"), skipBrush)]);
+    if (calm) els.time.hidden = els.streak.hidden = true;
+    nextBrush();
+    if (!calm) raf = requestAnimationFrame(brushTick);
+    return g;
+  }
+
+  function brushHud() {
+    const g = game;
+    if (!g || !els) return;
+    if (g.calm) {
+      els.score.textContent = t("kgPracHud", { n: Math.min(g.total, g.done + 1), m: g.total });
+      return;
+    }
+    plainHud();
+  }
+
+  function nextBrush() {
+    const g = game;
+    if (!g || g.ended) return;
+    if (g.calm && !g.queue.length) {
+      endPractise("done");
+      return;
+    }
+    const rest = g.pool.filter(function (u) { return u !== g.last; });
+    const u = g.calm ? g.queue.shift() : rest[Math.floor(Math.random() * rest.length)];
+    g.last = u;
+    g.q = { u: u, paths: brushPaths(u), si: 0, at: 0, pen: null, id: null, slips: 0 };
+    g.lock = false;
+    els.ask.textContent = t("kgBrushAsk", { r: K().romajiOf(u) });
+    els.note.textContent = "";
+    els.pad.classList.remove("is-lit", "is-shown");
+    drawBrush();
+    sayBrush(true);
+    brushHud();
+    els.pad.focus({ preventScroll: true });
+  }
+
+  function sayBrush(fresh) {
+    const q = game.q;
+    const line = t("kgBrushStroke", { n: q.si + 1, m: q.paths.length });
+    els.pad.setAttribute("aria-label", t("kgBrushAsk", { r: K().romajiOf(q.u) }) + " " + line + " " + hint("kgBrushPad"));
+    els.say.textContent = (fresh ? t("kgBrushAsk", { r: K().romajiOf(q.u) }) + " " : "") + line;
+  }
+
+  function brushD(path, from, to) {
+    let d = "M" + path[from].map(r1).join(" ");
+    for (let i = from + 1; i <= to; i += 1) d += "L" + path[i].map(r1).join(" ");
+    return d;
+  }
+  function r1(v) { return Math.round(v * 10) / 10; }
+
+  // The paper: the whole kana faintly, the stroke to draw a little darker with small arrows (gone
+  // from ×3 on, back after a slip), the ink so far, and the numbered dot where the brush goes down.
+  function drawBrush() {
+    const g = game, q = g.q;
+    const G = function (c) { return els.svg.querySelector("." + c); };
+    G("p-ghost").innerHTML = q.paths.map(function (p, i) {
+      return i < q.si ? "" : '<path class="' + (i === q.si ? "is-now" : "") + '" d="' + brushD(p, 0, p.length - 1) + '"/>';
+    }).join("");
+    let ink = "";
+    for (let i = 0; i < q.si; i += 1) ink += '<path d="' + brushD(q.paths[i], 0, q.paths[i].length - 1) + '"/>';
+    G("p-ink").innerHTML = ink + '<path class="is-wet"/>';
+    q.wet = els.svg.querySelector(".is-wet");
+    let way = "", dot = "";
+    const p = q.paths[q.si];
+    if (p) {
+      if (g.calm || mult(g.streak) < 3 || q.slips) {
+        for (let j = 7; j < p.length - 1; j += 8) {
+          const a = Math.atan2(p[j][1] - p[j - 2][1], p[j][0] - p[j - 2][0]) * 57.296;
+          way += '<path transform="translate(' + p[j].map(r1).join(" ") + ") rotate(" + r1(a) + ')" d="M-1.6 -2.6L1.6 0L-1.6 2.6"/>';
+        }
+      }
+      dot = '<circle r="6.2"/><text y="3.1">' + (q.si + 1) + "</text>";
+    }
+    G("p-way").innerHTML = way;
+    G("p-dot").innerHTML = dot;
+    wetInk();
+  }
+  // The ink of the stroke being drawn, and the dot at its tip.
+  function wetInk() {
+    const q = game.q, p = q.paths[q.si];
+    if (!p) return;
+    q.wet.setAttribute("d", q.at > 0 ? brushD(p, 0, q.at) : "");
+    els.svg.querySelector(".p-dot").setAttribute("transform", "translate(" + p[q.at].map(r1).join(" ") + ")");
+  }
+
+  function padPoint(e) {
+    const m = els.svg.getScreenCTM().inverse();
+    return [e.clientX * m.a + e.clientY * m.c + m.e, e.clientX * m.b + e.clientY * m.d + m.f];
+  }
+  // A place on the paper as a place on the page (for the stage's light).
+  function padToPage(p) {
+    const m = els.svg.getScreenCTM();
+    return [p[0] * m.a + p[1] * m.c + m.e, p[0] * m.b + p[1] * m.d + m.f];
+  }
+
+  function brushOn(e) {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q || g.q.pen || (e.button && e.button !== 0)) return;
+    e.preventDefault();
+    els.pad.focus({ preventScroll: true });
+    const q = g.q, p = padPoint(e);
+    // A finger covers what it points at: it gets more room than a mouse.
+    q.tol = e.pointerType === "mouse" ? 11 : 14;
+    const how = brushDown(q.paths, q.si, q.at, p, e.pointerType === "mouse" ? 13 : 17);
+    if (how === "back" || how === "order") {
+      brushSlip(how);
+      return;
+    }
+    if (how !== "go") {
+      // Beside the dot: no harm, the dot shows itself.
+      const d = els.svg.querySelector(".p-dot");
+      d.classList.remove("is-here");
+      void els.pad.offsetWidth;
+      d.classList.add("is-here");
+      return;
+    }
+    q.pen = p;
+    q.id = e.pointerId;
+    try { els.pad.setPointerCapture(e.pointerId); } catch (err) { /* a pointer that has gone */ }
+  }
+  function brushOver(e) {
+    const g = game;
+    if (!g || g.ended || !g.q || !g.q.pen || e.pointerId !== g.q.id) return;
+    e.preventDefault();
+    const q = g.q;
+    const more = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const list = more.length ? more : [e];
+    for (let i = 0; i < list.length; i += 1) {
+      const p = padPoint(list[i]);
+      const path = q.paths[q.si];
+      const at = brushMove(path, q.at, q.pen, p, q.tol);
+      if (at < 0) {
+        brushSlip("off");
+        return;
+      }
+      q.pen = p;
+      q.at = at;
+      if (brushDone(path, at)) {
+        strokeDone();
+        return;
+      }
+    }
+    wetInk();
+    trail(q.paths[q.si][q.at]);
+  }
+  function brushOff(e) {
+    const g = game;
+    if (!g || !g.q || !g.q.pen || e.pointerId !== g.q.id) return;
+    const q = g.q;
+    q.pen = null;
+    // Lifted earlier: it can go on from there.
+    if (brushLift(q.paths[q.si], q.at)) strokeDone();
+  }
+  // The kana goes up beside the paper, left and right in turn; over its top corners on a narrow screen.
+  function glyphUp(u) {
+    const s = ST();
+    if (!s || !s.hit) return;
+    const b = els.pad.getBoundingClientRect(), all = root.getBoundingClientRect();
+    const side = game.right % 2 ? -1 : 1;
+    const wide = all.width > b.width * 1.7;
+    s.hit(b.left + b.width * (0.5 + side * (wide ? 0.72 : 0.38)), b.top + b.height * (wide ? 0.45 : -0.04), { glyph: u });
+  }
+  function trail(p) {
+    const s = ST();
+    if (!s || !s.trail) return;
+    const a = padToPage(p);
+    s.trail(a[0], a[1]);
+  }
+
+  function brushKey(e) {
+    const g = game;
+    if (!g || g.ended || !g.q || !ARROWS[e.key] || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (g.lock || g.q.pen) return;
+    const q = g.q, path = q.paths[q.si];
+    const turn = brushTurns(path).filter(function (x) { return x.to > q.at; })[0];
+    if (!turn) return;
+    if (!brushKeyFits(turn, e.key)) {
+      if (e.repeat) return;
+      brushSlip("key");
+      return;
+    }
+    q.at = turn.to;
+    if (brushDone(path, q.at)) strokeDone();
+    else wetInk();
+    if (game === g && g.q === q) trail(path[Math.min(turn.to, path.length - 1)]);
+  }
+
+  // Wrong end, wrong stroke, or off the line: the stroke starts over and the streak is gone.
+  function brushSlip(why) {
+    const g = game, q = g.q;
+    q.pen = null;
+    if (why !== "key") q.at = 0;
+    q.slips += 1;
+    g.streak = 0;
+    g.slipped[q.u] = 1;
+    g.landed[q.u] = 1;
+    if (g.calm) redoCalm(q.u);
+    els.note.textContent = "";
+    showTrap(els.note, t({ back: "kgBrushTipBack", order: "kgBrushTipOrder", off: "kgBrushTipOff", key: "kgBrushTipKey" }[why]));
+    els.say.textContent = els.note.textContent;
+    missed();
+    els.pad.classList.remove("is-shake");
+    void els.pad.offsetWidth;
+    els.pad.classList.add("is-shake");
+    drawBrush();
+    brushHud();
+  }
+
+  function strokeDone() {
+    const g = game, q = g.q;
+    const end = q.paths[q.si][q.paths[q.si].length - 1];
+    q.pen = null;
+    q.si += 1;
+    q.at = 0;
+    trail(end);
+    if (q.si < q.paths.length) {
+      if (host && host.sfx) host.sfx("right");
+      drawBrush();
+      sayBrush(false);
+      return;
+    }
+    // The whole kana: it lights up, is heard, and goes up into the sky.
+    g.lock = true;
+    g.right += 1;
+    if (g.calm) {
+      if (g.queue.indexOf(q.u) < 0) g.done += 1;
+    } else {
+      g.streak += 1;
+      g.top = Math.max(g.top, g.streak);
+      g.score += brushPts(q.paths.length) * mult(g.streak);
+      if (!q.slips) g.caught[q.u] = 1;
+    }
+    drawBrush();
+    els.note.textContent = "";
+    els.pad.classList.add("is-lit");
+    els.say.textContent = t("kgBrushDone", { k: q.u, r: K().romajiOf(q.u) });
+    const url = K().soundUrl(q.u);
+    if (url && canHear() && host && host.playUrl) host.playUrl(url);
+    else if (host && host.sfx) host.sfx("right");
+    glyphUp(q.u);
+    brushHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextBrush(); }, 650);
+  }
+
+  // Skip: the kana shows itself for a moment and counts as missed.
+  function skipBrush() {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    g.lock = true;
+    g.q.pen = null;
+    g.streak = 0;
+    g.landed[g.q.u] = 1;
+    g.slipped[g.q.u] = 1;
+    if (g.calm) g.done += 1;
+    els.pad.classList.add("is-shown");
+    els.note.textContent = t("kgPracIs", { k: g.q.u, r: K().romajiOf(g.q.u) });
+    brushHud();
+    g.timer = setTimeout(function () { if (game === g && !g.ended) nextBrush(); }, 1000);
+    els.pad.focus({ preventScroll: true });
+  }
+
+  function brushTick(ts) {
+    const g = game;
+    if (!g || g.ended || g.kind !== "brush") return;
+    if (!clock(g, typeof ts === "number" ? ts : now())) return;
+    raf = requestAnimationFrame(brushTick);
+  }
+
+  function endBrush(why) {
+    if (!game || game.ended) return;
+    finish("brush", game, why);
+  }
+
   // --- Party ----------------------------------------------------------------------
   function renderPartyMenu(box) {
     // Kana or kanji words, as the menu's filter says.
@@ -5618,7 +6086,7 @@
   }
 
   function partyTip(id, kanji) {
-    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash", math: "kgTipMath", odd: "kgTipOdd", sentence: "kgTipSent", echo: "kgTipEcho" }[id] || "kgTipRain";
+    const key = { rain: "kgTipRain", twins: "kgTipTwins", pairs: "kgTipPairs", tiles: "kgTipTiles", chain: "kgTipChain", sort: "kgTipSort", truth: "kgTipTruth", bingo: "kgTipBingo", pop: "kgTipPop", gap: "kgTipGap", search: "kgTipSearch", flash: "kgTipFlash", math: "kgTipMath", odd: "kgTipOdd", sentence: "kgTipSent", echo: "kgTipEcho", brush: "kgTipBrush" }[id] || "kgTipRain";
     return t(kanji && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0 ? key + "Kanji" : key);
   }
 
@@ -5639,6 +6107,7 @@
     else if (id === "gap") startGap();
     else if (id === "search") startSearch();
     else if (id === "flash") startFlash();
+    else if (id === "brush") startBrush();
     else if (id === "echo") startEcho();
     else if (KANJI_ONLY.indexOf(id) >= 0) startPick(id);
     else startRain();
@@ -5730,7 +6199,7 @@
     if (g === "gap") return tilesPool(opts.script, opts.all, "kana").length >= TILES_MIN;
     if (g === "search") return searchWords(opts.script, opts.all).length >= TILES_MIN;
     if (g === "flash") return flashWords(opts.script, opts.all).length >= TILES_MIN;
-    if (NEW_GAMES.indexOf(g) >= 0) return !!firstQ(g, opts.script, opts.all);
+    if (NEW_GAMES.indexOf(g) >= 0) return !!firstQ(g, newScript(g), opts.all);
     return pool(opts.script, opts.all).length >= MIN_POOL;
   }
 
@@ -5958,11 +6427,11 @@
   }
   // A right answer lets light go from its card; a miss makes the character stumble (and a kana that
   // landed splashes into the river).
-  function lightAt(node) {
+  function lightAt(node, o) {
     const s = ST();
     if (!s || !s.isOpen() || !node) return;
     const b = node.getBoundingClientRect();
-    s.hit(b.left + b.width / 2, b.top + b.height / 2);
+    s.hit(b.left + b.width / 2, b.top + b.height / 2, o);
   }
   function missed(node, splash) {
     if (host && host.sfx) host.sfx("miss");
@@ -6625,6 +7094,16 @@
     echoCount: echoCount,
     mishear: mishear,
     earWhy: earWhy,
+    STROKES: STROKES,
+    brushPaths: brushPaths,
+    brushDown: brushDown,
+    brushMove: brushMove,
+    brushDone: brushDone,
+    brushLift: brushLift,
+    brushTurns: brushTurns,
+    brushKeyFits: brushKeyFits,
+    brushPool: brushPool,
+    brushPts: brushPts,
     // Runs fn with the clips a test names as baked (node reads the manifests itself).
     withClips: function (test, fn) { const was = clipTest; clipTest = test; try { return fn(); } finally { clipTest = was; } },
     BINGO_LINES: BINGO_LINES,
@@ -6649,7 +7128,7 @@
       SEARCH_MS: SEARCH_MS, SEARCH_PTS: SEARCH_PTS, SEARCH_PER: SEARCH_PER, FLASH_MS: FLASH_MS, FLASH_PTS: FLASH_PTS,
       RAIN_KANJI_SLOW: RAIN_KANJI_SLOW, RAIN_KANJI_PTS: RAIN_KANJI_PTS, TRUTH_KANJI_PTS: TRUTH_KANJI_PTS, POP_KANJI_PTS: POP_KANJI_PTS,
       GAP_KANJI_PTS: GAP_KANJI_PTS, FLASH_KANJI_PTS: FLASH_KANJI_PTS,
-      MATH_MS: MATH_MS, MATH_PTS: MATH_PTS, ODD_MS: ODD_MS, ODD_PTS: ODD_PTS, SENT_MS: SENT_MS, SENT_PTS: SENT_PTS, ECHO_MS: ECHO_MS, ECHO_PTS: ECHO_PTS, ECHO_WORD_PTS: ECHO_WORD_PTS, ECHO_KANJI_PTS: ECHO_KANJI_PTS, ECHO_WORD_EXTRA: ECHO_WORD_EXTRA, TRUTH_KANJI_EXTRA: TRUTH_KANJI_EXTRA
+      MATH_MS: MATH_MS, MATH_PTS: MATH_PTS, ODD_MS: ODD_MS, ODD_PTS: ODD_PTS, SENT_MS: SENT_MS, SENT_PTS: SENT_PTS, BRUSH_MS: BRUSH_MS, ECHO_MS: ECHO_MS, ECHO_PTS: ECHO_PTS, ECHO_WORD_PTS: ECHO_WORD_PTS, ECHO_KANJI_PTS: ECHO_KANJI_PTS, ECHO_WORD_EXTRA: ECHO_WORD_EXTRA, TRUTH_KANJI_EXTRA: TRUTH_KANJI_EXTRA
     }
   };
 })();

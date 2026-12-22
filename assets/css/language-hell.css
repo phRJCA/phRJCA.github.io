@@ -6072,7 +6072,8 @@ html.hell-kana-page body {
   .hell-kg-svg .t-pop.t-d0,
   .hell-kg-svg .t-pop.t-d1,
   .hell-kg-svg .t-pop.t-d2 { opacity: 1; }
-  .hell-kg-svg .t-bingo { stroke-dashoffset: 0; }
+  .hell-kg-svg .t-bingo,
+  .hell-kg-svg .t-ink { stroke-dashoffset: 0; }
 }
 
 /* Play with friends, on top of Games: title and ? on one line, name / Host / Join under it. */
@@ -7973,6 +7974,96 @@ html.hell-full-page .hell-update {
   }
 }
 
+/* Brush Lantern: a big paper lantern to write on. */
+.is-round .is-live > .hell-kg-brush-ask {
+  font-size: clamp(1.15rem, 6cqh, 2.4rem);
+}
+
+.hell-kg-pad {
+  position: relative;
+  flex: none;
+  align-self: center;
+  width: min(66cqh, 92cqw);
+  aspect-ratio: 1;
+  margin: 1cqh 0;
+  border-radius: 16%;
+  background: radial-gradient(circle at 50% 46%, #fffaf0 40%, #ffeccb 82%, #f6d199);
+  box-shadow: 0 0 2.4rem rgba(255, 176, 84, 0.4);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hell-kg-pad::before,
+.hell-kg-pad::after {
+  content: "";
+  position: absolute;
+  left: 32%;
+  right: 32%;
+  top: -2.2%;
+  height: 3.4%;
+  border-radius: 4px;
+  background: #3a1a10;
+}
+
+.hell-kg-pad::after {
+  top: auto;
+  bottom: -2.2%;
+}
+
+.hell-kg-pad:focus-visible {
+  outline: 3px solid #57e6bd;
+  outline-offset: 5px;
+}
+
+.hell-kg-pad svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.hell-kg-pad path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hell-kg-pad .p-ghost path { stroke: #eadbb8; stroke-width: 10; }
+.hell-kg-pad .p-ghost .is-now { stroke: #d3bd8c; }
+.hell-kg-pad .p-way path { stroke: #7a6233; stroke-width: 1.5; }
+.hell-kg-pad .p-ink path { stroke: #c23a12; stroke-width: 10; }
+.hell-kg-pad .p-ink .is-wet { stroke: #e8651f; }
+.hell-kg-pad .p-dot circle { fill: #0c7a5c; stroke: #fff; stroke-width: 1.4; }
+.hell-kg-pad .p-dot text { fill: #fff; font: 700 8.6px "DM Sans", sans-serif; text-anchor: middle; }
+.hell-kg-pad .p-dot.is-here circle { animation: hell-kg-here 0.6s ease-out; }
+
+@keyframes hell-kg-here {
+  0% { r: 6.2px; }
+  40% { r: 11px; }
+  100% { r: 6.2px; }
+}
+
+.hell-kg-pad.is-lit {
+  background: radial-gradient(circle at 50% 46%, #fffdf2 40%, #ffe09a 82%, #ffb95a);
+  box-shadow: 0 0 4rem rgba(255, 180, 80, 0.95);
+}
+
+.hell-kg-pad.is-lit .p-ink path { stroke: #b32c06; }
+.hell-kg-pad.is-shown .p-ghost path { stroke: #7a6233; }
+
+.hell-kg-pad.is-shake {
+  animation: hell-kg-shake 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-pad.is-shake,
+  .hell-kg-pad .p-dot.is-here circle {
+    animation: none;
+  }
+}
+
 /* English phrases (the games hall) wrap inside their card instead of shrinking to one line. */
 .is-round .is-en.is-live .hell-kg-kana {
   font-family: "DM Sans", "Noto Sans JP", sans-serif;
@@ -8361,6 +8452,10 @@ button.hell-kg-miss:focus-visible {
 .hell-kg-svg .t-card { fill: #f6ecd4; stroke: #c9b78c; }
 .hell-kg-svg .t-ring { fill: none; stroke: #a9deff; stroke-width: 1.5; }
 .hell-kg-svg .t-rim { fill: #3a1a10; }
+.hell-kg-svg .t-ghost { fill: none; stroke: #d3bd8c; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.hell-kg-svg .t-ink { fill: none; stroke: #d9531c; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 72; stroke-dashoffset: 72; animation: t-write 3.2s ease-in-out infinite; }
+.hell-kg-svg .t-dot { fill: #0c7a5c; stroke: #fff; stroke-width: 1; }
+@keyframes t-write { 0%, 10% { stroke-dashoffset: 72; } 65%, 100% { stroke-dashoffset: 0; } }
 .hell-kg-svg .t-slot { fill: rgba(8, 12, 30, 0.5); stroke: rgba(255, 255, 255, 0.5); }
 .hell-kg-svg .t-card + text { fill: #1a1208; }
 
@@ -8383,6 +8478,7 @@ button.hell-kg-miss:focus-visible {
 .hell-kg-card:not(:hover, :focus-within, .is-on) .t-tile-b { animation-delay: -0.5s; }
 .hell-kg-card:not(:hover, :focus-within, .is-on) .t-mark,
 .hell-kg-card:not(:hover, :focus-within, .is-on) .t-win { animation-delay: -1.9s; }
+.hell-kg-card:not(:hover, :focus-within, .is-on) .t-ink { animation-delay: -1.2s; }
 .hell-kg-card:not(:hover, :focus-within, .is-on) .t-bingo { animation-delay: -2.7s; }
 
 /* Scrolled down, the site's bar title floats at the top left, over the score line: gone while a

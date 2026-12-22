@@ -786,7 +786,7 @@ if (DATA_JA && DATA_JA.talks) {
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
     // Party: every game when all kana are in; none without a hero; medals by score per round.
-    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo","pop","gap","search","flash"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
+    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo","pop","gap","search","flash","brush"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
     // Word Chain (しりとり): heads and tails as hiragana, small kana big, ー skipped.
     check(GAMES.chainHead("カメラ") === "か" && GAMES.chainTail("カメラ") === "ら", "word chain: カメラ starts with か and ends with ら");
     check(GAMES.chainTail("いしゃ") === "や" && GAMES.chainTail("コーヒー") === "ひ" && GAMES.chainTail("ほん") === "ん", "word chain: いしゃ -> や, コーヒー -> ひ, ほん -> ん");
@@ -990,6 +990,40 @@ if (DATA_JA && DATA_JA.talks) {
       const heard = (w) => GAMES.mishear(w).map((x) => x.t);
       check(heard("きって").includes("きて") && heard("せんせい").includes("せんせ") && heard("ケーキ").includes("ケキ") && !heard("きって").includes("きって"), "echo: small っ and long vowels are what is misheard");
       check(GAMES.earWhy("か", "が") === "voice" && GAMES.earWhy("し", "ち") === "hiss" && GAMES.earWhy("ツ", "ス") === "hiss" && GAMES.echoMs(0) > GAMES.echoMs(20), "echo: why two sound alike");
+    }
+    // Brush Lantern: each stroke can be drawn (also with a small wobble), and not backwards, out of
+    // order or in a straight line from end to end past its curves; the arrow keys draw it too.
+    {
+      const KK = window.LANGUAGE_HELL_KANA;
+      const COUNT = { あ: 3, い: 2, う: 2, え: 2, お: 3, か: 3, き: 4, く: 1, け: 3, こ: 2, さ: 3, し: 1, す: 2, せ: 3, そ: 1, た: 4, ち: 2, つ: 1, て: 1, と: 2, な: 4, に: 3, ぬ: 2, ね: 2, の: 1, は: 3, ひ: 1, へ: 1, ほ: 4, ま: 3, み: 2, む: 3, め: 2, も: 3, や: 3, ゆ: 2, よ: 2, ら: 2, り: 2, る: 1, れ: 2, ろ: 1, わ: 2, を: 3, ん: 1 };
+      check(Object.keys(GAMES.STROKES).sort().join("") === Object.keys(COUNT).sort().join("") && GAMES.brushPool(true).length === 45, "brush: the 45 kana");
+      const draw = (path, pts, tol) => {
+        let at = 0;
+        for (let i = 1; i < pts.length && at >= 0 && !GAMES.brushDone(path, at); i += 1) at = GAMES.brushMove(path, at, pts[i - 1], pts[i], tol);
+        return at >= 0 && GAMES.brushLift(path, at);
+      };
+      for (const u of Object.keys(GAMES.STROKES)) {
+        const paths = GAMES.brushPaths(u);
+        check(KK.UNITS[u] && paths.length === COUNT[u], `brush ${u}: ${paths.length} strokes`);
+        check(paths.flat().every((p) => p[0] >= 0 && p[0] <= 100 && p[1] >= 0 && p[1] <= 100), `brush ${u}: off the paper`);
+        paths.forEach((path, si) => {
+          const end = path[path.length - 1];
+          for (const step of [1, 4]) {
+            const pts = path.filter((p, i) => i % step === 0 || i === path.length - 1);
+            check(draw(path, pts, 11), `brush ${u} ${si + 1}: its own line does not draw it (every ${step})`);
+            check(draw(path, pts.map((p, i) => [p[0] + Math.sin(i) * 5, p[1] + Math.cos(i * 1.7) * 5]), 11), `brush ${u} ${si + 1}: a small wobble loses it`);
+          }
+          check(GAMES.brushDown(paths, si, 0, path[0], 17) === "go", `brush ${u} ${si + 1}: cannot start at the dot`);
+          if (Math.hypot(end[0] - path[0][0], end[1] - path[0][1]) > 17) check(GAMES.brushDown(paths, si, 0, end, 13) === "back", `brush ${u} ${si + 1}: may start at its end`);
+          check(GAMES.brushDown(paths, si, 0, end, 17) !== "go" || !draw(path, [...path].reverse(), 14), `brush ${u} ${si + 1}: drawn backwards passes`);
+          const len = path.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0);
+          if (len > 1.7 * Math.hypot(end[0] - path[0][0], end[1] - path[0][1])) check(!draw(path, [path[0], end], 11), `brush ${u} ${si + 1}: a straight line passes for it`);
+          const turns = GAMES.brushTurns(path);
+          check(turns.length && turns[turns.length - 1].to === path.length - 1 && turns.every((x, i) => (!i || x.to > turns[i - 1].to) && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].filter((k) => GAMES.brushKeyFits(x, k)).length >= 1), `brush ${u} ${si + 1}: no arrow for a part`);
+        });
+      }
+      check(GAMES.brushDown(GAMES.brushPaths("い"), 0, 0, GAMES.brushPaths("い")[1][0], 13) === "order" && GAMES.brushDown(GAMES.brushPaths("い"), 0, 0, [50, 95], 13) === "", "brush: stroke order, and a tap beside the line");
+      check(!GAMES.partyGames("kata", true).includes("brush") && GAMES.partyGames("hira", true).includes("brush") && !GAMES.KANJI_GAMES.includes("brush"), "brush: hiragana only");
     }
     // A party plays at most PARTY_MAX games.
     check(GAMES.PARTY_MAX === 6 && GAMES.partyGames("both", true).length > GAMES.PARTY_MAX, "party: more games than a party plays");

@@ -16,6 +16,7 @@
 //   S.drops(list)                         falling lights: [{ x, y, w, near }] in client px; land: client y of the water
 //   S.hit(x, y, o) / S.miss(x, y, o)      a right answer (light bursts at x, y) / a miss (o.splash: into the water)
 //   S.chime(x, y)                         a sound is heard: rings of light from x, y and ripples on the river
+//   S.trail(x, y)                         embers from a brush at x, y; S.hit's o.glyph: a character that goes up on a lantern
 //   S.pose(pose, ms) / S.celebrate()      the character's pose; fireworks for a new best
 //   S.close()                             stops drawing and frees the GPU context
 //   S.stats()                             { gl, level, frames, avg, worst, draws, w, h } for tests
@@ -54,6 +55,7 @@
     odd: { cam: [-1.4, 2.5, 7.5, 0.4, 2.2, -10], zen: [0.008, 0.026, 0.07], hor: [0.08, 0.16, 0.29], bits: "fireflies", fx: "koi" },
     sentence: { cam: [1, 2.2, 5, 2.4, 3, -14], zen: [0.022, 0.014, 0.07], hor: [0.2, 0.13, 0.29], bits: "leaves", fx: "crane" },
     echo: { cam: [0.6, 1.9, 7, -0.3, 3.3, -11], zen: [0.01, 0.016, 0.085], hor: [0.1, 0.13, 0.34], bits: "fireflies", fx: "chime" },
+    brush: { cam: [1.8, 2.5, 7.2, -0.8, 3, -12], zen: [0.016, 0.018, 0.075], hor: [0.15, 0.13, 0.32], bits: "petals", fx: "glyph" },
     party: { cam: [0, 3.4, 9.5, 0, 2.7, -10], zen: [0.016, 0.014, 0.08], hor: [0.16, 0.12, 0.35], bits: "embers", fx: "spark" }
   };
 
@@ -1442,7 +1444,49 @@ void main() {
     }
     S.cards.push({ kind: "ring", p: p, t: S.t, life: 0.55, s: k * 1.8, c: [1, 0.68, 0.32] });
     S.cards.push({ kind: "halo", p: p, t: S.t, life: 0.5, s: k * 2.6, c: [1, 0.6, 0.25] });
-    fx(p, k);
+    fx(p, k, o);
+  }
+  // A few embers where the brush is.
+  function trail(x, y) {
+    if (!S || !S.gl || S.still || !S.vp || !S.w || S.t - (S.trailAt || 0) < 0.03) return;
+    S.trailAt = S.t;
+    const p = pointAt(x, y, 7), k = unitsPerPx(7) * 46;
+    for (let i = 0; i < 2; i += 1) {
+      const d = ball();
+      spark(p, [d[0] * k * 0.7, k * (0.5 + Math.random()), d[2] * k * 0.5], [1, 0.55 + Math.random() * 0.25, 0.2], 0.55 + Math.random() * 0.5, k * (0.06 + Math.random() * 0.05), k * 1.2);
+    }
+    kick();
+  }
+  // A sky lantern with a character written on it. Three pictures take turns, so one still in the sky
+  // keeps its own.
+  function glyphLantern(ch) {
+    const cv = root.document.createElement("canvas");
+    cv.width = cv.height = 128;
+    const g = cv.getContext("2d");
+    if (!g) return -1;
+    const gr = g.createLinearGradient(0, 14, 0, 116);
+    gr.addColorStop(0, "#e8a04c");
+    gr.addColorStop(0.55, "#ffd890");
+    gr.addColorStop(1, "#fff4cc");
+    g.fillStyle = gr;
+    g.beginPath();
+    g.moveTo(36, 114);
+    g.lineTo(92, 114);
+    g.bezierCurveTo(116, 60, 112, 12, 64, 10);
+    g.bezierCurveTo(16, 12, 12, 60, 36, 114);
+    g.fill();
+    g.fillStyle = "#5a2a1a";
+    g.fillRect(36, 110, 56, 7);
+    g.fillStyle = "#7a2208";
+    g.font = '700 58px "Noto Sans JP", sans-serif';
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(ch, 64, 63);
+    S.glyphs = S.glyphs || [null, null, null];
+    S.glyphAt = ((S.glyphAt == null ? -1 : S.glyphAt) + 1) % 3;
+    if (S.glyphs[S.glyphAt]) S.gl.deleteTexture(S.glyphs[S.glyphAt]);
+    S.glyphs[S.glyphAt] = S.tex(cv);
+    return S.glyphAt;
   }
   // A miss: the lights gutter, the character stumbles; a landed kana goes into the water.
   function miss(x, y, o) {
@@ -1478,7 +1522,7 @@ void main() {
   }
 
   // The game's own touch: a koi leaps, cranes go up, a lantern is let go. One at a time.
-  function fx(p, k) {
+  function fx(p, k, o) {
     const kind = THEMES[S.theme].fx;
     if (!kind || S.t - S.lastFx < 0.55) return;
     S.lastFx = S.t;
@@ -1495,6 +1539,12 @@ void main() {
       for (let i = 0; i < n; i += 1) S.cards.push({ kind: kind, p: [from[0], from[1] + 0.9, from[2] - 0.1], t: S.t + i * 0.12, life: 3.4, s: kind === "crane" ? 0.34 : 0.15, dir: from[0] > 0 ? -1 : 1, seed: Math.random() });
     } else if (kind === "lantern") {
       S.cards.push({ kind: "lantern", p: [from[0] + (from[0] > 0 ? -0.75 : 0.75), from[1] + 0.7, from[2] - 0.4], t: S.t, life: 6.5, s: 0.26, seed: Math.random() });
+    } else if (kind === "glyph") {
+      if (!o || !o.glyph) return;
+      const n = glyphLantern(o.glyph);
+      if (n < 0) return;
+      S.cards = S.cards.filter(function (c) { return c.glyph !== n; });
+      S.cards.push({ kind: "lantern", glyph: n, p: p, t: S.t + 0.05, life: 5.5, s: k * 1.5, seed: Math.random() });
     } else if (kind === "chime") {
       // The sound is caught: two small lanterns go up side by side, an echo of each other.
       for (let i = 0; i < 2; i += 1) S.cards.push({ kind: "lantern", p: [from[0] + (from[0] > 0 ? -0.6 : 0.6) * (1 + i), from[1] + 0.7, from[2] - 0.4 - i * 0.5], t: S.t + i * 0.35, life: 5.5, s: 0.22 - i * 0.05, seed: Math.random() });
@@ -1818,8 +1868,11 @@ void main() {
         const p = [c.p[0] + Math.sin(a * 0.8 + c.seed * 6) * 0.25, c.p[1] + a * 0.75 + a * a * 0.04, c.p[2] - a * 0.8];
         const al = Math.min(1, a * 3, (c.life - a) * 0.8);
         put(p, c.s * 4, c.s * 4, 0, NO, [1, 0.55, 0.22, 0.42 * al], 1);
-        gl.bindTexture(gl.TEXTURE_2D, S.picTex);
-        put(p, c.s, c.s, Math.sin(a * 1.3) * 0.08, pic(PIC.lantern), [1, 1, 1, al], 0);
+        const own = c.glyph != null;
+        gl.bindTexture(gl.TEXTURE_2D, own ? S.glyphs[c.glyph] : S.picTex);
+        // The mirror's cards are upside down already: a written one keeps its own way up there too.
+        put(p, c.s, c.s, Math.sin(a * 1.3) * 0.08, own ? NO : pic(PIC.lantern), [1, 1, 1, al], 0);
+        if (own) gl.bindTexture(gl.TEXTURE_2D, S.picTex);
       } else if (c.kind === "leaf") {
         const an = c.seed * 40 + a * (2 + c.seed), r = c.s * (3 + a * 5);
         const p = [c.p[0] + Math.cos(an) * r, c.p[1] + Math.sin(an * 0.7) * r * 0.4 + a * 0.7 - a * a * 0.3, c.p[2] + 0.1 + Math.sin(an) * r * 0.3];
@@ -1869,6 +1922,7 @@ void main() {
     hit: hit,
     miss: miss,
     chime: chime,
+    trail: trail,
     pose: pose,
     celebrate: celebrate,
     isOpen: function () { return !!S; },
