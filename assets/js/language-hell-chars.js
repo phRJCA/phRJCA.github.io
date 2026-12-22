@@ -38,8 +38,8 @@
   const CHARS = {
     hero: {
       id: "hero",
-      name: { en: "Your hero", jp: "あなたの勇者", kr: "나의 용사" },
-      about: { en: "The hero you made, as in the dungeon.", jp: "ダンジョンと 同じ、あなたが 作った 勇者。", kr: "던전에서처럼, 당신이 만든 용사." },
+      name: { en: "Your hero", jp: "あなたの勇者", kr: "나의 영웅" },
+      about: { en: "The hero you made, as in the dungeon.", jp: "あなたが作った勇者。", kr: "내가 만든 영웅. 던전에서와 같은 모습." },
       color: "#6a8a4a",
       voice: null
     },
@@ -48,7 +48,7 @@
       name: { en: "Wick", jp: "ウィック", kr: "윅" },
       about: {
         en: "A little candle spirit who never stops bouncing, and hates the rain.",
-        jp: "はねまわるのが 大好きな ろうそくの せいれい。雨が にがて。",
+        jp: "はねまわるのが大好きな、ろうそくの精霊。雨がにがて。",
         kr: "쉬지 않고 통통 튀는 작은 촛불 정령. 비를 싫어한다."
       },
       color: "#ff8a1f"
@@ -58,7 +58,7 @@
       name: { en: "Brook", jp: "ブルック", kr: "브룩" },
       about: {
         en: "A river ferry girl: calm and kind, but she hates to lose.",
-        jp: "川の わたしもり。おだやかで やさしいけど、まけずぎらい。",
+        jp: "川の渡し守。おだやかでやさしいけど、負けずぎらい。",
         kr: "강의 뱃사공 소녀. 차분하고 상냥하지만 지는 건 싫어한다."
       },
       color: "#2a9d8f"
@@ -68,7 +68,7 @@
       name: { en: "Bram", jp: "ブラム", kr: "브람" },
       about: {
         en: "A festival drummer: loud, proud, and cheers for everyone.",
-        jp: "まつりの たいこたたき。声が 大きくて、みんなを おうえんする。",
+        jp: "祭りの太鼓打ち。声が大きくて、みんなを応援する。",
         kr: "축제의 북잡이. 목소리 크고, 모두를 응원한다."
       },
       color: "#c62828"
@@ -78,7 +78,7 @@
       name: { en: "Vesper", jp: "ベスパー", kr: "베스퍼" },
       about: {
         en: "A moth-winged night courier: shy, sharp, and very fast.",
-        jp: "ガの はねを もつ 夜の はいたついん。はずかしがりやで、とても はやい。",
+        jp: "ガの羽を持つ、夜の配達人。内気で、とてもはやい。",
         kr: "나방 날개를 단 밤의 배달부. 수줍지만 예리하고 아주 빠르다."
       },
       color: "#5b54c4"

@@ -9,6 +9,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { runRomajiChecks } from "./language-hell-romaji-check.mjs";
 import { runWordChecks } from "./language-hell-words-check.mjs";
+import { runFestivalChecks } from "./language-hell-festival-check.mjs";
 import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1486,6 +1487,13 @@ if (DATA_JA && DATA_JA.talks) {
       check(miss.length === 0, `i18n ${l}: no text for ${miss.join(", ")}`);
     }
   }
+  // Korean particles after a filled-in word follow its last sound: Hangul, kana and romaji, also
+  // across a closing quote, bracket or full stop; after kanji and digits both forms stay written.
+  for (const [raw, want] of [["팔시온을(를)", "팔시온을"], ["사브르을(를)", "사브르를"], ["ねこ은(는)", "ねこ는"], ["ほん은(는)", "ほん은"],
+    ["コーヒー을(를)", "コーヒー를"], ["(hon)은(는)", "(hon)은"], ["shi을(를)", "shi를"], ["'안녕하세요.'은(는)", "'안녕하세요.'는"],
+    ["\"n\"(이)에요", "\"n\"이에요"], ["ka(이)라고", "ka라고"], ["こ(으)로", "こ로"], ["집(으)로", "집으로"], ["서울(으)로", "서울로"], ["本을(를)", "本을(를)"]]) {
+    check(I18N.krParticles(raw) === want, `kr particles: "${raw}" gives "${I18N.krParticles(raw)}", not "${want}"`);
+  }
   // Every base item and monster has a jp and kr name (I18N.names, keyed by data id).
   if (I18N && I18N.names) {
     const ids = [];
@@ -1717,6 +1725,13 @@ if (fs.existsSync(path.join(JA_CLIPS, "manifest.json"))) {
   });
   [["も", "m", 0.5], ["し", "s", 0.5], ["し", "sh", 2 / 3], ["あ", "a", 1], ["きゃ", "ky", 2 / 3], ["きって", "kit", 2], ["きって", "kitt", 2.5]].forEach(([w, v, want]) =>
     check(Math.abs(K.wordAt(w, v) - want) < 1e-9, `kana fill ${w} "${v}": ${K.wordAt(w, v)}, want ${want}`));
+}
+
+// --- Festival rooms (what a host may send) and the typing box: language-hell-festival-check.mjs ---
+{
+  const f = runFestivalChecks();
+  checks += f.checks;
+  failures.push(...f.bad);
 }
 
 // --- Word school (Learn English): language-hell-words-check.mjs ---

@@ -26,16 +26,7 @@
     try { ja = isJa(); } catch (err) { /* before the study setting loads */ }
     let s = (ja && (pack[key + "Ja"] || UI.en[key + "Ja"])) || pack[key] || UI.en[key] || key;
     if (vars) Object.keys(vars).forEach(function (k) { s = s.replace("{" + k + "}", vars[k]); });
-    return lang() === "kr" ? krParticles(s) : s;
-  }
-  // Korean "을(를)" / "이(가)" after a name: pick the one the last syllable takes (받침 or not),
-  // "사브르를", "팔시온을". After a non-Hangul letter (romaji) both stay written.
-  // A particle also stays on the line of the quoted word before it (「계속하기」로, not 「계속하기」 / 로).
-  function krParticles(s) {
-    return String(s).replace(/([\uac00-\ud7a3])(['\u2019\u201d"」)]?)(을\(를\)|이\(가\)|은\(는\)|과\(와\))/g, function (all, ch, q, p) {
-      const final = (ch.charCodeAt(0) - 0xac00) % 28 !== 0;
-      return ch + q + (final ? p.charAt(0) : p.charAt(2));
-    }).replace(/([\u300d\u300f\u201d])(?=[\uac00-\ud7a3])/g, "$1\u2060");
+    return lang() === "kr" ? I18N.krParticles(s) : s;
   }
 
   // Floor theme in the interface language; DATA.themes holds the English name.
@@ -5128,7 +5119,7 @@
   }
 
   // The word school (Learn English), in the same mode.
-  function openWordSchool() {
+  function openWordSchool(known) {
     endGuide();
     pendingTalk = null;
     showMap = false;
@@ -5137,7 +5128,7 @@
     toastTimer = 0;
     showOverlay("words");
     sfx.talkOpen();
-    WORDS.open();
+    WORDS.open(known);
   }
 
   // The games hall shares the school's "kana" mode: the game waits and its keys stay off.
@@ -6612,8 +6603,8 @@
     walk.textContent = t("guideWalkBtn", { place: guide.step === "go" ? guide.goal.label : t("guideLamp") });
     walk.hidden = ask;
     const know = document.getElementById("hell-guide-know");
-    know.hidden = !(guide.step === "go" && isJa() && KANA && KANA.guide(level));
-    know.textContent = t("guideKnow");
+    know.hidden = !(guide.step === "go" && (isJa() ? KANA && KANA.guide(level) : WORDS && WORDS.guide(level)));
+    know.textContent = t(isJa() ? "guideKnow" : "guideKnowEn");
     const skip = document.getElementById("hell-guide-skip");
     skip.setAttribute("aria-label", t("guideSkip"));
     skip.title = t("guideSkip");
@@ -6672,6 +6663,10 @@
   // Someone who reads hiragana already: the school, on its test, which opens the cathedral.
   document.getElementById("hell-guide-know").addEventListener("click", function () {
     unlockAudio();
+    if (!isJa()) {
+      openWordSchool(true);
+      return;
+    }
     openKanaSchool();
     const test = document.querySelector("#overlay-kana .hell-kana-test");
     if (test && !test.hidden && !test.disabled) test.click();

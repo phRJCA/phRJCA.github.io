@@ -180,6 +180,16 @@
     if (p + z < prev.length || z > 0) return "";
     return next.slice(p);
   }
+  // Emptying the field does not empty every phone keyboard: some put their old word back with the next
+  // key ("cat" cleared, then d gives "catd"). old: the text cleared last. Returns the field without it.
+  function fresher(old, next) {
+    const a = String(old).toLowerCase();
+    const b = String(next).toLowerCase();
+    if (!a) return next;
+    if (b.indexOf(a) === 0) return next.slice(a.length);
+    // Part of it back (a Backspace in the old word). One letter alone is a key like any other.
+    return b.length > 1 && a.indexOf(b) === 0 ? "" : next;
+  }
   // One letter against the word: "in", "done" or "no".
   function key(cur, ch) {
     const want = letters(cur.w);
@@ -190,10 +200,15 @@
 
   // --- Page ------------------------------------------------------------------------
   let seenText = "";     // the field as last read
+  let cleared = "";      // what the field held when it was last emptied
   let composing = false;
   let picsAsked = false;
   let byName = null;
 
+  function empty() {
+    if (els.in.value) cleared = els.in.value;
+    seenText = els.in.value = "";
+  }
   function touch() { return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); }
   function el(tag, cls, text) {
     const n = document.createElement(tag);
@@ -231,7 +246,9 @@
       '<div class="hell-card hell-sheet hell-words" role="dialog" aria-modal="true" aria-labelledby="words-title">' +
         '<div class="hell-words-head"><h2 id="words-title"></h2><p class="hell-words-count"></p>' +
           '<button type="button" class="hell-words-x"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>' +
-        '<div class="hell-words-lessons" role="group"></div>' +
+        '<div class="hell-words-row"><div class="hell-words-lessons" role="group"></div>' +
+          '<button type="button" class="hell-words-go is-back" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+          '<button type="button" class="hell-words-go is-on" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>' +
         '<div class="hell-words-main">' +
           '<div class="hell-words-pic"></div>' +
           '<p class="hell-words-mean"></p>' +
@@ -250,7 +267,7 @@
   function init(h) {
     host = h;
     els.root = document.getElementById("overlay-words");
-    ["count", "lessons", "main", "pic", "mean", "letters", "in", "say", "set", "show", "test", "next", "x", "acts"].forEach(function (k) { els[k] = find(k); });
+    ["count", "row", "lessons", "main", "pic", "mean", "letters", "in", "say", "set", "show", "test", "next", "x", "acts"].forEach(function (k) { els[k] = find(k); });
     els.title = document.getElementById("words-title");
     els.in.addEventListener("input", onInput);
     els.in.addEventListener("compositionstart", function () { composing = true; });
@@ -259,6 +276,14 @@
     els.in.addEventListener("blur", renderSay);
     els.main.addEventListener("click", focus);
     els.x.addEventListener("click", close);
+    els.lessons.addEventListener("scroll", rowEnds, { passive: true });
+    els.row.querySelectorAll(".hell-words-go").forEach(function (b, i) {
+      b.addEventListener("click", function () {
+        const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        els.lessons.scrollBy({ left: (i ? 0.75 : -0.75) * els.lessons.clientWidth, behavior: still ? "auto" : "smooth" });
+        focus();
+      });
+    });
     els.show.addEventListener("click", function () { reveal(); focus(); });
     els.test.addEventListener("click", function () { startTest(); focus(); });
     els.next.addEventListener("click", function () { goOn(); focus(); });
@@ -291,6 +316,14 @@
     els.root.style.setProperty("--words-h", Math.round(h) + "px");
     els.root.style.setProperty("--words-top", Math.round(v ? v.offsetTop : 0) + "px");
     document.documentElement.classList.toggle("hell-words-page", phone);
+    rowEnds();
+  }
+
+  // The lesson row fades, with an arrow, on the side where more lessons follow.
+  function rowEnds() {
+    const r = els.lessons;
+    els.row.classList.toggle("has-back", r.scrollLeft > 4);
+    els.row.classList.toggle("has-more", r.scrollLeft + r.clientWidth < r.scrollWidth - 4);
   }
 
   function isOpen() { return !!(els && els.root && !els.root.hidden); }
@@ -299,7 +332,8 @@
     try { (q ? els.in : els.next).focus({ preventScroll: true }); } catch (err) { /* ignore */ }
   }
 
-  function open() {
+  // known: from the guide's "I know easy words": straight to "I know these" for the first lesson.
+  function open(known) {
     if (!els) return;
     loadPics();
     const d = store();
@@ -311,9 +345,12 @@
     lesson = d && d.l >= 0 && d.l < LESSONS.length && !lessonDone(d.l) ? d.l : Math.max(0, f);
     // Words waiting for review come first; with every lesson done there is only review.
     review = dueList().length > 0;
-    seenText = els.in.value = "";
+    empty();
     fit();
-    next();
+    if (known === true && f >= 0) {
+      lesson = f;
+      startTest();
+    } else next();
     // The click on the map that opened the school still moves the focus: take it once that is done.
     setTimeout(function () { if (isOpen()) focus(); }, 0);
   }
@@ -330,7 +367,7 @@
     clearTimeout(timer);
     const c = choose({ lesson: lesson, review: review, test: test, asked: asked, last: last, when: when });
     q = c ? { w: c.w, mode: c.mode, at: 0, slips: 0, shown: c.mode === "new", right: false } : null;
-    if (!composing) seenText = els.in.value = "";
+    if (!composing) empty();
     render();
     // The field is gone on the "done" card and back after it: the focus follows (a phone's keyboard closes).
     if (!q || document.activeElement === document.body || document.activeElement === els.next) focus();
@@ -372,11 +409,12 @@
     const was = seenText;
     const v = els.in.value;
     seenText = v;
-    const add = added(was, v);
+    const add = added(was, was ? v : fresher(cleared, v));
+    if (v) cleared = "";
     if (/[^\x00-\x7f]/.test(add)) {
       // Kana or Hangul: another keyboard is on.
       say("pgTipIme");
-      if (!composing) seenText = els.in.value = "";
+      if (!composing) empty();
       return;
     }
     const keys = letters(add);
@@ -385,14 +423,16 @@
     if (touch() && keys.length > 1 && q.at > 0) return;
     for (let i = 0; i < keys.length && q && !q.right; i += 1) take(keys.charAt(i));
     // Nobody is composing and the field gets long: start it over.
-    if (!composing && els.in.value.length > 60) seenText = els.in.value = "";
+    if (!composing && els.in.value.length > 60) empty();
   }
   function take(ch) {
     const r = key(q, ch);
     if (r === "no") {
       if (host.sfx) host.sfx("miss");
       shake();
-      if (q.shown) return;
+      // The wrong letter stays in the tile's corner until the right one is typed.
+      q.wrong = ch;
+      if (q.shown) { renderLetters(); return; }
       q.slips += 1;
       // One slip: the letter that comes next is shown. Another: the whole word.
       if (q.slips > 1) reveal();
@@ -400,6 +440,7 @@
       return;
     }
     if (host.sfx) host.sfx("type");
+    q.wrong = "";
     renderLetters();
     if (r === "done") finish();
   }
@@ -451,6 +492,10 @@
         const lit = i < q.at;
         const hint = !lit && (q.shown || (q.slips && i === q.at));
         const s = el("span", "hell-words-l" + (lit ? " is-lit" : hint ? " is-ghost" : "") + (i === q.at && !q.right ? " is-next" : ""), lit || hint ? c : "");
+        if (q.wrong && i === q.at) {
+          s.classList.add("is-wrong");
+          s.appendChild(el("span", "hell-words-bad", q.wrong));
+        }
         box.appendChild(s);
         i += 1;
       });
@@ -522,6 +567,7 @@
         box.scrollLeft = Math.max(0, b.offsetLeft - box.clientWidth / 2 + b.offsetWidth / 2);
       }
     });
+    rowEnds();
   }
   // The lesson's six pictures: lit when learned.
   function renderSet() {
@@ -578,6 +624,7 @@
     LESSONS: LESSONS,
     WORD: WORD,
     added: added,
+    fresher: fresher,
     key: key,
     choose: choose,
     grade: grade,
