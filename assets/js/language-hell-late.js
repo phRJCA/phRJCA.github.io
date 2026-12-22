@@ -10,7 +10,9 @@
   const SELF = document.currentScript ? document.currentScript.src : "";
   const PARTS = {
     games: { files: ["stage", "kana-games", "kana-mp"], makes: ["STAGE", "KANA_GAMES", "KANA_MP"] },
-    festival: { needs: "games", files: ["festival", "festival-games"], makes: ["FESTIVAL"] }
+    festival: { needs: "games", files: ["festival", "festival-games"], makes: ["FESTIVAL"] },
+    // The word school's drawings and its Sounds: no stand-in, the school does without until they are in.
+    words: { files: ["word-pics", "sounds"], makes: ["WORD_PICS", "SOUNDS"], plain: true }
   };
   const SLOW_MS = 12000; // after this long the notice offers another try
   const TEXT = {
@@ -60,9 +62,9 @@
     });
     const p = Promise.all((P.needs ? [load(P.needs, urgent)] : []).concat(P.files.map(function (f) { return script(f, urgent); }))).then(function () {
       if (st.ready) return;
-      P.makes.forEach(function (m) { if (!real[m]) throw new Error("language-hell: no " + m); });
+      P.makes.forEach(function (m) { if (!(P.plain ? window["LANGUAGE_HELL_" + m] : real[m])) throw new Error("language-hell: no " + m); });
       st.ready = true;
-      handOver[name]();
+      if (handOver[name]) handOver[name]();
     });
     st.promise = p;
     p.catch(function () { if (st.promise === p) st.promise = null; });
