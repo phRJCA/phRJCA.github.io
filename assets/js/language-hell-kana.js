@@ -307,7 +307,7 @@
   }
   // A real reading, but not this one: clear the box and say so; no miss.
   function otherReading(kj, inSentence) {
-    els.input.value = "";
+    setAns("");
     flash(t(inSentence ? "kanjiOtherReading" : "kanjiOtherReadingAny", { k: kj[0] }), 4000);
   }
   // A kanji word opens once every kana in its readings is learned.
@@ -1133,7 +1133,7 @@
     drill.pic = "";
     runKey = "";
     if (els) {
-      els.input.value = "";
+      setAns("");
       els.input.readOnly = false;
       els.input.disabled = (drill.words || drill.kanji) && !drill.cur;
     }
@@ -1294,7 +1294,7 @@
     drill.typed = v.trim();
     const key = word ? slipKey([u], v) : kj ? slipKey(kj[4], v) : "";
     drill.slip = key ? { word: u, key: key } : null;
-    els.input.value = "";
+    setAns("");
     shake();
     if (host && host.sfx) host.sfx("miss");
     if (!drill.missed) {
@@ -1442,7 +1442,7 @@
     drill.typed = v.trim();
     const key = L.word ? slipKey([u], v) : "";
     drill.slip = key ? { word: u, key: key } : null;
-    els.input.value = "";
+    setAns("");
     shake();
     if (host && host.sfx) host.sfx("miss");
     if (!drill.missed) {
@@ -1634,7 +1634,7 @@
       if (host && host.sfx) host.sfx("miss");
       if (host && host.save) host.save();
       render();
-      els.input.value = "";
+      setAns("");
       shake();
       focusInput();
     }
@@ -1646,7 +1646,7 @@
   let busyAt = 0;
   let doneText = "";
   function waitNext(ms) {
-    doneText = els.input.value;
+    doneText = ans;
     clearTimeout(busy);
     busyAt = now() + ms;
     busy = setTimeout(function () {
@@ -1725,7 +1725,7 @@
       for (let i = 0; i < texts.length; i += 1) {
         for (let j = 0; j < goals.length; j += 1) {
           if (host.speak.pass(texts[i], goals[j])) {
-            els.input.value = wordRomaji(goals[j]);
+            setAns(wordRomaji(goals[j]));
             answer(true);
             return;
           }
@@ -1848,38 +1848,152 @@
       waitNext(ms);
       if (said && !saying) holdForClip(said);
     } else {
-      els.input.value = "";
+      setAns("");
       shake();
       focusInput();
     }
   }
 
-  // A Japanese input method (IME) left on: wait while it composes, read full-width letters (ａ) as
-  // plain ones, and when kana land in the box clear them and say to type romaji (the game's tipIme)
-  // instead of judging them wrong. Returns false when the input is not to be judged.
-  function foldIme(e) {
-    if (e && e.isComposing) return false;
-    const v = els.input.value;
-    const f = v.replace(/[\uff21-\uff3a\uff41-\uff5a]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
-      .replace(/[\uff0d\u2010-\u2015]/g, "-").replace(/\u3000/g, " ").replace(/[\u2018\u2019\u02bc\uff07]/g, "'");
+  // --- The answer and the text field ---------------------------------------------------
+  // A phone keyboard with word suggestions does not type letters: it composes a word in the field and
+  // may rewrite it whenever it likes (a correction, a tapped suggestion, a capital, a space). Setting
+  // the field's text meanwhile breaks into its word, and many put the old letters back. So the answer
+  // (ans) is kept apart: while the keyboard composes, the field is left alone and the answer is what
+  // came after the part already used (base); once it stops, the field is made equal to the answer.
+  let ans = "";
+  let held = "";         // the answer's letters that stand in the used part of the field
+  let base = 0;          // how much of the field is used
+  let last = "";         // the field as last read (plain)
+  let composing = false;
+  let pending = false;   // kana or kanji being composed: shown, judged when they are done
+  let gone = "";         // text just taken out of the field: a keyboard may still hold it
+  let goneAt = 0;
+  let latinWords = false; // this keyboard composes romaji (a vowel stayed a letter), not kana
+  const RAW_MAX = 24;    // a word this long is cut off at the next answer (the field has a limit)
+
+  // Full-width letters (ａ) and typographic marks as a plain key types them, one for one. A phone's
+  // capital first letter is its own doing.
+  function plain(v) {
+    const f = String(v || "").replace(/[\uff21-\uff3a\uff41-\uff5a]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xfee0); })
+      .replace(/[\uff0d\u2010-\u2015]/g, "-").replace(/[\u3000\u00a0]/g, " ").replace(/[\u2018\u2019\u02bc\uff07]/g, "'");
+    return touch() ? f.replace(/[A-Z]/g, function (c) { return c.toLowerCase(); }) : f;
+  }
+  function setAns(v) {
+    const raw = els.input.value;
+    ans = v;
+    pending = false;
+    if (composing && (v || raw.length < RAW_MAX)) {
+      held = v;
+      base = raw.length;
+      last = plain(raw);
+      return;
+    }
+    composing = false;
+    if (raw !== v) {
+      if (touch() && !v) {
+        gone = plain(raw);
+        goneAt = now();
+      }
+      els.input.value = v;
+    }
+    held = "";
+    base = 0;
+    last = plain(v);
+  }
+  // The keyboard is done with its word: the field holds the answer again, and nothing else.
+  function settle() {
+    if (!composing && els.input.value !== ans) setAns(ans);
+  }
+  // Reads the field after a change. Returns null when nothing is to be judged, else the answer now
+  // (v), the one before (old), and whether several letters came at once behind typed ones (many).
+  function readField(e) {
+    const type = (e && e.inputType) || "";
+    composing = !!(e && e.isComposing);
+    const raw = els.input.value;
+    const f = plain(raw);
+    const old = ans;
+    const waited = pending;
+    if (f === last && !waited) return null;
+    if (gone) {
+      if (f.length > gone.length && f.indexOf(gone) === 0) {
+        // The word before is back, with the new letter behind it: only that letter counts.
+        base = gone.length;
+        held = old;
+        last = gone;
+      } else if (f === gone && (f.length > 1 || now() - goneAt < 60)) {
+        base = f.length;
+        held = old;
+        last = f;
+        return null;
+      }
+    }
+    gone = "";
+    let p = 0;
+    while (p < f.length && p < last.length && f.charAt(p) === last.charAt(p)) p += 1;
+    let q = 0;
+    while (q < f.length - p && q < last.length - p && f.charAt(f.length - 1 - q) === last.charAt(last.length - 1 - q)) q += 1;
+    const cut = last.slice(p, last.length - q);
+    const add = f.slice(p, f.length - q);
+    const other = /[^\x00-\x7f]/;  // kana, kanji, Hangul...
+    const byKeyboard = touch() || composing || !e || /^(insertReplacementText|insertCompositionText|insertFromComposition)$/.test(type);
+    if (cut && add && byKeyboard && !other.test(cut + add)) {
+      // Letters already typed were changed into others: a correction or a suggestion, not a key.
+      held = cut.trim() ? old : old.replace(/\s+$/, "") + (drill && drill.test ? " " : "");
+      base = f.length;
+    } else if (cut && !add) {
+      // Backspace, also past the letters this answer has in the field.
+      const n = Math.min(base, p + cut.length) - Math.min(base, p);
+      base -= n;
+      held = held.slice(0, Math.max(0, held.length - n));
+    } else if (add && !cut && p < base) {
+      base += add.length;
+    }
+    last = f;
+    const fresh = f.slice(base);
+    ans = held + fresh;
+    // Outside the tests no answer has a space (a suggestion or a double tap brings one along).
+    // Two spaces make a phone write ". ".
+    if (!(drill && drill.test) && !other.test(ans)) ans = (touch() ? ans.replace(/[.,!?]\s+/g, "") : ans).replace(/\s+/g, "");
+    if (composing) {
+      if (other.test(fresh)) latinWords = false;
+      else if (/[aiueo]/i.test(raw.slice(base))) latinWords = true;
+      // Kana on their way (か, still to be 火), and a computer's Japanese input before it has any (ｋ).
+      pending = other.test(fresh) || (!touch() && /[\uff21-\uff3a\uff41-\uff5a]/.test(raw.slice(base)));
+      if (pending) return null;
+    } else {
+      pending = false;
+    }
+    if (ans === old && !waited) return null;
+    return { v: ans, old: old, many: touch() && !!old && add.length > 1 };
+  }
+
+  // Kana or kanji typed with a Japanese input method (IME) left on: clear them and say to type romaji
+  // (the game's tipIme) instead of judging them wrong. False when the answer is not to be judged.
+  function foldIme() {
     // A kanji word's reading may be typed in hiragana (kanji only: kana and words stay romaji).
     // The IME turning it into kanji is not an answer: clear it and say to type the reading.
-    if (kanaReadingOk() && /[\u3041-\u30fc\u3400-\u9fff]/.test(f)) {
-      if (/[\u3400-\u9fff]/.test(f)) {
-        els.input.value = "";
+    if (kanaReadingOk() && /[\u3041-\u30fc\u3400-\u9fff]/.test(ans)) {
+      if (/[\u3400-\u9fff]/.test(ans)) {
+        setAns("");
         flash(t("tipKanjiKana"), 6000);
         return false;
       }
-      if (f !== v) els.input.value = f;
       return true;
     }
-    if (/[\u3041-\u30fa\u3400-\u9fff]/.test(f)) {
-      els.input.value = "";
+    if (/[\u3041-\u30fa\u3400-\u9fff]/.test(ans)) {
+      setAns("");
       flash(t("tipIme"), 6000);
       return false;
     }
-    if (f !== v) els.input.value = f;
     return true;
+  }
+  // What the answer so far is worth: "ok", "part", "other" (kanji) or "no".
+  function verdict(v) {
+    const u = drill.cur;
+    if (drill.listen) return drill.listen.word ? judgeWord(u, v) : judge(u, v);
+    const kj = kanjiOf(u);
+    if (drill.trouble) return drill.trouble.word ? judgeWord(u, v) : kj ? judgeKanji(kj, v) : judge(u, v);
+    return drill.words ? judgeWord(u, v) : kj ? judgeKanji(kj, v, exReading()) : judge(u, v);
   }
 
   // The item asked is a kanji word (Kanji tab, review, trouble spots or the kanji test), not by ear.
@@ -1892,27 +2006,43 @@
 
   function onInput(e) {
     takeInput(e);
+    // An input method may still have a word to say right after it ends one: the field waits for that.
+    if (e) settle();
+    else setTimeout(function () { settle(); renderTyped(); }, 0);
     light();
   }
   function takeInput(e) {
-    if (!foldIme(e)) return;
+    const got = readField(e);
+    if (!got || !foldIme()) return;
     if (drill && !drill.test && drill.state === "right") {
       // Typing ahead during the pause after a right answer: the letters past the answer start
       // the next prompt (a hardware keyboard's keydown has done so already).
-      const v = els.input.value;
-      const extra = v.indexOf(doneText) === 0 ? v.slice(doneText.length) : v;
-      if (!/[a-z'-]/i.test(extra)) {
-        els.input.value = doneText;
+      const extra = ans.indexOf(doneText) === 0 ? ans.slice(doneText.length) : ans;
+      if (!/[a-z'-]/i.test(extra) || doneText.indexOf(ans) === 0) {
+        setAns(doneText);
         return;
       }
       clearTimeout(busy);
       newPrompt();
-      els.input.value = extra.replace(/^\s+/, "");
+      setAns(extra.replace(/^\s+/, ""));
       if (drill.state === "right") return;
     }
     if (!drill || drill.test || drill.state === "right") return;
     if (!drill.cur) return;
-    const v = els.input.value;
+    const v = ans;
+    if (verdict(v) === "no") {
+      // A whole word put behind the typed letters is the keyboard's guess: no miss, the letters stay.
+      if (got.many) {
+        setAns(got.old);
+        return;
+      }
+      // A kanji's reading on a keyboard that composes: "c" may be on its way to か. A vowel that
+      // stays a letter tells it types romaji; from then on a miss shows at once.
+      if (composing && kanaReadingOk() && !latinWords) {
+        pending = true;
+        return;
+      }
+    }
     if (drill.listen) {
       listenInput(v);
       return;
@@ -1942,7 +2072,7 @@
       }
       if (drill.missed || drill.intro) {
         // Already shown the answer (or the hint): just ask again.
-        els.input.value = "";
+        setAns("");
         shake();
         if (host && host.sfx) host.sfx("miss");
         if (drill.missed) render();
@@ -2075,7 +2205,7 @@
   function light() {
     if (!els || !drill) return;
     renderTyped();
-    const v = els.input.value;
+    const v = ans;
     let to = 0;
     let slip = -1;
     if (run) {
@@ -2103,10 +2233,10 @@
   // on a phone whose keyboard is away, what to do.
   function renderTyped() {
     if (!els.typed) return;
-    const v = els.input.value;
+    const v = ans;
     const on = document.activeElement === els.input;
     let at = v.length;
-    try { if (els.input.selectionStart != null) at = els.input.selectionStart; } catch (err) { /* ignore */ }
+    try { if (els.input.value === v && els.input.selectionStart != null) at = els.input.selectionStart; } catch (err) { /* ignore */ }
     const off = els.input.hidden || els.input.disabled;
     const tap = !off && !v && touch() && !keysUp() && !(drill && drill.state === "right" && !drill.test);
     els.answer.hidden = els.input.hidden;
@@ -2148,7 +2278,7 @@
     // The floating note (welcome, banners) would sit over the test.
     clearTimeout(flashTimer);
     els.sound.hidden = true;
-    els.input.value = "";
+    setAns("");
     els.input.readOnly = false;
     els.input.disabled = false;
     render();
@@ -2164,7 +2294,8 @@
       newPrompt();
       return;
     }
-    const v = els.input.value;
+    // A phone's own full stops and commas are no part of the reading.
+    const v = touch() ? ans.replace(/[.,!?]/g, "") : ans;
     if (!v.trim()) return;
     const item = tt.items[tt.i];
     const kj = kanjiOf(item);
@@ -2187,7 +2318,7 @@
       }
     } else {
       tt.tries += 1;
-      tt.sent = v;
+      tt.sent = ans;
       if (host && host.sfx) host.sfx("miss");
       shake();
       if (tt.tries >= 2) {
@@ -2200,7 +2331,7 @@
       }
     }
     // A miss keeps the answer ("Check it and try once more"), cursor at the end to fix the slip.
-    if (ok || tt.end) els.input.value = "";
+    if (ok || tt.end) setAns("");
     render();
     if (tt.end && els.goOn) {
       try { els.goOn.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
@@ -3187,7 +3318,8 @@
     // Not over a drill: it keeps its answer box in view itself, and the pill would sit on its dots.
     moreHint(root.querySelector(".hell-kana-body"), function () { return view === "games" || view === "chart"; });
     els.input.addEventListener("input", onInput);
-    // An IME commits its text at compositionend (the input events before it are skipped).
+    // Kana an IME composed are judged when it is done with them (the input events before only show them).
+    els.input.addEventListener("compositionstart", function () { composing = true; });
     els.input.addEventListener("compositionend", function () { onInput(null); });
     // Checkpoint test offer, in the school's header beside the count: the body below scrolls
     // (to keep the answer box in view), so anywhere in it the offer could sit out of sight.
@@ -3291,7 +3423,7 @@
     els.close.parentNode.insertBefore(els.check, els.close);
     els.check.addEventListener("click", function () {
       if (!drill || !drill.test || drill.test.end) return;
-      if (els.input.value.trim()) checkTest();
+      if (ans.trim()) checkTest();
       else focusInput();
     });
     // Tab list wiring for screen readers: each tab controls the school body (one panel).
@@ -3365,6 +3497,7 @@
       if (drill.test) {
         // A test: spaces type as spaces, Enter checks the whole answer.
         if (e.key === "Enter") {
+          if (e.isComposing && !touch()) return;  // the IME's own Enter
           e.preventDefault();
           checkTest();
         }
