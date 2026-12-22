@@ -2161,7 +2161,8 @@
     const solo = el("div", "hell-kg-party-slot");
     const grid = el("div", "hell-kg-cards");
     // Rows of five or four, whichever leaves the fuller last row.
-    const over = function (c) { return (games.length % c || c) / c; };
+    const count = games.length + (src && src.extra && !inRoom() ? src.extra().length : 0);
+    const over = function (c) { return (count % c || c) / c; };
     grid.style.setProperty("--cols", over(5) >= over(4) ? 5 : 4);
     wrap.appendChild(solo);
     wrap.appendChild(grid);
@@ -2210,7 +2211,7 @@
       card.appendChild(tipButton(function () { return t(howKey(id)); }, t("kgHowTo", { name: gameName(id) })));
       (id === "party" ? solo : grid).appendChild(card);
     });
-    // The source's own games (the English hall's Literal Genie): each opens itself; not in a room.
+    // The source's own games (the English hall's Literal Genie): each opens itself, second in the menu; not in a room.
     if (src && src.extra && !inRoom()) src.extra().forEach(function (x) {
       const card = el("div", "hell-kg-card");
       const pick = button("hell-kg-card-pick", "", function () { closeTip(); x.open(); });
@@ -2223,7 +2224,7 @@
       if (x.best) pick.appendChild(el("span", "hell-kg-card-best", t("kgBest", { n: x.best })));
       card.appendChild(pick);
       card.appendChild(tipButton(function () { return x.how; }, t("kgHowTo", { name: x.name })));
-      grid.appendChild(card);
+      grid.insertBefore(card, grid.children[1] || null);
     });
     if (side) solo.appendChild(side);
     return wrap;
