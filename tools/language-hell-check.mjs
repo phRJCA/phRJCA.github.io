@@ -905,6 +905,28 @@ if (DATA_JA && DATA_JA.talks) {
         check(q.choices.every((c, j) => q.choices.every((d, k) => j === k || !HALL.gapNear(c, d))), `english fill the gap ${q.w[0]}: a second right answer in ${q.choices}`);
       }
     }
+    // Each hall: every game its menu offers can build a first question, and so can every party game.
+    {
+      const HALL = window.LANGUAGE_HELL_PARTY;
+      const lang = () => "jp";
+      const english = HALL.source(HALL.build(DATA, I18N.gloss), lang, () => null);
+      const hall = (name, kanji, script, all) => {
+        const ids = GAMES.offered(kanji);
+        check(ids.length >= 8, `${name}: only ${ids.length} games offered`);
+        for (const id of new Set([...ids, ...GAMES.partyGames(script, all, kanji)])) {
+          for (let i = 0; i < 20; i += 1) if (!GAMES.firstQ(id, script, all, kanji)) { check(false, `${name}: ${id} is offered but cannot build a first question`); break; }
+          check(true, "");
+        }
+        return ids;
+      };
+      hall("kana hall", false, "both", true);
+      hall("kanji hall", true, "", "every");
+      const en = GAMES.withSource(english, () => hall("english hall", false, "both", true));
+      GAMES.withSource(english, () => {
+        for (const u of english.ALL) for (const n of [2, 3]) check(GAMES.twinChoices(u, english.ALL, n).length === n, `english twin trouble ${u}: fewer than ${n} choices`);
+      });
+      check(en.includes("gap") && !en.includes("search"), `english hall: games ${en.join(",")}`);
+    }
     // Word Search: the grid hides each word along touching cells; the path check is strict.
     {
       const KK = window.LANGUAGE_HELL_KANA;

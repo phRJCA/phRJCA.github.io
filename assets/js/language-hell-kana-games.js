@@ -327,6 +327,8 @@
     const like = function (c) { return kana.UNITS[c].script === kana.UNITS[u].script && c.length === u.length; };
     add(list.filter(like));
     add(kana.ALL.filter(like));
+    // The English hall: a phrase that shares no word and has a length of its own takes any phrases.
+    if (src) add(list);
     return shuffle(out, rnd);
   }
   function shuffle(a, rnd) {
@@ -479,6 +481,57 @@
   function roundMs(full) { return party ? PARTY_MS : full; }
   // The games a party can play with these options (each needs its own minimum pool).
   // kanji: the kanji-word party (Pair Up kanji + reading, Tile Scramble kanji words, Twin Trouble kanji words).
+  // A game's first question from what is in play, built as its round builds it; null when it cannot
+  // be made. Start is on only when there is one, and the node check asks for one in each hall.
+  function firstQ(id, script, all, kanji) {
+    const list = kanji ? [] : pool(script, all);
+    const full = list.length >= MIN_POOL;
+    if (kanji) {
+      if (!kanjiReady(id, all)) return null;
+      const rows = kanjiWords(all);
+      if (id === "rain" || id === "pop") return rows[0] || null;
+      if (id === "twins") return twinKanjiNext(twinKanjiPool(all), "");
+      if (id === "pairs") return pairsDeal(pairsPool("kanji", script, all), PAIRS_N);
+      if (id === "tiles") return tilesDeal(tilesPool(script, all, "kanji")[0][0], 0);
+      if (id === "truth") return truthQK(rows, "");
+      if (id === "bingo") return bingoCard(rows.map(function (e) { return e[0]; }), null, function (a, b) { return a === b; });
+      // Gap, Flash Read, Kanji Math, Odd One Out, Sentence Fill: kanjiReady has just built one.
+      return true;
+    }
+    if (id === "rain") return full ? list[0] : null;
+    if (id === "twins") {
+      const u = full ? twinPick(list, "") : null;
+      const c = u ? twinChoices(u, list, 2) : [];
+      return c.length === 2 ? c : null;
+    }
+    if (id === "pairs") {
+      const ps = pairsPool("romaji", script, all);
+      const cards = ps.length >= PAIRS_MIN ? pairsDeal(ps, PAIRS_N) : [];
+      return cards.length === PAIRS_N * 2 ? cards : null;
+    }
+    if (id === "sort") return full ? sortRule(list) : null;
+    if (id === "truth") return full ? truthQ(list, "") : null;
+    if (id === "bingo") return list.length >= bingoMin() ? bingoCard(list) : null;
+    if (id === "pop") return full && list.some(function (u) { return !sameSound(u, list[0]); }) ? list[0] : null;
+    if (id === "chain") {
+      const words = chainPool(script, all);
+      const links = chainLinks(words);
+      return links.length >= CHAIN_MIN ? chainChoices(links[0][0], words, 2, false) : null;
+    }
+    const words = id === "search" ? searchWords(script, all) : id === "flash" ? flashWords(script, all) : tilesPool(script, all, "kana");
+    if (words.length < TILES_MIN) return null;
+    if (id === "tiles") return tilesDeal(words[0][0], 0);
+    if (id === "gap") return gapQ(words, list, "", 2);
+    if (id === "search") return searchGrid(K().tokens(words[0][0]), list);
+    if (id === "flash") return flashQ(words, "", 2);
+    return null;
+  }
+  // The games a hall shows. The English hall leaves out what its phrases cannot make (Word Search
+  // hides kana in a grid), rather than show a Start that is always off.
+  function offered(kanji) {
+    if (kanji) return KANJI_GAMES.slice();
+    return GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0 && (!src || !!firstQ(id, "both", true)); });
+  }
   function partyGames(script, all, kanji) {
     const out = [];
     if (kanji) return KANJI_GAMES.filter(function (id) { return kanjiReady(id, all); });
@@ -1775,7 +1828,7 @@
     const kanji = opts.set === "kanji";
     syncSet();
     // In a room: only the games the room server can start.
-    const list = (kanji ? KANJI_GAMES : GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0; })).filter(function (id) { return !inRoom() || ROOM_GAMES.indexOf(id) >= 0; });
+    const list = inRoom() ? (kanji ? KANJI_GAMES : GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0; })).filter(function (id) { return ROOM_GAMES.indexOf(id) >= 0; }) : offered(kanji);
     if (list.indexOf(opts.game) < 0 && opts.game !== "party") opts.game = list[0];
     // The others see the host's pick and its kind (the Kana / Kanji filter can change both).
     if (inRoom() && MP().isHost()) {
@@ -1822,7 +1875,9 @@
       chain ? chainLinks(chainPool(opts.script, opts.all)).length : pool(opts.script, opts.all).length;
     const min = pairs ? PAIRS_MIN : tiles || gap || opts.game === "search" || opts.game === "flash" ? TILES_MIN : chain ? CHAIN_MIN : opts.game === "bingo" ? bingoMin() : MIN_POOL;
     // Sort Rush also needs a rule with enough kana on both sides; Bingo a card of kana that read apart.
-    const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length) || (opts.game === "bingo" && !bingoCard(pool(opts.script, opts.all)));
+    const few = n < min || (sort && !sortRules(pool(opts.script, opts.all)).length) || (opts.game === "bingo" && !bingoCard(pool(opts.script, opts.all))) ||
+      (gap && !gapQ(tilesPool(opts.script, opts.all, "kana"), pool(opts.script, opts.all), "", 2)) ||
+      (opts.game === "flash" && !flashQ(flashWords(opts.script, opts.all), "", 2));
     pane.appendChild(el("p", "hell-kg-pool" + (few ? " is-few" : ""), chain ?
       (few ? t("kgChainFew", { n: min }) : t("kgChainPool", { n: n })) : sort && few ?
       t("kgSortFew") : pairs ?
@@ -6048,6 +6103,10 @@
     tilesCovered: tilesCovered,
     kanjiPool: kanjiPool,
     partyGames: partyGames,
+    firstQ: firstQ,
+    offered: offered,
+    // Runs fn with an English source in place, as in its hall.
+    withSource: function (s, fn) { const was = src; src = s; try { return fn(); } finally { src = was; } },
     partyTip: partyTip,
     chainHead: chainHead,
     chainTail: chainTail,
