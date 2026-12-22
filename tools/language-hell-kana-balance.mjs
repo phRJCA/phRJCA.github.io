@@ -79,6 +79,10 @@ Object.assign(BOTS.fast, { echo: 1050, echoErr: 0.035 });
 Object.assign(BOTS.beginner, { brush: 1800, look: 700, brushErr: 0.13 });
 Object.assign(BOTS.average, { brush: 1150, look: 500, brushErr: 0.06 });
 Object.assign(BOTS.fast, { brush: 700, look: 300, brushErr: 0.02 });
+// Stepping Stones: time to read a new word's meaning (word) and to find its next kana (stone), mistakes.
+Object.assign(BOTS.beginner, { word: 1900, stone: 1900, stoneErr: 0.15 });
+Object.assign(BOTS.average, { word: 1100, stone: 1050, stoneErr: 0.07 });
+Object.assign(BOTS.fast, { word: 650, stone: 600, stoneErr: 0.025 });
 const jit = (ms) => ms * (0.7 + 0.6 * Math.random());
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mult = (s) => 1 + Math.min(T.MULT_MAX - 1, Math.floor(s / T.MULT_EVERY));
@@ -428,15 +432,41 @@ function brush(b, ms) {
   return { score, right };
 }
 
+function stones(b, ms, words) {
+  let t = 450, end = ms, streak = 0, score = 0, right = 0;
+  const hop = b.kmode ? T.STONE_KANJI_PTS : T.STONE_PTS, bonus = b.kmode ? T.STONE_KANJI_WORD : T.STONE_WORD;
+  while (t < end) {
+    const n = K.tokens(words[Math.floor(Math.random() * words.length)][0]).length;
+    let clean = true;
+    for (let i = 0; i < n && t < end; i += 1) {
+      const take = jit(b.stone) + (i ? 0 : jit(b.word));
+      if (take > G.stoneMs(streak)) {
+        t += G.stoneMs(streak) + 1500; streak = 0; clean = false; end -= T.TWIN_PENALTY;
+      } else if (Math.random() < b.stoneErr) {
+        // The wrong stone, then the right one for nothing.
+        t += take + jit(b.stone) * 0.6 + 640 + 700; streak = 0; clean = false; end -= T.TWIN_PENALTY; score = Math.max(0, score - miss(hop)); right += 1;
+      } else {
+        t += take; if (t >= end) break;
+        streak += 1; right += 1; score += hop * mult(streak); t += 640;
+      }
+    }
+    if (t >= end) break;
+    if (clean) score += bonus * mult(streak);
+    t += 420;
+  }
+  return { score, right };
+}
+
 const stats = (xs) => { const s = xs.slice().sort((a, b) => a - b); const q = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))]; return { p10: q(0.1), med: q(0.5), p90: q(0.9) }; };
 const fmt = (o) => `${String(o.p10).padStart(5)} ${String(o.med).padStart(5)} ${String(o.p90).padStart(5)}`;
 
-const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS, search: T.SEARCH_MS, flash: T.FLASH_MS, math: T.MATH_MS, odd: T.ODD_MS, sent: T.SENT_MS, echo: T.ECHO_MS, brush: T.BRUSH_MS };
+const full = { rain: T.ROUND_MS, twins: T.TWIN_MS, pairs: T.PAIRS_MS, tiles: T.TILES_MS, chain: T.CHAIN_MS, sort: T.SORT_MS, truth: T.TRUTH_MS, bingo: T.BINGO_MS, pop: T.POP_MS, gap: T.GAP_MS, search: T.SEARCH_MS, flash: T.FLASH_MS, math: T.MATH_MS, odd: T.ODD_MS, sent: T.SENT_MS, echo: T.ECHO_MS, brush: T.BRUSH_MS, stones: T.STONE_MS };
 const sets = [];
 for (const [name, b] of Object.entries(BOTS)) {
   const words = G.tilesPool("both", true, "kana").filter((w) => K.tokens(w[0]).every((u) => b.known.includes(u)));
   const games = { rain: (ms) => rain(b, ms), twins: (ms) => twins(b, ms), pairs: (ms) => pairs(b, ms) };
   if (words.length >= 3) games.tiles = (ms) => tiles(b, ms, words);
+  if (words.length >= 3) games.stones = (ms) => stones(b, ms, words);
   // As the party picks: Word Chain with enough linking words, Sort Rush with a rule to play.
   const links = G.chainLinks(words).length;
   if (links >= G.TUNE.CHAIN_MIN) games.chain = (ms) => chain(b, ms);
@@ -454,9 +484,10 @@ for (const [name, b] of Object.entries(BOTS)) {
 }
 for (const [name, b] of Object.entries(BOTS)) {
   // The kanji modes and the kanji party, with the words this bot knows.
-  const words = G.tilesPool("", true, "kanji").filter((w) => b.kanji.includes(w[3]));
+  const words = G.tilesPool("", "every", "kanji").filter((w) => b.kanji.includes(w[3]));
   const games = { twins: (ms) => twins(b, ms, true), pairs: (ms) => pairs(b, ms, true) };
   if (words.length >= 3) games.tiles = (ms) => tiles(b, ms, words, true);
+  if (words.length >= 3) games.stones = (ms) => stones(kb, ms, words);
   // The other kanji modes: the kana bot's timings, slower (a kanji word takes longer to read) and
   // with more mistakes; Rain types the word's reading.
   const slow = { beginner: 1.35, average: 1.25, fast: 1.15 }[name] || 1.25;

@@ -16,6 +16,9 @@
 //   S.drops(list)                         falling lights: [{ x, y, w, near }] in client px; land: client y of the water
 //   S.hit(x, y, o) / S.miss(x, y, o)      a right answer (light bursts at x, y) / a miss (o.splash: into the water)
 //   S.chime(x, y)                         a sound is heard: rings of light from x, y and ripples on the river
+//   S.stones([{ x, y, w, sink }])         stones in the river (client px: x, y of the top's middle, width; sink 0..1);
+//                                         S.actor's { on: "stone", lift } stands (or hops) on one, without the jetty
+//   S.splash(x, y, soft)                  water thrown up there (soft: a ripple only)
 //   S.trail(x, y)                         embers from a brush at x, y; S.hit's o.glyph: a character that goes up on a lantern
 //   S.pose(pose, ms) / S.celebrate()      the character's pose; fireworks for a new best
 //   S.close()                             stops drawing and frees the GPU context
@@ -56,6 +59,7 @@
     sentence: { cam: [1, 2.2, 5, 2.4, 3, -14], zen: [0.022, 0.014, 0.07], hor: [0.2, 0.13, 0.29], bits: "leaves", fx: "crane" },
     echo: { cam: [0.6, 1.9, 7, -0.3, 3.3, -11], zen: [0.01, 0.016, 0.085], hor: [0.1, 0.13, 0.34], bits: "fireflies", fx: "chime" },
     brush: { cam: [1.8, 2.5, 7.2, -0.8, 3, -12], zen: [0.016, 0.018, 0.075], hor: [0.15, 0.13, 0.32], bits: "petals", fx: "glyph" },
+    stones: { cam: [0, 3.5, 8.4, 0, 1.1, -7], zen: [0.008, 0.024, 0.075], hor: [0.08, 0.15, 0.31], bits: "petals", fx: "" },
     party: { cam: [0, 3.4, 9.5, 0, 2.7, -10], zen: [0.016, 0.014, 0.08], hor: [0.16, 0.12, 0.35], bits: "embers", fx: "spark" }
   };
 
@@ -527,6 +531,39 @@
       m.v[k + 9] = 0.1;
       m.v[k + 10] = 0.07;
       m.v[k + 12] = 0.12;
+    }
+    return { v: new Float32Array(m.v), i: new Uint32Array(m.i) };
+  }
+
+  // A river stone: flat, a little uneven, its worn top at y 0.2 and its middle at 0,0,0.
+  function stoneMesh() {
+    const m = new Mesh();
+    const prof = [[0, 0.2], [0.62, 0.195], [0.86, 0.13], [0.98, 0], [0.9, -0.22], [0.55, -0.42]];
+    const N = 16;
+    const at = function (j, i) {
+      const an = i / N * 6.283;
+      const w = 1 + 0.05 * Math.sin(an * 2 + 0.6) + 0.035 * Math.sin(an * 5 + 2);
+      return [Math.cos(an) * prof[j][0] * w, prof[j][1], Math.sin(an) * prof[j][0] * w * 0.86];
+    };
+    for (let j = 0; j < prof.length; j += 1) {
+      const a = prof[Math.max(0, j - 1)], b = prof[Math.min(prof.length - 1, j + 1)];
+      for (let i = 0; i <= N; i += 1) {
+        const an = i / N * 6.283;
+        const n = j ? norm([-(b[1] - a[1]) * Math.cos(an), b[0] - a[0] > 0 ? b[0] - a[0] : 0.12, -(b[1] - a[1]) * Math.sin(an)]) : [0, 1, 0];
+        // Moss on the shoulder, dark and wet at the water line.
+        const s = 0.9 + 0.16 * Math.sin(i * 2.3 + j * 1.7);
+        const c = j < 2 ? [0.3 * s, 0.31 * s, 0.33 * s] : j === 2 ? [0.17 * s, 0.24 * s, 0.17 * s] : [0.07 * s, 0.085 * s, 0.1 * s];
+        const k = m.vert(at(j, i), n, c, 0);
+        m.v[k * STRIDE + 9] = 0.16;
+        m.v[k * STRIDE + 10] = 0.12;
+        m.v[k * STRIDE + 11] = 0.12;
+        m.v[k * STRIDE + 12] = 0.12;
+        m.v[k * STRIDE + 13] = j < 2 ? 0.55 : 0.4;
+      }
+    }
+    for (let j = 0; j < prof.length - 1; j += 1) for (let i = 0; i < N; i += 1) {
+      const a = j * (N + 1) + i;
+      m.i.push(a, a + 1, a + N + 2, a, a + N + 2, a + N + 1);
     }
     return { v: new Float32Array(m.v), i: new Uint32Array(m.i) };
   }
@@ -1202,6 +1239,9 @@ void main() {
     const j = jettyMesh();
     V.jetty = vao(P.solid, [[buf(j.v), STRIDE, 0, solid]], ib(j.i));
     V.nJetty = j.i.length;
+    const sm = stoneMesh();
+    V.stone = vao(P.solid, [[buf(sm.v), STRIDE, 0, solid]], ib(sm.i));
+    V.nStone = sm.i.length;
     V.leaf = vao(P.leaf, [[quad, 2, 0, [["aQ", 2, 0]]], [buf(b.leaves), 13, 1, [["iP", 4, 0], ["iC", 4, 4], ["iL", 4, 8], ["iB", 1, 12]]]]);
     V.nLeaf = b.nLeaves;
     const lm = lanternMesh();
@@ -1559,7 +1599,7 @@ void main() {
   function actor(r) {
     if (!S) return;
     const a = S.actor;
-    if (a && r && Math.abs(a.x - r.x) < 0.5 && Math.abs(a.y - r.y) < 0.5 && Math.abs(a.h - r.h) < 0.5) return;
+    if (a && r && a.on === r.on && (a.lift || 0) === (r.lift || 0) && Math.abs(a.x - r.x) < 0.5 && Math.abs(a.y - r.y) < 0.5 && Math.abs(a.h - r.h) < 0.5) return;
     S.actor = r;
     S.dirty = true;
   }
@@ -1567,6 +1607,37 @@ void main() {
     if (!S) return;
     S.drops = list || [];
     S.landY = landY || 0;
+  }
+
+  // The stones in the river. Each sends a ring over the water now and then.
+  function stones(list) {
+    if (!S) return;
+    const had = S.stones || [];
+    if (!list.length && !had.length) return;
+    S.stones = list;
+    S.dirty = true;
+  }
+  // A stone's place in the world: p on the water, k its half width.
+  function stoneAt(s) {
+    let depth = depthAt(s.x, s.y, 0.12, 2.2, 40);
+    let k = unitsPerPx(depth) * s.w / 2;
+    // Its top is the point given.
+    depth = depthAt(s.x, s.y, 0.2 * k, 2.2, 40);
+    k = unitsPerPx(depth) * s.w / 2;
+    const p = pointAt(s.x, s.y, depth);
+    return [p[0], p[1] - 0.2 * k - (s.sink || 0) * 0.75 * k, p[2], k];
+  }
+  function splash(x, y, soft) {
+    if (!S || !S.gl || S.still || !S.vp || !S.w || x == null) return;
+    const depth = depthAt(x, y, 0.05, 2.2, 40);
+    const p = pointAt(x, y, depth), k = unitsPerPx(depth) * 46;
+    ripple(p[0], p[2], soft ? 0.5 : 1.3);
+    if (!soft) later(260, function () { ripple(p[0], p[2], 0.8); });
+    for (let i = 0; i < (soft ? 8 : 26); i += 1) {
+      const a = Math.random() * 6.283, s = k * (0.9 + Math.random() * 1.2);
+      spark([p[0] + Math.cos(a) * k * 0.7, 0.05, p[2] + Math.sin(a) * k * 0.6], [Math.cos(a) * s, k * (soft ? 1.2 + Math.random() : 2.6 + Math.random() * 3.4), Math.sin(a) * s], [0.4, 0.55, 0.85], 0.8, k * (0.05 + Math.random() * 0.06), k * 10);
+    }
+    kick();
   }
 
   // --- The picture ----------------------------------------------------------------------
@@ -1587,7 +1658,7 @@ void main() {
       return;
     }
     // Nothing quick on show (only the river and the lanterns): 30 pictures a second are plenty.
-    const quiet = !S.still && !S.drops.length && !S.cards.length && S.sparkLive <= S.t && S.pose === "idle";
+    const quiet = !S.still && !S.drops.length && !S.cards.length && !(S.stones && S.stones.length) && S.sparkLive <= S.t && S.pose === "idle";
     if (quiet && S.last && now - S.last < 27) {
       kick();
       return;
@@ -1693,7 +1764,7 @@ void main() {
       S.feet = null;
       return;
     }
-    const depth = depthAt(a.x, a.y, DECK, 2.2, 15);
+    const depth = depthAt(a.x, a.y, a.on ? 0.12 : DECK, 2.2, 15);
     const p = pointAt(a.x, a.y, depth);
     S.feet = p;
     S.unit = unitsPerPx(depth) * a.h; // the character's height in the world
@@ -1744,7 +1815,18 @@ void main() {
     gl.bindVertexArray(V.solid);
     gl.drawElements(gl.TRIANGLES, V.nSolid, gl.UNSIGNED_INT, 0);
     const js = S.feet ? S.unit / 1.45 : 0;
-    if (S.feet) {
+    const rocks = S.stones || [];
+    if (rocks.length) {
+      gl.bindVertexArray(V.stone);
+      rocks.forEach(function (s, i) {
+        const q = stoneAt(s);
+        gl.uniform4f(u.uMove, q[0], q[1], q[2], q[3]);
+        gl.drawElements(gl.TRIANGLES, V.nStone, gl.UNSIGNED_INT, 0);
+        if (!mirror && !S.still && !s.sink && Math.floor(S.t * 0.9 + i * 0.37) !== Math.floor((S.t - S.gap / 1000) * 0.9 + i * 0.37)) ripple(q[0], q[2], 0.2);
+      });
+    }
+    const onStone = !!(S.actor && S.actor.on);
+    if (S.feet && !onStone) {
       gl.uniform4f(u.uMove, S.feet[0], S.feet[1], S.feet[2], js);
       gl.bindVertexArray(V.jetty);
       gl.drawElements(gl.TRIANGLES, V.nJetty, gl.UNSIGNED_INT, 0);
@@ -1882,9 +1964,11 @@ void main() {
 
     if (!S.feet) return;
     // The jetty's lamp: a paper lantern and its glow.
+    if (!(S.actor && S.actor.on)) {
     const lp = [S.feet[0] + 1.36 * js, S.feet[1] + 1.34 * js, S.feet[2] - 0.3 * js];
     put(lp, 0.17 * js, 0.22 * js, S.still ? 0 : Math.sin(S.t * 1.2) * 0.07, pic(PIC.lantern), [1, 0.96, 0.9, 1], 0);
     put(lp, 1.15 * js, 1.15 * js, 0, NO, [1, 0.52, 0.2, 0.5], 1);
+    }
     // The character. The figure is 36 of the cell's 42 units tall, its feet 3 above the cell's foot.
     const a = S.t - S.poseT;
     let fr = S.still ? 0 : Math.floor(S.t * 2) % 2;
@@ -1896,6 +1980,7 @@ void main() {
       fr = 4;
       lean = S.still ? -0.12 : Math.sin(a * 17) * 0.17 * Math.max(0, 1 - a * 1.7) - 0.1;
     }
+    if (S.actor && S.actor.lift) hop = S.actor.lift;
     const hh = S.unit * CELL_H / 34, hw = hh * CELL_W / CELL_H;
     const base = [S.feet[0], S.feet[1] + hh * (0.5 - 3 / CELL_H) + hop * S.unit, S.feet[2] + 0.02];
     // Night on the figure; the lamp and the festival warm it.
@@ -1923,6 +2008,8 @@ void main() {
     miss: miss,
     chime: chime,
     trail: trail,
+    stones: stones,
+    splash: splash,
     pose: pose,
     celebrate: celebrate,
     isOpen: function () { return !!S; },

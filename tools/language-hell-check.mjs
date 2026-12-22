@@ -786,7 +786,7 @@ if (DATA_JA && DATA_JA.talks) {
     check(kt.length >= 20 && kt.every((w) => w[3] && KANA.tokens(w[0]).length >= 2), `tile scramble kanji: ${kt.length} words, each [reading, en, kr, kanji] of 2+ tiles`);
     for (const w of kt) check(GAMES.tilesCovered(KANA.tokens(w[0]), 0, KANA.wordRomaji(w[0])) === KANA.tokens(w[0]).length, `tile scramble kanji ${w[3]}: its reading's romaji does not cover its tiles`);
     // Party: every game when all kana are in; none without a hero; medals by score per round.
-    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo","pop","gap","search","flash","brush"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
+    check(JSON.stringify(GAMES.partyGames("both", true)) === '["rain","twins","pairs","tiles","chain","sort","truth","bingo","pop","gap","search","flash","brush","stones"]', `party: games with all kana ${GAMES.partyGames("both", true)}`);
     // Word Chain (しりとり): heads and tails as hiragana, small kana big, ー skipped.
     check(GAMES.chainHead("カメラ") === "か" && GAMES.chainTail("カメラ") === "ら", "word chain: カメラ starts with か and ends with ら");
     check(GAMES.chainTail("いしゃ") === "や" && GAMES.chainTail("コーヒー") === "ひ" && GAMES.chainTail("ほん") === "ん", "word chain: いしゃ -> や, コーヒー -> ひ, ほん -> ん");
@@ -1024,6 +1024,21 @@ if (DATA_JA && DATA_JA.talks) {
       }
       check(GAMES.brushDown(GAMES.brushPaths("い"), 0, 0, GAMES.brushPaths("い")[1][0], 13) === "order" && GAMES.brushDown(GAMES.brushPaths("い"), 0, 0, [50, 95], 13) === "", "brush: stroke order, and a tap beside the line");
       check(!GAMES.partyGames("kata", true).includes("brush") && GAMES.partyGames("hira", true).includes("brush") && !GAMES.KANJI_GAMES.includes("brush"), "brush: hiragana only");
+    }
+    // Stepping Stones: each kana of each word gets three stones, the right one once, none that sounds like it.
+    {
+      const KK = window.LANGUAGE_HELL_KANA;
+      for (const [kind, script] of [["kana", "both"], ["kanji", ""]]) for (const w of GAMES.tilesPool(script, kind === "kanji" ? "every" : true, kind)) {
+        const toks = KK.tokens(w[0]);
+        toks.forEach((u, i) => {
+          for (let k = 0; k < 4; k += 1) {
+            const c = GAMES.stoneChoices(toks, i, 3);
+            check(c && c.length === 3 && new Set(c).size === 3 && c.filter((x) => x === u).length === 1 && !c.some((x) => x !== u && KK.UNITS[u] && GAMES.sameSound(x, u)), `stones ${w[0]} ${u}: ${c}`);
+            if (u === "っ" && c) check(c.includes("つ"), `stones ${w[0]}: っ without つ beside it`);
+          }
+        });
+      }
+      check(GAMES.stoneMs(0) > GAMES.stoneMs(30) && GAMES.stoneMs(99) >= 2500, "stones: the river's pace");
     }
     // A party plays at most PARTY_MAX games.
     check(GAMES.PARTY_MAX === 6 && GAMES.partyGames("both", true).length > GAMES.PARTY_MAX, "party: more games than a party plays");

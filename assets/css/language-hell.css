@@ -8064,6 +8064,91 @@ html.hell-full-page .hell-update {
   }
 }
 
+/* Stepping Stones: the river between the word and the foot; the scene draws the stones and the
+   character, the kana stand on them. */
+.is-round .is-live > .hell-kg-river {
+  --w: clamp(3.8rem, min(max(17cqh, 4.6rem), 25cqw), 8.5rem);
+  flex: 1 1 0;
+  align-self: center;
+  position: relative;
+  width: min(100%, 120cqh);
+  min-height: 0;
+  outline: none;
+}
+
+.hell-kg-river > .hell-kg-stone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: var(--w);
+  height: calc(var(--w) * 0.9);
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--w) * 0.16);
+  background: linear-gradient(#fffaf0, #f3e2bf);
+  box-shadow: 0 4px 0 #b89f6e, 0 8px 16px rgba(0, 0, 0, 0.45);
+  color: #1b130c;
+  transform-origin: 50% 100%;
+  cursor: pointer;
+}
+
+.hell-kg-stone .hell-kg-kana {
+  color: inherit;
+  font-size: calc(var(--w) * 0.58);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hell-kg-stone .hell-kg-kana.is-two {
+  font-size: calc(var(--w) * 0.42);
+}
+
+.hell-kg-stone .hell-kg-num {
+  position: absolute;
+  top: 6%;
+  left: 9%;
+}
+
+.hell-kg-stone:hover,
+.hell-kg-stone:focus-visible {
+  outline: 4px solid #fff;
+}
+
+.hell-kg-stone.is-right {
+  background: linear-gradient(#f3fff2, #a9e8b9);
+  box-shadow: 0 4px 0 #3f9c5b, 0 0 calc(var(--w) * 0.3) rgba(110, 240, 150, 0.7);
+}
+
+.hell-kg-stone.is-stood {
+  visibility: hidden;
+}
+
+.hell-kg-stone.is-gone {
+  background: #c99f97;
+  box-shadow: 0 0 0 4px #d95050;
+  outline: none;
+}
+
+.hell-kg-rock {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 30%, #7d8287, #3b4148 75%);
+}
+
+.is-round .is-stones .hell-kg-slot.is-next {
+  border-bottom-color: #ffd36a;
+  box-shadow: 0 0 0 3px rgba(255, 211, 106, 0.55);
+}
+
+.is-round .is-stones .hell-kg-slot.is-shown {
+  color: #ff9a8f;
+}
+
+.is-round .is-stones > .hell-kg-sort-note {
+  min-height: 1.6em;
+}
+
 /* English phrases (the games hall) wrap inside their card instead of shrinking to one line. */
 .is-round .is-en.is-live .hell-kg-kana {
   font-family: "DM Sans", "Noto Sans JP", sans-serif;
@@ -8452,6 +8537,10 @@ button.hell-kg-miss:focus-visible {
 .hell-kg-svg .t-card { fill: #f6ecd4; stroke: #c9b78c; }
 .hell-kg-svg .t-ring { fill: none; stroke: #a9deff; stroke-width: 1.5; }
 .hell-kg-svg .t-rim { fill: #3a1a10; }
+.hell-kg-svg .t-stone { fill: #6d747c; stroke: #3b4148; stroke-width: 1; }
+.hell-kg-svg .t-wave { fill: none; stroke: rgba(140, 200, 255, 0.45); stroke-width: 1.5; }
+.hell-kg-svg .t-hop { animation: t-hop 2.8s ease-in-out infinite; }
+@keyframes t-hop { 0%, 30% { transform: none; } 45% { transform: translateY(-14px); } 58%, 62% { transform: translateY(0); } 100% { transform: none; } }
 .hell-kg-svg .t-ghost { fill: none; stroke: #d3bd8c; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
 .hell-kg-svg .t-ink { fill: none; stroke: #d9531c; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 72; stroke-dashoffset: 72; animation: t-write 3.2s ease-in-out infinite; }
 .hell-kg-svg .t-dot { fill: #0c7a5c; stroke: #fff; stroke-width: 1; }
