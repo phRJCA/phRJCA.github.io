@@ -3977,12 +3977,10 @@
     refreshHud();
   }
 
+  const FX_LIFE = { level: 1.8, hurt: 0.95, miss: 0.95, slash: 0.24, arrow: 0.12, ring: 0.4, fall: 0.6 };
   function addFx(kind, x, y, text, extra) {
-    const f = { kind: kind, x: x, y: y, text: text || "", life: kind === "level" ? 1.8 : (kind === "hurt" || kind === "miss" ? 0.95 : 0.7) };
-    if (extra) {
-      f.fromX = extra.fromX;
-      f.fromY = extra.fromY;
-    }
+    const f = { kind: kind, x: x, y: y, text: text || "", life: FX_LIFE[kind] || 0.7 };
+    if (extra) Object.assign(f, extra);
     fx.push(f);
   }
 
@@ -4011,6 +4009,8 @@
     const gained = Math.round(mon.type.exp * (1 + (mon.type.level - hero.level) / 10));
     grantXp(gained);
     sfx.kill();
+    addFx("fall", mon.px, mon.py, "", { mon: mon, level: level });
+    addFx("ring", mon.px, mon.py, "", { rgb: "253,214,120" });
     addFx("dead", mon.px, mon.py, "+" + gained);
     dropAt(mon.x, mon.y, mon);
     fallenFear(mon.x, mon.y);
@@ -4167,7 +4167,7 @@
       hitMonster(best.mon);
       return { hit: true, score: best.score };
     }
-    best.mon.hurt = 0.12;
+    best.mon.slip = 0.12;
     sfx.miss();
     toast(t("speakHeard", { text: heardLabel(text) }) + " " + missLabel(text, best.mon));
     return { hit: false, score: best.score };
@@ -4474,6 +4474,24 @@
     SPEAK.handsFree(speakHands && mode === "play", { update: onSpeakUpdate, done: onHandsDone });
   }
 
+  // What a finished line looks like: the hero leans in, the weapon's stroke (or an arrow) crosses
+  // the monster. Only a picture: the hit itself is already done, and no key ever waits for it.
+  const lunge = { left: 0, x: 0, y: 0 };
+  function showStrike(mon, big) {
+    if (stillScene()) return;
+    const bow = usingBow(hero);
+    const a = iso(hero.px, hero.py);
+    const b = iso(mon.px, mon.py);
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    lunge.left = LUNGE;
+    lunge.x = (b.x - a.x) / d * (bow ? -2 : 7);
+    lunge.y = (b.y - a.y) / d * (bow ? -2 : 7);
+    if (bow) addFx("arrow", mon.px, mon.py, "", { fromX: hero.px, fromY: hero.py });
+    else addFx("slash", mon.px, mon.py, "", { big: big, dir: b.x >= a.x ? 1 : -1 });
+  }
+  const LUNGE = 0.18;
+  const HIT_TIME = 0.24;
+
   function hitMonster(mon) {
     hero.stats.lines += 1;
     recordLine(mon);
@@ -4483,7 +4501,9 @@
     speakLine(mon.raw, "warrior");
     const hit = rollHit(hero);
     const last = !mon.lines || mon.lineIndex >= mon.lines.length - 1;
-    mon.hurt = 0.18;
+    mon.hurt = HIT_TIME;
+    mon.slip = 0;
+    showStrike(mon, last || hit.crit || mon.hp <= hit.dmg);
     addFx("dmg", mon.px, mon.py, String(hit.dmg));
     wearWeapon();
     if (last) {
@@ -5536,6 +5556,7 @@
     chant = "";
     spellGoal = "";
     els.spell.classList.remove("is-ready");
+    addFx("ring", mon.px, mon.py, "", { rgb: "147,197,253" });
     addFx("spell", mon.px, mon.py, "!");
     sfx.spell();
     save();
@@ -6685,7 +6706,7 @@
       if (target && typed && monsters.indexOf(target) >= 0) recordKey(target, false, missPos(target, typed));
       if (target && typed) kanaTip(target, typed, ch);
       if (target && typed && monsters.indexOf(target) >= 0) kanjiSlip(target, typed);
-      if (target) target.hurt = 0.12;
+      if (target) target.slip = 0.12;
       if (target || objTarget || monsters.some(inReach) || objects.some(inReachObj)) {
         sfx.miss();
         missFlash = 0.35;
@@ -7055,6 +7076,7 @@
     const nbs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
     monsters.forEach(function (m) {
       if (m.hurt > 0) m.hurt -= dt;
+      if (m.slip > 0) m.slip -= dt;
       if (m.atk > 0) m.atk -= dt;
       if (m.swap && lit[m.y] && lit[m.y][m.x]) {
         m.swapLeft -= dt;
@@ -8799,9 +8821,9 @@
     const hurt = opt.hurt;
     const face = opt.face || 1;
     const y = sy + (opt.bob || 0);
-    const skin = hurt ? "#ffffff" : (opt.skin || "#f2d2b6");
-    const body = hurt ? "#fff5f5" : (opt.body || "#6a8a4a");
-    const pants = hurt ? "#fecaca" : (opt.pants || "#3a4a30");
+    const skin = hurt ? "#f5a894" : (opt.skin || "#f2d2b6");
+    const body = hurt ? "#b4665a" : (opt.body || "#6a8a4a");
+    const pants = hurt ? "#6e3a36" : (opt.pants || "#3a4a30");
     ctx.beginPath();
     ctx.ellipse(sx, sy + 18, 8, 3.2, 0, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(0,0,0,0.32)";
@@ -8888,6 +8910,13 @@
 
   function drawHeroFigure() {
     const s = screenOf(hero.px, hero.py);
+    if (lunge.left > 0) {
+      // Quickly in, slower back.
+      const t = 1 - lunge.left / LUNGE;
+      const k = t < 0.3 ? t / 0.3 : 1 - (t - 0.3) / 0.7;
+      s.x += lunge.x * k;
+      s.y += lunge.y * k;
+    }
     const wpn = weaponOf(hero);
     const kind = usingBow(hero) ? "bow" : (wpn.wkind || "sword");
     drawPerson(s.x, s.y, {
@@ -8902,19 +8931,13 @@
       weapon: kind === "hand" ? null : kind
     });
     if (hero.hurt > 0) {
-      ctx.globalAlpha = Math.min(1, hero.hurt * 2.2);
-      ctx.strokeStyle = "#e11d48";
-      ctx.lineWidth = 3;
+      // Hurt, and for this long unable to type: a red ring on the floor that closes as it ends.
+      const k = Math.min(1, hero.hurt / (T.hitRecovery || 0.3));
+      ctx.globalAlpha = 0.35 + 0.45 * k;
+      ctx.strokeStyle = "#f0566a";
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(s.x - 12, s.y - 2);
-      ctx.lineTo(s.x + 10, s.y + 16);
-      ctx.moveTo(s.x + 11, s.y);
-      ctx.lineTo(s.x - 8, s.y + 18);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(s.x, s.y + 10, 16, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(225,29,72,0.55)";
-      ctx.lineWidth = 5;
+      ctx.ellipse(s.x, s.y + 18, 9 + 6 * k, 4 + 3 * k, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
@@ -9106,7 +9129,10 @@
       return { body: s, dark: s, light: s, eye: null, k: function () { return s; } };
     }
     if (m.hurt > 0) {
-      return { body: "#ffffff", dark: "#f3e3e3", light: "#ffffff", eye: "#e11d48", k: function () { return "#fff5f5"; } };
+      // Struck: warm and lighter for a moment, its own colours still there (it used to go all white).
+      const up = 1 + 0.55 * Math.min(1, m.hurt / HIT_TIME);
+      const own = m.type.color || "#888888";
+      return { body: tint(own, up), dark: tint(own, up * 0.7), light: tint(own, 1.35 + up - 1), eye: "#fff1c9", k: function (c) { return tint(c, up); } };
     }
     const base = m.type.color || "#888888";
     return { body: base, dark: tint(base, 0.6), light: tint(base, 1.35), eye: "#ffd36a", k: function (c) { return c; } };
@@ -9531,13 +9557,16 @@
       a: a
     };
     const bob = m.moving > 0 ? -Math.abs(Math.sin(m.walk)) * 1.2 : Math.sin(o.t * 2.2) * 0.6;
-    const knock = m.hurt > 0 ? -m.hurt * 14 : 0;
+    // A hit throws it back and tips it over a little; a wrong key only makes it shrug.
+    const hit = m.hurt > 0 && !stillScene() ? Math.min(1, m.hurt / HIT_TIME) : 0;
+    const knock = -6 * hit * hit + (m.slip > 0 && !stillScene() ? Math.sin(m.slip * 90) * 1.2 : 0);
     const job = !!(level && level.dlvl === 2);
     const P = monsterPalette(m, light);
     SCENE.shadow(m.px, m.py, Math.min(1.7, sc) * 1.05, 0.7);
     ctx.save();
     ctx.translate(s.x + (knock + a * 2) * m.face, s.y + 18 + bob);
     ctx.scale(m.face * sc, sc);
+    if (hit) ctx.rotate(-0.2 * hit);
     ctx.translate(0, -18);
     paintMonster(m.type, P, o, job);
     ctx.restore();
@@ -9557,6 +9586,84 @@
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+  }
+
+  // A beaten monster tips over, away from the hero, and fades into the floor.
+  function drawFallen(f) {
+    if (f.level !== level) return;
+    const m = f.mon;
+    const s = screenOf(f.x, f.y);
+    const sc = MON_SCALE[MON_FAMILY[m.type.id] || "skeleton"] || 1;
+    const t = 1 - f.life / FX_LIFE.fall;
+    const drop = stillScene() ? 0 : Math.min(1, t * 1.7);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, (1 - t) * 1.9));
+    ctx.translate(s.x - (m.face || 1) * 7 * Math.sqrt(drop), s.y + 18 + drop * 2);
+    ctx.scale((m.face || 1) * sc, sc);
+    ctx.rotate(-1.35 * drop * drop);
+    ctx.scale(1, 1 - 0.25 * drop);
+    ctx.translate(0, -18);
+    paintMonster(m.type, monsterPalette({ type: m.type, hurt: 0 }, 1), { t: 0, moving: false, sw: 0, a: 0 }, level.dlvl === 2);
+    ctx.restore();
+  }
+
+  // The strokes, rings and motes of a fight. True when f was one of those.
+  function drawFightFx(f) {
+    if (f.kind !== "slash" && f.kind !== "arrow" && f.kind !== "ring" && f.kind !== "fall") return false;
+    const s = screenOf(f.x, f.y);
+    const t = Math.min(1, 1 - f.life / FX_LIFE[f.kind]);
+    const still = stillScene();
+    ctx.save();
+    if (f.kind === "slash") {
+      // A crescent that opens along the stroke and thins out.
+      const r = f.big ? 21 : 16;
+      const grown = Math.min(1, t * 2.2);
+      const from = -1.9 + 1.5 * Math.max(0, t - 0.35);
+      const to = -1.9 + 3 * grown;
+      ctx.translate(s.x, s.y + 7);
+      ctx.scale(f.dir, 1);
+      ctx.rotate(0.35);
+      ctx.globalAlpha = 0.9 * (1 - t * t);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, from, to);
+      ctx.quadraticCurveTo(r * 0.72 * Math.cos((from + to) / 2), r * 0.72 * Math.sin((from + to) / 2), Math.cos(from) * r, Math.sin(from) * r);
+      ctx.closePath();
+      ctx.fillStyle = f.big ? "#ffe2a0" : "#fff4dc";
+      ctx.fill();
+    } else if (f.kind === "arrow") {
+      const a = screenOf(f.fromX, f.fromY);
+      const tail = Math.max(0, t - 0.45);
+      ctx.strokeStyle = "#ffe9b8";
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = "round";
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(a.x + (s.x - a.x) * tail, a.y + 6 + (s.y - a.y) * tail);
+      ctx.lineTo(a.x + (s.x - a.x) * t, a.y + 6 + (s.y - a.y) * t);
+      ctx.stroke();
+    } else if (f.kind === "ring") {
+      const grown = still ? 0.8 : 1 - (1 - t) * (1 - t);
+      ctx.strokeStyle = "rgba(" + f.rgb + "," + (0.75 * (1 - t)).toFixed(3) + ")";
+      ctx.lineWidth = 2.4 * (1 - t) + 0.4;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y + 18, 8 + 20 * grown, 4 + 10 * grown, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (!still && f.level === level) {
+      // What is left of it drifts over to the hero.
+      const h = screenOf(hero.px, hero.py);
+      ctx.globalCompositeOperation = "lighter";
+      for (let n = 0; n < 7; n += 1) {
+        const k = Math.max(0, Math.min(1, t * 1.5 - n * 0.07));
+        if (!k || k >= 1) continue;
+        const go = k * k;
+        const ang = n * 2.4;
+        const x = s.x + Math.cos(ang) * 11 * Math.sqrt(k) * (1 - go) + (h.x - s.x) * go;
+        const y = s.y + 8 + Math.sin(ang) * 7 * (1 - go) - Math.sin(k * Math.PI) * 14 + (h.y - s.y) * go;
+        SCENE.glow("255,214,120", x, y, 2.6, 0.95 * (1 - go * 0.6));
+      }
+    }
+    ctx.restore();
+    return true;
   }
 
   function drawChest(sx, sy, opened, k) {
@@ -10512,8 +10619,9 @@
     const hp = iso(hero.px, hero.py);
     cam.x = hp.x;
     cam.y = hp.y - 20;
-    if (hero.shake > 0) {
-      const mag = 3.5 * (hero.shake / 0.16);
+    // A small jolt: the words over the monsters move with it and have to stay readable.
+    if (hero.shake > 0 && !stillScene()) {
+      const mag = 1.3 * (hero.shake / 0.16);
       cam.x += (Math.random() * 2 - 1) * mag;
       cam.y += (Math.random() * 2 - 1) * mag * 0.6;
     }
@@ -10569,6 +10677,9 @@
     monsters.forEach(function (m) {
       if (!explored[m.y] || !explored[m.y][m.x]) return;
       addActor(m.px + m.py, 2, function () { drawMonster(m); }, m.px, m.py);
+    });
+    fx.forEach(function (f) {
+      if (f.kind === "fall") addActor(f.x + f.y, 2, function () { drawFallen(f); }, f.x, f.y);
     });
     addActor(hero.px + hero.py, 3, drawHeroFigure, hero.px, hero.py);
     if (level.npcs) {
@@ -10683,6 +10794,7 @@
     ctx.font = "600 13px DM Sans, sans-serif";
     // Effects first, so floating damage and "miss" text never hide the line to type.
     fx.forEach(function (f) {
+      if (drawFightFx(f)) return;
       const p = iso(f.x, f.y);
       const sx = p.x - cam.x + canvas.width / 2;
       const sy = p.y - cam.y + canvas.height / 2 - (1 - f.life) * 24;
@@ -10729,13 +10841,22 @@
         ctx.fillStyle = "#facc15";
         ctx.fillText(f.text, sx, sy - 52);
         ctx.font = "600 13px DM Sans, sans-serif";
-      } else {
+      } else if (f.text) {
+        // An edge of dark, so the numbers read on bright stone too.
+        ctx.strokeStyle = "rgba(20,12,4,0.8)";
+        ctx.lineWidth = 3;
+        // The XP of a kill starts higher: what the monster dropped has its name just there.
+        const ty = f.kind === "dead" ? sy - 18 : sy;
+        ctx.strokeText(f.text, sx, ty);
         ctx.fillStyle = "#fde68a";
-        ctx.fillText(f.text, sx, sy);
+        ctx.fillText(f.text, sx, ty);
       }
       if (f.kind === "spark") {
+        // A right key: a small glint.
         ctx.fillStyle = "#6ee7c5";
-        ctx.fillRect(sx, sy + 20, 3, 3);
+        ctx.beginPath();
+        ctx.arc(sx, sy + 20, 1.5, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.globalAlpha = 1;
     });
@@ -12674,6 +12795,10 @@
       flushStunQueue();
       if (hero.miss > 0) hero.miss -= dt;
       if (hero.shake > 0) hero.shake -= dt;
+      if (lunge.left > 0) lunge.left -= dt;
+    }
+    // The boss goes on falling behind the victory card.
+    if ((mode === "play" && !elsewhere) || mode === "won") {
       fx = fx.filter(function (f) {
         f.life -= dt;
         return f.life > 0;
