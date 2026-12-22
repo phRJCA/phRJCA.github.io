@@ -160,24 +160,34 @@
       }
       return near9[key];
     }
-    // How deep inside the paving (tiles from its nearest edge, up to 1).
+    // How deep inside the paving (tiles from its edge, up to 1; below 0: outside). The edge runs
+    // straight along the tiles and takes every corner in a gentle bend: it is where half of what
+    // lies round a point is paved. Houses count as neither.
+    const BEND = 0.9;
     function pathDeep(x, y) {
       const ix = Math.floor(x);
       const iy = Math.floor(y);
       const at9 = around(ix, iy);
       if (!at9) return -9;
       if (at9 === 2) return 1;
-      if (!paved(ix, iy)) return -pathDist(x, y);
-      let d = 1;
+      const fx = x - ix;
+      const fy = y - iy;
+      const wx = [Math.max(0, BEND - fx), 0, Math.max(0, BEND - 1 + fx)];
+      const wy = [Math.max(0, BEND - fy), 0, Math.max(0, BEND - 1 + fy)];
+      wx[1] = 2 * BEND - wx[0] - wx[2];
+      wy[1] = 2 * BEND - wy[0] - wy[2];
+      let on = 0;
+      let all = 0;
       for (let j = -1; j <= 1; j += 1) {
+        if (!wy[j + 1]) continue;
         for (let i = -1; i <= 1; i += 1) {
-          if (paved(ix + i, iy + j) || kindAt(ix + i, iy + j) === KIND.building) continue;
-          const dx = i < 0 ? x - ix : i > 0 ? ix + 1 - x : 0;
-          const dy = j < 0 ? y - iy : j > 0 ? iy + 1 - y : 0;
-          d = Math.min(d, Math.hypot(dx, dy));
+          const w = wx[i + 1] * wy[j + 1];
+          if (!w || kindAt(ix + i, iy + j) === KIND.building) continue;
+          all += w;
+          if (paved(ix + i, iy + j)) on += w;
         }
       }
-      return d;
+      return all ? (on / all - 0.5) * 2 * BEND : -9;
     }
     // The ground's colours (meadow, paving, lake) for a small picture whose dot [i, j] lies at
     // X0 + i * D, Y0 + j * D. From one row to another.
@@ -200,7 +210,7 @@
           // The forest floor beyond the fence.
           const out = smooth(2.2, -1.5, Math.min(x, y)) * 0.65;
           if (out) { r = lerp(r, 34, out); gg = lerp(gg, 58, out); bb = lerp(bb, 52, out); }
-          const p = smooth(-0.03, 0.05, pathDeep(x, y) + (noise(x * 1.3, y * 1.3, 3) - 0.5) * 0.26);
+          const p = smooth(-0.03, 0.05, pathDeep(x, y));
           if (p) {
             const h = 0.95 + f * 0.08;
             r = lerp(r, P[0] * h, p); gg = lerp(gg, P[1] * h, p); bb = lerp(bb, P[2] * h, p);
@@ -275,38 +285,26 @@
           }
         }
       };
-      // 2. Paving: only the joints of large flat stones, fainter towards the edge.
-      const N = 2;
-      const corner = function (i, j) {
-        const row = ja ? 0 : (j & 1) * 0.5;
-        return at((i + row + (hash(i, j, 21) - 0.5) * 0.36) / N, (j + (hash(i, j, 22) - 0.5) * 0.36) / N);
-      };
-      const joints = [new Path2D(), new Path2D()];
-      const joint = function (a, e, mx, my) {
-        const deep = pathDeep(mx, my);
-        if (deep < 0.12) return;
-        const path = joints[deep < 0.6 ? 0 : 1];
-        path.moveTo(a[0], a[1]);
-        path.lineTo(e[0], e[1]);
+      // 2. Paving: large flat stones in even rows, only a hint of their joints, none at the edge.
+      const joints = new Path2D();
+      const joint = function (x0, y0, x1, y1) {
+        if (pathDeep(x0, y0) < 0.3 || pathDeep(x1, y1) < 0.3) return;
+        const a = at(x0, y0);
+        const e = at(x1, y1);
+        joints.moveTo(a[0], a[1]);
+        joints.lineTo(e[0], e[1]);
       };
       each(function (x, y) {
         if (!paved(x, y)) return;
-        for (let j = 0; j < N; j += 1) {
-          for (let i = 0; i < N; i += 1) {
-            const I = x * N + i;
-            const J = y * N + j;
-            const a = corner(I, J);
-            joint(a, corner(I + 1, J), x + (i + 0.5) / N, y + j / N);
-            joint(a, corner(I, J + 1), x + i / N, y + (j + 0.5) / N);
-          }
-        }
+        const shift = !ja && (y & 1) ? 0.5 : 0;
+        joint(x, y, x + 0.5, y);
+        joint(x + 0.5, y, x + 1, y);
+        joint(x + shift, y, x + shift, y + 1);
       });
       g.strokeStyle = L.joint;
       g.lineWidth = 0.9;
-      joints.forEach(function (path, n) {
-        g.globalAlpha = n ? 0.26 : 0.14;
-        g.stroke(path);
-      });
+      g.globalAlpha = 0.2;
+      g.stroke(joints);
       g.globalAlpha = 1;
       yield;
       // 3. The brook: its bank, then the water, drawn along its line.

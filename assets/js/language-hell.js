@@ -8350,7 +8350,8 @@
     drawPerson(s.x, s.y, {
       hurt: hero.hurt > 0,
       face: hero.face || 1,
-      bob: hero.moving ? Math.sin((hero.px + hero.py) * 14) * 1.3 : 0,
+      // One soft step a tile. (Quicker, it looked as if the ground were bumpy.)
+      bob: hero.moving ? -Math.abs(Math.sin((hero.px + hero.py) * Math.PI)) * 0.9 : 0,
       body: hero.armor ? "#5c6a48" : "#6a8a4a",
       pants: "#3a4a30",
       belt: "#c9a227",
