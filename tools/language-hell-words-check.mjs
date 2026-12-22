@@ -43,6 +43,9 @@ export function runWordChecks() {
   ok(run(["ct", "cat"]) === "ct", "a correction inside the word is no key");
   ok(run(["bee", "beer"]) === "beer" && run(["b", "be", "bee"]) === "bee", "a double letter");
   ok(run(["teh", "the"]) === "teh", "an autocorrected word is no key");
+  // The field was emptied ("cat"), but the keyboard kept its word: only what is new counts.
+  ok(W.fresher("cat", "catd") === "d" && W.fresher("Cat", "cat") === "" && W.fresher("cat", "ca") === "", "an old word put back by the keyboard is no typing");
+  ok(W.fresher("cat", "d") === "d" && W.fresher("cat", "c") === "c" && W.fresher("cat", "do") === "do" && W.fresher("", "cat") === "cat", "new letters after an emptied field count");
   const cur = { w: "ice cream", at: 0 };
   ok([..."icecrea"].every((c) => W.key(cur, c) === "in") && W.key(cur, "x") === "no" && cur.at === 7 && W.key(cur, "m") === "done", "letters against a word with a space");
 

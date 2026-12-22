@@ -5119,7 +5119,7 @@
   }
 
   // The word school (Learn English), in the same mode.
-  function openWordSchool() {
+  function openWordSchool(known) {
     endGuide();
     pendingTalk = null;
     showMap = false;
@@ -5128,7 +5128,7 @@
     toastTimer = 0;
     showOverlay("words");
     sfx.talkOpen();
-    WORDS.open();
+    WORDS.open(known);
   }
 
   // The games hall shares the school's "kana" mode: the game waits and its keys stay off.
@@ -6603,8 +6603,8 @@
     walk.textContent = t("guideWalkBtn", { place: guide.step === "go" ? guide.goal.label : t("guideLamp") });
     walk.hidden = ask;
     const know = document.getElementById("hell-guide-know");
-    know.hidden = !(guide.step === "go" && isJa() && KANA && KANA.guide(level));
-    know.textContent = t("guideKnow");
+    know.hidden = !(guide.step === "go" && (isJa() ? KANA && KANA.guide(level) : WORDS && WORDS.guide(level)));
+    know.textContent = t(isJa() ? "guideKnow" : "guideKnowEn");
     const skip = document.getElementById("hell-guide-skip");
     skip.setAttribute("aria-label", t("guideSkip"));
     skip.title = t("guideSkip");
@@ -6663,6 +6663,10 @@
   // Someone who reads hiragana already: the school, on its test, which opens the cathedral.
   document.getElementById("hell-guide-know").addEventListener("click", function () {
     unlockAudio();
+    if (!isJa()) {
+      openWordSchool(true);
+      return;
+    }
     openKanaSchool();
     const test = document.querySelector("#overlay-kana .hell-kana-test");
     if (test && !test.hidden && !test.disabled) test.click();
