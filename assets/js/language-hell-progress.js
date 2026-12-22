@@ -395,7 +395,7 @@
       hide();
       host.go(where);
     });
-    root.addEventListener("keydown", function (e) {
+    const onKey = function (e) {
       if (e.key === "Escape") {
         e.preventDefault();
         if (els.card.hidden) close();
@@ -409,6 +409,12 @@
         else if (!e.shiftKey && (i === all.length - 1 || i < 0)) { e.preventDefault(); all[0].focus(); }
       }
       e.stopPropagation();
+    };
+    root.addEventListener("keydown", onKey);
+    // A click on plain text leaves the focus on the page's body: Escape and Tab work from there too.
+    // (Not when another tab took the save over: its card is up then, and this page is inert.)
+    document.addEventListener("keydown", function (e) {
+      if (isOpen() && !root.inert && !root.contains(e.target) && (e.key === "Escape" || e.key === "Tab")) onKey(e);
     });
   }
   function isOpen() { return !!els && !els.root.hidden; }
