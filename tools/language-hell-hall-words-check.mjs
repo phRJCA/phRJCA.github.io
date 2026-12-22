@@ -65,7 +65,7 @@ ok(cat.m === 3, "missed lately stops at 3");
 // --- The games
 box.document = { getElementById: () => null };
 const I = ui.gloss;
-for (const l of ["en", "jp", "kr"]) for (const [name, words] of [["new", []], ["people only", W.LESSONS.find((x) => x.id === "people").words], ["town only", W.LESSONS.find((x) => x.id === "town").words], ["middle", ALL.slice(0, 12)], ["full", ALL]]) {
+for (const l of ["en", "jp", "kr"]) for (const [name, words] of [["new", []], ["people only", W.LESSONS.find((x) => x.id === "people").words], ["town only", W.LESSONS.find((x) => x.id === "town").words], ["middle", ALL.slice(0, 12)], ["old school", ALL.slice(0, 72)], ["doing words only", W.LESSONS.find((x) => x.id === "daily").words], ["feelings only", W.LESSONS.find((x) => x.id === "feel").words], ["new half", ALL.slice(72)], ["full", ALL]]) {
   const host = { hero: () => hero, lang: () => l, t: (k) => k };
   W.init(host);
   H.init(host);

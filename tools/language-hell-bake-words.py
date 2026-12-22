@@ -23,6 +23,9 @@ bake = load("language-hell-bake-play-as")
 qa = load("language-hell-audio-qa")
 import numpy as np  # noqa: E402
 
+# After the lead-in these would be said as "red" and as in "close by"; the school teaches the doing words.
+SAID = {"read": "[read](/ɹˈid/)", "close": "[close](/klˈOz/)"}
+
 js = "globalThis.window={};require(process.argv[1]);require(process.argv[2]);console.log(JSON.stringify([...new Set(window.LANGUAGE_HELL_WORDS.LESSONS.flatMap(l=>l.words).concat(Object.keys(window.LANGUAGE_HELL_SOUNDS.WORD)))]))"
 words = json.loads(subprocess.check_output(["node", "-e", js, SITE + "/assets/js/language-hell-words.js", SITE + "/assets/js/language-hell-sounds.js"]))
 os.makedirs(OUT, exist_ok=True)
@@ -32,7 +35,7 @@ cv = bake.cv
 def say(w, path):
     """Said alone, Kokoro puts a short "uh" before many words (uh-tea, uh-ship). After a lead-in it does not:
     the word is cut out at the pause before it, the longest one in the line."""
-    y = cv.tts_cache.synth("kokoro", "af_heart", 0.9, f"The next word is: {w}.")
+    y = cv.tts_cache.synth("kokoro", "af_heart", 0.9, f"The next word is: {SAID.get(w, w)}.")
     h = int(0.01 * cv.SR)
     e = 20 * np.log10(np.sqrt((y[:len(y) // h * h].reshape(-1, h) ** 2).mean(1)) + 1e-9)
     loud = np.where(e > e.max() - 45)[0]

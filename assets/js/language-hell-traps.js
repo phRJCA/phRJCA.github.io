@@ -88,7 +88,7 @@
       l.forEach(function (x) { add(x.en, good(x)); add(x.bad, silly(x)); });
       l.forEach(function (x) { [x.uk].concat(x.alt || []).forEach(function (w) { add(w, good(x)); }); });
     });
-    if (WP()) WP().all.forEach(function (k) {
+    if (WP()) WP().all.concat(WP().more).forEach(function (k) {
       const w = WP().get(k, "en").name;
       add(w, { id: "w:" + k, w: w, x: null, key: k, bad: false });
     });
@@ -502,6 +502,10 @@
     goOn(right ? 4200 : 5200);
   }
   function about(o, right, word) {
+    // The word school's doing and describing words have no Japanese practice word: their meaning is the school's.
+    const own = !o.x && o.key.indexOf("en:") === 0;
+    const W = own && window.LANGUAGE_HELL_WORDS ? window.LANGUAGE_HELL_WORDS.WORD[o.w] : null;
+    if (own) return o.w + (W ? " = " + (lang() === "kr" ? W.kr : W.jp) : "");
     if (!o.x) return o.w + " = " + (lang() === "jp" ? o.key : lang() === "kr" ? WP().get(o.key, "kr").name : o.key);
     const mine = G.list.indexOf(o.x) >= 0;
     if (o.bad) return line(o.x);

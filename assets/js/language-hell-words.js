@@ -1,7 +1,8 @@
 // Language Hell word school (Learn English): the scribe's school in the English town.
 // A picture asks, the player types the English word, and its letters light up one by one. A new word
 // shows its letters first (type along); after that the letters are blank. Small themed lessons, spaced
-// review, and "I know these" to skip a lesson word by word. Pictures: language-hell-word-pics.js,
+// review, and "I know these" to skip a lesson word by word. Lessons 1-12 are things, 13-24 what people do and
+// how things are. SHOWS lists words whose pictures could answer for each other. Pictures: language-hell-word-pics.js,
 // looked up by their English name and loaded when the school first opens. Four tabs: Words (the lessons),
 // Listen (hear a known word: pick its picture, type it), Sounds (language-hell-sounds.js: which of two
 // words that differ in one hard sound was said; best score of ten in sch.snd[sound]) and Sentences
@@ -24,8 +25,24 @@
   const ALIKE = [
     ["person", "mother", "family", "doctor", "teacher", "student"],
     ["house", "hotel", "hospital", "company", "university", "station"],
-    ["station", "subway", "ticket"], ["sea", "ship"], ["bed", "room"], ["pen", "pencil"], ["tea", "coffee"]
+    ["station", "subway", "ticket"], ["sea", "ship"], ["bed", "room"], ["pen", "pencil"], ["tea", "coffee"],
+    ["see", "look", "watch TV", "read", "find"], ["hear", "listen", "loud", "quiet"], ["give", "lend", "borrow", "send", "buy"], ["read", "lend", "borrow"],
+    ["put on", "wear", "new"], ["throw", "catch"], ["push", "pull", "strong", "heavy"], ["open", "close"], ["walk", "run", "fast", "slow"],
+    ["sleep", "sleepy", "wake up", "quiet"], ["sit", "stand", "wait", "sleepy"], ["wash", "clean", "dirty", "wet", "dry"], ["walk", "stand"],
+    ["eat", "cook", "hungry", "delicious"], ["drink", "thirsty", "hot"], ["happy", "sweet", "delicious", "salty", "bitter", "spicy", "sour"],
+    ["big", "small", "long", "short", "tall", "round"], ["hot", "cold"], ["full", "empty"], ["fast", "slow"], ["soft", "hard", "sleep"],
+    ["new", "old", "dirty", "broken"], ["sad", "wet", "angry"], ["heavy", "hard"], ["small", "slow"], ["angry", "loud"], ["swim", "wash", "wet"]
   ];
+  // What else a doing or describing word's picture shows, or could be taken for: those words are never
+  // beside it either (asked for "sushi", nobody should have to doubt a rabbit that eats).
+  const SHOWS = {
+    drink: ["juice"], write: ["pen", "pencil", "student", "test"], sleep: ["bed", "night"], cook: ["pot", "steak", "butter"], walk: ["trip"], run: ["tennis"],
+    swim: ["sea", "ship"], "watch TV": ["fish", "comics", "computer"], see: ["night", "camera"], look: ["camera"], listen: ["radio", "piano"], read: ["comics", "newspaper", "student"],
+    buy: ["company", "melon"], give: ["mother", "family"], lend: ["comics", "newspaper"], borrow: ["comics", "newspaper"], send: ["stamp", "newspaper"], forget: ["bag", "trip"],
+    close: ["bag", "trip"], pull: ["mountain"], push: ["mountain"], throw: ["tennis"], catch: ["tennis"], "wake up": ["bed", "watch"], wash: ["toilet"], "put on": ["shirt"], wear: ["shirt"],
+    wait: ["station", "bus", "watch"], wet: ["rain"], cold: ["snow"], sleepy: ["night"], sweet: ["cake", "ice cream", "chocolate"], salty: ["snow"], bitter: ["tea", "coffee", "doctor"],
+    delicious: ["steak", "bread", "cake"], spicy: ["tomato"], heavy: ["mountain"], hard: ["mountain"], fast: ["car"], soft: ["bed", "sofa"], broken: ["tea", "coffee"], thirsty: ["rain"]
+  };
 
   // [id, [name en, jp, kr], words]: word = [English, Japanese, Korean, picture's name if another].
   const LESSONS = [
@@ -64,14 +81,59 @@
       ["telephone", "電話", "전화"], ["newspaper", "新聞", "신문"], ["university", "大学", "대학교"]]],
     ["town", ["In town", "町", "시내"], [
       ["exit", "出口", "출구"], ["hotel", "ホテル", "호텔"], ["toilet", "トイレ", "화장실"],
-      ["company", "会社", "회사"], ["hospital", "病院", "병원"], ["elevator", "エレベーター", "엘리베이터"]]]
+      ["company", "会社", "회사"], ["hospital", "病院", "병원"], ["elevator", "エレベーター", "엘리베이터"]]],
+    ["daily", ["Every day", "毎日", "매일"], [
+      ["eat", "食べる", "먹다"], ["drink", "飲む", "마시다"], ["cook", "料理する", "요리하다"],
+      ["write", "書く", "쓰다"], ["clean", "掃除する", "청소하다"], ["sleep", "眠る", "자다"]]],
+    ["size", ["Big, small", "大きさと形", "크기와 모양"], [
+      ["big", "大きい", "큰"], ["small", "小さい", "작은"], ["long", "長い", "긴"],
+      ["short", "短い", "짧은"], ["tall", "背が高い", "키가 큰"], ["round", "丸い", "둥근"]]],
+    ["move", ["Moving", "体を動かす", "움직이기"], [
+      ["walk", "歩く", "걷다"], ["run", "走る", "달리다"], ["jump", "跳ぶ", "점프하다"],
+      ["swim", "泳ぐ", "수영하다"], ["sit", "座る", "앉다"], ["stand", "立つ", "서다"]]],
+    ["touch", ["Hot or cold?", "暑い・寒い", "덥고 춥고"], [
+      ["hot", "暑い・熱い", "더운, 뜨거운"], ["cold", "寒い・冷たい", "추운, 차가운"], ["wet", "ぬれている", "젖은"],
+      ["dry", "乾いている", "마른"], ["full", "いっぱいの", "가득 찬"], ["empty", "空っぽの", "텅 빈"]]],
+    ["senses", ["Eyes, ears", "目と耳", "눈과 귀"], [
+      ["see", "見える", "보이다"], ["look", "（目を向けて）見る", "쳐다보다"], ["watch TV", "テレビを見る", "TV를 보다"],
+      ["hear", "聞こえる", "들리다"], ["listen", "（耳をすまして）聞く", "귀 기울여 듣다"], ["read", "読む", "읽다"]]],
+    ["feel", ["Feelings", "気分", "기분"], [
+      ["happy", "うれしい", "기쁜"], ["sad", "悲しい", "슬픈"], ["angry", "怒っている", "화난"],
+      ["sleepy", "眠い", "졸린"], ["hungry", "おなかがすいた", "배고픈"], ["thirsty", "のどがかわいた", "목마른"]]],
+    ["trade", ["Give and take", "貸し借り", "주고받기"], [
+      ["give", "あげる", "주다"], ["buy", "買う", "사다"], ["lend", "貸す", "빌려주다"],
+      ["borrow", "借りる", "빌리다"], ["send", "送る", "보내다"], ["find", "見つける", "찾아내다"]]],
+    ["taste", ["Taste", "味", "맛"], [
+      ["sweet", "甘い", "달콤한"], ["sour", "すっぱい", "신"], ["spicy", "辛い", "매운"],
+      ["salty", "しょっぱい", "짠"], ["bitter", "苦い", "쓴"], ["delicious", "おいしい", "맛있는"]]],
+    ["hands", ["Hands", "手を使う", "손으로"], [
+      ["open", "開ける", "열다"], ["close", "閉める", "닫다"], ["push", "押す", "밀다"],
+      ["pull", "引く", "당기다"], ["throw", "投げる", "던지다"], ["catch", "（ボールを）捕る", "(공을) 잡다"]]],
+    ["power", ["Fast, slow", "速い・強い", "빠르기와 힘"], [
+      ["fast", "速い", "빠른"], ["slow", "遅い", "느린"], ["heavy", "重い", "무거운"],
+      ["strong", "強い", "힘센"], ["soft", "柔らかい", "부드러운"], ["hard", "硬い", "단단한"]]],
+    ["morning", ["Morning", "朝のしたく", "아침 준비"], [
+      ["wake up", "目を覚ます", "잠에서 깨다"], ["wash", "洗う", "씻다"], ["put on", "着る", "입다"],
+      ["wear", "着ている", "입고 있다"], ["forget", "忘れる", "잊다"], ["wait", "待つ", "기다리다"]]],
+    ["state", ["New or old?", "新しい・古い", "새것과 헌것"], [
+      ["new", "新しい", "새로운"], ["old", "古い", "오래된"], ["loud", "音が大きい", "시끄러운"],
+      ["quiet", "静かな", "조용한"], ["dirty", "汚い", "더러운"], ["broken", "壊れた", "깨진"]]]
   ].map(function (l) {
     return { id: l[0], name: { en: l[1][0], jp: l[1][1], kr: l[1][2] }, words: l[2].map(function (w) { return w[0]; }), rows: l[2] };
   });
+  // Pairs that Japanese and Korean speakers mix up: one line with the picture while a word's letters show.
+  const NOTES = [
+    [["see", "look"], { en: "see: it comes into view. look: you turn your eyes to it.", jp: "see は目に入る、look は目を向ける。", kr: "see는 눈에 들어오다, look은 눈을 돌려 보다." }],
+    [["watch TV"], { en: "watch: you follow something that moves.", jp: "watch は動くものをじっと見る。", kr: "watch는 움직이는 것을 지켜보다." }],
+    [["hear", "listen"], { en: "hear: a sound reaches you. listen: you try to hear.", jp: "hear は聞こえてくる、listen は耳をすます。", kr: "hear는 들려오다, listen은 귀를 기울이다." }],
+    [["lend", "borrow"], { en: "lend: it goes out. borrow: it comes to you.", jp: "lend は貸す側、borrow は借りる側。", kr: "lend는 빌려주는 쪽, borrow는 빌리는 쪽." }],
+    [["put on", "wear"], { en: "put on: the moment you dress. wear: you have it on.", jp: "put on は着る動作、wear は着ている状態。", kr: "put on은 입는 동작, wear는 입고 있는 상태." }]
+  ];
   const WORD = {};
   LESSONS.forEach(function (l, i) {
     l.rows.forEach(function (w) { WORD[w[0]] = { en: w[0], jp: w[1], kr: w[2], pic: w[3] || w[0], lesson: i }; });
   });
+  NOTES.forEach(function (n) { n[0].forEach(function (w) { WORD[w].note = n[1]; }); });
   const ALL = Object.keys(WORD);
 
   let host = null;
@@ -241,7 +303,8 @@
     }
     return b;
   }
-  function alike(a, b) { return ALIKE.some(function (g) { return g.indexOf(a) >= 0 && g.indexOf(b) >= 0; }); }
+  function shows(a, b) { return !!SHOWS[a] && SHOWS[a].indexOf(b) >= 0; }
+  function alike(a, b) { return shows(a, b) || shows(b, a) || ALIKE.some(function (g) { return g.indexOf(a) >= 0 && g.indexOf(b) >= 0; }); }
   // The words of one round, from the known ones: no word twice in a row.
   function listenList(known) {
     const out = [];
@@ -328,7 +391,7 @@
     if (!P) return "";
     if (!byName) {
       byName = {};
-      P.all.forEach(function (k) { byName[P.get(k, "en").name] = k; });
+      P.all.concat(P.more).forEach(function (k) { byName[P.get(k, "en").name] = k; });
     }
     const pic = P.get(byName[WORD[w].pic], "en", { quiet: true });
     return pic ? pic.svg : "";
@@ -1072,7 +1135,7 @@
   function renderSay() {
     if (!els || !els.say || !isOpen()) return;
     const away = q && !q.opts && !q.right && document.activeElement !== els.in;
-    els.say.textContent = sayKey ? t(sayKey) : away && touch() ? t("wsTap") : q && q.right ? "" : q && q.mode === "new" && asked === 0 ? t("wsFirst") : q && listen && listen.n === 0 ? t("wsPick") : q && listen && listen.n === PICKS && !listen.sound ? t("wsHeard") : "";
+    els.say.textContent = sayKey ? t(sayKey) : away && touch() ? t("wsTap") : q && !listen && !test && (q.shown || q.right) && WORD[q.w].note ? WORD[q.w].note[lang()] || WORD[q.w].note.en : q && q.right ? "" : q && q.mode === "new" && asked === 0 ? t("wsFirst") : q && listen && listen.n === 0 ? t("wsPick") : q && listen && listen.n === PICKS && !listen.sound ? t("wsHeard") : "";
   }
 
   function renderLetters() {
@@ -1359,6 +1422,7 @@
     listenList: listenList,
     options: options,
     alike: alike,
+    SHOWS: SHOWS,
     key: key,
     choose: choose,
     grade: grade,

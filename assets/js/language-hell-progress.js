@@ -131,7 +131,7 @@
     const W = WORDS(), P = PICS(), h = hero();
     const p = (h && h.kana && h.kana.en && h.kana.en.sch && h.kana.en.sch.p) || {};
     const byName = {};
-    if (P) P.all.forEach(function (k) { byName[P.get(k, "en").name] = k; });
+    if (P) P.all.concat(P.more).forEach(function (k) { byName[P.get(k, "en").name] = k; });
     return W.LESSONS.map(function (l) {
       return {
         name: l.name[lang()] || l.name.en,

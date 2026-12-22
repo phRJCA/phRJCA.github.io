@@ -54,8 +54,27 @@ for (const w of P.all) {
 }
 ok(P.get("きょねん", "en") === null && !P.has("toString"), "a word without a picture must give null");
 
+// The word school's doing and describing words: drawings of their own, outside the Japanese course's list.
+ok(P.more.length === 72 && new Set(P.more).size === 72, "not 72 doing and describing words");
+ok(P.more.every((k) => k.startsWith("en:") && !P.all.includes(k)), "an English word in the Japanese course's list");
+ok(new Set(P.more.map((k) => P.get(k, "en").svg.replace(/aria-label="[^"]*"/, ""))).size === 72, "two words share a drawing");
+for (const k of P.more) {
+  const svg = P.get(k, "en").svg;
+  const err = parses(svg);
+  ok(!err, k + ": " + err);
+  ok(!/\sid="|url\(|<text|<image|href=/.test(svg), k + ": id, reference, text or image");
+  // A class that moves (CSS transform) must not sit on a group with a transform of its own.
+  ok(!/<g class="wp-[a-z]+" /.test(svg) && [...svg.matchAll(/class="([^"]*)"/g)].every((m) => /^wp-[a-z]+$/.test(m[1])), k + ": a moving group");
+  ok(P.get(k, "en", { quiet: true }).svg.includes('aria-hidden="true"'), k + ": quiet is not hidden");
+}
+{
+  const css = readFileSync(new URL("../assets/css/language-hell-words.css", import.meta.url), "utf8");
+  const used = new Set(P.more.flatMap((k) => [...P.get(k, "en").svg.matchAll(/class="(wp-[a-z]+)"/g)].map((m) => m[1])));
+  for (const x of used) ok(css.includes("." + x + " {") || css.includes("." + x + ","), x + ": no motion in language-hell-words.css");
+}
+
 const size = Buffer.byteLength(read("language-hell-word-pics.js"));
-ok(size < 60 * 1024, "file over 60 KB: " + size);
+ok(size < 80 * 1024, "file over 80 KB: " + size);
 
 if (bad.length) {
   console.error(bad.join("\n"));

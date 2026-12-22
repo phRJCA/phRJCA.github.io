@@ -189,6 +189,43 @@
   min-height: 0;
 }
 
+/* The doing words move a little when shown large: a few seconds, then still. */
+@media (prefers-reduced-motion: no-preference) {
+  .hell-words-pic > svg [class^="wp-"] {
+    animation: 1.5s ease-in-out 0.3s 3 both;
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+
+  .hell-words-pic > svg .wp-hop { animation-name: wp-hop; }
+  .hell-words-pic > svg .wp-toss { animation-name: wp-toss; transform-origin: 50% 50%; }
+  .hell-words-pic > svg .wp-float,
+  .hell-words-pic > svg .wp-chew { animation-name: wp-float; }
+  .hell-words-pic > svg .wp-breathe,
+  .hell-words-pic > svg .wp-press { animation-name: wp-breathe; }
+  .hell-words-pic > svg .wp-step,
+  .hell-words-pic > svg .wp-nod,
+  .hell-words-pic > svg .wp-sweep { animation-name: wp-rock; }
+  .hell-words-pic > svg .wp-shake,
+  .hell-words-pic > svg .wp-tug { animation-name: wp-shake; }
+  .hell-words-pic > svg .wp-nudge,
+  .hell-words-pic > svg .wp-dash { animation-name: wp-nudge; }
+  .hell-words-pic > svg .wp-beat { animation-name: wp-beat; transform-origin: 50% 50%; }
+  .hell-words-pic > svg .wp-drip { animation-name: wp-drip; }
+  .hell-words-pic > svg .wp-tick { animation: wp-tick 4s linear 0.3s 1 both; }
+}
+
+@keyframes wp-hop { 50% { transform: translateY(-7px); } }
+@keyframes wp-toss { 50% { transform: translateY(-16px) rotate(180deg); } 100% { transform: rotate(360deg); } }
+@keyframes wp-float { 50% { transform: translateY(-3px); } }
+@keyframes wp-breathe { 50% { transform: scaleY(1.05); } }
+@keyframes wp-rock { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
+@keyframes wp-shake { 20%, 60% { transform: translateX(-1.5px); } 40%, 80% { transform: translateX(1.5px); } }
+@keyframes wp-nudge { 50% { transform: translateX(5px); } }
+@keyframes wp-beat { 50% { transform: scale(1.12); } }
+@keyframes wp-drip { 50% { transform: translateY(5px); } }
+@keyframes wp-tick { to { transform: rotate(360deg); } }
+
 .hell-words-pic.is-right {
   box-shadow: 0 0 2rem rgba(255, 190, 50, 0.65);
 }

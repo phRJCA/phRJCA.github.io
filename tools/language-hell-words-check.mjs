@@ -19,7 +19,7 @@ export function runWordChecks() {
   const ok = (c, m) => { checks += 1; if (!c) bad.push("word school: " + m); };
 
   // --- Content
-  const names = new Set(P.all.map((k) => P.get(k, "en").name));
+  const names = new Set(P.all.concat(P.more).map((k) => P.get(k, "en").name));
   const all = W.LESSONS.flatMap((l) => l.words);
   ok(new Set(all).size === all.length, "a word is in two lessons");
   ok(new Set(W.LESSONS.map((l) => l.id)).size === W.LESSONS.length, "two lessons share an id");
@@ -32,7 +32,34 @@ export function runWordChecks() {
     const x = W.WORD[w];
     ok(names.has(x.pic), `${w}: no picture named "${x.pic}"`);
     ok(/[぀-ヿ一-鿿]/.test(x.jp) && /[가-힣]/.test(x.kr), `${w}: Japanese or Korean meaning missing`);
-    ok(/^[a-z ]+$/.test(w) && W.letters(w).length <= 12, `${w}: letters and spaces only, 12 letters at most`);
+    ok(/^[a-z ]+$/.test(w.replace(/ TV$/, " tv")) && W.letters(w).length <= 12, `${w}: letters and spaces only, 12 letters at most`);
+  }
+
+  // The first 72 words and their lessons stay as saves know them; then 36 doing and 36 describing words.
+  ok(createHash("sha1").update(JSON.stringify(W.LESSONS.slice(0, 12).map((l) => [l.id, l.words]))).digest("hex").slice(0, 12) === "f36dabdf3394", "the first twelve lessons changed: old saves count on them");
+  ok(all.length === 144 && W.LESSONS.length === 24, `${all.length} words in ${W.LESSONS.length} lessons`);
+  ok(P.more.every((k) => W.WORD[k.slice(3)] && W.WORD[k.slice(3)].lesson >= 12) && all.slice(72).every((w) => P.has("en:" + w)), "a doing or describing word without its drawing, or a drawing without its word");
+  ok(new Set(all.map(W.letters)).size === all.length, "two words are typed the same");
+  // Pictures that could answer for each other are named on both sides, and only with words that exist.
+  for (const [w, list] of Object.entries(W.SHOWS)) for (const o of list) ok(W.WORD[w] && W.WORD[o] && w !== o && W.alike(w, o) && W.alike(o, w), `alike: ${w} and ${o}`);
+  for (const [a, b] of [["big", "tall"], ["see", "look"], ["see", "watch TV"], ["hear", "listen"], ["borrow", "lend"], ["put on", "wear"], ["heavy", "strong"], ["sleep", "sleepy"], ["eat", "delicious"], ["thirsty", "drink"], ["hot", "cold"], ["full", "empty"], ["new", "old"], ["open", "close"], ["push", "pull"], ["fast", "run"], ["loud", "hear"], ["dirty", "clean"]]) ok(W.alike(a, b) && W.alike(b, a), `${a} and ${b} could stand in one question`);
+  for (const w of all) ok(all.filter((o) => o !== w && !W.alike(w, o)).length > 100, `${w}: hardly any picture may stand beside it`);
+  // Written alike, said in two ways: the recording tool must be told which.
+  for (const w of ["read", "close"]) ok(fs.readFileSync(new URL("./language-hell-bake-words.py", import.meta.url), "utf8").includes(`"${w}": "[${w}](/`), `${w}: the recording tool is not told how to say it`);
+  // The mixed-up pairs: both words of a pair carry the same line, in every language and short.
+  const noted = all.filter((w) => W.WORD[w].note);
+  ok(noted.length === 9, `${noted.length} words with a line about their pair`);
+  for (const w of noted) { const n = W.WORD[w].note; ok(n.en.length <= 60 && /[ぁ-ん].*。$/.test(n.jp) && n.jp.length <= 32 && /[가-힣].*\.$/.test(n.kr) && n.kr.length <= 40, `${w}: its line is missing or long`); }
+  {
+    // A save from before: all 72 learned, one missed. Nothing in it moves, and the new lessons are next.
+    const p = Object.fromEntries(all.slice(0, 72).map((w, i) => [w, { b: 5, d: Date.now() + 9e8 + i, k: 1, s: 1 }]));
+    p.cat.m = 2;
+    const old = { kana: { v: 1, u: 0, p: {}, en: { sch: { l: 11, p, snd: { lr: 9 }, snt: { this: 6 } } } } };
+    const was = JSON.stringify(old);
+    W.init({ hero: () => old, lang: () => "jp", t: (k, v) => k + (v ? JSON.stringify(v) : "") });
+    ok(all.slice(0, 72).every(W.learned) && !W.dueList().length && W.badge() === " · 72/144", "an old save: learned words or the counter " + W.badge());
+    ok(W.playWords().length === 72 && JSON.stringify(old) === was, "an old save was changed by reading it");
+    ok(W.choose({ lesson: 12, review: false, test: null, asked: 0, last: "", when: {} }).w === W.LESSONS[12].words[0], "an old save: the first new lesson");
   }
 
   // --- Typing: what a field holds after each event, and the letters that must count.

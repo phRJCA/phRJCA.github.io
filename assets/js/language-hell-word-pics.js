@@ -8,7 +8,7 @@
    get(word, lang, { quiet: true }) hides the drawing from screen readers (use it where the meaning
    is already written beside it). pic.name is the accessible name: the meaning in en / kr; in jp a
    neutral "ことばの絵", because the meaning in Japanese would be the reading. has(word) and all list
-   the words. Drawn for 64 to 160 px on the dark card and the cream tile. No ids, no text, no images:
+   the words; more: the English word school's doing and describing words ("en:eat"). Drawn for 64 to 160 px on the dark card and the cream tile. No ids, no text, no images:
    any number of copies can share a page. */
 (function () {
   "use strict";
@@ -185,10 +185,190 @@
     ["ハロウィン", "Halloween", "핼러윈", l("M50 28Q48 10 62 6", LEAF, 8) + e(50, 60, 45, 34, ORANGE, "#b5561a", 2.5) + l("M30 30Q14 60 30 90M70 30Q86 60 70 90", "#c4611c", 3) + p("M26 52L36 38L44 54ZM56 54L64 38L74 52Z", YELLOW, INK, 2) + p("M22 66L34 70L40 66L46 72L54 72L60 66L66 70L78 66Q68 88 50 88Q32 88 22 66Z", YELLOW, INK, 2)]
   ];
 
+  // --- The word school's doing and describing words (Learn English only) ---------------------------
+  // No Japanese practice word: they stay out of `all`, so the Japanese course never meets them.
+  // One rabbit acts them all: no school word is a rabbit. A describing word stands large under a gold
+  // arrow, its opposite small and pale beside it. Groups of class wp-... may move a little where one
+  // picture is shown large (language-hell-words.css).
+  const FUR = "#b7a5e4", FUR2 = "#9a86d0", FURLINE = "#5f4f96", FROG = "#7cc05c", FROG2 = "#5f9f43", FROGLINE = "#3c6f2c";
+  const SAND = "#e3c48d", GLOW = "#ffb91f";
+  function mv(name, s) { return '<g class="wp-' + name + '">' + s + "</g>"; }
+  function face(kind) {
+    const nose = e(0, 4, 2.6, 1.9, "#d9688a");
+    const open = p("M-6 7.5q6 2 12 0q0 9 -6 9t-6 -9Z", "#8f2f45") + e(0, 14, 3, 2, PINK);
+    const E = {
+      calm: eyes(0, -2, 7, 2.6) + smile(0, 8, 3.5),
+      wow: c(-7, -3, 4.6, WHITE, FURLINE, 1.5) + c(7, -3, 4.6, WHITE, FURLINE, 1.5) + eyes(0, -3, 7, 2) + e(0, 11, 3.2, 4.2, "#8f2f45"),
+      shut: l("M-11 -2q4 4 8 0M3 -2q4 4 8 0", INK, 2.2) + smile(0, 8, 3),
+      joy: l("M-11 0q4 -6 8 0M3 0q4 -6 8 0", INK, 2.4) + open,
+      open: eyes(0, -2, 7, 2.6) + open,
+      sad: eyes(0, 0, 7, 2.6) + l("M-12 -5l7 -3M12 -5l-7 -3", INK, 2) + l("M-4 12q4 -4 8 0", INK, 2.2) + mv("drip", p("M-8 4q-4 7 0 8q4 -1 0 -8ZM8 4q-4 7 0 8q4 -1 0 -8Z", BLUE)),
+      angry: eyes(0, 0, 7, 2.6) + l("M-12 -8l8 4M12 -8l-8 4", INK, 3) + l("M-5 12q5 -5 10 0", INK, 2.6),
+      eff: l("M-11 -5l6 3l-6 3M11 -5l-6 3l6 3", INK, 2.2) + l("M-4 10h8", INK, 2.4),
+      tired: l("M-11 -2h8M3 -2h8", INK, 2.6) + p("M-10 -1h6q-1 3 -3 3t-3 -3ZM4 -1h6q-1 3 -3 3t-3 -3Z", INK) + e(0, 12, 4.5, 5.5, "#8f2f45"),
+      pucker: l("M-11 -5l6 3l-6 3M11 -5l-6 3l6 3", INK, 2.2) + c(0, 11, 2.6, "#d9688a", "#8f2f45", 1.5),
+      tongue: l("M-11 -2h8M3 -2h8", INK, 2.6) + l("M-6 9h12", INK, 2) + p("M-3.5 9h7v9q-3.5 4 -7 0Z", PINK, "#b84c6d", 1.2),
+      yum: star(-7, -2, 5, YELLOW, GOLD) + star(7, -2, 5, YELLOW, GOLD) + l("M-7 8q7 8 14 0", INK, 2.4) + p("M2 11q6 7 7 -2Z", PINK, "#b84c6d", 1.2)
+    };
+    return E[kind || "calm"] + nose;
+  }
+  function ears(way, f, ln) {
+    const one = function (x, rot) { return e(x, -26, 5.6, 15, f, ln, 2, rot) + e(x, -25, 2.2, 9.5, PINK, "", 0, rot); };
+    if (way === "down") return g("rotate(-105 -11 -8)", one(-11, 0)) + g("rotate(105 11 -8)", one(11, 0));
+    if (way === "back") return g("rotate(-55 -8 -10)", one(-8, 0)) + g("rotate(-38 6 -12)", one(6, 0));
+    return one(-8, -9) + one(8, 9);
+  }
+  // The rabbit: head at 0,0 (radius 17), feet at 46, ear tips at -41. o: { f face, ear, a arms, l legs, on: over the body, over: over all, col, tilt }
+  function bun(x, y, k, o) {
+    o = o || {};
+    const col = o.col || FUR;
+    const limb = function (d) { return l(d, FURLINE, 8) + l(d, col === FUR ? FUR2 : col, 5); };
+    return g("translate(" + x + " " + y + ") scale(" + k + ")" + (o.tilt ? " rotate(" + o.tilt + ")" : ""),
+      limb(o.l || "M-6 40v5h-5M6 40v5h5") + e(0, 28, 13, 15, col, FURLINE, 2) + e(0, 30, 8, 10, "#ddd2f6") + (o.on || "") +
+      ears(o.ear, col, FURLINE) + e(0, 0, 18, 16.5, col, FURLINE, 2) + e(-12, 6, 3.2, 2, PINK) + e(12, 6, 3.2, 2, PINK) + face(o.f) + limb(o.a || "M-10 22l-7 9M10 22l7 9") + (o.over || ""));
+  }
+  function bunHead(x, y, k, f, o) {
+    o = o || {};
+    const col = o.col || FUR;
+    return g("translate(" + x + " " + y + ") scale(" + k + ")", ears(o.ear, col, FURLINE) + e(0, 0, 18, 16.5, col, FURLINE, 1.4) + e(-12, 6, 3.2, 2, PINK) + e(12, 6, 3.2, 2, PINK) + face(f) + (o.over || ""));
+  }
+  function frog(x, y, k, o) {
+    o = o || {};
+    const limb = function (d) { return l(d, FROGLINE, 8) + l(d, FROG2, 5); };
+    return g("translate(" + x + " " + y + ") scale(" + k + ")", limb("M-7 40v5h-6M7 40v5h6") + e(0, 28, 14, 15, FROG, FROGLINE, 2) + e(0, 30, 9, 10, "#dcefc4") + c(-10, -12, 7, FROG, FROGLINE, 2) + c(10, -12, 7, FROG, FROGLINE, 2) +
+      e(0, 0, 20, 14, FROG, FROGLINE, 2) + c(-10, -12, 4, WHITE) + c(10, -12, 4, WHITE) + c(-10, -12, 2, INK) + c(10, -12, 2, INK) + l("M-9 4q9 7 18 0", INK, 2.2) + limb(o.a || "M-11 22l-7 9M11 22l7 9"));
+  }
+  function ground(col) { return l("M6 95H94", col || LEAF, 4); }
+  function shadow(x, y, w) { return e(x, y, w, 3.5, "#00000033"); }
+  function zed(x, y, k) { return g("translate(" + x + " " + y + ") scale(" + k + ")", l("M0 0h10l-10 12h10", BLUE, 3.6)); }
+  function note(x, y, k, col) { return g("translate(" + x + " " + y + ") scale(" + k + ")", e(0, 14, 4.5, 3.5, col || RED, "", 0, -20) + l("M4 13V-2q7 1 7 8", col || RED, 2.8)); }
+  function waves(x, y, k, col) { return g("translate(" + x + " " + y + ") scale(" + k + ")", l("M0 -6q5 6 0 12M7 -11q9 11 0 22M14 -16q13 16 0 32", col || ORANGE, 3.2)); }
+  function spark(x, y, a) { return p("M" + x + " " + (y - a) + "Q" + x + " " + y + " " + (x + a) + " " + y + "Q" + x + " " + y + " " + x + " " + (y + a) + "Q" + x + " " + y + " " + (x - a) + " " + y + "Q" + x + " " + y + " " + x + " " + (y - a) + "Z", YELLOW, GOLD, 1); }
+  function bang(x, y) { return l("M" + x + " " + y + "v9", RED, 4) + c(x, y + 15, 2.4, RED); }
+  function ask(x, y, k) { return g("translate(" + x + " " + y + ") scale(" + k + ")", l("M-6 -6q0 -8 7 -8t7 7q0 5 -7 8v5", RED, 4.2) + c(1, 13, 2.6, RED)); }
+  function book(x, y, k) { return g("translate(" + x + " " + y + ") scale(" + k + ")", p("M0 2Q-10 -4 -20 0V18Q-10 14 0 20Q10 14 20 18V0Q10 -4 0 2Z", RED, "#8f2f22", 2) + p("M0 3Q-9 -2 -17 1V14Q-9 11 0 16Q9 11 17 14V1Q9 -2 0 3Z", WHITE, EDGE, 1.5) + l("M0 3V16M-13 5q5 -1 9 1M-13 9q5 -1 9 1M4 6q5 -2 9 -1M4 10q5 -2 9 -1", EDGE, 1.3)); }
+  function carrot(x, y, k, rot) { return g("translate(" + x + " " + y + ") scale(" + k + ") rotate(" + (rot || 0) + ")", l("M0 -12q-7 -4 -8 -12M0 -12v-14M0 -12q7 -4 8 -12", LEAF, 4) + p("M-9 -10q9 -6 18 0q2 14 -9 34q-11 -20 -9 -34Z", ORANGE, "#b5561a", 2) + l("M-7 -2h6M1 5h6M-4 11h4", "#b5561a", 1.8)); }
+  function gift(x, y, k) { return g("translate(" + x + " " + y + ") scale(" + k + ")", r(-10, -8, 20, 18, RED, 1, "#8f2f22", 1.5) + r(-2.5, -8, 5, 18, YELLOW) + p("M0 -8q-10 -2 -8 -8q6 -3 8 8q2 -11 8 -8q2 6 -8 8Z", YELLOW, GOLD, 1.5)); }
+  function arr(d, tip, col, dash) { return '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="4" stroke-linecap="round"' + (dash ? ' stroke-dasharray="1 8"' : "") + "/>" + p(tip, col); }
+  // The asked one large under the arrow, its opposite small and pale.
+  function point(x) { return p("M" + (x - 8) + " 1h16l-8 13Z", GLOW, "#8a5a00", 2); }
+  function pale(s, tf) { return '<g opacity=".4"' + (tf ? ' transform="' + tf + '"' : "") + ">" + s + "</g>"; }
+  function against(a, b) { return g("translate(-2 22) scale(.76)", a) + pale(b, "translate(66 63) scale(.36)") + point(37); }
+
+  const RABBIT_HOT = c(82, 18, 13, YELLOW, ORANGE, 4) + ground(SAND) + p("M14 94V66q0 -5 5 -5t5 5v28ZM14 80h-5V70M24 84h6V72", LEAF, "#2d6529", 2) + bun(54, 50, 0.95, { f: "tongue", col: "#e79aa6", ear: "down" }) + mv("drip", p("M34 38q-5 8 0 10q5 -2 0 -10ZM76 44q-5 8 0 10q5 -2 0 -10Z", BLUE));
+  const RABBIT_COLD = mv("shake", bun(50, 48, 0.9, { f: "eff", col: "#a9c8ee", a: "M-10 22q8 9 14 4M10 22q-8 9 -14 4" })) + p("M12 6H88V94H12Z", "#bfe6f655", "#6fb4d8", 4) + p("M12 6h76v8l-6 12l-6 -12l-6 9l-7 -9l-8 15l-7 -15l-7 8l-7 -8l-6 13l-6 -13l-10 7Z", WHITE, "#8fc4de", 2) + l("M20 34v26M26 40v10", WHITE, 4);
+  const WET = cloud(28, 28, GREY) + l("M34 34l-4 10M50 34l-4 10M66 34l-4 10", BLUE, 3.6) + e(50, 92, 40, 6, BLUE) + bun(50, 54, 0.85, { f: "sad", ear: "down", col: "#8f86c9" }) + p("M28 62q-5 8 0 10q5 -2 0 -10ZM74 66q-5 8 0 10q5 -2 0 -10Z", BLUE);
+  const DRY = c(84, 16, 11, YELLOW, ORANGE, 3) + ground(SAND) + p("M50 20l7 7l10 -3l1 10l10 3l-3 9l7 7l-7 7l3 9l-10 3l-1 10l-10 -2l-7 8l-7 -8l-10 2l-1 -10l-10 -3l3 -9l-7 -7l7 -7l-3 -9l10 -3l1 -10l10 3Z", FUR, FURLINE, 2) + l("M42 86v8h-6M58 86v8h6", FURLINE, 5) + g("translate(50 50) scale(1.2)", face("joy")) + g("translate(46 26) scale(.8)", ears("", FUR, FURLINE));
+  function jar(f) { return p("M24 22H76V30Q86 34 86 44V84Q86 94 76 94H24Q14 94 14 84V44Q14 34 24 30Z", "#dcecf4", EDGE, 3) + f + l("M24 42V78", WHITE, 5); }
+  const FULL = c(50, 12, 8, RED) + c(34, 14, 8, GOLD) + c(66, 14, 8, TEAL) + jar([[26, 84, RED], [42, 85, GOLD], [58, 85, TEAL], [74, 84, PINK], [24, 68, BLUE], [40, 70, GREEN], [57, 69, RED], [75, 68, GOLD], [27, 52, PINK], [43, 54, TEAL], [59, 53, ORANGE], [75, 52, BLUE], [34, 38, GOLD], [50, 38, RED], [66, 38, GREEN], [40, 25, BLUE], [58, 25, PINK]].map(function (x) { return c(x[0], x[1], 8.5, x[2], "#00000030", 1); }).join(""));
+  const EMPTY = jar(e(50, 86, 28, 4, "#c4dbe6") + e(56, 60, 4, 3, INK) + e(53, 55, 5, 2.5, SKY, EDGE, 1, 40) + e(60, 55, 5, 2.5, SKY, EDGE, 1, -40)) + l("M40 72q-8 -2 -6 -10", GREY, 1.8);
+  const HEAVY = ground(BROWN) + bun(50, 60, 0.78, { f: "eff", ear: "down", a: "M-10 20L-20 -14M10 20L20 -14", l: "M-6 38l-8 4v4M6 38l8 4v4" }) + p("M8 44Q6 14 30 8Q54 0 78 8Q96 18 92 44Q50 52 8 44Z", GREY, SLATE, 3) + l("M24 22l10 8M62 18l8 12l10 -2", SLATE, 2.6) + mv("drip", p("M18 56q-4 7 0 9q4 -2 0 -9ZM84 56q-4 7 0 9q4 -2 0 -9Z", BLUE));
+  const FEATHER = p("M20 84Q16 34 78 12Q86 62 30 74Z", WHITE, EDGE, 3) + l("M14 92L70 24M34 66l-2 -20M44 54l0 -20M36 64l22 -2M48 50l20 -4", EDGE, 2.4);
+  const STRONG = ground(BROWN) + bun(50, 56, 0.85, { f: "joy", a: "M-10 22L-24 4L-22 -30M10 22l14 6l-10 8" }) + l("M6 24H58", SLATE, 5) + r(0, 6, 13, 36, INK, 4) + r(13, 11, 6, 26, SLATE, 2) + r(52, 6, 13, 36, INK, 4) + r(46, 11, 6, 26, SLATE, 2) + spark(84, 26, 9) + spark(90, 48, 6);
+  const WEAK = ground(BROWN) + bun(56, 52, 0.9, { f: "eff", ear: "down", a: "M-10 22l-14 18M10 22l-26 20" }) + l("M8 88H48", SLATE, 4) + c(10, 88, 6, INK) + c(46, 88, 6, INK);
+  const FAST = ground(GREY) + mv("dash", l("M2 34H26M0 52H20M4 70H24", BLUE, 4)) + g("translate(8 0)", bun(54, 44, 0.85, { f: "joy", ear: "back", tilt: 12, a: "M-10 22l-12 4M10 22l14 -6" })) + r(28, 82, 58, 7, RED, 4, "#8f2f22", 2) + wheel(40, 91, 6) + wheel(74, 91, 6) + p("M28 80l-16 -7l5 9l-12 1l12 4Z", ORANGE, RED, 2);
+  const SLOW = ground(LEAF) + p("M8 88Q10 78 24 78H78L82 56q8 -4 10 6q2 26 -14 30H14Q6 92 8 88Z", "#e6bd7a", BROWN, 2.5) + l("M84 56l-4 -14M90 57l4 -14", BROWN, 3) + c(80, 41, 3.5, INK) + c(94, 42, 3.5, INK) + l("M84 74q4 4 7 0", INK, 2) + c(42, 58, 27, "#c9774f", BROWN, 3) + l("M42 58q8 -3 4 -10t-14 0t-2 20t24 0t4 -24", BROWN, 3) + l("M4 93h4M0 88h3", GREY, 3);
+  const SOFT = e(50, 80, 46, 16, "#f3b8c8", "#b84c6d", 2.5) + p("M6 74Q2 50 26 54Q50 82 74 54Q98 50 94 74Q90 92 50 92Q10 92 6 74Z", "#f9d3dd", "#b84c6d", 2.5) + bunHead(50, 48, 1.05, "shut") + p("M10 74Q30 60 50 70Q70 60 90 74Q88 92 50 92Q12 92 10 74Z", "#f9d3dd") + l("M12 74Q30 61 50 70Q70 61 88 74", "#b84c6d", 2.4) + l("M24 80q3 4 7 0M68 80q3 4 7 0", "#b84c6d", 2);
+  const HARD = p("M10 92Q4 66 26 56Q48 44 72 56Q96 66 90 92Z", GREY, SLATE, 3) + l("M28 72l12 6M62 66l8 12", SLATE, 2.6) + g("rotate(28 62 26)", r(58, 20, 7, 40, WOOD, 2, BROWN, 2) + r(46, 6, 32, 18, SLATE, 3, INK, 2)) + mv("beat", p("M40 52l-10 -10l-2 -14l10 8l6 -12l5 13l12 -4l-8 11Z", YELLOW, ORANGE, 2.5));
+  const NEWSHOE = p("M10 78V34Q26 40 40 30Q52 56 78 58Q92 60 92 78Z", RED, "#8f2f22", 3) + r(6, 76, 88, 12, WHITE, 5, EDGE, 2.5) + l("M40 44l9 -7M47 53l9 -8M56 60l7 -8", WHITE, 3.6) + spark(78, 26, 11) + spark(94, 44, 6) + spark(58, 14, 7);
+  const OLDSHOE = p("M10 78V36l6 5l5 -7l8 5l11 -8Q52 56 74 58L70 78Z", "#a98d72", BROWN, 3) + p("M72 58q18 0 22 14l-24 4Z", "#a98d72", BROWN, 3) + e(82, 79, 9, 5, SKIN, BROWN, 2) + p("M6 78H72l24 10l-6 5L66 88H8Z", "#d8cdb6", EDGE, 2.5) + r(24, 48, 15, 13, BLUE, 1, INK, 1.5) + l("M22 46l5 5M36 60l5 4M52 48q8 2 4 10M46 56q8 -2 16 4", CREAM, 2.2) + l("M14 20q4 5 0 9M24 16q4 5 0 9", GREEN, 2.4);
+  const LOUD = bun(30, 50, 0.9, { f: "open", ear: "back", a: "M-10 22l-6 8M10 22l12 -14" }) + p("M44 46L70 26V72L44 58Z", RED, "#8f2f22", 2.5) + r(39, 46, 8, 13, WHITE, 2, EDGE, 2) + mv("beat", l("M76 40q6 9 0 18M83 30q12 19 0 38M90 20q18 29 0 58", ORANGE, 4));
+  const QUIET = bun(36, 50, 0.9, { f: "shut", a: "M-10 22l-7 9M10 22q12 -2 -7 -12" }) + e(76, 84, 18, 11, YELLOW, GOLD, 2) + c(66, 76, 8, YELLOW, GOLD, 2) + l("M61 76q3 3 6 0", INK, 1.8) + p("M58 78l-6 2l6 2Z", ORANGE) + zed(76, 52, 0.9) + zed(88, 36, 0.7) + ground(LEAF);
+  const DIRTY = e(50, 92, 42, 6, "#7a5638") + bun(50, 48, 0.95, { f: "calm", over: p("M-16 -8q6 -8 12 -2q2 8 -6 8q-8 2 -6 -6ZM4 -14q10 -3 11 5q-6 6 -11 -5ZM-8 24q8 -5 14 1q3 10 -7 9q-12 1 -7 -10ZM6 36q7 -3 6 5l-7 1Z", "#7a5638") }) + l("M18 22q4 4 0 8M84 16q4 4 0 8", GREY, 1.6) + e(18, 20, 3, 2, INK) + e(84, 14, 3, 2, INK) + e(80, 46, 3, 2, INK) + e(16, 50, 3, 2, INK) + l("M22 62q-6 -5 0 -10t0 -10M78 74q6 -5 0 -10", "#8a9a3a", 3);
+  const SHINY = bun(50, 48, 0.95, { f: "joy" }) + spark(18, 24, 9) + spark(84, 34, 9) + spark(80, 70, 7);
+  function mug(x) { return l("M70 44q20 -2 18 14t-20 14", TEAL, 8) + p("M16 32H74V80Q74 90 64 90H26Q16 90 16 80Z", TEAL, "#125a53", 2.5) + e(45, 32, 29, 6, "#125a53") + (x || ""); }
+  const BROKEN = g("rotate(-14 26 60)", p("M12 32H44L36 46L46 58L34 70L42 90H22Q12 90 12 80Z", TEAL, "#125a53", 2.5)) + g("translate(8 2) rotate(12 70 60)", l("M74 46q18 -2 16 12t-18 12", TEAL, 8) + p("M52 34H78V80Q78 90 68 90H50L42 72L54 60L44 48Z", TEAL, "#125a53", 2.5)) + p("M44 92l6 -8l5 8ZM58 14l7 6l-9 3ZM36 12l3 9l-8 -3Z", TEAL, "#125a53", 1.5) + mv("beat", l("M48 26V12M36 28l-6 -8M60 28l8 -8", RED, 3.6));
+  const ELEPHANT = e(50, 52, 34, 27, GREY, SLATE, 2.5) + l("M28 70V91M44 74V91M60 74V91M76 66V91", SLATE, 14) + l("M28 70V90M44 74V90M60 74V90M76 66V90", GREY, 10) + l("M18 44q-9 6 -6 18", SLATE, 3) + c(78, 42, 18, GREY, SLATE, 2.5) + e(66, 42, 10, 15, "#a4acb8", SLATE, 2.5) + l("M92 48q8 16 -2 30", SLATE, 11) + l("M92 48q8 16 -2 30", GREY, 7) + c(84, 38, 2.8, INK);
+  const MOUSE = e(0, 0, 9, 6, "#d6a37c", BROWN, 1.8) + c(6, -6, 4, PINK, BROWN, 1.5) + c(9, -1, 1.3, INK) + l("M-9 1q-9 0 -8 -8", BROWN, 1.8);
+  const LONGSNAKE = l("M8 84Q22 52 36 74T64 68T86 34", FROGLINE, 17) + l("M8 84Q22 52 36 74T64 68T86 34", FROG, 12) + l("M20 68l4 7M44 80l3 -8M66 66l5 6M78 50l8 3", GOLD, 4) + e(86, 30, 12, 10, FROG, FROGLINE, 2.4) + eyes(87, 27, 4.5, 2) + l("M97 33l8 2", RED, 2.2);
+  const SHORTSNAKE = l("M34 78H56", FROGLINE, 27) + l("M34 78H56", FROG, 22) + l("M36 70v15", GOLD, 5) + c(60, 70, 15, FROG, FROGLINE, 2.5) + c(55, 66, 3.6, WHITE) + c(66, 66, 3.6, WHITE) + eyes(60.5, 66, 5.5, 2) + l("M56 76q4 3 8 0", INK, 2.2) + l("M18 78h6", FROGLINE, 6);
+  const GIRAFFE = l("M30 66V92M40 68V92M56 68V92M66 64V92", "#b9812b", 7) + e(48, 60, 22, 14, YELLOW, "#b9812b", 2.5) + p("M58 58L64 16H78L70 62Z", YELLOW, "#b9812b", 2.5) + e(76, 16, 15, 9, YELLOW, "#b9812b", 2.5) + l("M68 8V0M76 7V0", "#b9812b", 3) + c(74, 13, 2.2, INK) + l("M80 20q4 1 7 -2", INK, 1.8) + p("M38 54h8v7h-8ZM52 60h7v7h-7ZM66 28h6v6h-6ZM64 42h6v6h-6Z", "#b9812b");
+  const BALL = c(50, 50, 42, RED, "#8f2f22", 3) + p("M10 38Q50 58 90 38Q94 50 90 62Q50 82 10 62Q6 50 10 38Z", WHITE) + c(50, 50, 42, "", "#8f2f22", 3) + eyes(50, 52, 11, 4) + smile(50, 60, 7) + l("M22 26q6 -10 16 -13", "#f3a79d", 5);
+  const CUBE = r(8, 8, 84, 84, BLUE, 4, "#23507e", 4) + eyes(50, 48, 14, 5) + l("M38 66h24", INK, 4);
+
+  // [word, drawing]
+  const MORE = [
+    // At home
+    ["eat", ground() + bun(44, 48, 0.98, { f: "open", a: "M-10 22l-7 9M10 22l10 -6" }) + mv("chew", carrot(73, 66, 1, 97)) + l("M54 74l4 6M46 74l1 7M62 80l5 4", ORANGE, 3)],
+    ["drink", bun(30, 50, 0.95, { f: "shut", a: "M-10 22l-7 9M10 22l14 6" }) + p("M48 38H94L86 94H56Z", "#e9f6fb", EDGE, 3) + p("M51 56H91L86 91H57Z", BLUE) + l("M39 59L56 32L70 84", RED, 4.5) + c(76, 68, 3, SKY) + c(66, 78, 2.5, SKY) + c(80, 82, 2.5, SKY)],
+    ["cook", bun(34, 54, 0.9, { f: "joy", a: "M-10 22l-7 9M10 22l14 4", over: p("M-13 -13V-24q-10 -3 -5 -12q5 -7 11 -3q7 -8 14 0q8 -3 11 3q4 9 -5 12v11Z", WHITE, EDGE, 2) }) + l("M54 78H64", INK, 6) + p("M60 74H98Q98 88 86 88H72Q60 88 60 74Z", SLATE, INK, 2.5) + mv("toss", e(79, 38, 16, 5.5, GOLD, BROWN, 2.5, -14)) + l("M68 62q-4 -5 0 -9M90 62q4 -5 0 -9", GREY, 2.6) + p("M66 98q-6 -4 0 -9q3 4 5 -1q8 5 2 10ZM84 98q-6 -4 0 -9q3 4 5 -1q8 5 2 10Z", ORANGE)],
+    ["write", p("M34 74H96L88 98H22Z", WHITE, EDGE, 2.5) + bun(32, 40, 0.85, { a: "M-10 22l-6 10M10 22l16 6" }) + g("rotate(24 66 60)", r(61, 8, 11, 62, YELLOW, 1, GOLD, 2) + r(61, 2, 11, 9, PINK, 2, "#b84c6d", 1.5) + p("M61 70h11l-5.5 14Z", CREAM, BROWN, 1.5) + p("M64.5 79h4l-2 5Z", INK)) + l("M40 86q4 -7 7 0t7 0", BLUE, 3)],
+    ["clean", ground(GREY) + bun(38, 46, 0.93, { f: "calm", a: "M-10 22l24 4M10 22l12 4", over: p("M-17 -8Q0 -24 17 -8L20 -3Q0 -12 -20 -3Z", RED, "#8f2f22", 1.5) }) + mv("sweep", l("M56 38L74 80", WOOD, 5) + p("M66 78l16 -6l14 20l-26 4Z", GOLD, BROWN, 2.5) + l("M72 84l5 10M80 80l8 12", BROWN, 2)) + spark(82, 28, 9) + spark(66, 14, 6) + spark(16, 84, 6) + c(92, 66, 3, GREY) + c(97, 74, 2, GREY)],
+    ["sleep", e(48, 88, 46, 9, "#cfe0b8", LEAF, 2) + mv("breathe", p("M30 84Q32 52 62 54Q92 56 92 84Z", BLUE, "#23507e", 2.5) + l("M44 62l6 20M60 56l4 28M76 58l2 26", SKY, 3)) + g("translate(28 68) rotate(-14)", ears("down", FUR, FURLINE) + e(0, 0, 18, 16, FUR, FURLINE, 2) + face("shut")) + zed(50, 34, 0.9) + zed(66, 18, 1.2) + zed(86, 2, 1.5)],
+    // Moving
+    ["walk", ground() + l("M8 90h5M20 90h5", BROWN, 4) + mv("step", bun(50, 46, 0.98, { a: "M-10 22l-10 8M10 22l14 6", l: "M-4 38l-12 8M4 38l9 8h5" })) + l("M74 70V92", WOOD, 4) + c(74, 68, 4, GOLD)],
+    ["run", ground() + mv("dash", l("M2 40H18M0 56H16M4 72H18", GREY, 3.6)) + bun(58, 44, 0.93, { f: "wow", ear: "back", tilt: 14, a: "M-9 22l-14 -2l-4 9M9 22l12 6l8 -8", l: "M-5 38l-17 2l-4 -8M5 38l15 4l-2 9" }) + e(14, 22, 8, 5.5, YELLOW, INK, 2) + l("M12 17v10M17 17v10", INK, 2.4) + e(12, 14, 5, 3, SKY, EDGE, 1.2, 30) + p("M22 22l5 1l-5 2Z", INK) + e(22, 91, 8, 4, "#cbb893") + e(12, 88, 5, 3.5, "#cbb893")],
+    ["jump", shadow(50, 94, 20) + ground() + mv("hop", bun(50, 42, 0.88, { f: "joy", a: "M-10 20l-13 -11M10 20l13 -11", l: "M-6 38l-9 -2l-2 8M6 38l9 -2l2 8" })) + l("M34 90q-4 -5 0 -9M66 90q4 -5 0 -9M50 90v-7", GOLD, 3.2)],
+    ["swim", p("M0 58q8 -7 16 0t16 0t16 0t16 0t16 0t20 0V98H0Z", SKY) + mv("float", bunHead(56, 42, 1, "joy", { over: l("M-17 -3H17", INK, 3) + c(-7, -3, 5.5, "#bfe6f6", INK, 2) + c(7, -3, 5.5, "#bfe6f6", INK, 2) }) + l("M70 60l18 -12", FURLINE, 9) + l("M70 60l18 -12", FUR2, 6)) + p("M0 68q8 -7 16 0t16 0t16 0t16 0t16 0t20 0V98H0Z", BLUE) + l("M8 82q6 -5 12 0M40 88q6 -5 12 0M72 82q6 -5 12 0", SKY, 3) + p("M18 54q-7 -9 -1 -13M26 52q-2 -8 4 -11", "", BLUE, 3)],
+    ["sit", ground(BROWN) + l("M34 70L28 93M66 70L72 93M36 82H64", BROWN, 5) + r(26, 65, 48, 8, WOOD, 3, BROWN, 2) + bun(50, 34, 0.9, { l: "M-6 36l-7 1v11M6 36l7 1v11", a: "M-10 20l3 12M10 20l-3 12" })],
+    ["stand", ground(BROWN) + pale(l("M10 72L6 93M30 72L34 93", BROWN, 5) + r(4, 67, 32, 7, WOOD, 3, BROWN, 2)) + bun(62, 48, 1.02, { a: "M-10 20l-4 15M10 20l4 15" }) + arr("M30 58V26", "M22 28h16l-8 -13Z", GREEN)],
+    // Eyes and ears
+    ["see", mv("float", e(74, 22, 21, 7, GREY, SLATE, 2.5) + p("M62 18q0 -14 12 -14t12 14Z", SKY, SLATE, 2) + c(62, 23, 2.2, YELLOW) + c(74, 25, 2.2, YELLOW) + c(86, 23, 2.2, YELLOW)) + p("M66 30L56 66H94L82 30Z", "#f7cf4f66") + ground() + bun(28, 54, 0.85, { f: "wow", a: "M-10 20l-10 -10M10 20l11 -9" }) + bang(50, 12)],
+    ["look", ground() + l("M80 94V72", LEAF, 4) + p("M80 84q12 -10 14 -2q-4 8 -14 2Z", LEAF) + e(80, 68, 7, 5, RED, INK, 1.8) + c(87, 67, 2.5, INK) + c(78, 67, 1.3, INK) + c(82, 70, 1.3, INK) + bun(30, 48, 0.98, { a: "M-10 22l-7 9M10 22l14 -6" }) + l("M56 62L48 74", BROWN, 5) + c(60, 48, 17, "#dcf1fa", GOLD, 4.5) + e(58, 48, 9.5, 11, WHITE, FURLINE, 2) + c(62, 50, 5.5, INK) + c(64, 47, 1.8, WHITE) + '<path d="M72 58L78 63" stroke="' + RED + '" stroke-width="2.5" stroke-dasharray="3 3"/>'],
+    ["watch TV", l("M64 12L56 2M70 12L80 2", SLATE, 3) + r(38, 12, 58, 44, INK, 5) + r(43, 17, 48, 34, SKY, 3) + p("M43 51V42q12 -12 22 0q10 -8 26 0v9Z", GREEN) + e(66, 34, 7, 6, ORANGE) + p("M58 34l-8 -6v12Z", ORANGE) + c(70, 32, 1.3, INK) + r(50, 56, 34, 6, SLATE, 2) + ground(BROWN) + g("translate(32 66) scale(.8)", ears("", FUR, FURLINE) + e(0, 28, 17, 18, FUR, FURLINE, 2) + e(0, 0, 18, 16.5, FUR, FURLINE, 2) + c(0, 38, 6, WHITE, FURLINE, 1.5)) + p("M56 78h18l-3 16H59Z", WHITE, RED, 2.5) + c(60, 76, 4, CREAM, GOLD, 1.2) + c(66, 74, 4, CREAM, GOLD, 1.2) + c(71, 76, 4, CREAM, GOLD, 1.2)],
+    ["hear", bun(34, 56, 0.9, { f: "wow", a: "M-10 20l-10 -8M10 20l12 -12" }) + mv("beat", l("M58 40q-7 -8 0 -16M66 46q-13 -14 0 -28M74 52q-20 -20 0 -40", ORANGE, 3.6)) + g("translate(84 32) rotate(14)", p("M-12 8Q-10 -14 0 -14T12 8L15 13H-15Z", GOLD, BROWN, 2.5) + c(0, 16, 3.5, BROWN) + l("M0 -14v-5", BROWN, 4)) + ground()],
+    ["listen", bun(48, 52, 1, { f: "shut", over: l("M-18 -2Q-18 -21 0 -21T18 -2", INK, 4) + r(-24, -8, 9, 16, RED, 4, INK, 1.5) + r(15, -8, 9, 16, RED, 4, INK, 1.5) }) + mv("float", note(82, 24, 1.1, TEAL) + note(12, 34, 0.9, ORANGE) + note(90, 56, 0.8, BLUE))],
+    ["read", ground(BROWN) + bun(50, 44, 0.98, { f: "calm", a: "M-10 22l-4 8M10 22l4 8", over: c(-7, -2, 5.5, "", INK, 1.8) + c(7, -2, 5.5, "", INK, 1.8) + l("M-1.5 -2h3", INK, 1.8) }) + book(50, 66, 1.5)],
+    // Giving and taking
+    ["buy", r(52, 62, 46, 32, WOOD, 2, BROWN, 2.5) + frog(78, 42, 0.62) + r(50, 60, 50, 8, BROWN, 2) + p("M48 6H100V20q-6 7 -13 0q-6 7 -13 0q-6 7 -13 0q-6 7 -13 0Z", RED, "#8f2f22", 2) + p("M61 6h13v14q-6 7 -13 0ZM87 6h13v14q-6 7 -13 0Z", WHITE) + carrot(88, 52, 0.45, 90) + bun(24, 52, 0.88, { a: "M-10 22l-7 9M10 22l16 -8" }) + c(48, 52, 8, YELLOW, GOLD, 3) + l("M48 48v8", GOLD, 2.6)],
+    ["give", ground() + bun(24, 52, 0.82, { f: "joy", a: "M-10 22l-7 9M10 22l16 -2" }) + frog(80, 52, 0.8, { a: "M-11 22l-9 -4M11 22l7 9" }) + mv("nudge", gift(52, 64, 1.05)) + arr("M40 88H60", "M58 81v14l11 -7Z", GREEN) + p("M80 22q-8 -6 -5 -11q4 -3 5 2q1 -5 5 -2q3 5 -5 11Z", RED)],
+    ["lend", bun(22, 40, 0.74, { f: "calm", a: "M-10 22l-7 9M10 22l15 0" }) + frog(80, 42, 0.72, { a: "M-11 22l-9 -2M11 22l7 9" }) + book(51, 48, 0.72) + arr("M30 13H64", "M62 6v14l12 -7Z", GREEN) + arr("M72 90H36", "M38 83v14l-12 -7Z", GREY, 1) + p("M14 98l8 -12l8 12Z", GLOW, "#8a5a00", 1.5)],
+    ["borrow", bun(22, 40, 0.74, { f: "joy", a: "M-10 22l-7 9M10 22l15 0" }) + frog(80, 42, 0.72, { a: "M-11 22l-9 -2M11 22l7 9" }) + book(51, 48, 0.72) + arr("M72 13H42", "M44 6v14l-12 -7Z", GREEN) + arr("M36 90H70", "M68 83v14l12 -7Z", GREY, 1) + p("M14 98l8 -12l8 12Z", GLOW, "#8a5a00", 1.5)],
+    ["send", ground() + r(4, 56, 22, 26, RED, 4, "#8f2f22", 2) + r(12, 82, 6, 12, SLATE) + l("M9 64h12", INK, 3) + bun(42, 54, 0.8, { f: "joy", a: "M-10 22l-7 9M10 20l13 -14" }) + mv("float", g("rotate(-14 76 26)", p("M58 22q-14 -14 -20 0q4 8 20 6ZM94 22q14 -14 14 0q-4 8 -14 6Z", WHITE, EDGE, 2) + r(56, 14, 40, 26, WHITE, 2, EDGE, 2.5) + l("M57 16L76 30L95 16", EDGE, 2.5) + c(76, 29, 4, RED))) + '<path d="M54 50Q58 46 62 44" fill="none" stroke="' + BLUE + '" stroke-width="3" stroke-dasharray="2 5" stroke-linecap="round"/>'],
+    ["find", p("M0 74H40L48 96H92L98 74V100H0Z", "#9a7048") + l("M0 74H40M94 74H100", LEAF, 4) + bun(24, 34, 0.82, { f: "yum", a: "M-10 20l-6 -10M10 20l16 8" }) + r(52, 72, 38, 22, BROWN, 2, INK, 2.2) + p("M52 72Q50 52 62 50H86Q94 54 90 72Z", WOOD, INK, 2.2) + c(62, 72, 5.5, YELLOW, GOLD, 2) + c(72, 69, 5.5, YELLOW, GOLD, 2) + c(82, 72, 5.5, YELLOW, GOLD, 2) + r(68, 78, 7, 7, GOLD, 1) + mv("beat", spark(62, 34, 9) + spark(82, 30, 11) + spark(96, 48, 6))],
+    // With your hands
+    ["open", bun(24, 52, 0.88, { f: "wow", a: "M-10 20l-8 -8M10 22l16 -4" }) + p("M48 62H94V94H48Z", BLUE, "#23507e", 2.5) + r(67, 62, 8, 32, YELLOW) + g("rotate(-34 48 60)", r(46, 50, 50, 10, BLUE, 2, "#23507e", 2.5)) + l("M70 62q-9 -3 0 -7t0 -8t0 -7", SLATE, 3) + mv("hop", c(71, 26, 10, YELLOW, GOLD, 2) + eyes(71, 24, 4, 1.6) + l("M66 29q5 4 10 0", INK, 1.8)) + arr("M95 48V26", "M88 28h14l-7 -11Z", GREEN)],
+    ["close", ground(BROWN) + r(12, 74, 76, 20, "#c9774f", 4, BROWN, 2.5) + p("M12 62q0 -6 6 -6H82q6 0 6 6v4H12Z", "#c9774f", BROWN, 2.5) + p("M14 66l-8 10l10 2l4 -9l8 11l8 -12h38l6 12l5 -11l7 7l4 -10Z", PINK, "#b84c6d", 2) + mv("press", bun(50, 28, 0.75, { f: "eff", l: "M-6 36l-14 2M6 36l14 2", a: "M-10 20l-7 15M10 20l7 15" })) + arr("M92 14V38", "M84 36h16l-8 13Z", GREEN)],
+    ["push", ground() + mv("nudge", c(72, 60, 31, GREY, SLATE, 3) + l("M58 44l10 6M78 40l6 12M64 74l12 4", SLATE, 2.6)) + bun(26, 54, 0.85, { f: "eff", ear: "back", tilt: 16, a: "M8 18l16 -3M8 25l16 0", l: "M-5 38l-14 6M4 38l-6 12" }) + arr("M40 13H64", "M62 5v16l13 -8Z", GREEN)],
+    ["pull", p("M56 78H100V100H56Z", "#9a7048") + mv("tug", carrot(78, 62, 1.5, 0)) + p("M54 80h46v20H54Z", "#9a7048") + l("M54 80H100", LEAF, 4) + l("M2 95H54", LEAF, 4) + bun(28, 56, 0.85, { f: "eff", ear: "back", tilt: -18, a: "M4 18L26 6M6 26L28 10", l: "M-3 38l10 8M4 38l14 4" }) + l("M48 50L74 26", WOOD, 4) + arr("M52 12H30", "M32 4v16l-13 -8Z", GREEN)],
+    ["throw", ground() + bun(30, 50, 0.9, { f: "open", tilt: 8, a: "M-10 22l-12 6M10 18l14 -14", l: "M-6 38l-10 6M6 38l10 5h5" }) + '<path d="M54 34Q66 14 82 20" fill="none" stroke="' + GREY + '" stroke-width="3.5" stroke-dasharray="2 7" stroke-linecap="round"/>' + mv("nudge", c(88, 26, 9, RED, "#8f2f22", 2.5) + l("M81 23q7 4 14 0", WHITE, 2)) + arr("M66 52H82", "M80 44v16l13 -8Z", GREEN)],
+    ["catch", ground() + bun(36, 50, 0.9, { f: "wow", a: "M-10 22l-12 -8M10 20l16 -8" }) + p("M54 52Q50 32 62 30Q80 28 82 44Q84 60 68 64Q56 64 54 52Z", WOOD, BROWN, 3) + c(68, 45, 9, RED, "#8f2f22", 2.5) + l("M61 43q7 4 14 0", WHITE, 2) + mv("beat", l("M84 28l8 -6M88 42h9M84 56l8 5", GOLD, 3.6)) + l("M80 16Q92 8 98 8", GREY, 3)],
+    // How big, what shape
+    ["big", ELEPHANT + pale(g("translate(14 86)", MOUSE)) + point(50)],
+    ["small", pale(g("translate(30 24) scale(.72)", ELEPHANT)) + g("translate(20 80) scale(1.5)", MOUSE) + p("M12 42h16l-8 13Z", GLOW, "#8a5a00", 2)],
+    ["long", LONGSNAKE + pale(SHORTSNAKE, "translate(60 66) scale(.36)") + point(42)],
+    ["short", g("translate(-4 6)", SHORTSNAKE) + pale(LONGSNAKE, "translate(40 -2) scale(.6)") + p("M32 28h16l-8 13Z", GLOW, "#8a5a00", 2)],
+    ["tall", ground() + GIRAFFE + pale(bun(14, 78, 0.36)) + p("M30 6h16l-8 13Z", GLOW, "#8a5a00", 2)],
+    ["round", against(BALL, CUBE)],
+    // Hot, cold, full, empty
+    ["hot", against(RABBIT_HOT, RABBIT_COLD)], ["cold", against(RABBIT_COLD, RABBIT_HOT)], ["wet", against(WET, DRY)], ["dry", against(DRY, WET)], ["full", against(FULL, EMPTY)], ["empty", against(EMPTY, FULL)],
+    // Feelings
+    ["happy", bunHead(50, 64, 1.6, "joy") + spark(12, 26, 8) + spark(90, 30, 8) + p("M88 62q-8 -6 -5 -11q4 -3 5 2q1 -5 5 -2q3 5 -5 11ZM12 66q-8 -6 -5 -11q4 -3 5 2q1 -5 5 -2q3 5 -5 11Z", RED)],
+    ["sad", cloud(30, 26, GREY) + bunHead(50, 62, 1.28, "sad", { ear: "down" }) + e(50, 93, 26, 4, SKY)],
+    ["angry", bunHead(54, 64, 1.45, "angry", { col: "#e58a86", ear: "back" }) + mv("beat", p("M10 40q-8 -4 -3 -10q-3 -8 6 -8q5 -7 11 0q6 2 2 9q0 9 -8 7Z", WHITE, EDGE, 2) + p("M88 42q-8 -4 -3 -10q-3 -8 6 -8", "", EDGE, 2.5) + l("M80 10l-4 8l8 -1l-4 8", RED, 3.6))],
+    ["sleepy", mv("nod", bunHead(48, 62, 1.28, "tired", { ear: "down" })) + c(63, 74, 9, "#bfe6f6cc", SKY, 2) + zed(76, 22, 0.9) + zed(88, 8, 1.1)],
+    ["hungry", bun(34, 54, 0.9, { f: "tongue", ear: "down", a: "M-10 20q2 12 6 12M10 20q-2 12 -6 12", over: l("M-7 27l3 4l4 -4l4 4l3 -4", RED, 2.4) }) + c(56, 40, 2.5, WHITE, EDGE, 1.5) + c(61, 34, 3.5, WHITE, EDGE, 1.5) + p("M60 30q-6 -14 8 -16q8 -14 20 -4q14 2 10 14q0 10 -14 10q-14 6 -24 -4Z", WHITE, EDGE, 2.2) + carrot(80, 19, 0.48, 60) + e(74, 88, 20, 6, WHITE, EDGE, 2.5) + e(74, 87, 11, 3, "#e8e2d2")],
+    ["thirsty", ground(SAND) + c(12, 14, 10, YELLOW, ORANGE, 3) + bun(34, 52, 0.92, { f: "tongue", ear: "down", col: "#d9a79c", a: "M-10 20l12 -6M10 20l-10 -5" }) + c(56, 42, 2.5, WHITE, EDGE, 1.5) + c(61, 36, 3.5, WHITE, EDGE, 1.5) + p("M60 32q-6 -14 8 -16q8 -14 20 -4q14 2 10 14q0 10 -14 10q-14 6 -24 -4Z", WHITE, EDGE, 2.2) + p("M80 13q-9 11 0 15q9 -4 0 -15Z", BLUE) + p("M64 78H86L83 94H67Z", "#e9f6fb", EDGE, 2.5)],
+    // Taste
+    ["sweet", bunHead(36, 60, 1.45, "joy") + l("M78 50V96", WHITE, 6) + l("M78 50V96", EDGE, 1.5) + c(78, 32, 20, PINK, "#b84c6d", 2.5) + l("M78 32q6 -3 3 -8t-12 0t-1 15t18 1t3 -19", WHITE, 4) + p("M14 24q-8 -6 -5 -11q4 -3 5 2q1 -5 5 -2q3 5 -5 11Z", RED)],
+    ["sour", mv("shake", bunHead(36, 60, 1.45, "pucker")) + g("rotate(-20 78 34)", p("M56 34q4 -16 22 -16t22 16q-4 16 -22 16t-22 -16Z", YELLOW, GOLD, 3) + l("M66 30q5 -7 12 -7", WHITE, 3)) + p("M84 12q10 -8 14 0q-6 7 -14 0Z", LEAF) + p("M66 66a17 17 0 0 0 32 0Z", YELLOW, GOLD, 2.5) + l("M82 68v10M76 68l-3 8M88 68l3 8", WHITE, 2.4)],
+    ["spicy", bunHead(36, 58, 1.2, "open", { col: "#ea8178", ear: "back" }) + mv("beat", p("M42 76Q56 62 70 66Q66 72 84 68Q76 76 92 80Q78 82 84 90Q70 84 62 90Q60 82 42 76Z", ORANGE, RED, 2.5) + p("M48 77q12 -6 22 -3q-4 3 6 5q-14 5 -28 -2Z", YELLOW)) + p("M64 22Q82 16 88 30Q92 44 76 54Q82 40 74 34Q66 32 64 22Z", RED, "#8f2f22", 2.5) + l("M66 22q-6 -4 -4 -12", LEAF, 5)],
+    ["salty", bunHead(34, 62, 1.4, "tongue") + g("rotate(140 78 28)", p("M66 20H90L94 48H62Z", "#e9f6fb", EDGE, 2.5) + r(64, 34, 28, 13, WHITE) + p("M64 20q2 -14 14 -14t14 14Z", SLATE, INK, 2) + c(72, 14, 1.6, WHITE) + c(78, 11, 1.6, WHITE) + c(84, 14, 1.6, WHITE)) + mv("drip", c(56, 50, 2, WHITE, EDGE, 1.3) + c(62, 58, 2, WHITE, EDGE, 1.3) + c(54, 62, 2, WHITE, EDGE, 1.3) + c(66, 68, 2, WHITE, EDGE, 1.3) + c(60, 74, 2, WHITE, EDGE, 1.3)) + p("M54 96q14 -18 40 0Z", WHITE, EDGE, 2.2)],
+    ["bitter", bunHead(34, 58, 1.4, "tongue", { col: "#a9c48a" }) + r(66, 34, 26, 44, "#7a4a2c", 5, INK, 2.2) + r(72, 22, 14, 13, "#d8cdb6", 2, EDGE, 2) + r(66, 46, 26, 20, WHITE) + p("M79 49q-9 6 -4 14q9 -2 4 -14Z", LEAF) + l("M58 92q8 5 16 1", SLATE, 3) + e(84, 91, 10, 5, SLATE) + e(84, 90, 7, 3, "#3c5a1e") + l("M70 14q-5 -5 0 -9M80 14q-5 -5 0 -9", "#7d9a3e", 3)],
+    ["delicious", bunHead(36, 46, 1.3, "yum") + mv("float", g("rotate(-16 78 26)", p("M58 36Q58 12 78 12T98 36Z", GREY, SLATE, 2.5) + c(78, 9, 4, GOLD, BROWN, 1.5) + l("M66 30q2 -10 9 -12", WHITE, 3))) + e(62, 86, 34, 8, WHITE, EDGE, 2.5) + p("M40 82q0 -18 22 -18t22 18Z", CREAM, GOLD, 2.5) + p("M44 74q18 -20 36 0q-4 9 -8 1q-5 8 -10 0q-5 7 -9 0q-4 6 -9 -1Z", RED, "#8f2f22", 2) + steam(70, 62) + steam(80, 64)],
+    // How it moves, how it feels
+    ["heavy", against(HEAVY, FEATHER)], ["strong", against(STRONG, WEAK)], ["fast", against(FAST, SLOW)], ["slow", against(SLOW, FAST)], ["soft", against(SOFT, HARD)], ["hard", against(HARD, SOFT)],
+    // In the morning
+    ["wake up", c(82, 18, 12, YELLOW, ORANGE, 3) + mv("beat", l("M82 0v2M97 6l-2 2M67 6l2 2", ORANGE, 3)) + bun(42, 42, 0.88, { f: "tired", a: "M-10 20L-22 -4M10 20L22 -4" }) + p("M8 94V74Q30 60 50 68Q76 60 78 94Z", BLUE, "#23507e", 2.5) + l("M22 72l2 20M42 68l2 24M62 68l2 24", SKY, 3) + mv("shake", c(88, 78, 10, WHITE, RED, 4) + l("M88 72v6l4 2", INK, 2) + c(81, 66, 4, RED) + c(95, 66, 4, RED) + l("M82 87l-3 6M94 87l3 6", RED, 3))],
+    ["wash", bun(50, 42, 0.9, { f: "shut", a: "M-10 20L-14 2M10 20L14 2", over: c(-7, -16, 6, WHITE, SKY, 1.5) + c(4, -19, 7, WHITE, SKY, 1.5) + c(13, -13, 5, WHITE, SKY, 1.5) }) + p("M8 62H92Q92 90 74 90H26Q8 90 8 62Z", WHITE, EDGE, 3) + l("M26 90l-4 7M74 90l4 7", GOLD, 5) + [14, 26, 38, 62, 74, 86].map(function (x, i) { return c(x, 60 - i % 2 * 4, 8, "#eef9fd", SKY, 1.5); }).join("") + mv("float", c(18, 30, 5, "#bfe6f699", SKY, 2) + c(84, 24, 7, "#bfe6f699", SKY, 2) + c(90, 42, 4, "#bfe6f699", SKY, 2))],
+    ["put on", ground(BROWN) + bun(50, 52, 0.98, { f: "calm", a: "M-10 12L-20 -6M10 12L20 -6" }) + mv("press", p("M26 22L8 44l12 9l8 -9V70H72V44l8 9l12 -9L74 22Q50 14 26 22Z", RED, "#8f2f22", 2.5) + l("M29 52H71M29 60H71", WHITE, 4)) + g("translate(50 24) scale(.900)", ears("", FUR, FURLINE)) + e(50, 20, 13, 4, "#8f2f22") + arr("M92 58V76", "M84 74h16l-8 13Z", GREEN)],
+    ["wear", ground(BROWN) + bun(50, 50, 1, { f: "calm", a: "M-10 22q-14 2 -4 12M10 22q14 -8 14 -16", on: p("M-14 18Q0 12 14 18L15 38Q0 44 -15 38Z", RED, "#8f2f22", 2) + l("M-14 25H14M-14 32H14", WHITE, 3), over: r(-14, -8, 12, 9, INK, 3) + r(2, -8, 12, 9, INK, 3) + l("M-3 -5h6M-14 -5h-4M14 -5h4", INK, 2.2) + l("M-11 -5l4 -2M5 -5l4 -2", GREY, 1.6) + p("M-13 14Q0 21 13 14L14 19Q0 26 -14 19Z", GOLD, BROWN, 1.5) + r(5, 18, 6, 14, GOLD, 1, BROWN, 1.5) }) + spark(16, 28, 8) + spark(86, 60, 7) + spark(84, 14, 6)],
+    ["forget", ground() + bun(66, 52, 0.9, { f: "wow", a: "M-10 22l-8 9M10 20q10 -8 2 -16" }) + mv("float", ask(40, 22, 1.1) + ask(92, 22, 0.8)) + g("translate(20 78)", l("M-7 -10q0 -9 7 -9t7 9", BROWN, 3.5) + r(-15, -10, 30, 24, GREEN, 4, "#2d6529", 2.5) + r(-15, -2, 30, 4, YELLOW)) + '<path d="M40 88h10" stroke="' + GREY + '" stroke-width="3.5" stroke-dasharray="1 7" stroke-linecap="round"/>'],
+    ["wait", ground(GREY) + bun(42, 48, 0.95, { f: "tired", a: "M-10 22l20 6M10 22l-20 6" }) + c(82, 26, 15, WHITE, SLATE, 4) + mv("tick", l("M82 26V16", INK, 3)) + l("M82 26h7", INK, 3) + l("M82 41V94", SLATE, 5) + g("translate(4 82) scale(.200)", SLOW) + l("M28 12L42 26M28 20L36 28M30 10q8 6 12 6", "#ffffffaa", 1.5)],
+    // What it is like
+    ["new", against(NEWSHOE, OLDSHOE)], ["old", against(OLDSHOE, NEWSHOE)], ["loud", against(LOUD, QUIET)], ["quiet", against(QUIET, LOUD)], ["dirty", against(DIRTY, SHINY)], ["broken", against(BROKEN, mug())]
+  ];
+
   const PICS = {};
   LIST.forEach(function (x) {
     if (!x[3]) return;
     [].concat(x[0]).forEach(function (w) { PICS[w] = { en: x[1], kr: x[2], body: x[3] }; });
+  });
+  const all = Object.keys(PICS);
+  // Kept as "en:eat": get() draws them, `more` lists them.
+  const more = MORE.map(function (x) {
+    PICS["en:" + x[0]] = { en: x[0], kr: x[0], body: x[1] };
+    return "en:" + x[0];
   });
 
   function has(word) { return Object.prototype.hasOwnProperty.call(PICS, word); }
@@ -203,5 +383,5 @@
     };
   }
 
-  window.LANGUAGE_HELL_WORD_PICS = { all: Object.keys(PICS), has: has, get: get };
+  window.LANGUAGE_HELL_WORD_PICS = { all: all, more: more, has: has, get: get };
 }());
