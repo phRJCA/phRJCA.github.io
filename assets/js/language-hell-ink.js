@@ -722,10 +722,9 @@
       if (asked != null) last = -1;
       while (i === last || (SHAPES[i].tall && !tallOk)) i = Math.floor(Math.random() * SHAPES.length);
       last = i;
-      // The one before hurries off: two never pile up, and the light stays even.
-      if (!o.keep) strokes.forEach(function (s) { s.age = Math.max(s.age, s.hold); });
+      // The one before is gone while this one grows, its word first: only one can be read at a time.
+      strokes.forEach(function (s) { if (s.gone == null) s.gone = 0; });
       wisps = [];
-      if (strokes.length > 2 && !o.keep) strokes.shift();
       seed += 1;
       const r = rnd(seed * 97);
       const drops = [];
@@ -765,20 +764,29 @@
     }
 
     // --- Bosses ---
-    // o: { mon, x, y, name, scale, paint(pose), moth }
+    // o: { mon, x, y, name, scale, paint(pose), moth, say(): the boss's line, once it stands,
+    // saying(): true while that is heard; the scene stays for it, LISTEN seconds at most }
+    const SAY_AT = 0.95, LISTEN = 3.5;
     function arrive(o) {
       fitZoom();
       act = Object.assign({ kind: "enter", age: 0, life: host.still() ? 1.9 : 2.25 }, o);
       act.out = act.life - 0.3;
     }
     // o: { x, y, dir, word, name, eyes, scale, paint(), hero(), done() }
-    function win(o) { act = Object.assign({ kind: "win", age: 0, life: 3.9, bits: null }, o); }
+    // saying(): as above; the card waits for the last line.
+    function win(o) { act = Object.assign({ kind: "win", age: 0, life: 3.9, out: 3.89, bits: null }, o); }
     // A key: the entrance leaves at once (the key does its work all the same); the last picture gives way
     // to the card once it has been seen for a moment.
     function skip() {
       if (!act) return;
-      if (act.kind === "enter") act.age = Math.max(act.age, act.out);
-      else if (act.age > 0.9) act.age = act.life;
+      if (act.kind === "enter") {
+        act.age = Math.max(act.age, act.out);
+        act.say = act.saying = null;
+      }
+      else if (act.age > 0.9) {
+        act.age = act.life;
+        act.saying = null;
+      }
     }
     function loot(it, far) { spring.set(it, { age: 0, side: Math.random() < 0.5 ? -1 : 1, wait: far }); }
 
@@ -786,6 +794,15 @@
       warm();
       if (act) {
         act.age += dt;
+        if (act.say && act.age >= SAY_AT) {
+          act.say();
+          act.say = null;
+        }
+        if (act.saying && act.age > act.out) {
+          act.kept = (act.kept || 0) + dt;
+          if (act.kept < LISTEN && act.saying()) act.age = act.out;
+          else act.saying = null;
+        }
         if (act.age >= act.life) {
           const a = act;
           act = null;
@@ -794,10 +811,11 @@
       }
       if (stop > 0) {
         stop -= dt;
-        // Held for a moment where the stroke is at its fullest.
-        if (strokes.some(function (s) { return s.age >= s.grow; })) return;
+        // Held for a moment where the stroke is at its fullest (the newest: one that leaves holds nothing).
+        const now = strokes[strokes.length - 1];
+        if (now && now.age >= now.grow) return;
       }
-      const older = function (o) { o.age += dt; };
+      const older = function (o) { o.age += dt; if (o.gone != null) o.gone += dt; };
       strokes.forEach(older);
       stamps.forEach(older);
       wisps.forEach(older);
@@ -809,7 +827,7 @@
       if (Math.abs(want - ringSeen) < 0.004) ringSeen = want;
       ringTurn = want >= 1 ? ringTurn + dt : 0; // seconds it has been closed
       circles = circles.filter(function (c) { return c.age < 0.8; });
-      strokes = strokes.filter(function (s) { return s.age < s.life; });
+      strokes = strokes.filter(function (s) { return s.age < s.life && !(s.gone >= GONE); });
       stamps = stamps.filter(function (s) { return s.age < 0.26; });
       wisps = wisps.filter(function (w) { return w.age < w.life; });
       blots = blots.filter(function (b) { return b.age < 0.55; });
@@ -865,7 +883,9 @@
       ctx.closePath();
       ctx.clip();
     }
+    const GONE = 0.08; // seconds a stroke needs to leave when the next one comes
     function drawStroke(s) {
+      const rush = s.gone == null ? 1 : clamp(1 - s.gone / GONE);
       const still = host.still();
       const at = host.screenOf(s.x, s.y);
       const shape = lines[s.i];
@@ -891,12 +911,12 @@
       if (off > 0.12 && !still) {
         // It soaks away: the body goes first, the streaks stay a little longer.
         const d = strokeArt(s.i, s.gold, true);
-        ctx.globalAlpha = clamp((1 - off) * 1.7);
+        ctx.globalAlpha = clamp((1 - off) * 1.7) * rush;
         ctx.drawImage(d.c, -d.ax, -d.ay, d.w, d.h);
       }
-      ctx.globalAlpha = still ? seen : clamp(1 - off * 1.7);
+      ctx.globalAlpha = (still ? seen : clamp(1 - off * 1.7)) * rush;
       if (ctx.globalAlpha > 0) ctx.drawImage(art.c, -art.ax, -art.ay, art.w, art.h);
-      ctx.globalAlpha = still ? seen : clamp(1.15 - off * 1.5);
+      ctx.globalAlpha = (still ? seen : clamp(1.15 - off * 1.5)) * clamp(rush * 2 - 1);
       if (s.word) {
         const w = wordArt(s.word, shape.tall);
         const pop = still ? 1 : 1 + 0.12 * (1 - ease(clamp((s.age - 0.03) / 0.12)));
@@ -911,7 +931,7 @@
         const t = s.age - s.grow * 0.5;
         const b = shape.line[shape.line.length - 1], a = shape.line[shape.line.length - 9];
         const go = Math.atan2(b[1] - a[1], b[0] - a[0]);
-        ctx.globalAlpha = clamp(1.3 - t * 3.6);
+        ctx.globalAlpha = clamp(1.3 - t * 3.6) * rush;
         if (ctx.globalAlpha > 0) {
           ctx.fillStyle = (s.gold ? GOLD : PAPER)[0];
           ctx.beginPath();
