@@ -167,6 +167,20 @@ for (const k of keys) {
   if (v.every(Boolean)) ok(new Set(v.map((s) => (s.match(/\{\w+\}/g) || []).sort().join(""))).size === 1, `text ${k}: not the same places to fill in`);
 }
 const late = read("assets/js/language-hell-late.js");
+
+// --- The word stays readable in front of the moon: its own dark backing, even over pure white ---
+{
+  const css = read("assets/css/language-hell.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rule = [...css.matchAll(/\.hell-kg-brush-word \{([^}]*)\}/g)].map((m) => m[1]);
+  const bg = (rule[0] || "").match(/background: rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/), ink = (rule[0] || "").match(/[^-]color: #(\w{6})/);
+  ok(bg && ink && rule.slice(1).every((r) => !/background|[^-]color|opacity/.test(r)), "the word over the paper has a dark backing, in every window shape");
+  if (bg && ink) {
+    const light = (c) => c.map((v) => v / 255).map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const back = light([1, 2, 3].map((i) => bg[i] * bg[4] + 255 * (1 - bg[4]))), text = light([0, 2, 4].map((i) => parseInt(ink[1].slice(i, i + 2), 16)));
+    const c = (text + 0.05) / (back + 0.05);
+    ok(c >= 7, `the word over the paper: contrast ${c.toFixed(1)} in front of white, 7 wanted`);
+  }
+}
 ok(late.includes('PARTS["brush" + n]') && late.includes('"kanji-strokes-" + n'), "one part a level in language-hell-late.js");
 
 for (const b of bad.slice(0, 40)) console.error("FAIL " + b);

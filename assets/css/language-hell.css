@@ -9803,9 +9803,13 @@ html.hell-full-page .hell-update {
   justify-content: center;
   gap: 0.2rem 0.9rem;
   align-self: center;
+  box-sizing: border-box;
   max-width: 100%;
+  padding: 0.3rem 0.9rem 0.45rem;
+  border-radius: 14px;
+  /* The moon, the risen lanterns and the lit town pass behind it. */
+  background: rgba(9, 12, 28, 0.86);
   color: #fff6e2;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
 }
 
 .hell-kg-brush-line {
@@ -9979,9 +9983,11 @@ html.hell-full-page .hell-update {
   .is-round .is-live > .hell-kg-brush-word {
     position: absolute;
     top: 34%;
+    right: calc(50cqw + 41cqh + 1.2rem);
     left: 1rem;
     flex-direction: column;
-    width: calc(50cqw - 41cqh - 2.2rem);
+    width: fit-content;
+    margin: 0 auto;
   }
 
   .hell-kg-pad.is-kanji {
