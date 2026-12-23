@@ -28,8 +28,9 @@ CREDIT = "VOICEVOX:青山龍星、VOICEVOX:中部つるぎ、VOICEVOX:九州そ�
 SPEECH_DIR = os.environ.get("LH_JA_SPEECH") or os.path.join(tempfile.gettempdir(), "lh-ja-speech")
 HOP = 256 / 24000  # VOICEVOX rounds every sound to its frames
 
-RYUSEI, HOT, GRUMPY, GLAD, CALM, SAD = 13, 81, 82, 83, 84, 85     # 青山龍星, a deep grown man
-TSURUGI, HUSHED, TIMID = 94, 96, 97                               # 中部つるぎ, a low, straight voice
+# Not good for this game: 青山龍星 84 (calm) whispers the last sounds of short words, 中部つるぎ 97 (timid) blurs them.
+RYUSEI, HOT, GRUMPY, GLAD, SAD = 13, 81, 82, 83, 85               # 青山龍星, a deep grown man
+TSURUGI, HUSHED = 94, 96                                          # 中部つるぎ, a low, straight voice
 SORA, BOY, ARU, ARU_CALM = 16, 73, 55, 56                         # 九州そら, 満別花丸 (boy), 猫使アル
 
 HELMET = "aecho=0.85:0.5:3.3|7.1:0.3|0.18,equalizer=f=850:width_type=h:width=350:g=2.5"
@@ -87,8 +88,8 @@ VOICES = {
                   fx="highpass=f=90,equalizer=f=3200:width_type=h:width=900:g=2,aecho=0.6:0.25:70:0.1")),
     "scavenger": dict(
         **{"is": "The Scavenger: twitchy, eager to please, always sniffing."},
-        style=TIMID, speed=0.92, melody=0.9, stop=(0.35, 0.15),
-        body=dict(pitch=0.7, formant=0.96, jitter=0.18, breath=0.04, rough=0.14,
+        style=TSURUGI, speed=0.98, melody=1.0, stop=(0.35, 0.15),
+        body=dict(pitch=1.06, formant=0.9, jitter=0.22, breath=0.03, rough=0.12,
                   pre=[("sniff", 0.45)], post=[("pant", 0.45)],
                   fx="highpass=f=140,equalizer=f=2800:width_type=h:width=900:g=2")),
     "fiend": dict(
@@ -131,9 +132,9 @@ VOICES = {
 TWEAK = {}
 HUMANS = {"warrior", "smith", "healer", "herbalist", "inn", "chronicler"}
 VOICELESS = set("k ky s sh t ts ty ch h hy f p py cl".split())
-TIDY = 2     # change it when tidy() changes: all the speech is then made again
+TIDY = 4     # change it when tidy() changes: all the speech is then made again
 LOWEST = 4.0 # log Hz (55 Hz): under it a pitch is a whisper, not a voice
-FALL = 0.1   # an accent falls at least this much (log Hz, before `melody`): about 1.7 semitones
+FALL = 0.15  # an accent falls at least this much (log Hz, before `melody`): about 2.5 semitones
 RISE = 0.15  # VOICEVOX adds a short rising vowel this long (s) to a question
 
 _last = {}
@@ -155,15 +156,19 @@ def tidy(phrases):
                 low = i >= ap.accent  # after the fall it goes on down, before it the voice stays where it was
                 m.pitch = max(before - (0.08 if low else 0.0), mid - 0.3)
         k = ap.accent - 1
-        if ap.accent < len(ms) and ms[k].vowel in "aiueoN" and ms[k + 1].vowel in "aiueo" and ms[k + 1].consonant:
-            # (without a consonant it is one long syllable, せんせい, おおきい: the fall is heard after it)
-            top = max(ms[k].pitch, ms[k + 1].pitch)
+        if ap.accent == len(ms) or ms[k].vowel not in "aiueoN":
+            continue
+        # せ'ん, こ'う, か'い are one long syllable: the fall is heard after it
+        n = ms[k + 1]
+        long = n.vowel == "N" or n.consonant is None and n.vowel in (ms[k].vowel, "i")
+        long = long and k + 2 < len(ms)  # nothing after it (も'う, ど'う): then it falls inside the syllable
+        top = max([ms[k].pitch] + [m.pitch for m in ms[k + 1:k + 2] if m.vowel in "aiueoN"])
+        if not long:
             ms[k].pitch = top
-            ms[k + 1].pitch = min(ms[k + 1].pitch, top - FALL)
-        low = None
-        for m in ms[ap.accent:]:  # and does not come up again before the next phrase
+        low = top - FALL
+        for m in ms[k + 1 + long:]:  # and it does not come up again before the next phrase
             if m.vowel in "aiueoN":
-                m.pitch = low = m.pitch if low is None else min(m.pitch, low)
+                m.pitch = low = min(m.pitch, low)
 
 
 def say(who, line, reading, slower=1.0):

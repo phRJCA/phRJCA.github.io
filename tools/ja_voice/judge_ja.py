@@ -14,17 +14,20 @@ DIR has <who>/<slug>.mp3 like voice-lines-ja. Run with voice-lines/.venv-ai/bin/
 import os
 for _k in ("OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "OPENBLAS_NUM_THREADS"):  # helpers share the machine
     os.environ.setdefault(_k, "1")
+import hashlib  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
 import subprocess  # noqa: E402
 import sys  # noqa: E402
 import tempfile  # noqa: E402
+import time  # noqa: E402
 
 import numpy as np  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 SR = 16000
+HEARD_DIR = os.environ.get("LH_JA_HEARD") or os.path.join(tempfile.gettempdir(), "lh-ja-heard")
 
 
 def load(path, sr=SR):
@@ -88,7 +91,8 @@ def melody(x, marks, sr=24000):
     if pair:
         off = np.median([st[k] - a for k, a in pair])
         for k, a in pair:
-            st[k] -= 12 * round((st[k] - a - off) / 12)
+            d = st[k] - a - off
+            st[k] -= 12 * round(d / 12) if abs(d) > 9 else 0  # 8 or less is a real, deep fall
     good, lost = 0, []
     for i, m in enumerate(marks):
         if not m["falls"]:
@@ -208,6 +212,36 @@ def listener(name):
     return lambda xs: [m.generate(x, language="Japanese").text for x in xs]
 
 
+def listen(name, todo):
+    """What the listener writes for each clip. Kept in HEARD_DIR by the clip's content, so that a run that was stopped
+    goes on where it was, and only clips that changed are heard again."""
+    os.makedirs(HEARD_DIR, exist_ok=True)
+    notes = [os.path.join(HEARD_DIR, name + "-" + hashlib.sha1(open(t[0], "rb").read()).hexdigest()[:20]) for t in todo]
+    left = [i for i, n in enumerate(notes) if not os.path.exists(n)]
+    hear = listener(name) if left else None
+    for k in range(0, len(left), 4):
+        xs = []
+        for i in left[k:k + 4]:
+            x, marks = load(todo[i][0]), todo[i][4]
+            if marks:  # the words only: recognisers turn groans and clacks into words
+                x = x[max(0, int((marks["start"] - 0.05) * SR)):int((marks["stop"] + 0.05) * SR)]
+            xs.append(np.pad(x, SR // 4))
+        for go in range(5):
+            try:
+                got = hear(xs)
+                break
+            except RuntimeError as e:  # a busy Mac: the graphics chip gives up on the work now and then
+                if go == 4 or "GPU" not in str(e):
+                    raise
+                time.sleep(5)
+        for i, t in zip(left[k:k + 4], got):
+            with open(notes[i], "w", encoding="utf8") as f:
+                f.write(t)
+        if k % 100 == 0:
+            print(f"  heard {k + len(xs)} of {len(left)}", file=sys.stderr, flush=True)
+    return [open(n, encoding="utf8").read() for n in notes]
+
+
 def closest(rows):
     """Each voice's nearest neighbour. 1 = as far as 4 semitones of pitch, or a 4 dB change of colour, or 1.5 morae/s."""
     mid = {}
@@ -254,14 +288,9 @@ def main():
         if "missed" in opt:  # only what the other listener got wrong, and every tenth of the rest
             bad = {(r["who"], r["slug"]) for r in json.load(open(opt["missed"])) if r["errors"]}
             todo = [t for i, t in enumerate(todo) if (t[1], t[2]) in bad or i % 10 == 0]
-        hear, xs = listener(opt.get("by", "qwen")), []
-        for f, who, slug, line, marks in todo:
-            x = load(f)
-            if marks:  # the words only: recognisers turn groans and clacks into words
-                x = x[max(0, int((marks["start"] - 0.05) * SR)):int((marks["stop"] + 0.05) * SR)]
-            xs.append(np.pad(x, SR // 4))
+        by = opt.get("by", "qwen")
         bare = lambda t: re.sub(r"[\s、。？！?!,.・「」…]", "", t or "")  # noqa: E731
-        for (f, who, slug, line, marks), got in zip(todo, hear(xs)):
+        for (f, who, slug, line, marks), got in zip(todo, listen(by, todo)):
             want = b.sounds(line, True)
             spelt = {bare(line), *map(bare, ja_read.spellings(line))}
             n = 0 if bare(got) in spelt else errors(want, fold(got))
