@@ -1624,15 +1624,10 @@
   }
 
   function answerWord(ok) {
-    const d = data();
     drill.banner = "";
     play(drill.cur);
-    if (!d.w || typeof d.w !== "object") d.w = {};
-    // Tried once (right or wrong): no longer "new".
-    if (!Object.prototype.hasOwnProperty.call(d.w, drill.cur)) d.w[drill.cur] = 0;
+    scoreWord(drill.cur, ok, drill.missed);
     if (ok) {
-      if (!drill.missed) d.w[drill.cur] = (d.w[drill.cur] | 0) + 1;
-      goalTick();
       drill.state = "right";
       if (host && host.sfx) host.sfx("right");
       if (host && host.save) host.save();
@@ -1641,9 +1636,6 @@
     } else {
       drill.missed = true;
       drill.state = "miss";
-      // One miss per card (later tries only shake), kept for Trouble spots.
-      if (!d.wm || typeof d.wm !== "object") d.wm = {};
-      d.wm[drill.cur] = (d.wm[drill.cur] | 0) + 1;
       if (host && host.sfx) host.sfx("miss");
       if (host && host.save) host.save();
       render();
@@ -1753,22 +1745,19 @@
     });
   }
 
-  function answer(ok) {
-    if (drill.words) {
-      answerWord(ok);
-      return;
-    }
-    const unit = drill.cur;
+  // What one answer does to a kana's or kanji word's review state, and to the daily goal. The school's
+  // drill and the memory garden (language-hell-garden.js) both count through here, so they never
+  // disagree. how: { missed: the answer was already shown, intro: the new-kana hint is up }.
+  // Returns { wasDue, gain: "learned", "review" or "" }. The caller saves.
+  function score(unit, ok, how) {
     const s = st(unit);
     const n = now();
-    let rowDone = false;
-    const wasDue = s.k && s.d <= n;
-    drill.banner = "";
-    drill.gain = "";
+    const wasDue = !!s.k && s.d <= n;
+    let gain = "";
     if (ok) {
-      if (drill.missed) {
+      if (how && how.missed) {
         // Typed after seeing the answer: practice only.
-      } else if (drill.intro) {
+      } else if (how && how.intro) {
         s.s = 1;
       } else if (s.k && s.d > n) {
         // Learned and not due yet: practice only. Moving the box up here would send a kana
@@ -1780,25 +1769,55 @@
         s.b = Math.min(5, (s.b | 0) + 1);
         if (s.b >= LEARNED_BOX && !s.k) {
           s.k = 1;
-          drill.gain = "learned";
-          drill.nLearned = (drill.nLearned | 0) + 1;
-          if (!drill.review && UNIT[unit] && rowMastered(UNIT[unit].row)) rowDone = true;
-        } else if (wasDue) {
-          drill.gain = "review";
-          drill.reviewed = (drill.reviewed | 0) + 1;
-        }
+          gain = "learned";
+        } else if (wasDue) gain = "review";
         s.d = n + INTERVAL[s.b];
       }
       goalTick();
+    } else if (!(how && how.intro)) {
+      s.s = 1;
+      s.w = (s.w | 0) + 1;
+      s.b = s.k ? 1 : 0;
+      s.d = n;
+    }
+    return { wasDue: wasDue, gain: gain };
+  }
+  // The same for a practice word (hero.kana.w counts right answers, hero.kana.wm misses).
+  function scoreWord(word, ok, missed) {
+    const d = data();
+    if (!d) return;
+    if (!d.w || typeof d.w !== "object") d.w = {};
+    // Tried once (right or wrong): no longer "new".
+    if (!Object.prototype.hasOwnProperty.call(d.w, word)) d.w[word] = 0;
+    if (ok) {
+      if (!missed) d.w[word] = (d.w[word] | 0) + 1;
+      goalTick();
+    } else {
+      // One miss per card (later tries only shake), kept for Trouble spots.
+      if (!d.wm || typeof d.wm !== "object") d.wm = {};
+      d.wm[word] = (d.wm[word] | 0) + 1;
+    }
+  }
+
+  function answer(ok) {
+    if (drill.words) {
+      answerWord(ok);
+      return;
+    }
+    const unit = drill.cur;
+    let rowDone = false;
+    const got = score(unit, ok, { missed: drill.missed, intro: drill.intro });
+    const wasDue = got.wasDue;
+    drill.banner = "";
+    drill.gain = got.gain;
+    if (ok) {
+      if (got.gain === "learned") {
+        drill.nLearned = (drill.nLearned | 0) + 1;
+        if (!drill.review && UNIT[unit] && rowMastered(UNIT[unit].row)) rowDone = true;
+      } else if (got.gain === "review") drill.reviewed = (drill.reviewed | 0) + 1;
       drill.state = "right";
       if (host && host.sfx) host.sfx("right");
     } else {
-      if (!drill.intro) {
-        s.s = 1;
-        s.w = (s.w | 0) + 1;
-        s.b = s.k ? 1 : 0;
-        s.d = n;
-      }
       drill.missed = true;
       drill.state = "miss";
       if (host && host.sfx) host.sfx("miss");
@@ -4253,6 +4272,10 @@
     gameData: gameData,
     hasClip: hasClip,
     credit: credit,
+    score: score,
+    scoreWord: scoreWord,
+    dueList: dueList,
+    rowOpen: rowOpen,
     speakRefresh: function () { if (isOpen()) updateMic(); },
     renderFull: renderFull
   };

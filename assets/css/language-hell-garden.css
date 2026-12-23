@@ -1,0 +1,888 @@
+/* Language Hell memory garden (language-hell-garden.js): the whole window, painted strips that scroll,
+   a few lights moved by CSS, and the watering close-up. */
+.hell-overlay.hell-gd {
+  position: fixed;
+  z-index: 60;
+  display: block;
+  padding: 0;
+  background: #0b1a2c;
+  backdrop-filter: none;
+  color: #f4efe0;
+  font-family: "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  overflow: hidden;
+}
+
+.hell-gd[hidden],
+.hell-gd [hidden] {
+  display: none !important;
+}
+
+.hell-gd button {
+  font-family: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hell-gd-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.hell-gd-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.hell-gd-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.hell-gd-world {
+  position: relative;
+  overflow: hidden;
+  transition: opacity 0.7s ease;
+}
+
+.hell-gd.is-new .hell-gd-world {
+  opacity: 0;
+  transition: none;
+}
+
+/* The page gives every canvas in its stage a dark ground, a height and no touch scrolling. */
+.hell-gd canvas {
+  background: none;
+  cursor: inherit;
+  touch-action: auto;
+}
+
+.hell-gd-paint canvas {
+  position: absolute;
+  left: 0;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.hell-gd-paint .is-upper {
+  z-index: 1;
+}
+
+.hell-gd-live {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hell-gd-plant {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  cursor: pointer;
+}
+
+.hell-gd-plant:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 1px;
+}
+
+/* --- lights --- */
+.hell-gd-live i {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.hell-gd-live i::before {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+}
+
+.hell-gd-live .is-fly::before,
+.hell-gd-live .is-wander::before {
+  left: -16px;
+  top: -16px;
+  width: 32px;
+  height: 32px;
+  background: radial-gradient(circle, #fffde0 0 9%, rgba(226, 255, 130, 0.85) 14%, rgba(190, 240, 90, 0.3) 34%, transparent 68%);
+  animation: hell-gd-blink 2.4s ease-in-out infinite;
+  animation-delay: inherit;
+}
+
+.hell-gd-live .is-fly {
+  animation: hell-gd-hover 4.6s ease-in-out infinite;
+}
+
+.hell-gd-live .is-wander {
+  animation: hell-gd-wander 15s ease-in-out infinite;
+}
+
+.hell-gd-live .is-wander::before {
+  transform: scale(0.8);
+}
+
+.hell-gd-live .is-glint::before {
+  left: -14px;
+  top: -1px;
+  width: 28px;
+  height: 2.5px;
+  background: linear-gradient(90deg, transparent, rgba(255, 246, 214, 0.9), transparent);
+  animation: hell-gd-glint 5s ease-in-out infinite;
+  animation-delay: inherit;
+}
+
+.hell-gd-live .is-lamp::before {
+  left: -46px;
+  top: -46px;
+  width: 92px;
+  height: 92px;
+  background: radial-gradient(circle, rgba(255, 196, 110, 0.34), transparent 66%);
+  animation: hell-gd-lamp 3.6s ease-in-out infinite;
+  animation-delay: inherit;
+}
+
+@keyframes hell-gd-blink {
+  0%, 100% { opacity: 0.35; }
+  45%, 60% { opacity: 1; }
+}
+
+@keyframes hell-gd-hover {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(6px, -5px); }
+  55% { transform: translate(-3px, -9px); }
+  80% { transform: translate(-7px, -2px); }
+}
+
+@keyframes hell-gd-wander {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(38px, -26px); }
+  45% { transform: translate(74px, 8px); }
+  70% { transform: translate(26px, 34px); }
+}
+
+@keyframes hell-gd-glint {
+  0%, 60%, 100% { opacity: 0; transform: scaleX(0.4); }
+  80% { opacity: 0.9; transform: scaleX(1); }
+}
+
+@keyframes hell-gd-lamp {
+  0%, 100% { opacity: 0.55; }
+  40% { opacity: 1; }
+  62% { opacity: 0.7; }
+}
+
+/* A plant that drank lights up in the garden; one that grew comes up with it. */
+.hell-gd-live .is-shine::before {
+  left: -60px;
+  top: -60px;
+  width: 120px;
+  height: 120px;
+  background: radial-gradient(circle, rgba(255, 246, 200, 0.75), rgba(255, 208, 120, 0.4) 34%, transparent 68%);
+  opacity: 0.8;
+  animation: hell-gd-shine 1.6s ease-out both;
+}
+
+.hell-gd-live .is-grown::after {
+  content: "";
+  position: absolute;
+  left: -46px;
+  top: -52px;
+  width: 92px;
+  height: 92px;
+  background:
+    radial-gradient(circle at 14% 58%, #fffbe0 0 2.5px, transparent 3.5px),
+    radial-gradient(circle at 30% 22%, #ffe9a0 0 3px, transparent 4px),
+    radial-gradient(circle at 54% 8%, #fffbe0 0 2.5px, transparent 3.5px),
+    radial-gradient(circle at 76% 24%, #ffe9a0 0 3px, transparent 4px),
+    radial-gradient(circle at 90% 56%, #fffbe0 0 2.5px, transparent 3.5px);
+  animation: hell-gd-spark 1.5s ease-out both;
+}
+
+.hell-gd-pop {
+  position: absolute;
+  max-width: none;
+  border: 0;
+  transform-origin: 50% 82%;
+  animation: hell-gd-pop 1.7s ease-in-out both;
+}
+
+@keyframes hell-gd-shine {
+  0% { opacity: 0; transform: scale(0.3); }
+  30% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+
+@keyframes hell-gd-spark {
+  0% { opacity: 0; transform: scale(0.3); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-14px) scale(1.25); }
+}
+
+@keyframes hell-gd-pop {
+  0%, 100% { transform: scale(1); }
+  22% { transform: scale(1.3); }
+  50% { transform: scale(1.08); }
+}
+
+.hell-gd-sway {
+  position: absolute;
+  max-width: none;
+  border: 0;
+  background: none;
+  transform-origin: 50% 82%;
+  animation: hell-gd-sway 1.1s ease-in-out;
+}
+
+@keyframes hell-gd-sway {
+  0%, 100% { transform: rotate(0); }
+  18% { transform: rotate(9deg); }
+  42% { transform: rotate(-7deg); }
+  66% { transform: rotate(4deg); }
+  84% { transform: rotate(-1.5deg); }
+}
+
+/* --- on top --- */
+.hell-gd-top {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  padding: max(0.8rem, env(safe-area-inset-top)) 0.9rem 0;
+  pointer-events: none;
+}
+
+.hell-gd-ring,
+.hell-gd-x {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: rgba(9, 16, 34, 0.62);
+  color: #f4efe0;
+  font-size: 1rem;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.hell-gd-ring {
+  border: 0;
+  background: conic-gradient(#f7b541 var(--f, 0%), rgba(255, 255, 255, 0.2) 0);
+}
+
+.hell-gd-ring span {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 50%;
+  background: #101a33;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.hell-gd-ring.is-done {
+  background: #6fbf73;
+}
+
+.hell-gd-ring.is-done span {
+  color: #8fe29a;
+  font-size: 1.1rem;
+}
+
+.hell-gd-go {
+  position: absolute;
+  bottom: max(1.2rem, env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 3.6rem;
+  padding: 0.3rem 1.7rem 0.3rem 1.2rem;
+  border: 0;
+  border-radius: 999px;
+  background: #6ee7c5;
+  box-shadow: 0 6px 26px rgba(3, 12, 24, 0.55), 0 0 0 5px rgba(110, 231, 197, 0.16);
+  color: #08231d;
+  font-size: 1.2rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+}
+
+.hell-gd-go i {
+  display: grid;
+  width: 2.7rem;
+}
+
+/* A new player's: a seed and its letter, and it breathes. */
+.hell-gd-go.is-first {
+  font-size: 1.7rem;
+  animation: hell-gd-call 1.9s ease-in-out infinite;
+}
+
+@keyframes hell-gd-call {
+  50% { transform: translateX(-50%) scale(1.09); }
+}
+
+.hell-gd button:focus-visible {
+  outline: 3px solid #fde68a;
+  outline-offset: 2px;
+}
+
+/* --- a plant's slip --- */
+.hell-gd-card {
+  position: absolute;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 5;
+  box-sizing: border-box;
+  width: min(30rem, calc(100% - 1.6rem));
+  transform: translateX(-50%);
+  animation: hell-gd-in 0.2s ease;
+}
+
+.hell-gd-card .hell-gd-help {
+  padding-right: 3.3rem;
+  box-shadow: 0 8px 30px rgba(2, 10, 20, 0.6);
+}
+
+.hell-gd-off {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 2.9rem;
+  height: 2.9rem;
+  border: 0;
+  background: none;
+  color: #7a6148;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* --- guests --- */
+.hell-gd-guest {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.hell-gd-guest svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* At rest only the whole drawing moves (the browser does that without drawing anew); its parts move
+   when it is tapped. */
+.hell-gd-guest.is-cat svg { transform-origin: 50% 90%; animation: hell-gd-breathe 3.6s ease-in-out infinite; }
+.hell-gd-guest.is-mimo svg { animation: hell-gd-float 4.4s ease-in-out infinite; }
+
+.hell-gd-guest g,
+.hell-gd-guest path {
+  transform-box: fill-box;
+}
+
+.hell-gd-guest .wake { opacity: 0; }
+.hell-gd-guest .dip { transform-origin: 0 100%; }
+.hell-gd-guest.is-hi .shut { opacity: 0; }
+.hell-gd-guest.is-hi .wake { opacity: 1; }
+.hell-gd-guest.is-hi .nod { transform-origin: 50% 90%; animation: hell-gd-nod-hi 1.4s ease; }
+.hell-gd-guest.is-hi .tail { transform-origin: 90% 0; animation: hell-gd-nod-hi 0.7s ease 2; }
+.hell-gd-guest.is-hi .hop { animation: hell-gd-hop-hi 0.7s ease; }
+.hell-gd-guest.is-hi .dip { animation: hell-gd-dip-hi 1.5s ease; }
+.hell-gd-guest.is-hi .drum { transform-origin: 50% 50%; animation: hell-gd-drum-hi 0.3s ease 4; }
+.hell-gd-guest.is-hi .arm-a { transform-origin: 0 0; animation: hell-gd-arm-hi 0.6s ease 2; }
+.hell-gd-guest.is-hi .arm-b { transform-origin: 100% 0; animation: hell-gd-arm-hi 0.6s ease 0.3s 2 reverse; }
+.hell-gd-guest.is-hi .wing-l { transform-origin: 100% 60%; animation: hell-gd-wing-hi 0.5s ease 3; }
+.hell-gd-guest.is-hi .wing-r { transform-origin: 0 60%; animation: hell-gd-wing-hi 0.5s ease 3; }
+.hell-gd-guest.is-hi .sip { animation: hell-gd-sip-hi 1.5s ease; }
+
+@keyframes hell-gd-breathe { 50% { transform: scaleY(1.05); } }
+@keyframes hell-gd-float { 50% { transform: translateY(-3px); } }
+@keyframes hell-gd-wing-hi { 50% { transform: scaleX(0.7); } }
+@keyframes hell-gd-nod-hi { 25% { transform: rotate(-8deg); } 60% { transform: rotate(6deg); } }
+@keyframes hell-gd-hop-hi { 40% { transform: translateY(-9px) scaleY(1.08); } 85% { transform: scaleY(0.92); } }
+@keyframes hell-gd-dip-hi { 35%, 55% { transform: rotate(62deg); } }
+@keyframes hell-gd-drum-hi { 50% { transform: scale(1.1); } }
+@keyframes hell-gd-arm-hi { 50% { transform: rotate(-26deg); } }
+@keyframes hell-gd-sip-hi { 35%, 70% { transform: translateY(-12px); } }
+
+.hell-gd-rain {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hell-gd.is-rain:not(.is-asking) .hell-gd-rain {
+  display: block;
+}
+
+.hell-gd-rain::before {
+  content: "";
+  position: absolute;
+  inset: -260px 0 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260'%3E%3Cpath d='M20 12l-3 24M78 60l-3 20M130 20l-3 26M190 84l-3 22M48 128l-3 24M104 160l-3 20M160 140l-3 26M208 206l-3 20M18 216l-3 22M84 222l-3 18' stroke='%23cfe6ff' stroke-opacity='.4' stroke-width='1.300' stroke-linecap='round'/%3E%3C/svg%3E");
+  animation: hell-gd-rain 0.9s linear infinite;
+}
+
+@keyframes hell-gd-rain { to { transform: translateY(260px); } }
+
+/* --- watering --- */
+.hell-gd-cue {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+}
+
+.hell-gd-cue:empty {
+  display: none;
+}
+
+.hell-gd-speak {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 7.4rem;
+  height: 7.4rem;
+  border: 0;
+  border-radius: 50%;
+  background: #1d3f63;
+  box-shadow: 0 8px 26px rgba(20, 30, 50, 0.45);
+  color: #fff6d8;
+  cursor: pointer;
+}
+
+.hell-gd-speak svg {
+  width: 3.6rem;
+}
+
+.hell-gd-speak i {
+  position: absolute;
+  inset: 0;
+  border: 3px solid #1d3f63;
+  border-radius: 50%;
+  opacity: 0;
+  animation: hell-gd-wave 2.4s ease-out infinite;
+}
+
+.hell-gd-speak i + i {
+  animation-delay: 1.2s;
+}
+
+@keyframes hell-gd-wave {
+  0% { opacity: 0.5; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.55); }
+}
+
+.hell-gd-show {
+  width: 100%;
+  height: 100%;
+}
+
+.hell-gd-show svg {
+  display: block;
+  filter: drop-shadow(0 3px 5px rgba(60, 40, 10, 0.35));
+}
+
+.hell-gd-write {
+  align-self: start;
+  color: #4b2f22;
+  font: 800 3.6rem/1 "Noto Sans JP", "Hiragino Sans", sans-serif;
+  white-space: nowrap;
+}
+
+.hell-gd-write.is-long {
+  font-size: 2.5rem;
+}
+
+.hell-gd-pick.is-plant {
+  display: grid;
+  place-items: end center;
+  min-height: 6.6rem;
+  background: radial-gradient(ellipse 62% 26% at 50% 88%, rgba(126, 214, 156, 0.42), transparent), rgba(190, 235, 215, 0.09);
+  box-shadow: inset 0 0 0 1.5px rgba(200, 240, 220, 0.24);
+}
+
+.hell-gd-pick.is-plant.is-right {
+  background: radial-gradient(ellipse 70% 60% at 50% 60%, rgba(150, 250, 170, 0.5), transparent), rgba(190, 235, 215, 0.12);
+}
+
+.hell-gd-pick .is-mid {
+  font-size: 1.4rem;
+}
+
+.hell-gd-pick .is-long {
+  font-size: 1.12rem;
+}
+
+.hell-gd-ask.is-end .hell-gd-say {
+  font-size: 1.5rem;
+}
+
+.hell-gd-ask.is-end .hell-gd-picks {
+  justify-items: center;
+}
+
+.hell-gd-ring.is-big {
+  width: 4.4rem;
+  height: 4.4rem;
+}
+
+.hell-gd-ring.is-big span {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 1.05rem;
+}
+
+.hell-gd-ask.is-end .hell-gd-next {
+  width: min(24rem, 100%);
+}
+
+.hell-gd-ask {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: #0a1428;
+  animation: hell-gd-in 0.45s ease;
+}
+
+@keyframes hell-gd-in {
+  from { opacity: 0; }
+}
+
+.hell-gd.is-asking .hell-gd-live {
+  display: none;
+}
+
+/* Behind the close-up, once that has faded in, the garden costs nothing. */
+.hell-gd.is-asking .hell-gd-scroll {
+  visibility: hidden;
+  transition: visibility 0s 0.45s;
+}
+
+.hell-gd-ask canvas {
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.hell-gd-back {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.hell-gd-drops {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  gap: 0.42rem;
+  padding: max(1.45rem, env(safe-area-inset-top)) 4rem 0.5rem;
+}
+
+.hell-gd-drops i {
+  width: 0.72rem;
+  height: 0.72rem;
+  border-radius: 0 50% 50% 50%;
+  background: rgba(255, 255, 255, 0.24);
+  transform: rotate(45deg);
+  transition: background 0.4s, box-shadow 0.4s;
+}
+
+.hell-gd-drops i.is-full {
+  background: #8bdcf2;
+  box-shadow: 0 0 9px rgba(139, 220, 242, 0.8);
+}
+
+.hell-gd-ask > .hell-gd-x {
+  position: absolute;
+  top: max(0.8rem, env(safe-area-inset-top));
+  right: 0.9rem;
+}
+
+.hell-gd-stage {
+  position: relative;
+  outline: none;
+  min-height: 0;
+}
+
+.hell-gd-one {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.hell-gd-typed {
+  position: absolute;
+  right: 0;
+  bottom: -0.2rem;
+  left: 0;
+  margin: 0;
+  color: #fde68a;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-shadow: 0 1px 6px #04101a;
+}
+
+.hell-gd-pour {
+  position: absolute;
+  width: 6rem;
+}
+
+.hell-gd-pour svg {
+  display: block;
+  width: 100%;
+  animation: hell-gd-tip 1.5s ease both;
+}
+
+.hell-gd-pour i {
+  position: absolute;
+  top: 3.4rem;
+  left: -0.7rem;
+  width: 0.5rem;
+  height: 0.8rem;
+  border-radius: 50% 50% 50% 50% / 70% 70% 40% 40%;
+  background: #a6e6fa;
+  opacity: 0;
+  animation: hell-gd-drop 0.62s ease-in 0.35s 2;
+}
+
+.hell-gd-pour i:nth-of-type(2n) { left: -1.6rem; animation-delay: 0.46s; }
+.hell-gd-pour i:nth-of-type(3n) { left: -2.5rem; animation-delay: 0.57s; }
+.hell-gd-pour i:nth-of-type(5n) { left: -3.3rem; animation-delay: 0.7s; }
+.hell-gd-pour i:nth-of-type(7n) { left: -0.1rem; animation-delay: 0.52s; }
+
+@keyframes hell-gd-tip {
+  0% { opacity: 0; transform: translate(3rem, -0.5rem) rotate(6deg); }
+  22%, 72% { opacity: 1; transform: rotate(-32deg); }
+  100% { opacity: 0; transform: translate(2rem, -0.8rem) rotate(4deg); }
+}
+
+@keyframes hell-gd-drop {
+  0% { opacity: 0; transform: translateY(0) scaleY(0.7); }
+  20% { opacity: 0.95; }
+  100% { opacity: 0.2; transform: translate(-1.4rem, 9.5rem) scaleY(1.3); }
+}
+
+.hell-gd-foot {
+  position: relative;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.7rem;
+  box-sizing: border-box;
+  min-height: 16rem; /* the same for the choices and for the help, so the plant never moves */
+  padding: 0.6rem 1rem max(1.2rem, env(safe-area-inset-bottom));
+}
+
+.hell-gd-say {
+  margin: 0;
+  color: #e9f3ea;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.hell-gd-picks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  width: min(44rem, 100%);
+}
+
+/* Paper tags, as on the plants. */
+.hell-gd-pick {
+  position: relative;
+  min-height: 4.3rem;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(#fffaf0, #f1e2c1);
+  box-shadow: 0 4px 0 #b39a6e, 0 8px 18px rgba(2, 12, 20, 0.45);
+  color: #3a2314;
+  font-size: 1.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.25s;
+}
+
+.hell-gd-pick:active {
+  transform: translateY(2px);
+}
+
+.hell-gd-ask.is-right .hell-gd-pick:not(.is-right) {
+  opacity: 0.32;
+}
+
+.hell-gd-pick.is-right {
+  background: linear-gradient(#e2ffe2, #a6e6b0);
+  box-shadow: 0 4px 0 #4f9a63, 0 0 26px rgba(140, 240, 160, 0.55);
+}
+
+.hell-gd-picks.is-help {
+  grid-template-columns: 1fr;
+}
+
+.hell-gd-help {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 16px;
+  background: #fbf3df;
+  color: #3a2314;
+}
+
+.hell-gd-help > div:not(.hell-gd-pic) {
+  flex: 1;
+  min-width: 0;
+}
+
+.hell-gd-pic {
+  flex: none;
+  width: 5.4rem;
+}
+
+.hell-gd-pic svg {
+  display: block;
+  width: 100%;
+}
+
+.hell-gd-help p {
+  margin: 0;
+  color: inherit;
+  font-size: 0.98rem;
+  line-height: 1.35;
+}
+
+.hell-gd-help .hell-gd-word {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.7rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.hell-gd-word b {
+  font-size: 1.9rem;
+  white-space: nowrap;
+}
+
+.hell-gd-word b.is-long {
+  font-size: 1.45rem;
+}
+
+.hell-gd-hear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 0;
+  border-radius: 50%;
+  background: #e8d5ab;
+  color: #3a2314;
+  cursor: pointer;
+}
+
+.hell-gd-hear svg {
+  width: 1.4rem;
+}
+
+.hell-gd-next {
+  min-height: 3.3rem;
+  font-size: 1.15rem;
+}
+
+@media (min-width: 700px) {
+  .hell-gd-foot {
+    min-height: 14rem;
+  }
+
+  .hell-gd-picks:not(.is-help) {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .hell-gd-pick::after {
+    content: attr(data-n);
+    position: absolute;
+    top: 0.35rem;
+    left: 0.6rem;
+    color: #a98a5c;
+    font-size: 0.8rem;
+  }
+}
+
+/* Calm mode and reduced motion: a still picture. */
+.hell-gd.is-still *,
+.hell-gd.is-still *::before,
+.hell-gd.is-still *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.hell-gd.is-still .is-wander,
+.hell-gd.is-still .is-glint {
+  display: none;
+}
+
+/* A phone on its side: the plant to the left, the answers to the right. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .hell-gd-ask {
+    grid-template: auto minmax(0, 1fr) / 1fr 1fr;
+  }
+
+  .hell-gd-drops {
+    grid-column: 1 / -1;
+  }
+
+  .hell-gd-foot {
+    align-content: center;
+    min-height: 0;
+  }
+
+  .hell-gd-picks:not(.is-help) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-gd *,
+  .hell-gd *::before,
+  .hell-gd *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

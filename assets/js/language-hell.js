@@ -13500,6 +13500,9 @@
       playUrl: playUrl,
       say: function (raw, talk) { speakLine(raw, talk || "warrior"); },
       unlock: unlockAudio,
+      save: save,
+      muted: function () { return muted; },
+      sfx: function (kind) { if (kind === "miss") sfx.miss(); else sfx.type(); },
       // The town's HUD only, and not over the first steps.
       ring: function () { return mode === "play" && !!hero && hero.dlvl === 0 && !guide && !gamesOnly; },
       // The game waits while the page is up, as for the schools.
