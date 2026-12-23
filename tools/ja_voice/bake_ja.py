@@ -19,6 +19,7 @@ voice swapped. Clips no line uses any more are removed.
 usage (from the site checkout; needs Metal, so run outside a sandbox):
   /Users/rjca/RJCA/RJCA-projects/voice-lines/.venv-ai/bin/python tools/ja_voice/bake_ja.py [kana] [lines] [who ...] [--check]
   --check  transcribe each new clip with the local whisper-small (slow, ~10 s a clip on CPU)
+  lines --only-new  bakes only lines with no clip yet: no clip that exists is made again, changed or removed
   words        kana school word clips -> kana-words/<slug>.mp3 (KANA.WORDS, and KANA.KANJI when it exists);
                --only-new bakes only words with no clip yet. The kana voice (VOICEVOX), each reading checked
   examples     kanji example sentences (DATA_JA.kanji[].ex) -> kanji-ex/<slug>.mp3
@@ -406,9 +407,52 @@ TWEAK = {
     ("captain", "こんばんは。"): (0.88, None),
     ("bub", "ここの ボスは わたしです。"): (0.88, None),
     ("corpse", "コックです。"): (0.88, None),
+    # Scenes 12 to 17
+    ("warrior", "ははに はなを あげます。"): (0.88, None),
+    ("warrior", "てがみです。"): (0.88, None),
+    ("warrior", "あいます。"): (0.94, 7),
+    ("warrior", "うちです。"): (0.82, None),
+    ("warrior", "じゃ、きょうは はしで たべましょう。"): (0.88, None),
+    ("warrior", "じゃ、まちで あいましょう。"): (0.88, None),
+    ("warrior", "いっしょに サッカーを しませんか。"): (0.94, None),
+    ("warrior", "あ、ボスです。しつれいします。"): (0.94, None),
+    ("fallen", "しずかです。"): (0.88, None),
+    ("carver", "ジュースです。"): (0.88, None),
+    ("carver", "日曜日[にちようび]です。"): (1.0, 23),
+    ("carver", "みます。"): (1.0, 23),
+    ("zombie", "さあ、昼[ひる]ごはんです。"): (0.88, None),
+    ("zombie", "トマトジュースを のみます。"): (0.88, None),
+    ("corpse", "はなです。"): (1.08, None),
+    ("corpse", "たんじょうびです。"): (0.94, 7),
+    ("skeleton", "きます。"): (1.08, None),
+    ("skeleton", "きれいです。"): (1.08, 7),
+    ("skeleton", "うちです。"): (0.88, None),
+    ("skel-bow", "はしです。"): (1.06, 7),
+}
+# Lines the voice said wrong as written, at every speed: the spelling it is given instead. Only the sound
+# changes; the line on screen and the clip's name stay.
+SAY = {
+    ("warrior", "にくです。"): "にくです…",
+    ("warrior", "きれいです。"): "きれいです！",
+    ("warrior", "えいがです。"): "えいがです！",
+    ("warrior", "いっしょに サッカーを しませんか。"): "いっしょに サッカア を しませんか。",
+    ("warrior", "にくですか。いいえ、たべません。"): "にくですか。いいい え、たべません。",
+    ("carver", "えいがです。"): "ええがです。",
+    ("skeleton", "きれいです。"): "きれい です！",
+    ("skeleton", "うちです。"): "うちです！",
 }
 # Still misheard by whisper but left as is: ひゃくえんです (the plain warrior voice too: Kokoro's ç is weak),
 # skeleton おげんきで (heard as お元気だ at every speed), carver/scavenger よい いちにちを (heard よいちにちよ, same as plain).
+
+# Lines said sentence by sentence with real silence between (Kokoro runs 。 and 、 together, the hero's voice
+# most of all): line -> (seconds after a sentence, seconds after a comma, or None to keep commas inside).
+# Listed one by one, so that no earlier clip changes on a full bake.
+PAUSE = {
+    "いらっしゃい。どうぞ。": (0.3, None),
+    "はしですか。ありがとう ございます。": (0.3, None),
+    "にくですか。いいえ、たべません。": (0.3, None),
+    "あ、ボスです。しつれいします。": (0.3, 0.15),
+}
 
 SAMPLE = {  # used only until language-hell-ja-data.js exists
     "zombie": ["こんにちは。", "おはよう ございます。"],
@@ -547,7 +591,28 @@ def bake_kana(check, redo=None):
     print("kana:", len(sounds), "clips")
 
 
-def bake_lines(only, check):
+def render_line(who, text, out, k=1.0, seed=None):
+    """One line clip -> out. k: speed factor; seed: for the signature sounds (both from TWEAK)."""
+    base = cv.RECIPES[who][0]
+    p = base
+    if k != 1.0:
+        v = base["voice"]
+        p = dict(p, voice=(v[0], v[1], round(v[2] * k, 2)))
+    if text in PAUSE:
+        p = dict(p, pause=PAUSE[text][0], comma_pause=PAUSE[text][1])
+    cv.RECIPES[who] = [p]
+    z, words = cv.render(who, SAY.get((who, text), text), 0, seed=seed)
+    cv.RECIPES[who] = [base]
+    if who not in cv.HUMANS and words[0] > 0:
+        # A little more air between the lead-in sound and the first syllable: with only the recipe's
+        # 70 ms gap, speech recognisers lost the first kana of the zombie's lines (ja-speak, round 3).
+        gap = np.zeros(int(LEAD_GAP * cv.SR), np.float32)
+        z = np.concatenate([z[:words[0]], gap, z[words[0]:]])
+        words = (words[0] + len(gap), words[1] + len(gap))
+    mp3(z, words, out, TOWN_DB if who in TOWN else MONSTER_DB)
+
+
+def bake_lines(only, check, only_new=False):
     _install()
     lines = ja_lines()
     sl = slugs(sorted({x for v in lines.values() for x in v}))
@@ -563,21 +628,11 @@ def bake_lines(only, check):
             if not s:
                 print("skip (no slug)", who, text)
                 continue
-            k, seed = TWEAK.get((who, text), (1.0, None))
-            base = cv.RECIPES[who][0]
-            if k != 1.0:
-                v = base["voice"]
-                cv.RECIPES[who] = [dict(base, voice=(v[0], v[1], round(v[2] * k, 2)))]
-            z, words = cv.render(who, text, 0, seed=seed)
-            cv.RECIPES[who] = [base]
-            if who not in cv.HUMANS and words[0] > 0:
-                # A little more air between the lead-in sound and the first syllable: with only the recipe's
-                # 70 ms gap, speech recognisers lost the first kana of the zombie's lines (ja-speak, round 3).
-                gap = np.zeros(int(LEAD_GAP * cv.SR), np.float32)
-                z = np.concatenate([z[:words[0]], gap, z[words[0]:]])
-                words = (words[0] + len(gap), words[1] + len(gap))
             out = os.path.join(LINES_DIR, who, s + ".mp3")
-            mp3(z, words, out, TOWN_DB if who in TOWN else MONSTER_DB)
+            if only_new and os.path.exists(out):
+                keep.add(s)
+                continue
+            render_line(who, text, out, *TWEAK.get((who, text), (1.0, None)))
             keep.add(s)
             if check:
                 heard = js.hear(out)
@@ -585,7 +640,7 @@ def bake_lines(only, check):
                 if not heard:
                     bad.append((who, text, heard))
         folder = os.path.join(LINES_DIR, who)
-        for f in os.listdir(folder):
+        for f in [] if only_new else os.listdir(folder):
             if f.endswith(".mp3") and f[:-4] not in keep:
                 os.remove(os.path.join(folder, f))
                 print("removed", who, f)
@@ -727,7 +782,7 @@ def main():
     if "kana" in modes:
         bake_kana(check)
     if "lines" in modes:
-        bake_lines(only, check)
+        bake_lines(only, check, only_new="--only-new" in sys.argv)
 
 
 if __name__ == "__main__":
