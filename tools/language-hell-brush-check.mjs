@@ -5,7 +5,7 @@
 // first, a stroke the other way round), the arrow keys, and that the hiragana are as they were. With
 // the KanjiVG archive the data files are made again and must come out the same, stroke for stroke.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import vm from "node:vm";
 import { build, levels } from "./language-hell-build-strokes.mjs";
 
@@ -74,6 +74,21 @@ for (const c of course) ok(Object.hasOwn(STROKES[0], c), `level 1 has no word wi
   for (const r in byR) ok(byR[r].length === 1 || byR[r].every((x) => x.jp), `joyo words read ${r}: ${byR[r].map((x) => x.w)} and no hint`);
   // Words that are the course's too: read the same in both (何 alone is なに; the course has it as なん, in 何ですか).
   for (const e of window.LANGUAGE_HELL_KANA.kanjiList()) if (J.BY[e[0]] && e[0] !== "何") ok([].concat(e[1], e[4]).includes(J.BY[e[0]].r), `${e[0]}: ${J.BY[e[0]].r} here, ${e[1]} in the course`);
+}
+
+// --- Their voice: a clip for each word the course does not have, found by the word itself ---
+{
+  const K = window.LANGUAGE_HELL_KANA, own = new Set(K.kanjiList().map((e) => e[0])), dir = "assets/audio/language-hell/kanji-words/";
+  const said = JSON.parse(read(dir + "manifest.json")).words, files = new Set(readdirSync(at(dir)).filter((f) => f.endsWith(".mp3")));
+  const list = J.LEVELS.flat().filter((x) => !own.has(x.w));
+  for (const x of list) {
+    const url = K.wordSoundUrl(x.w), f = url.split("/").pop();
+    ok(url === "/" + dir + f && files.delete(f), `${x.w}: no clip (tools/ja_voice/bake_ja.py joyo)`);
+    ok(Object.hasOwn(said, x.w), `${x.w}: not in the clips' manifest`);
+  }
+  ok(!files.size && Object.keys(said).length === list.length, `clips of no word: ${[...files].slice(0, 5)}`);
+  for (const [a, b] of [["橋", "箸"], ["菊", "聞く"], ["切る", "着る"], ["松", "待つ"]]) ok(a in said && b in said && (said[a] !== said[b] || a === "松" || a === "菊"), `${a} and ${b} are accented alike`);
+  ok(K.wordSoundUrl("駅").includes("/kana-words/"), "the course's own words keep their clips");
 }
 
 // --- The strokes ----------------------------------------------------------------

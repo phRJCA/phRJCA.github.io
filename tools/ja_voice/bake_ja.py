@@ -29,6 +29,10 @@ usage (from the site checkout; lines, words and examples also run inside a sandb
   lines --only-new  bakes only lines with no clip yet: no clip that exists is made again, changed or removed
   words        kana school word clips -> kana-words/<slug>.mp3 (KANA.WORDS, and KANA.KANJI when it exists);
                --only-new bakes only words with no clip yet. The kana voice (VOICEVOX), each reading checked
+  joyo         the joyo words of the Kanji tab's school years (language-hell-kanji-joyo.js) that the course does not
+               have -> kanji-words/<code points>.mp3, one clip a word: words that read alike (橋 箸) are accented
+               differently. Said from the written word, reading checked, accents corrected in JOYO_ACCENT.
+               A run that was stopped goes on; a changed accent makes only that clip again. LH_JOBS processes
   examples     kanji example sentences (DATA_JA.kanji[].ex) -> kanji-ex/<slug>.mp3
   kana-redo <slug ...>   re-bake only these kana clips (the rest and their manifest entries are kept)
   check-kana   whisper every kana clip and list the unclear ones (--check does the same for a kana bake)
@@ -645,6 +649,101 @@ def bake_words(examples=False, only_new=False):
     print("words:", len(out), "clips")
 
 
+# ------------------------------------------------------------------ the joyo words
+
+JOYO_DIR = os.path.join(AUDIO, "kanji-words")
+# Standard accent (NHK / Daijirin: the sound after which the voice falls, 0 = no fall inside the word) where
+# VOICEVOX has another one, or puts the fall on the second half of a long sound, where it cannot be.
+JOYO_ACCENT = {w: int(n) for n, ws in {
+    "0": "弓 沢 峰 鍛冶屋 冠 一冊 一匹 一滴 一隻 奨学金 恣意的 米 黄色 暇 柵 憧憬 瑠璃色 巧み",
+    "1": "岐阜 慈悲 丙 程度 孔子 淑女 第一 魂 一斤 静か 愚か",
+    "2": "指揮者 福井 お菓子 お風呂 歌謡曲 垂れる 潜る 又は 癒やす 翁",
+    "3": "百点 一回 花婿 誕生日 一万円 壱万円 卒業式 千円札 展覧会 陪審員 米俵",
+    "4": "日本人",
+}.items() for w in ws.split()}
+JOYO_ONE = 0.24  # a word of one sound (木, 歯): its vowel this long (s), or it is gone before it is heard
+
+
+def joyo_words():
+    """-> [[word, reading]] of every joyo word that is not one of the course's kanji cards."""
+    code = ("const fs=require('fs'),s={getItem(){return null}},w={localStorage:s};"
+            "for(const f of ['romaji','ja-data','kana','kanji-joyo'])new Function('window','localStorage',"
+            "fs.readFileSync(process.argv[1]+'/language-hell-'+f+'.js','utf8'))(w,s);"
+            "const own=new Set(w.LANGUAGE_HELL_KANA.kanjiList().map(e=>e[0]));"
+            "console.log(JSON.stringify(w.LANGUAGE_HELL_KANJI_JOYO.LEVELS.flat().filter(x=>!own.has(x.w)).map(x=>[x.w,x.r])))")
+    return node_json(code, os.path.join(SITE, "assets", "js"))
+
+
+JOYO_SOUND = {"又は": "またわ"}  # は said わ
+
+
+def joyo_file(word):
+    return "-".join(format(ord(c), "x") for c in word) + ".mp3"
+
+
+def joyo_say(word, reading, style):
+    """The word's sounds with its accent, in VOICEVOX's kana notation (_ = silent vowel, ' = fall, / = phrase)."""
+    v, reading = _voicevox(style), JOYO_SOUND.get(word, reading)
+    k = v.create_audio_query(word, style).kana
+    if sounds(k) != sounds(reading):
+        k = v.create_audio_query(reading, style).kana  # it reads the kanji another way (米 as べい)
+        if sounds(k) != sounds(reading) and word not in JOYO_ACCENT:
+            raise SystemExit(f"voicevox misreads {word} ({reading}): {k}; add it to JOYO_ACCENT")
+    if word not in JOYO_ACCENT:
+        return k
+    ms = re.findall("_?[ァ-ヴー][ァィゥェォャュョヮ]?", re.sub("['/]", "", k))
+    if sounds("".join(ms)) != sounds(reading):
+        ms = re.findall("[ァ-ヴー][ァィゥェォャュョヮ]?", sounds(reading))
+    n = JOYO_ACCENT[word] or len(ms)
+    return "".join(ms[:n]) + "'" + "".join(ms[n:])
+
+
+def joyo_step(i, n):
+    style, done, todo = int(KANA_VOICE[0].split(":")[1]), 0, joyo_words()[i::n]
+    for word, reading in todo:
+        k = joyo_say(word, reading, style)
+        path, note = os.path.join(JOYO_DIR, joyo_file(word)), os.path.join(JOYO_NOTES, joyo_file(word)[:-4])
+        if os.path.exists(path) and os.path.exists(note) and open(note, encoding="utf8").read() == k:
+            continue
+        q = _voicevox(style).create_audio_query_from_kana(k, style)
+        q.speed_scale, q.pre_phoneme_length, q.post_phoneme_length = WORD_VV_SPEED, 0.05, 0.12
+        ms = [m for p in q.accent_phrases for m in p.moras]
+        if len(ms) == 1:
+            ms[0].vowel_length = max(ms[0].vowel_length, JOYO_ONE)
+        x = _vv_wave(q, style)
+        x = np.concatenate([np.zeros(int(0.04 * cv.SR), np.float32), x, np.zeros(int(0.06 * cv.SR), np.float32)])
+        mp3(x, (0, len(x)), path, KANA_DB, "48k")
+        with open(note, "w", encoding="utf8") as f:
+            f.write(k)
+        done += 1
+        if done % 100 == 0:
+            print(f"  {i}: {done}", flush=True)
+
+
+JOYO_NOTES = os.environ.get("LH_JOYO_NOTES") or os.path.join(tempfile.gettempdir(), "lh-joyo-notes")
+
+
+def bake_joyo():
+    words = joyo_words()
+    os.makedirs(JOYO_DIR, exist_ok=True)
+    os.makedirs(JOYO_NOTES, exist_ok=True)
+    n = int(os.environ.get("LH_JOBS", "2"))
+    ps = [subprocess.Popen([sys.executable, os.path.abspath(__file__), "joyo-step", str(i), str(n)]) for i in range(n)]
+    if any([p.wait() for p in ps]):
+        raise SystemExit("a joyo step failed")
+    want = {joyo_file(w) for w, _ in words}
+    for f in os.listdir(JOYO_DIR):
+        if f.endswith(".mp3") and f not in want:
+            os.remove(os.path.join(JOYO_DIR, f))
+            print("removed", f)
+    out = {w: open(os.path.join(JOYO_NOTES, joyo_file(w)[:-4]), encoding="utf8").read() for w, _ in words}
+    with open(os.path.join(JOYO_DIR, "manifest.json"), "w", encoding="utf8") as f:
+        json.dump({"format": "mp3", "voice": KANA_CREDIT, "file": "the word's code points in hex, joined by -",
+                   "words": out}, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    print("joyo words:", len(out), "clips")
+
+
 def check_kana(only=None):
     """Whisper every kana clip; a clip passes when the transcript, folded to hiragana, is that kana
     (whisper writes single sounds in hiragana, katakana or romaji, sometimes with a long mark or 。)."""
@@ -676,6 +775,10 @@ def main():
         return bake_kana(check, set(args[1:]))
     if args and args[0] == "words":
         return bake_words(only_new="--only-new" in sys.argv)
+    if args and args[0] == "joyo-step":
+        return joyo_step(int(args[1]), int(args[2]))
+    if args and args[0] == "joyo":
+        return bake_joyo()
     if args and args[0] == "examples":
         return bake_words(examples=True, only_new="--only-new" in sys.argv)
     modes = {a for a in args if a in ("kana", "lines")} or {"kana", "lines"}

@@ -4,7 +4,7 @@
 usage: <venv>/bin/python tools/language-hell-audio-qa.py [--json=out.json] [--md=out.md] [folder ...]
        (needs ffmpeg, numpy, pyworld; the voice-lines .venv-ai has them)
 
-Every .mp3 under assets/audio/language-hell/ (kana, kana-words, kanji-ex, voice-lines, voice-lines-ja, ...;
+Every .mp3 under assets/audio/language-hell/ (kana, kana-words, kanji-words, kanji-ex, voice-lines, voice-lines-ja, ...;
 ambience beds get the level checks only). Per clip, from 20 ms frames of the decoded audio:
   cut        start_db / end_db: level of the first / last 30 ms (above -40 dB = starts or ends mid-sound;
              monsters start with a creature sound on purpose, so for them only above -12 dB);
@@ -22,6 +22,7 @@ ambience beds get the level checks only). Per clip, from 20 ms frames of the dec
 Flags use fixed limits plus outliers within each folder (z > 2.5), so a whole folder that drifts shows up too.
 """
 import json
+import multiprocessing
 import os
 import re
 import subprocess
@@ -36,13 +37,25 @@ AUDIO = os.path.join(SITE, "assets", "audio", "language-hell")
 SR = 16000
 FR = 0.02
 HUMAN = {"warrior", "smith", "healer", "herbalist", "inn", "chronicler"}
-JA_FOLDERS = {"kana", "kana-words", "kanji-ex", "voice-lines-ja"}
+JA_FOLDERS = {"kana", "kana-words", "kanji-words", "kanji-ex", "voice-lines-ja"}
 
 
 def decode(path):
     raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
                          capture_output=True, check=True).stdout
     return np.frombuffer(raw, dtype=np.float32).astype(np.float64)
+
+
+_said = {}
+
+
+def said(rel):
+    """What a clip of kanji-words says, in kana (its file name is the word's code points, not its sound)."""
+    if not _said:
+        with open(os.path.join(AUDIO, "kanji-words", "manifest.json"), encoding="utf8") as f:
+            _said.update({"-".join(format(ord(c), "x") for c in w): re.sub("[_'/]", "", k)
+                          for w, k in json.load(f)["words"].items()})
+    return _said[os.path.splitext(os.path.basename(rel))[0]]
 
 
 def morae(slug):
@@ -87,7 +100,7 @@ def measure(path, rel):
     m["span"] = round(float((loud[-1] - loud[0] + 1) * FR), 3) if len(loud) else 0.0
     if folder in JA_FOLDERS:
         slug = os.path.splitext(os.path.basename(rel))[0]
-        m["morae"] = morae(slug)
+        m["morae"] = len(re.sub("[ァィゥェォャュョヮ]", "", said(rel))) if folder == "kanji-words" else morae(slug)
         m["sec_per_mora"] = round(m["span"] / m["morae"], 3)
     if k != "speech" or not len(loud):
         return m
@@ -164,6 +177,8 @@ def flags(rows):
             # Japanese devoices i/u after a voiceless consonant at the end (です, ます, いち): noise there is speech
             slug = os.path.splitext(os.path.basename(r["clip"]))[0]
             devoiced_end = r["folder"] in JA_FOLDERS and re.search(r"(s|sh|ts|ch|k|h|f|p)[iu]$", slug)
+            if r["folder"] == "kanji-words":
+                devoiced_end = re.search("[キクシスチツヒフピプ]ュ?$", said(r["clip"]))
             if r.get("breath_post", 0) > 0.15 and not devoiced_end:
                 add(r, f"breathy or whispered ending ({r['breath_post']} s of noise after the last voiced sound)")
             for key, sign, why in (("ap", 1, "breathier than the rest of {f} (aperiodicity {v}, median {m:.3f})"),
@@ -180,7 +195,7 @@ def flags(rows):
 def main():
     args = {a.split("=", 1)[0][2:]: a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--") and "=" in a}
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
-    rows = []
+    rels = []
     for root, _, files in sorted(os.walk(AUDIO)):
         for f in sorted(files):
             if not f.endswith(".mp3"):
@@ -188,7 +203,9 @@ def main():
             rel = os.path.relpath(os.path.join(root, f), AUDIO)
             if only and rel.split(os.sep)[0] not in only:
                 continue
-            rows.append(measure(os.path.join(root, f), rel))
+            rels.append(rel)
+    with multiprocessing.Pool(int(os.environ.get("LH_JOBS", "2"))) as pool:
+        rows = pool.starmap(measure, [(os.path.join(AUDIO, r), r) for r in rels], chunksize=8)
     fl = flags(rows)
     print(f"{len(rows)} clips, {len(fl)} flagged")
     for clip in sorted(fl):

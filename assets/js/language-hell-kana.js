@@ -13,6 +13,7 @@
   const NPC = "scribe";
   const SOUND_BASE = "/assets/audio/language-hell/kana/";
   const WORD_SOUND_BASE = "/assets/audio/language-hell/kana-words/";
+  const JOYO_SOUND_BASE = "/assets/audio/language-hell/kanji-words/";
   const EX_SOUND_BASE = "/assets/audio/language-hell/kanji-ex/";
 
   // Hiragana rows in teaching order. Each kana: [kana, canonical Hepburn, other accepted spellings...].
@@ -546,6 +547,8 @@
   }
   // A practice word or kanji word (always its word clip, even a one-kana word like て).
   function wordSoundUrl(word) {
+    // The joyo words have a clip each, by their code points: 橋 and 箸 read alike, but the voice falls elsewhere.
+    if (joyoOnly(word)) return JOYO_SOUND_BASE + Array.from(word).map(function (c) { return c.codePointAt(0).toString(16); }).join("-") + ".mp3";
     const kj = kanjiOf(word);
     const reading = kj ? kj[1] : word && tokens(word).length ? word : "";
     const slug = reading ? wordSlug(reading) : "";
@@ -1600,6 +1603,7 @@
   }
   function hasClip(url) {
     if (!clips || !url) return false;
+    if (url.indexOf(JOYO_SOUND_BASE) === 0) return true; // every one of them (tools/language-hell-brush-check.mjs)
     const slug = url.slice(url.lastIndexOf("/") + 1).replace(/\.mp3$/, "");
     if (url.indexOf(SOUND_BASE) === 0) return Object.prototype.hasOwnProperty.call(clips.kana, slug);
     if (url.indexOf(WORD_SOUND_BASE) === 0) return Object.prototype.hasOwnProperty.call(clips.words, slug);
@@ -1621,8 +1625,6 @@
   function play(unit) {
     if (!unit) return Promise.resolve(0);
     const url = drill && drill.words ? wordSoundUrl(unit) : soundUrl(unit);
-    // Few of the joyo words were recorded: the others stay silent, and nothing is asked for in vain.
-    if (joyoOnly(unit) && !hasClip(url)) return Promise.resolve(0);
     return playUrl(url);
   }
   function playUrl(url) {
@@ -3692,7 +3694,7 @@
         if (!m) flash(t("kanaMuted"), 2600);
         return;
       }
-      if (!joyoOnly(e[0]) || hasClip(wordSoundUrl(e[0]))) playUrl(wordSoundUrl(e[0]));
+      playUrl(wordSoundUrl(e[0]));
     });
     return c;
   }
