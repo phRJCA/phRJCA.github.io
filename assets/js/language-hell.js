@@ -1271,8 +1271,11 @@
     return CLIP_BASE + ((VOICE[who] && VOICE[who].enClips) || who) + "/" + slug + ".mp3";
   }
 
+  // The clip that is being said (or fetched to be said), "" for none.
+  let saying = "";
   function stopClipPlay() {
     clipTok += 1;
+    saying = "";
     clipSources.forEach(function (src) {
       try { src.stop(); } catch (err) { /* ignore */ }
     });
@@ -1565,11 +1568,19 @@
     if (window.speechSynthesis) speechSynthesis.cancel();
     const tok = clipTok;
     const clipVol = conf.vol == null ? 1 : conf.vol;
-    const cached = clipCached(clipUrl(who, text));
-    if (cached && playClipBuf(cached, clipVol)) return;
-    loadClip(who, text).then(function (buf) {
-      if (tok !== clipTok || muted) return;
-      if (buf && playClipBuf(buf, clipVol)) return;
+    const url = clipUrl(who, text);
+    const say = function (buf) {
+      if (!buf || !playClipBuf(buf, clipVol)) return false;
+      clipSources[clipSources.length - 1].addEventListener("ended", function () { if (tok === clipTok) saying = ""; });
+      return true;
+    };
+    saying = url;
+    if (say(clipCached(url))) return;
+    loadUrl(url).then(function (buf) {
+      if (tok !== clipTok) return;
+      if (muted) { saying = ""; return; }
+      if (say(buf)) return;
+      saying = "";
       // The in-browser model only speaks English; Japanese lines fall back to the browser voice.
       if (conf.monster && !isKanaLine(text)) {
         if (phonon && speakPhonon(text, who)) return;
@@ -1578,10 +1589,14 @@
       speakBrowser(text, who);
     });
   }
+  function monTalk(mon) { return (mon.type && mon.type.talk) || "zombie"; }
   function speakMon(mon) {
     if (!mon) return;
-    speakLine(mon.raw, (mon.type && mon.type.talk) || "zombie");
+    speakLine(mon.raw, monTalk(mon));
   }
+  // A boss scene waits for a voice only while there is sound: a page nobody has touched yet has none.
+  function voiceOn() { return !!saying && !!audioCtx && audioCtx.state === "running"; }
+  function saysNow(mon) { return voiceOn() && saying === clipUrl(monTalk(mon), mon.raw); }
 
   const ID_COST = 100;
   const PREM_COUNT = 6;
@@ -4278,6 +4293,7 @@
       eyes: fam === "moth" ? [[2.5, 0], [-1.8, 0]] : [[2.8, -1.3], [-2.8, -1.3]],
       paint: function () { paintMonster(mon.type, monsterPalette({ type: mon.type, hurt: 0 }, 1), { t: 0, moving: false, sw: 0, a: 1 }, true); },
       hero: function () { drawPerson(0, 0, Object.assign(heroLook(), { hurt: false, face: 1, bob: 0 })); },
+      saying: voiceOn,
       done: showWonCard
     });
   }
@@ -4810,7 +4826,11 @@
       met[m.type.id] = true;
       const fam = MON_FAMILY[m.type.id];
       const P = monsterPalette({ type: m.type, hurt: 0 }, 1);
+      const heard = voiceOnTarget && !muted;
+      if (heard) loadClip(monTalk(m), m.raw); // ready when it is due
       INK.arrive({
+        say: heard ? function () { speakMon(m); } : null,
+        saying: heard ? function () { return saysNow(m); } : null,
         mon: m, x: m.px, y: m.py, name: bossSign(m), scale: MON_SCALE[fam] || 1, moth: fam === "moth",
         face: iso(hero.px, hero.py).x >= iso(m.px, m.py).x ? 1 : -1,
         paint: function (o) { paintMonster(m.type, P, o, true); }
@@ -6279,7 +6299,7 @@
     // Said once per target: typing the first letter of one just chosen with ] does not repeat it.
     if (mon !== srLastLock) srCombat(t("srTarget", { name: srMonName(mon), line: srMonLine(mon) }));
     srLastLock = mon;
-    if (voiceOnTarget) speakMon(mon);
+    if (voiceOnTarget && !(mon.type.boss && saysNow(mon))) speakMon(mon); // a boss may still be saying it
   }
   // Swap one later line of the family's act for a phrase the player keeps missing.
   function withWeakLine(script, n) {

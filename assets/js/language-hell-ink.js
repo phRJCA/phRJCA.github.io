@@ -764,20 +764,29 @@
     }
 
     // --- Bosses ---
-    // o: { mon, x, y, name, scale, paint(pose), moth }
+    // o: { mon, x, y, name, scale, paint(pose), moth, say(): the boss's line, once it stands,
+    // saying(): true while that is heard; the scene stays for it, LISTEN seconds at most }
+    const SAY_AT = 0.95, LISTEN = 3.5;
     function arrive(o) {
       fitZoom();
       act = Object.assign({ kind: "enter", age: 0, life: host.still() ? 1.9 : 2.25 }, o);
       act.out = act.life - 0.3;
     }
     // o: { x, y, dir, word, name, eyes, scale, paint(), hero(), done() }
-    function win(o) { act = Object.assign({ kind: "win", age: 0, life: 3.9, bits: null }, o); }
+    // saying(): as above; the card waits for the last line.
+    function win(o) { act = Object.assign({ kind: "win", age: 0, life: 3.9, out: 3.89, bits: null }, o); }
     // A key: the entrance leaves at once (the key does its work all the same); the last picture gives way
     // to the card once it has been seen for a moment.
     function skip() {
       if (!act) return;
-      if (act.kind === "enter") act.age = Math.max(act.age, act.out);
-      else if (act.age > 0.9) act.age = act.life;
+      if (act.kind === "enter") {
+        act.age = Math.max(act.age, act.out);
+        act.say = act.saying = null;
+      }
+      else if (act.age > 0.9) {
+        act.age = act.life;
+        act.saying = null;
+      }
     }
     function loot(it, far) { spring.set(it, { age: 0, side: Math.random() < 0.5 ? -1 : 1, wait: far }); }
 
@@ -785,6 +794,15 @@
       warm();
       if (act) {
         act.age += dt;
+        if (act.say && act.age >= SAY_AT) {
+          act.say();
+          act.say = null;
+        }
+        if (act.saying && act.age > act.out) {
+          act.kept = (act.kept || 0) + dt;
+          if (act.kept < LISTEN && act.saying()) act.age = act.out;
+          else act.saying = null;
+        }
         if (act.age >= act.life) {
           const a = act;
           act = null;
