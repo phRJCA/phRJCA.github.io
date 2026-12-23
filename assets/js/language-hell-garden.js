@@ -808,7 +808,14 @@
   }
 
   // --- the far end: sky, moon, hills, the tea house ------------------------------------------------------
-  function sky(ctx, L) {
+  // f for every one of the list, a rest after each n of them.
+  function* each(list, n, f) {
+    for (let i = 0; i < list.length; i += 1) {
+      f(list[i], i);
+      if (i % n === n - 1) yield;
+    }
+  }
+  function* sky(ctx, L) {
     const W = L.W, HZ = L.HZ, q = rng(5), k = L.phone ? 1 : 1.25;
     ctx.fillStyle = lin(ctx, 0, 0, 0, HZ + 30, ["#070b22", "#141f4a", "#2c4a7c", "#6d92a8"]);
     ctx.fillRect(0, 0, W, HZ + 34);
@@ -820,6 +827,7 @@
     blob(ctx, mx, my, mr * 6.4, mr * 5.2, "150,190,255", 0.42);
     blob(ctx, mx, my, mr * 2.5, mr * 2.5, "255,246,214", 0.65);
     moon(ctx, mx, my, mr);
+    yield;
     [[mx - mr * 3.1, my + mr * 0.65, 78], [mx + mr * 2.3, my - mr * 0.15, 58], [W * 0.16, HZ * 0.3, 70]].forEach(function (c) {
       ctx.save();
       ctx.globalAlpha = 0.3;
@@ -827,7 +835,8 @@
       ctx.restore();
     });
     // Three ranges of hills, each paler than the one before it, with mist at their feet.
-    [[0.64, 44, "#48688f", "#6f91aa", 3], [0.77, 34, "#2f5272", "#54798e", 8], [0.89, 22, "#1c4052", "#386271", 21]].forEach(function (h, i) {
+    yield;
+    yield* each([[0.64, 44, "#48688f", "#6f91aa", 3], [0.77, 34, "#2f5272", "#54798e", 8], [0.89, 22, "#1c4052", "#386271", 21]], 1, function (h, i) {
       const base = HZ * h[0] + 24, r = rng(h[4]), a = r() * 6, b = r() * 6;
       ctx.beginPath();
       ctx.moveTo(0, HZ + 34);
@@ -942,11 +951,13 @@
     });
     return p;
   }
-  function near(list, y0, y1, f) { list.forEach(function (o) { if (o.y >= y0 && o.y <= y1) f(o); }); }
-  function ground(ctx, L, y0, y1) {
+  function near(list, y0, y1, n, f) { return each(list.filter(function (o) { return o.y >= y0 && o.y <= y1; }), n, f); }
+  // A strip's ground, in steps short enough for a slow phone (each yield is a place to rest).
+  function* ground(ctx, L, y0, y1) {
     const W = L.W, HZ = L.HZ, U = L.U;
     const s = L.scenery;
-    if (y0 < HZ + 40) sky(ctx, L);
+    if (y0 < HZ + 40) yield* sky(ctx, L);
+    yield;
     const top = HZ + 8;
     ctx.save();
     ctx.beginPath();
@@ -959,9 +970,9 @@
     ctx.fillStyle = lin(ctx, 0, top, 0, L.H, [[0, "#4c8292"], [Math.min(0.1, 56 / L.H), "#2c6068"], [Math.min(0.28, 230 / L.H), "#184449"], [0.7, "#123a40"], [1, "#0a2730"]]);
     ctx.fillRect(0, top - 6, W, L.H - top + 96);
     blob(ctx, moonX(W), HZ + 60, W * (L.phone ? 0.75 : 0.42), 330, "150,208,222", 0.34);
-    near(s.mottle, y0 - 150, y1 + 150, function (o) { blob(ctx, o.x, o.y, o.r, o.r * 0.5, o.c, o.a); });
-    near(s.grass, y0 - 20, y1 + 20, function (o) { tuft(ctx, o.x, o.y, o.k, rng(o.s), o.l); });
-    near(s.dots, y0 - 6, y1 + 6, function (o) { oval(ctx, o.x, o.y, o.r, o.r * 0.7, o.c); });
+    yield* near(s.mottle, y0 - 150, y1 + 150, 3, function (o) { blob(ctx, o.x, o.y, o.r, o.r * 0.5, o.c, o.a); });
+    yield* near(s.grass, y0 - 20, y1 + 20, 12, function (o) { tuft(ctx, o.x, o.y, o.k, rng(o.s), o.l); });
+    yield* near(s.dots, y0 - 6, y1 + 6, 40, function (o) { oval(ctx, o.x, o.y, o.r, o.r * 0.7, o.c); });
 
     // The stream: a stony bank, dark water, the moon's light down its middle.
     const line = streamPath(L, y0, y1, 0), low = streamPath(L, y0, y1, 2 * U), w = L.sh * 2;
@@ -975,6 +986,7 @@
     wide("#1a4a7a", [0.74, 0], 0.6, 2 * U);
     wide("#2f6fa3", [0.46, 0], 0.4, 2 * U);
     wide("#8cc7e6", [0.16, 0], 0.3, 2 * U);
+    yield;
     // The far pond, with the moon in it.
     const mx = moonX(W), px = L.phone ? 112 : 230, py = HZ + (L.phone ? 24 : 30) * 1;
     if (y0 < py + 60) {
@@ -999,13 +1011,14 @@
       path(ctx, "M" + -r.l + " 0Q" + -r.l * 0.5 + " -1.800 0 0T" + r.l + " 0", null, r.c, 1.3);
       ctx.restore();
     });
-    near(s.bank, y0 - 20, y1 + 20, function (o) { stone(ctx, o.x, o.y, o.r, o.s, 0.66); });
-    near(s.steps, y0 - 24, y1 + 24, function (o) {
+    yield;
+    yield* near(s.bank, y0 - 20, y1 + 20, 8, function (o) { stone(ctx, o.x, o.y, o.r, o.s, 0.66); });
+    yield* near(s.steps, y0 - 24, y1 + 24, 8, function (o) {
       if (o.wet) oval(ctx, o.x, o.y + 3, o.r * 1.25, o.r * 0.75, "rgba(150,205,235,0.22)");
       else oval(ctx, o.x, o.y + 2, o.r * 1.18, o.r * 0.78, "rgba(4,24,26,0.4)");
       stone(ctx, o.x, o.y, o.r, o.s, 0.52);
     });
-    L.beds.forEach(function (b) { if (b.y - 30 < y1 && b.y + b.h + 30 > y0) bed(ctx, b, L); });
+    yield* each(L.beds.filter(function (b) { return b.y - 30 < y1 && b.y + b.h + 30 > y0; }), 1, function (b) { bed(ctx, b, L); });
     for (let y = HZ + 330; y < L.H + 260; y += 300) if (y > y0 - 420 && y < y1 + 420) [0, W].forEach(function (x) { blob(ctx, x, y, W * (L.phone ? 0.2 : 0.3), 410, "3,12,30", 0.42); });
     // Mist lies on the far part.
     if (y0 < HZ + 190) {
@@ -1065,7 +1078,7 @@
   }
 
   // Everything that is only for the eye, set out once per layout.
-  function scenery(L) {
+  function* scenery(L) {
     const q = rng(41), U = L.U, W = L.W, s = { mottle: [], grass: [], dots: [], ripples: [], bank: [], steps: [], stand: [] };
     const free = function (x, y, pad) { return !L.beds.some(function (b) { return x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad * 0.4 && y < b.y + b.h + pad; }); };
     const water = {}; // the stream's points by height, so that a question about one place stays short
@@ -1080,17 +1093,19 @@
     for (let i = 0; i < area / 1500; i += 1) {
       const x = q() * W, y = y0 + 8 + Math.pow(q(), 0.9) * (L.H - y0);
       if (free(x, y, 2) && dist(x, y) > L.sh + 8 * U) s.grass.push({ x: x, y: y, k: (0.45 + q() * 0.45) * U, s: i * 3 + 1, l: q() < 0.4 });
+      if (i % 40 === 39) yield;
     }
     for (let i = 0; i < area / 2600; i += 1) {
       const x = q() * W, y = y0 + 12 + q() * (L.H - y0);
       if (free(x, y, 2) && dist(x, y) > L.sh + 6 * U) s.dots.push({ x: x, y: y, r: (0.8 + q()) * U, c: ["#e9b9cb", "#f7edc0", "#b9d6f2", "#f3cdd8"][Math.floor(q() * 4)] });
+      if (i % 40 === 39) yield;
     }
     const st = L.stream;
     // Stepping stones keep to one bank along a band and cross the water between two.
     let flip = 1, run = 0;
     const c = L.sh + (L.phone ? 11 : 25) * U;
     const mids = L.bands.slice(0, -1).map(function (b, i) { return (b.y1 + L.bands[i + 1].y0) / 2; });
-    st.forEach(function (p, i) {
+    yield* each(st, 24, function (p, i) {
       if (!i || i > st.length - 4) return;
       const len = Math.hypot(st[i + 1].x - st[i - 1].x, st[i + 1].y - st[i - 1].y) || 1;
       p.tx = (st[i + 1].x - st[i - 1].x) / len;
@@ -1108,7 +1123,7 @@
       s.steps.push({ x: x + (q() - 0.5) * 3 * U, y: y + (q() - 0.5) * 3 * U, r: (L.phone ? 8 : 12.5) * U * (0.9 + q() * 0.25), s: i * 3 + 2, wet: Math.abs(o) < L.sh });
     });
     const steps = function (x, y) { return s.steps.some(function (o) { return Math.hypot(o.x - x, o.y - y) < o.r + 9 * U; }); };
-    st.forEach(function (p, i) {
+    yield* each(st, 12, function (p, i) {
       if (i < 3 || i > st.length - 4 || p.y < L.HZ + (L.phone ? 76 : 100)) return;
       [-1, 1].forEach(function (side) {
         if (q() < 0.3 && !steps(p.x - p.ty * side * L.sh * 1.4, p.y + p.tx * side * L.sh * 1.4)) { const o = L.sh + (1 + q() * 3) * U; s.bank.push({ x: p.x - p.ty * side * o, y: p.y + p.tx * side * o + 1, r: (3.6 + q() * 4.6) * U, s: i * 5 + side }); }
@@ -1140,7 +1155,8 @@
     put(cy, function (g) { lamp(g, cx, cy, ck); }, 80);
     const at = st.filter(function (p) { return p.y > L.HZ + (L.phone ? 62 : 82); })[0] || st[0];
     put(at.y + 14, function (g) { bridge(g, at.x, at.y, L.sh * 2 + (L.phone ? 44 : 74), L.phone ? 0.8 : 1.1); }, 90);
-    L.free.slice().sort(function (a, b) { return a.y - b.y; }).forEach(function (r, i) {
+    yield;
+    yield* each(L.free.slice().sort(function (a, b) { return a.y - b.y; }), 4, function (r, i) {
       const n = Math.max(1, Math.min(L.phone ? 2 : 5, Math.round(r.w * r.h / (9500 * U * U))));
       for (let j = 0; j < n; j += 1) {
         const x = r.x + r.w * (n === 1 ? 0.3 + q() * 0.4 : (j + 0.25 + q() * 0.5) / n), y = r.y + r.h * (0.45 + q() * 0.45), pick = (i * 3 + j * 2) % 7;
@@ -1157,7 +1173,7 @@
       }
     });
     // A lamp beside every other band, where the path turns, so that light runs through the whole garden.
-    L.bands.forEach(function (b, i) {
+    yield* each(L.bands, 6, function (b, i) {
       if (i % (L.phone ? 2 : 1)) return;
       const y = b.y1 + 18 * U, list = (L.phone ? [0.06, 0.94] : [0.12, 0.5, 0.88]).map(function (v) { return v * W; }).filter(function (x) { return clear(x, y, 14 * U, 60 * U); });
       if (!list.length) return;
@@ -1166,6 +1182,7 @@
       put(y, function (g) { lamp(g, x, y, 0.92 * U); }, 80 * U);
     });
     for (let i = 0; i < area / 4300; i += 1) {
+      if (i % 16 === 15) yield;
       const x = q() * W, y = L.HZ + 80 + q() * (L.H - L.HZ - 90), pick = q(), rr = (11 + q() * 12) * U, ss = i * 5 + 2;
       if (!clear(x, y, rr + 2, rr * 1.1)) continue;
       if (pick < 0.36) put(y, function (g) { azalea(g, x, y, rr, rr * 0.8, ss); }, 50 * U);
@@ -1328,30 +1345,65 @@
       resizeTimer = setTimeout(function () {
         // A phone turned in the middle of a question: the close-up is laid out anew.
         if (isOpen() && round_ && round_.last && (round_.state === "ask" || round_.state === "shown")) { backdrop(round_.back); one(round_.last); }
-        if (isOpen() && L && (els.scroll.clientWidth !== L.W || els.scroll.clientHeight > L.H)) grow(true);
+        if (isOpen() && !rising) refit();
       }, 160);
     });
     root.addEventListener("keydown", onKey);
     document.addEventListener("keydown", function (e) { if (isOpen() && !root.inert && !root.contains(e.target)) onKey(e); });
   }
 
+  function refit() { if (L && (els.scroll.clientWidth !== L.W || els.scroll.clientHeight > L.H)) grow(true); }
   // Lay the garden out from the save and paint it. keep: stay where the view is.
+  // Everything at once: after a turn of the phone, or when plants came or went.
   function grow(keep) {
     if (shining) shining();
+    rising = null;
+    const g = rise(keep);
+    while (!g.next().done);
+    els.root.classList.remove("is-new");
+    paintSoon();
+  }
+  // The garden laid out and its part in view painted, step by step; it may ask to wait (a promise).
+  function* rise(keep) {
     const at = keep ? els.scroll.scrollTop / Math.max(1, L ? L.H : 1) : 0;
     const W = els.scroll.clientWidth, h = els.scroll.clientHeight;
-    L = layout(model(KANA(), hero(), Date.now()), W, h);
-    L.scenery = scenery(L);
-    L.dpr = Math.min(2, window.devicePixelRatio || 1);
+    const plots = model(KANA(), hero(), Date.now());
+    yield;
+    const now = layout(plots, W, h);
+    yield;
+    now.scenery = yield* scenery(now);
+    now.dpr = Math.min(2, window.devicePixelRatio || 1);
+    L = now;
     els.world.style.height = L.H + "px";
     els.paint.textContent = "";
     strips = [];
     for (let y = 0; y < L.H; y += STRIP) strips.push({ y: y, h: Math.min(STRIP, L.H - y), done: false });
     els.scroll.scrollTop = at * L.H;
-    beds();
+    yield;
+    yield* beds();
     guests();
-    paintSoon();
+    yield;
+    const seen = inView();
+    yield loadPics([].concat.apply([], seen.map(wants)));
+    for (let i = 0; i < seen.length; i += 1) while (!seen[i].done) { step(seen[i]); yield; }
     fireflies(true);
+  }
+  // The garden's opening: a little of rise() in every frame, so that nothing on the page stands still.
+  // Hidden or grown anew meanwhile (rising is another one then), it ends with false.
+  let rising = null;
+  function steady(work, me) {
+    return new Promise(function (ok) {
+      const run = function () {
+        if (rising !== me) return ok(false);
+        const t0 = performance.now();
+        let r;
+        do r = work.next(); while (!r.done && !r.value && performance.now() - t0 < 9);
+        if (r.done) ok(true);
+        else if (r.value) r.value.then(function () { requestAnimationFrame(run); });
+        else requestAnimationFrame(run);
+      };
+      requestAnimationFrame(run);
+    });
   }
   function canvas(s, layer) {
     const c = document.createElement("canvas");
@@ -1364,30 +1416,40 @@
     els.paint.appendChild(c);
     return c;
   }
-  // few: only the next few things on it (a slow phone stays smooth), else all that is still missing.
-  function paintStrip(s, few) {
-    if (!s.ground) {
-      s.ground = canvas(s, "is-ground");
-      const g = s.ground.getContext("2d", { alpha: false });
-      g.setTransform(L.dpr, 0, 0, L.dpr, 0, -s.y * L.dpr);
-      ground(g, L, s.y, s.y + s.h);
-      if (few) return;
-    }
-    if (!s.upper) {
-      s.upper = canvas(s, "is-upper");
-      s.left = paintUpper(s, null, true);
-    }
-    const t0 = performance.now();
-    for (let n = 0; s.left.length && !(few && (n >= 5 || performance.now() - t0 > 6)); n += 1) s.left.shift()();
-    s.done = !s.left.length;
+  // The words of a strip whose pictures are not here yet.
+  function wants(s) {
+    const out = [];
+    L.beds.forEach(function (b) { b.slots.forEach(function (p) { if (p.y > s.y - 46 * L.U && p.y < s.y + s.h + 78 * L.U && p.it.kind === "word" && !PIC[p.it.u] && hasPic(p.it.u)) out.push(p.it.u); }); });
+    return out;
   }
-  function paintUpper(s, skip, later) {
+  function* paint(s) {
+    const g = canvas(s, "is-ground").getContext("2d", { alpha: false });
+    g.setTransform(L.dpr, 0, 0, L.dpr, 0, -s.y * L.dpr);
+    yield* ground(g, L, s.y, s.y + s.h);
+    yield;
+    const late = wants(s), mine = L;
+    s.upper = canvas(s, "is-upper");
     const u = s.upper.getContext("2d");
     u.setTransform(L.dpr, 0, 0, L.dpr, 0, -s.y * L.dpr);
-    u.clearRect(0, s.y, L.W, s.h);
-    const list = upper(u, L, s.y, s.y + s.h, skip);
-    if (!later) list.forEach(function (f) { f(); });
-    return list;
+    yield* each(upper(u, L, s.y, s.y + s.h), 1, function (f) { f(); });
+    s.done = true;
+    // Scrolled here before its pictures came: they are put in as soon as they are here.
+    if (late.length) loadPics(late).then(function () {
+      if (L === mine) L.beds.forEach(function (b) { b.slots.forEach(function (p) { if (late.indexOf(p.it.u) >= 0) patch(p); }); });
+    });
+  }
+  function step(s) {
+    s.work = s.work || paint(s);
+    s.work.next();
+  }
+  // ms: only as much of it as fits (a slow phone stays smooth), else all that is still missing.
+  function paintStrip(s, ms) {
+    const t0 = performance.now();
+    while (!s.done && !(ms && performance.now() - t0 > ms)) step(s);
+  }
+  function inView() {
+    const y0 = els.scroll.scrollTop - 40, y1 = y0 + els.scroll.clientHeight + 80;
+    return strips.filter(function (s) { return s.y < y1 && s.y + s.h > y0; });
   }
   // One plant painted anew (or left out), and nothing beyond its own patch of ground.
   function patch(s, skip) {
@@ -1408,22 +1470,28 @@
   }
   // The strips in view at once, the others one at a time while nothing else happens.
   function paintSoon() {
-    if (round_) return; // the close-up has all the time; stop() goes on with it
-    const y0 = els.scroll.scrollTop - 40, y1 = y0 + els.scroll.clientHeight + 80;
-    strips.forEach(function (s) { if (!s.done && s.y < y1 && s.y + s.h > y0) paintStrip(s); });
+    if (round_ || rising) return; // the close-up has all the time; stop() goes on with it
+    inView().forEach(function (s) { paintStrip(s); });
     clearTimeout(paintJob);
+    const y0 = els.scroll.scrollTop;
     const next = strips.filter(function (s) { return !s.done; }).sort(function (a, b) { return Math.abs(a.y - y0) - Math.abs(b.y - y0); })[0];
     if (!next) return;
-    const run = function () { if (isOpen() && !next.done && strips.indexOf(next) >= 0) paintStrip(next, true); if (isOpen()) paintSoon(); };
+    const run = function () {
+      if (!isOpen() || strips.indexOf(next) < 0) return;
+      const list = next.work || next.asked ? [] : wants(next);
+      next.asked = true;
+      if (list.length) return loadPics(list).then(function () { if (isOpen() && strips.indexOf(next) >= 0) paintSoon(); });
+      if (!round_) paintStrip(next, 6);
+      paintSoon();
+    };
     paintJob = setTimeout(function () { if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 600 }); else run(); }, 24);
   }
 
   // A button over every plant, bed by bed; one of them is in the tab order, the arrows walk on.
-  function beds() {
+  function* beds() {
     els.plants.textContent = "";
     const U = L.U;
-    L.beds.forEach(function (b) {
-      if (!b.slots.length) return;
+    yield* each(L.beds.filter(function (b) { return b.slots.length; }), 1, function (b) {
       const g = el("div", "hell-gd-bed");
       g.setAttribute("role", "group");
       g.setAttribute("aria-label", b.plot.kind === "kana" ? t("row", { u: b.plot.items[0].u }) : t(b.plot.kind));
@@ -1602,6 +1670,7 @@
   // ==== watering ====================================================================================
   function water(first) {
     if (round_) return;
+    if (rising) { rising.end.then(function (ok) { if (ok) water(first); }); return; }
     const K = KANA();
     let list = roundOf(K, hero(), Date.now());
     if (first) list = [first].concat(list.filter(function (q) { return q.u !== first.u || q.kind !== first.kind; })).slice(0, ROUND);
@@ -1625,7 +1694,8 @@
     round_.say.textContent = t("sound");
     backdrop(round_.back);
     const R = round_;
-    loadPics(list.map(picWord).filter(Boolean), true).then(function () { if (round_ === R) ask(); });
+    const pics = list.map(picWord).filter(Boolean);
+    Promise.all([loadPics(pics, true), loadPics(pics)]).then(function () { if (round_ === R) ask(); });
   }
   // The word whose drawing shows what q means ("" for none): its own, or its kanji's reading.
   function picWord(q) {
@@ -2166,20 +2236,24 @@
     els.root.classList.add("is-new");
     head();
     els.go.focus({ preventScroll: true });
-    const words = Object.keys((hero().kana && hero().kana.w) || {});
     const fonts = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('800 16px "Noto Sans JP"', "あア一"), wait(900)]).catch(function () { /* the system's font does */ }) : null;
-    return Promise.all([style(), fonts, loadPics(words)]).then(function () {
-      if (!isOpen()) return false;
-      grow();
+    const me = rising = {};
+    me.end = Promise.all([style(), fonts]).then(function () { return steady(rise(), me); }).then(function (ok) {
+      if (!ok || rising !== me) return false;
+      rising = null;
+      refit(); // the phone was turned meanwhile
       els.root.classList.remove("is-new");
+      paintSoon();
       return true;
     });
+    return me.end;
   }
   function hide() {
     const quit = shining;
     if (quit) { L = null; quit(); }
     clearTimeout(paintJob);
     round_ = null;
+    rising = null;
     if (!els) return;
     els.root.hidden = true;
     els.ask.hidden = true;
@@ -2203,4 +2277,6 @@
   }
 
   Object.assign(window.LANGUAGE_HELL_GARDEN, { open: open, close: close, hide: hide, isOpen: isOpen, from: function () { return from; }, plant: plant, asked: function () { const R = round_; return R && R.now && R.state === "ask" ? { u: R.now.u, kind: R.now.kind, way: R.way, answer: R.answer } : null; } });
+  // This file comes quietly while the town is idle: its looks come with it, not at the first opening.
+  if (window.requestIdleCallback) window.requestIdleCallback(style); else setTimeout(style, 400);
 }());
