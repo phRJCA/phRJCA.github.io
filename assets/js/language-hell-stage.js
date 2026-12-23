@@ -1542,9 +1542,11 @@ void main() {
   // keeps its own.
   function glyphLantern(ch) {
     const cv = root.document.createElement("canvas");
-    cv.width = cv.height = 128;
+    const z = Array.from(ch).length > 1 ? 2 : 1;
+    cv.width = cv.height = 128 * z;
     const g = cv.getContext("2d");
     if (!g) return -1;
+    g.scale(z, z);
     const gr = g.createLinearGradient(0, 14, 0, 116);
     gr.addColorStop(0, "#e8a04c");
     gr.addColorStop(0.55, "#ffd890");
@@ -1559,10 +1561,12 @@ void main() {
     g.fillStyle = "#5a2a1a";
     g.fillRect(36, 110, 56, 7);
     g.fillStyle = "#7a2208";
-    g.font = '700 58px "Noto Sans JP", sans-serif';
+    // A word goes from top to bottom.
+    const cs = Array.from(ch), size = Math.min(58, 86 / cs.length);
+    g.font = "700 " + size + 'px "Noto Sans JP", sans-serif';
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(ch, 64, 63);
+    cs.forEach(function (c, i) { g.fillText(c, 64, (cs.length > 1 ? 60 : 63) + (i - (cs.length - 1) / 2) * size); });
     S.glyphs = S.glyphs || [null, null, null];
     S.glyphAt = ((S.glyphAt == null ? -1 : S.glyphAt) + 1) % 3;
     if (S.glyphs[S.glyphAt]) S.gl.deleteTexture(S.glyphs[S.glyphAt]);
@@ -1625,7 +1629,7 @@ void main() {
       const n = glyphLantern(o.glyph);
       if (n < 0) return;
       S.cards = S.cards.filter(function (c) { return c.glyph !== n; });
-      S.cards.push({ kind: "lantern", glyph: n, p: p, t: S.t + 0.05, life: 5.5, s: k * 1.5, seed: Math.random() });
+      S.cards.push({ kind: "lantern", glyph: n, p: p, t: S.t + 0.05, life: 5.5, s: k * (o.glyph.length > 1 ? 2.2 : 1.5), seed: Math.random() });
     } else if (kind === "chime") {
       // The sound is caught: two small lanterns go up side by side, an echo of each other.
       for (let i = 0; i < 2; i += 1) S.cards.push({ kind: "lantern", p: [from[0] + (from[0] > 0 ? -0.6 : 0.6) * (1 + i), from[1] + 0.7, from[2] - 0.4 - i * 0.5], t: S.t + i * 0.35, life: 5.5, s: 0.22 - i * 0.05, seed: Math.random() });

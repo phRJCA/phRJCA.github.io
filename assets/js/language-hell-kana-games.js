@@ -621,7 +621,8 @@
   // The games a hall shows. The English hall leaves out what its phrases cannot make (Word Search
   // hides kana in a grid), rather than show a Start that is always off.
   function offered(kanji) {
-    if (kanji) return KANJI_GAMES.slice();
+    // Brush Lantern has its kana and its kanji on its own card.
+    if (kanji) return KANJI_GAMES.concat("brush");
     const list = GAMES.filter(function (id) { return KANJI_ONLY.indexOf(id) < 0 && (!src || id !== "listen" && !!firstQ(id, "both", true)); });
     // The English hall opens with Listen & Look (its window says so while the pictures load).
     return src && src.school ? ["listen"].concat(list) : list;
@@ -986,7 +987,7 @@
     return null;
   }
   // A kanji game's own best (rainKanji...), apart from the kana one.
-  function bestId(id, kanji) { return wordKind(id) ? id + "Words" : kanji && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0 ? id + "Kanji" : id; }
+  function bestId(id, kanji) { return wordKind(id) ? id + "Words" : kanji && (KANJI_GAMES.indexOf(id) >= 0 || id === "brush") && KANJI_ONLY.indexOf(id) < 0 ? id + "Kanji" : id; }
 
   // --- Kanji Math helpers ----------------------------------------------------------
   // The number kanji and their values.
@@ -1969,6 +1970,69 @@
   function brushPool(all) { return src || !K() ? [] : pool("hira", all).filter(function (u) { return !!STROKES[u]; }); }
   function brushPts(strokes) { return BRUSH_PTS + BRUSH_PER * strokes; }
 
+  // Its kanji (words, judging: language-hell-kanji-brush.js; strokes: one data file a level). What the
+  // player picked last (kanji or kana, the level, from memory or not) and how far each kanji has come
+  // (k1: written once, the faint shape is next; k2: known) are kept in this browser, not with the hero:
+  // the mini games of the title card save nothing of a hero's.
+  const BRUSH_LEVELS = ["山", "雪", "機", "響", "鬱"];
+  const BRUSH_KEY = "rjca-language-hell-brush";
+  let brushNow = null;
+  let brushLast = [];  // the words of the round before
+  let brushAsked = 0;  // the level whose files are on their way
+  let brushLost = 0;   // the level whose files did not come
+  function KB() { return typeof window !== "undefined" ? window.LANGUAGE_HELL_KANJI_BRUSH || null : null; }
+  function brushStrokes(lv) { return window["LANGUAGE_HELL_KANJI_STROKES_" + lv]; }
+  function brushReady(lv) { return !!(KB() && brushStrokes(lv)); }
+  function brushOpt(k, v) {
+    if (!brushNow) {
+      let x = null;
+      try { x = JSON.parse(window.localStorage.getItem(BRUSH_KEY)); } catch (err) { /* none kept, or not ours */ }
+      x = x && typeof x === "object" ? x : {};
+      const text = function (s) { return typeof s === "string" ? s : ""; };
+      brushNow = { kanji: x.kanji ? 1 : 0, lv: Math.max(1, Math.min(BRUSH_LEVELS.length, x.lv | 0)), mem: x.mem ? 1 : 0, k1: text(x.k1), k2: text(x.k2) };
+    }
+    if (v !== undefined && v !== brushNow[k]) {
+      brushNow[k] = v;
+      try { window.localStorage.setItem(BRUSH_KEY, JSON.stringify(brushNow)); } catch (err) { /* only until the page goes */ }
+    }
+    return brushNow[k];
+  }
+  function brushKnown() {
+    const out = {};
+    Array.from(brushOpt("k1")).forEach(function (c) { out[c] = 1; });
+    Array.from(brushOpt("k2")).forEach(function (c) { out[c] = 2; });
+    return out;
+  }
+  function brushLearn(c, n) {
+    if ((brushKnown()[c] | 0) === Math.min(2, n)) return;
+    ["k1", "k2"].forEach(function (k, i) {
+      const s = brushOpt(k).split(c).join("") + (Math.min(2, n) === i + 1 ? c : "");
+      if (s !== brushOpt(k)) brushOpt(k, s);
+    });
+  }
+  // Brush Lantern plays kanji now. Never in the English hall, a party or a room.
+  function brushKanji() { return !src && !party && !inRoom() && !!brushOpt("kanji"); }
+  // The level's files, asked for as its card opens.
+  function brushLoad(lv) {
+    const late = window.LANGUAGE_HELL_LATE;
+    if (brushReady(lv) || brushAsked === lv || brushLost === lv || !late) return;
+    brushAsked = lv;
+    const show = function (lost) {
+      if (brushAsked === lv) brushAsked = 0;
+      if (lost) brushLost = lv;
+      if (sheet && opts.game === "brush" && !game && !party && !result && root && !root.hidden) {
+        const on = document.activeElement, mine = on && on.closest && on.closest(".hell-kg-sheet") ? focusSel(on) : "";
+        render();
+        const again = mine && find(mine);
+        if (again && !again.disabled) again.focus();
+        else focusFirst();
+      }
+    };
+    late.load("brush" + lv, true).then(function () { show(false); }, function () { show(true); });
+  }
+  // A game's best as its box and its window show it: the brush has one for the hiragana and one a level.
+  function bestOf(id, kanji) { return id === "brush" && brushKanji() ? "brushKanji" + brushOpt("lv") : bestId(id, kanji); }
+
   // --- Stepping Stones helpers -----------------------------------------------------
   // The stones for one kana of a word: the right one (toks[i]) and n - 1 others that do not sound the
   // same: look-alikes, sound-alikes and the word's other kana first. A long mark or a small っ stands
@@ -2074,6 +2138,7 @@
   // and its name; the rules sit behind the box's ? (hover, focus or a tap), not under the menu.
   // A kanji game's rules: kgTwinsKanjiHow, kgRainKanjiHow...
   function howKey(id) {
+    if (id === "brush" && brushKanji()) return "kgBrushKanjiHow";
     if (opts.set === "kanji" && !src && KANJI_GAMES.indexOf(id) >= 0 && KANJI_ONLY.indexOf(id) < 0) return howKeyKana(id).replace(/How$/, "KanjiHow");
     return howKeyKana(id);
   }
@@ -2193,7 +2258,7 @@
       pick.appendChild(el("span", "hell-kg-card-name", gameName(id)));
       // The best score of what the filter shows (Kana or Kanji), as the game's window has it.
       const kj = opts.set === "kanji" && !src;
-      const top1 = best(id === "party" ? partyId(kj) : bestId(id, kj));
+      const top1 = best(id === "party" ? partyId(kj) : bestOf(id, kj));
       if (top1) pick.appendChild(el("span", "hell-kg-card-best", t("kgBest", { n: top1 })));
       pick.addEventListener("keydown", function (e) {
         const n = list.length;
@@ -2384,8 +2449,11 @@
           return R(o[1] - 16, 38, 32, 34, "t-card" + (i === 1 ? " t-win" : "")) + '<g transform="translate(' + o[1] + ' 55) scale(.72)">' + DEMO_PICS[o[0]] + "</g>";
         }).join("");
     } else if (id === "brush") {
-      // く is drawn on a paper lantern, a dot at the brush.
-      g = '<rect x="50" y="7" width="20" height="5" class="t-rim"/><rect x="30" y="11" width="60" height="58" rx="14" class="t-card"/><rect x="50" y="68" width="20" height="5" class="t-rim"/>' +
+      // く (or 人) is drawn on a paper lantern, a dot at the brush.
+      const kj = opts.set === "kanji" && !src;
+      g = kj ? '<rect x="50" y="7" width="20" height="5" class="t-rim"/><rect x="30" y="11" width="60" height="58" rx="14" class="t-card"/><rect x="50" y="68" width="20" height="5" class="t-rim"/>' +
+        '<path d="M61 20Q58 42 40 58M59 36Q66 50 81 59" class="t-ghost"/><path d="M61 20Q58 42 40 58M59 36Q66 50 81 59" class="t-ink"/><circle cx="61" cy="20" r="4.5" class="t-dot"/>' :
+        '<rect x="50" y="7" width="20" height="5" class="t-rim"/><rect x="30" y="11" width="60" height="58" rx="14" class="t-card"/><rect x="50" y="68" width="20" height="5" class="t-rim"/>' +
         '<path d="M74 21L48 40L75 60" class="t-ghost"/><path d="M74 21L48 40L75 60" class="t-ink"/><circle cx="74" cy="21" r="4.5" class="t-dot"/>';
     } else if (id === "stones") {
       // A hop from stone to stone, spelling ねこ.
@@ -2447,7 +2515,7 @@
     odd: { kanji: ["月曜日", "火曜日", "日本", "水曜日"] },
     sentence: { kanji: ["やま", "山", "川", "へ 行く", "$hill"] },
     echo: { kana: ["chi", "ち", "し", "ひ"], kanji: ["yama", "山", "川", "出"] },
-    brush: { kana: ["ku", "く"] },
+    brush: { kana: ["ku", "く"], kanji: ["ひと", "人"] },
     stones: { kana: ["$cat", "ね", "こ", "ぬ", "わ"], kanji: ["猫", "ね", "こ", "ぬ", "わ"] },
     listen: { kana: ["neko", "cat", "fish", "star"], en: ["cat", "cat", "fish", "star"] },
     party: { kana: ["か", "ぬ", "○"], kanji: ["山", "人", "○"], en: ["Hi.", "No.", "○"] }
@@ -2583,6 +2651,14 @@
       d = { svg: svg, right: [[700, "hand", "c1"], [600, "tap", "c1"], [130, "go", "me", 0, -46], [420, "ok", "c1"], [100, "txt", "s0", c[1]]],
         miss: [[700, "hand", "c2"], [600, "tap", "c2"], [130, "no", "c2"], [500, "on", "c2", "is-sunk"], [100, "show", "c1"]],
         still: [["ok", "c1"], ["txt", "s0", c[1]], ["no", "c2"], ["hand", "c1"]] };
+    } else if (id === "brush" && kanji) {
+      // 人: its first stroke is there, the hand writes the second.
+      const one = '<path d="M2 -38Q-2 6 -34 36" class="', two = '<path d="M-1 -10Q8 20 36 36" class="';
+      const svg = piece("ask", 38, 24, text(0, 0, c[0], 18, "d-bright")) + piece("paper", 124, 66, '<rect x="-14" y="-62" width="28" height="7" class="t-rim"/><rect x="-14" y="55" width="28" height="7" class="t-rim"/>' + box(108, 110, "d-card d-lamp", 22) + one + 'd-inked"/>' + two + 't-ghost d-stroke"/>' + two + 'd-draw"/><path d="M36 36L16 24" class="d-draw is-bad"/>') +
+        piece("start", 123, 56, '<circle r="8" class="t-dot"/>' + text(0, 0, "2", 10, "d-white")) + piece("end", 160, 102, "") + piece("mid", 136, 86, "");
+      d = { svg: svg, right: [[700, "hand", "start"], [600, "on", "paper", "is-drawn"], [0, "on", "hand", "is-slow"], [40, "hand", "mid"], [560, "hand", "end"], [650, "ok", "paper"]],
+        miss: [[700, "hand", "end"], [600, "on", "paper", "is-slip"], [0, "on", "hand", "is-slow"], [40, "go", "hand", 140, 90], [500, "no", "paper"], [300, "show", "start"]],
+        still: [["on", "paper", "is-drawn"], ["ok", "paper"], ["hand", "end"]] };
     } else if (id === "brush") {
       const line = '<path d="M20 -34L-20 0L22 36" class="';
       const svg = piece("ask", 40, 24, text(0, 0, c[0], 22, "d-bright")) + piece("paper", 120, 66, '<rect x="-14" y="-62" width="28" height="7" class="t-rim"/><rect x="-14" y="55" width="28" height="7" class="t-rim"/>' + box(108, 110, "d-card d-lamp", 22) + line + 't-ghost d-stroke"/>' + line + 'd-draw"/>' + '<path d="M22 36L4 21" class="d-draw is-bad"/>') +
@@ -2685,7 +2761,7 @@
     return box;
   }
   // The one line under the picture.
-  function demoLine(id) { return t("kgLine_" + (DEMOS[id] ? id : "rain")); }
+  function demoLine(id) { return t(id === "brush" && brushKanji() ? "kgLine_brushKanji" : "kgLine_" + (DEMOS[id] ? id : "rain")); }
 
   function checkbox(cls, text, on, disabled, onChange) {
     const lab = el("label", "hell-kg-all " + cls);
@@ -2781,6 +2857,10 @@
       renderPartyMenu(pane);
       return;
     }
+    if (opts.game === "brush" && !src) {
+      brushOptions(pane);
+      return;
+    }
     if (kanji) {
       renderKanjiOptions(pane);
       return;
@@ -2838,6 +2918,39 @@
     go.disabled = few;
     pane.appendChild(go);
   }
+  // Brush Lantern's window: kana or kanji; for kanji a level (each button a kanji of it) and whether
+  // the guide is wanted at all.
+  function brushOptions(pane) {
+    const kj = brushKanji(), lv = brushOpt("lv");
+    pane.appendChild(radios(t("kgSet"), "data-kg-brush", [["kana", t("kgSetKana")], ["kanji", t("kgSetKanji")]], kj ? "kanji" : "kana", function (v) { brushOpt("kanji", v === "kanji" ? 1 : 0); }));
+    if (!kj) {
+      pane.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
+      newGameFoot(pane, firstQ("brush", "hira", opts.all), newGameCount("brush"));
+      return;
+    }
+    const row = radios(t("kgBrushLevel"), "data-kg-level", BRUSH_LEVELS.map(function (c, i) { return [i + 1, ""]; }), lv, function (v) { brushOpt("lv", v); });
+    row.classList.add("hell-kg-brush-levels");
+    [].forEach.call(row.children, function (b, i) {
+      const k = el("b", "", BRUSH_LEVELS[i]);
+      k.lang = "ja";
+      k.setAttribute("aria-hidden", "true");
+      b.appendChild(k);
+      b.appendChild(el("span", "", t("kgBrushLv" + (i + 1))));
+    });
+    pane.appendChild(row);
+    pane.appendChild(checkbox("hell-kg-cb-mem", t("kgBrushMem"), !!brushOpt("mem"), false, function (v) { brushOpt("mem", v ? 1 : 0); }));
+    brushLoad(lv);
+    const ready = brushReady(lv), lost = brushLost === lv;
+    newGameFoot(pane, ready || lost, ready ? t("kgTilesPool", { n: KB().LEVELS[lv - 1].length }) : t(lost ? "kgBrushLost" : "kgBrushLoad"));
+    if (!ready && lost) {
+      const go = pane.querySelector(".hell-kg-go"), again = button(go.className, t("kgBrushRetry"), function () {
+        brushLost = 0;
+        render();
+        focusFirst();
+      });
+      go.replaceWith(again);
+    }
+  }
   // What the school words in play are: the learner's own, a few easy ones, or both.
   function schoolLine() {
     const set = schoolSet();
@@ -2878,7 +2991,7 @@
         focusFirst();
       }));
     }
-    const b = best(bestId(id, opts.set === "kanji" && !src));
+    const b = best(bestOf(id, opts.set === "kanji" && !src));
     if (b) pane.appendChild(el("p", "hell-kg-best", t("kgBest", { n: b })));
     const go = button("quiz-btn primary hell-kg-go", t("kgStart"), play);
     go.disabled = !ready || deaf;
@@ -2888,6 +3001,8 @@
   function setFilter() {
     const row = radios(t("kgSet"), "data-kg-set", [["kana", t("kgSetKana")], ["kanji", t("kgSetKanji")]], opts.set, function (v) {
       opts.set = v;
+      // Brush Lantern goes along with the filter; its own card can change it back.
+      brushOpt("kanji", v === "kanji" ? 1 : 0);
       closeTip();
     });
     row.classList.add("hell-kg-set");
@@ -2950,7 +3065,7 @@
     dlg.appendChild(head);
     const body = el("div", "hell-kg-dialog-body");
     const see = el("div", "hell-kg-dialog-see");
-    see.appendChild(demoBox(id, opts.set === "kanji" && !src));
+    see.appendChild(demoBox(id, id === "brush" ? brushKanji() : opts.set === "kanji" && !src));
     see.appendChild(el("p", "hell-kg-dialog-line", demoLine(id)));
     const how = el("p", "hell-kg-how hell-kg-dialog-how", t(howKey(id)));
     how.id = "hell-kg-dialog-how";
@@ -3008,6 +3123,7 @@
     sheet = false;
     rulesOpen = false;
     picsLost = false;
+    brushLost = 0;
     render();
     const card = root && root.querySelector('[data-kg-game="' + opts.game + '"]');
     if (card) card.focus({ preventScroll: true });
@@ -3018,19 +3134,36 @@
     const box = el("div", "hell-kg-menu hell-kg-result");
     box.setAttribute("role", "status");
     box.appendChild(resultFigure(r));
-    box.appendChild(el("h3", "hell-kg-name", t(r.why === "time" ? "kgEndTime" : r.why === "stop" ? "kgMpStopped" : "kgEndLives")));
+    box.appendChild(el("h3", "hell-kg-name", t(r.brushLv ? (r.landed.length && !r.practised ? "kgBrushKanjiOver" : "kgBrushKanjiEnd") : r.why === "time" ? "kgEndTime" : r.why === "stop" ? "kgMpStopped" : "kgEndLives")));
     box.appendChild(el("p", "hell-kg-how", gameName(r.game)));
     box.appendChild(bigScore("kgScore", r.score, r));
     if (r.newBest) box.appendChild(el("p", "hell-kg-newbest", t("kgNewBest")));
     else if (r.best) box.appendChild(el("p", "hell-kg-best", t("kgBest", { n: r.best })));
-    box.appendChild(el("p", "hell-kg-how", t({ twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult", echo: "kgEchoResult", brush: "kgBrushResult", stones: "kgStonesResult", listen: "kgListenResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
-    if (r.practised) box.appendChild(el("p", "hell-kg-pracdone", t(r.game === "brush" ? "kgBrushPracDone" : "kgPracDone", { n: r.practised })));
+    box.appendChild(el("p", "hell-kg-how", t(r.brushLv ? "kgBrushKanjiResult" : { twins: "kgTwinsResult", pairs: "kgPairsResult", tiles: "kgTilesResult", chain: "kgChainResult", sort: "kgSortResult", truth: "kgTruthResult", bingo: "kgBingoResult", pop: "kgPopResult", gap: "kgGapResult", search: "kgSearchResult", flash: "kgFlashResult", math: "kgMathResult", odd: "kgOddResult", sentence: "kgSentResult", echo: "kgEchoResult", brush: "kgBrushResult", stones: "kgStonesResult", listen: "kgListenResult" }[r.game] || "kgResult", { n: r.right, s: r.top, b: (r.game === "bingo" ? r.bingos : r.boards) | 0 })));
+    if (r.practised) box.appendChild(el("p", "hell-kg-pracdone", t(r.brushLv ? "kgBrushKanjiPracDone" : r.game === "brush" ? "kgBrushPracDone" : "kgPracDone", { n: r.practised })));
+    if (r.brushLv) brushWrote(box, r);
     if (r.landed.length) missedCards(box, r);
     if (r.credited) box.appendChild(el("p", "hell-kg-credit", t(r.credited === 1 ? "kgCredit1" : "kgCredit", { n: r.credited })));
     const again = resultActions(box);
     root.appendChild(box);
     resultShow(r);
     setTimeout(function () { if (again.isConnected) again.focus({ preventScroll: true }); }, 0);
+  }
+  // Brush Lantern's kanji: the words written well, each on a small lantern.
+  function brushWrote(box, r) {
+    const good = r.wrote.filter(function (x) { return x.ok; });
+    if (!good.length) return;
+    box.appendChild(el("p", "hell-kg-landed", t("kgBrushKanjiWrote")));
+    const list = el("div", "hell-kg-missed hell-kg-wrote");
+    list.setAttribute("role", "list");
+    good.forEach(function (x) {
+      const c = list.appendChild(el("div", "hell-kg-miss"));
+      c.setAttribute("role", "listitem");
+      c.lang = "ja";
+      c.appendChild(el("b", "", x.w));
+      c.appendChild(el("span", "", x.r));
+    });
+    box.appendChild(list);
   }
 
   // The play-as character on a score screen: cheering after a win, knocked back after a loss.
@@ -3091,7 +3224,7 @@
   }
   function missedCards(box, r) {
     box.classList.toggle("is-words", !!r.words);
-    box.appendChild(el("p", "hell-kg-landed", t(r.words ? (canHear() ? "kgListenMixed" : "pgWordsMissed") : r.game === "rain" ? "kgLanded" : r.game === "listen" ? "kgListenMixed" : "kgMixed")));
+    box.appendChild(el("p", "hell-kg-landed", t(r.brushLv ? "kgBrushKanjiMissed" : r.words ? (canHear() ? "kgListenMixed" : "pgWordsMissed") : r.game === "rain" ? "kgLanded" : r.game === "listen" ? "kgListenMixed" : "kgMixed")));
     const list = el("div", "hell-kg-missed");
     list.setAttribute("role", "list");
     const seen = r.game === "listen" && !src ? listenSet() : [];
@@ -3128,7 +3261,7 @@
   }
   function practiceUnits(r) {
     if (!r || r.room || !r.landed || party || inRoom() || !K()) return [];
-    return r.landed.filter(function (u) { return src ? !!judge(u, "") && !!u : K().UNITS[u] || kanjiRow(u); });
+    return r.landed.filter(function (u) { return src ? !!judge(u, "") && !!u : K().UNITS[u] || kanjiRow(u) || r.brushLv && KB().find(u); });
   }
   function startPractise() {
     const back = result;
@@ -3225,7 +3358,8 @@
     if (!kana) return "";
     if (kana.UNITS[u]) return kana.romajiOf(u);
     const e = kana.kanjiList ? kana.kanjiList().filter(function (x) { return x[0] === u; })[0] : null;
-    return e ? e[1] : "";
+    const w = !e && KB() ? KB().find(u) : null;
+    return e ? e[1] : w ? w.r : "";
   }
 
   function focusFirst() {
@@ -3254,7 +3388,7 @@
     removeSheet();
     if (EAR_GAMES.indexOf(opts.game) < 0) sayAs("start", { gap: 0 });
     dropCoach();
-    easyFirst = opts.game !== "party" && firstEver(opts.game, kanjiOn() && !src);
+    easyFirst = opts.game !== "party" && firstEver(opts.game, opts.game === "brush" ? brushKanji() : kanjiOn() && !src);
     // Held before the round is built: building the scene can take a slow phone a moment.
     holdClock(easyFirst);
     if (opts.game === "party") startParty();
@@ -3372,7 +3506,7 @@
     if (g.lock || !q) return null;
     if (g.kind === "brush") {
       const p = q.paths[q.si];
-      if (!p || q.pen) return null;
+      if (!p || q.pen || q.guide) return null;
       const f = stillMotion() ? 0 : Math.min(1, (realNow() % 1900) / 1300);
       const m = padToPage(p[Math.min(p.length - 1, q.at + Math.round((p.length - 1 - q.at) * f))]);
       return { at: m };
@@ -3450,7 +3584,7 @@
       nextRound();
       return;
     }
-    const bid = bestId(id, !!g.kanji);
+    const bid = g.bid || bestId(id, !!g.kanji);
     const old = best(bid);
     const newBest = why !== "stop" && setBest(bid, g.score);
     // In a room a stopped round still ends with the room's scores (and counts what was scored).
@@ -3464,7 +3598,8 @@
     stoppedNote = why === "stop" && !room ? { id: id, score: g.score } : null;
     result = why === "stop" && (!room || hostStop) ? null : {
       game: id, why: why, score: g.score, right: g.right, top: g.top, best: old, newBest: newBest && old > 0,
-      landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0, bingos: g.bingos | 0, room: room, words: !!g.school
+      landed: Object.keys(g.landed), credited: credited, boards: g.boards | 0, bingos: g.bingos | 0, room: room, words: !!g.school,
+      brushLv: g.bid ? g.lv : 0, wrote: g.wrote
     };
     if (result) result.win = sayEnd(g.score, old, newBest, why);
     game = null;
@@ -6844,6 +6979,7 @@
   // Arrow keys draw too: each press inks the stroke as far as its next turn.
   // calm: Practise these (a list of kana, no clock, no score).
   function startBrush(back, units) {
+    if (back ? back.brushLv : brushKanji()) return startBrushKanji(back, units);
     const calm = !!units;
     const list = calm ? units : brushPool(opts.all);
     if (!calm && list.length < MIN_POOL) return;
@@ -7147,7 +7283,415 @@
 
   function endBrush(why) {
     if (!game || game.ended) return;
+    clearTimeout(game.idle);
     finish("brush", game, why);
+  }
+
+  // --- Brush Lantern: kanji ----------------------------------------------------------
+  // A word is asked by its reading and meaning; its kanji are written one after the other on the same
+  // paper lantern, its kana are simply there. A kanji new to the player has the line to follow, as the
+  // hiragana have; when it comes back only its faint shape, then nothing: it is written freely, judged
+  // stroke by stroke, and the ink settles into the right shape. Stuck or wrong, the next stroke shows
+  // itself for a moment. No clock: a round is a few words. The words, and what counts as right, are in
+  // language-hell-kanji-brush.js; the strokes in one data file a level. All loaded when first asked for.
+  // back: Practise these (the score screen it came from), with units, the words.
+  const KANJI_IDLE = 8000;
+  function startBrushKanji(back, units) {
+    const B = KB(), calm = !!back, lv = calm ? back.brushLv : brushOpt("lv");
+    if (!brushReady(lv)) return;
+    const words = calm ? units.map(B.find).filter(Boolean) : B.pick(lv, brushKnown(), brushLast, easyFirst);
+    if (!words.length) return;
+    if (!calm) {
+      stop();
+      brushLast = words.map(function (x) { return x.w; });
+    }
+    result = null;
+    const g = game = {
+      kind: "brush", kanji: true, bid: "brushKanji" + lv, lv: lv, calm: calm, back: back,
+      // Practice: each word with the line, then all of them again with only the faint shape.
+      queue: calm ? shuffle(words).concat(shuffle(words)) : words, steps: calm ? words.length * 2 : words.length, total: words.length, step: 0,
+      w: null, ci: 0, ok: true, wrote: [], q: null, score: 0, streak: 0, top: 0, right: 0, t0: now(), lock: false, timer: 0, idle: 0,
+      caught: {}, landed: {}, slipped: {}, ended: false, hud: brushKanjiHud, end: calm ? endPractise : endBrush
+    };
+    roundPanel(function () {
+      els.ask = el("div", "hell-kg-brush-word");
+      root.appendChild(els.ask);
+      els.pad = el("div", "hell-kg-pad is-kanji");
+      els.pad.tabIndex = 0;
+      els.pad.setAttribute("role", "group");
+      els.pad.innerHTML = '<svg viewBox="3.5 3.5 93 93" aria-hidden="true" focusable="false"><path class="p-cross" d="M50 7V93M7 50H93"/><g class="p-ghost"></g><g class="p-way"></g><g class="p-ink"></g><g class="p-show"></g><g class="p-dot"></g></svg>';
+      els.svg = els.pad.firstChild;
+      els.pad.addEventListener("pointerdown", kanjiDown);
+      els.pad.addEventListener("pointermove", kanjiOver);
+      ["pointerup", "pointercancel"].forEach(function (k) { els.pad.addEventListener(k, kanjiOff); });
+      els.pad.addEventListener("keydown", kanjiKey);
+      root.appendChild(els.pad);
+    }, [button("quiz-btn hell-kg-skip", t("kgTilesSkip"), skipKanji)]);
+    els.note.hidden = true;
+    if (calm) els.time.hidden = els.streak.hidden = true;
+    else {
+      els.time.classList.add("is-pips");
+      words.forEach(function () { els.time.appendChild(el("i")); });
+    }
+    nextKanjiWord();
+    return g;
+  }
+
+  // In place of the clock a small lantern for each word, lit once it is written.
+  function brushKanjiHud() {
+    const g = game;
+    if (!g || !els) return;
+    if (g.calm) {
+      els.score.textContent = t("kgPracHud", { n: g.step, m: g.steps });
+      return;
+    }
+    plainHud();
+    [].forEach.call(els.time.children, function (p, i) {
+      p.className = i < g.wrote.length ? (g.wrote[i].ok ? "is-lit" : "is-dim") : i === g.wrote.length ? "is-now" : "";
+    });
+  }
+
+  function brushHint(x) { const l = hostLang(); return l === "jp" ? x.jp : l === "kr" ? x.kr : x.en; }
+  function nextKanjiWord() {
+    const g = game;
+    if (!g || g.ended) return;
+    if (!g.queue.length) {
+      g.end("done");
+      return;
+    }
+    const x = g.w = g.queue.shift();
+    g.step += 1;
+    g.ci = -1;
+    g.ok = true;
+    els.ask.innerHTML = "";
+    const word = el("span", "hell-kg-brush-line");
+    word.lang = "ja";
+    word.appendChild(el("span", "hell-kg-brush-read", x.r));
+    const row = word.appendChild(el("span", "hell-kg-brush-slots"));
+    els.slots = Array.from(x.w).map(function (c) {
+      const kj = KB().isKanji(c);
+      return row.appendChild(el("b", kj ? "is-slot" : "", kj ? "" : c));
+    });
+    els.ask.appendChild(word);
+    const m = brushHint(x);
+    if (m) els.ask.appendChild(el("span", "hell-kg-brush-mean", m));
+    nextKanji();
+  }
+
+  function nextKanji() {
+    const g = game;
+    if (!g || g.ended) return;
+    const B = KB(), cs = Array.from(g.w.w);
+    let i = g.ci + 1;
+    while (i < cs.length && !B.isKanji(cs[i])) i += 1;
+    g.ci = i;
+    const c = cs[i], paths = B.paths(brushStrokes(g.lv)[c]);
+    const guide = g.calm ? (g.step > g.total ? 1 : 0) : brushOpt("mem") ? 2 : brushKnown()[c] | 0;
+    g.q = { u: c, paths: paths, rooms: B.rooms(paths), w: B.width(paths.length), guide: guide, si: 0, at: 0, pen: null, id: null, raw: null, helped: {}, slips: 0, show: 0 };
+    g.lock = false;
+    els.slots.forEach(function (s, k) { s.classList.toggle("is-now", k === i); });
+    els.pad.classList.remove("is-lit", "is-shown", "is-free");
+    els.pad.classList.toggle("is-free", guide === 2);
+    els.pad.style.setProperty("--w", g.q.w);
+    drawKanji();
+    sayKanji(true);
+    brushKanjiHud();
+    kanjiIdle();
+    els.pad.focus({ preventScroll: true });
+  }
+
+  function sayKanji(fresh) {
+    const g = game, q = g.q, ask = t("kgBrushKanjiAsk", { r: g.w.r }) + (brushHint(g.w) ? " " + brushHint(g.w) + "." : "");
+    const line = t("kgBrushStroke", { n: q.si + 1, m: q.paths.length });
+    els.pad.setAttribute("aria-label", ask + " " + line);
+    els.say.textContent = (fresh ? ask + " " : "") + line;
+  }
+
+  // The paper: with the line, all strokes still to come faintly, the next one darker with its arrows and
+  // its dot; then the faint shape alone; from memory only the ink and the paper's cross.
+  function drawKanji() {
+    const g = game, q = g.q;
+    const G = function (c) { return els.svg.querySelector("." + c); };
+    const whole = function (p) { return brushD(p, 0, p.length - 1); };
+    G("p-ghost").innerHTML = q.paths.map(function (p, i) {
+      return i < q.si ? "" : '<path class="' + (i === q.si && !q.guide ? "is-now" : "") + '" d="' + whole(p) + '"/>';
+    }).join("");
+    G("p-ink").innerHTML = q.paths.slice(0, q.si).map(function (p, i) {
+      return '<path class="' + (i === q.si - 1 && q.guide === 2 ? "is-new" : "") + '" d="' + whole(p) + '"/>';
+    }).join("") + '<path class="is-wet"/>';
+    q.wet = els.svg.querySelector(".is-wet");
+    G("p-show").innerHTML = "";
+    const p = q.paths[q.si];
+    let way = "";
+    if (p && !q.guide) {
+      const z = r1(0.35 + q.w / 16);
+      const step = p.length > 30 ? 8 : 6;
+      for (let j = Math.min(step, p.length >> 1); j < p.length - 1; j += step) {
+        const a = Math.atan2(p[j][1] - p[j - 2][1], p[j][0] - p[j - 2][0]) * 57.296;
+        way += '<path transform="translate(' + p[j].map(r1).join(" ") + ") rotate(" + r1(a) + ") scale(" + z + ')" d="M-1.6 -2.6L1.6 0L-1.6 2.6"/>';
+      }
+    }
+    G("p-way").innerHTML = way;
+    G("p-dot").innerHTML = p ? kanjiDot(q) : "";
+    wetKanji();
+  }
+  function kanjiDot(q) {
+    const r = Math.max(3.3, Math.min(5.2, q.w * 0.72));
+    return '<circle r="' + r1(r) + '"/><text y="' + r1(r * 0.5) + '" style="font-size:' + r1(r * 1.35) + 'px">' + (q.si + 1) + "</text>";
+  }
+  function wetKanji() {
+    const q = game.q, p = q.paths[q.si];
+    if (!p) return;
+    const free = q.raw && q.guide === 2;
+    q.wet.setAttribute("d", free ? brushD(q.raw, 0, q.raw.length - 1) : q.at > 0 ? brushD(p, 0, q.at) : "");
+    const d = els.svg.querySelector(".p-dot");
+    d.setAttribute("transform", "translate(" + p[q.at].map(r1).join(" ") + ")");
+    // Without the line the dot only marks where a lifted brush goes on.
+    d.style.display = !q.guide || q.at > 0 && !q.pen ? "" : "none";
+  }
+
+  // The next stroke draws itself once and is gone again. Seeing it counts as one help a stroke,
+  // however often it is seen.
+  function showStroke() {
+    const g = game, q = g.q, p = q.paths[q.si];
+    if (!p) return;
+    if (!q.helped[q.si]) {
+      q.helped[q.si] = 1;
+      q.slips += 1;
+    }
+    const box = els.svg.querySelector(".p-show");
+    const mine = q.show += 1;
+    box.innerHTML = '<path pathLength="1" d="' + brushD(p, 0, p.length - 1) + '"/><g transform="translate(' + p[0].map(r1).join(" ") + ')">' + kanjiDot(q) + "</g>";
+    setTimeout(function () { if (game === g && g.q === q && q.show === mine) box.innerHTML = ""; }, 1700);
+  }
+  // Nothing written for a while, without the line: the next stroke shows itself.
+  function kanjiIdle() {
+    const g = game, q = g.q;
+    clearTimeout(g.idle);
+    if (!q.guide) return;
+    g.idle = setTimeout(function () {
+      if (game !== g || g.ended || g.q !== q || g.lock || q.pen) return;
+      showStroke();
+      kanjiIdle();
+    }, KANJI_IDLE);
+  }
+
+  function kanjiDown(e) {
+    const g = game, B = KB();
+    if (!g || g.ended || g.lock || !g.q || g.q.pen || (e.button && e.button !== 0)) return;
+    e.preventDefault();
+    els.pad.focus({ preventScroll: true });
+    clearTimeout(g.idle);
+    const q = g.q, p = padPoint(e), mouse = e.pointerType === "mouse";
+    if (q.guide === 2) q.at = 0;
+    else {
+      const how = B.down(q.paths, q.rooms, q.si, q.at, p, mouse);
+      if (how === "back" || how === "order") {
+        kanjiSlip(how);
+        return;
+      }
+      if (how !== "go") {
+        // Beside the line: no harm. The dot shows itself, or without one the stroke.
+        if (q.guide) showStroke();
+        else {
+          const d = els.svg.querySelector(".p-dot");
+          d.classList.remove("is-here");
+          void els.pad.offsetWidth;
+          d.classList.add("is-here");
+        }
+        kanjiIdle();
+        return;
+      }
+      // The finger is never quite on the line: what it is off by goes with it at first, and fades.
+      const a = q.paths[q.si][q.at];
+      q.off = [a[0] - p[0], a[1] - p[1]];
+      q.tol = B.tol(q.rooms[q.si], mouse);
+      q.tip = a;
+      q.from = q.at;
+    }
+    q.gone = 0;
+    q.pen = p;
+    q.raw = [p];
+    q.id = e.pointerId;
+    wetKanji();
+    try { els.pad.setPointerCapture(e.pointerId); } catch (err) { /* a pointer that has gone */ }
+  }
+  function kanjiOver(e) {
+    const g = game;
+    if (!g || g.ended || !g.q || !g.q.pen || e.pointerId !== g.q.id) return;
+    e.preventDefault();
+    const B = KB(), q = g.q;
+    const more = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    const list = more.length ? more : [e];
+    for (let i = 0; i < list.length; i += 1) {
+      const p = padPoint(list[i]), d = far(p, q.pen);
+      if (d < 0.3) continue;
+      q.gone += d;
+      q.raw.push(p);
+      q.pen = p;
+      if (q.guide === 2) continue;
+      const f = Math.max(0, 1 - q.gone / 25), s = [p[0] + q.off[0] * f, p[1] + q.off[1] * f];
+      const at = brushMove(q.paths[q.si], q.at, q.tip, s, q.tol);
+      if (at < 0) {
+        kanjiSlip("off");
+        return;
+      }
+      q.tip = s;
+      q.at = at;
+      if (B.done(q.paths[q.si], at)) {
+        kanjiStroke();
+        return;
+      }
+    }
+    wetKanji();
+    trail(q.guide === 2 ? q.pen : q.paths[q.si][q.at]);
+  }
+  function kanjiOff(e) {
+    const g = game, B = KB();
+    if (!g || !g.q || !g.q.pen || e.pointerId !== g.q.id) return;
+    const q = g.q, raw = q.raw;
+    const how = e.type === "pointercancel" ? "" : B.judge(raw, q.paths, q.rooms, q.si);
+    q.pen = null;
+    if (q.guide === 2) {
+      q.raw = null;
+      if (how === "go") kanjiStroke();
+      else if (how === "tap") showStroke();
+      else if (how) kanjiSlip(how);
+      if (game === g && !g.lock && !g.ended) {
+        wetKanji();
+        kanjiIdle();
+      }
+      return;
+    }
+    if (how && (B.lift(q.paths[q.si], q.at, q.tip) || how === "go" && !q.from)) {
+      kanjiStroke();
+      return;
+    }
+    // Written the other way from beside its start: nothing followed the brush.
+    if (how === "back" && q.at < 2) {
+      kanjiSlip("back");
+      return;
+    }
+    // Lifted earlier: it can go on from there.
+    wetKanji();
+    kanjiIdle();
+  }
+
+  function kanjiKey(e) {
+    const g = game;
+    if (!g || g.ended || !g.q || !ARROWS[e.key] || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (g.lock || g.q.pen) return;
+    const q = g.q, path = q.paths[q.si];
+    const turn = brushTurns(path).filter(function (x) { return x.to > q.at; })[0];
+    if (!turn) return;
+    if (!brushKeyFits(turn, e.key)) {
+      if (!e.repeat) kanjiSlip("key");
+      return;
+    }
+    q.at = turn.to;
+    if (KB().done(path, q.at)) kanjiStroke();
+    else {
+      wetKanji();
+      kanjiIdle();
+    }
+    if (game === g && g.q === q) trail(path[path.length - 1]);
+  }
+
+  // Not that way: the stroke shows how it goes, and is there to be written again.
+  function kanjiSlip(why) {
+    const g = game, q = g.q;
+    q.pen = null;
+    q.raw = null;
+    if (why !== "key") q.at = 0;
+    els.say.textContent = t({ back: "kgBrushTipBack", order: "kgBrushTipOrder", off: "kgBrushTipOff", key: "kgBrushTipKey" }[why]);
+    wetKanji();
+    showStroke();
+    kanjiIdle();
+  }
+
+  function kanjiStroke() {
+    const g = game, q = g.q, p = q.paths[q.si];
+    q.pen = null;
+    q.raw = null;
+    q.si += 1;
+    q.at = 0;
+    q.show += 1;
+    trail(p[p.length - 1]);
+    drawKanji();
+    if (q.si < q.paths.length) {
+      if (host && host.sfx) host.sfx("right");
+      sayKanji(false);
+      kanjiIdle();
+      return;
+    }
+    coachDone();
+    const n = q.paths.length, ok = KB().clean(n, q.slips);
+    g.right += 1;
+    if (!g.calm) {
+      if (ok) g.streak += 1;
+      else g.streak = 0;
+      g.top = Math.max(g.top, g.streak);
+      g.score += KB().points(n, q.guide) * mult(g.streak);
+      // Written well: less of a guide the next time. Not well: a little more again.
+      brushLearn(q.u, ok ? Math.max(q.guide + 1, brushKnown()[q.u] | 0) : Math.min(brushKnown()[q.u] | 0, Math.max(0, q.guide - 1)));
+    }
+    els.pad.classList.add("is-lit");
+    kanjiIn(ok, "is-in");
+  }
+  // The kanji on the paper goes to its place in the word; the last one sends the whole word up.
+  function kanjiIn(ok, cls) {
+    const g = game, q = g.q;
+    g.lock = true;
+    clearTimeout(g.idle);
+    if (!ok) g.ok = false;
+    const s = els.slots[g.ci];
+    s.textContent = q.u;
+    s.classList.add(cls);
+    s.classList.remove("is-now");
+    const last = !Array.from(g.w.w).slice(g.ci + 1).some(KB().isKanji);
+    if (!last) {
+      if (cls === "is-in") {
+        if (host && host.sfx) host.sfx("right");
+        const b = els.pad.getBoundingClientRect(), st = ST();
+        if (st && st.hit) st.hit(b.left + b.width / 2, b.top + b.height * 0.1);
+      }
+      brushKanjiHud();
+      g.timer = setTimeout(function () { if (game === g && !g.ended) nextKanji(); }, cls === "is-in" ? 520 : 1100);
+      return;
+    }
+    const w = g.w;
+    if (!g.ok) g.landed[w.w] = 1;
+    g.wrote.push({ w: w.w, r: w.r, ok: g.ok });
+    els.say.textContent = t("kgBrushDone", { k: w.w, r: w.r });
+    els.ask.classList.add("is-done");
+    if (cls === "is-in") {
+      const row = kanjiRow(w.w), url = row && row[1] === w.r ? K().wordSoundUrl(w.r) : "";
+      if (canHear() && baked(url) && host.playUrl) host.playUrl(url);
+      else if (host && host.sfx) host.sfx("right");
+      glyphUp(w.w);
+    }
+    brushKanjiHud();
+    g.timer = setTimeout(function () {
+      if (game !== g || g.ended) return;
+      els.ask.classList.remove("is-done");
+      nextKanjiWord();
+    }, 1300);
+  }
+
+  // Skip: the kanji shows itself, takes its place, and the word is one to practise.
+  function skipKanji() {
+    const g = game;
+    if (!g || g.ended || g.lock || !g.q) return;
+    coachDone();
+    g.q.pen = null;
+    g.streak = 0;
+    if (!g.calm) brushLearn(g.q.u, 0);
+    els.pad.classList.add("is-shown");
+    els.svg.querySelector(".p-show").innerHTML = "";
+    kanjiIn(false, "is-told");
+    els.pad.focus({ preventScroll: true });
   }
 
   // --- Stepping Stones: spelling ----------------------------------------------------
@@ -8459,7 +9003,8 @@
     if (typeof id !== "string" || !id) return;
     const kj = id.indexOf("kanji-") === 0;
     const g = kj ? id.slice(6) : id;
-    if ((kj || KANJI_ONLY.indexOf(g) >= 0) && KANJI_GAMES.indexOf(g) >= 0) {
+    if (g === "brush") brushOpt("kanji", kj ? 1 : 0);
+    if ((kj || KANJI_ONLY.indexOf(g) >= 0) && (KANJI_GAMES.indexOf(g) >= 0 || g === "brush")) {
       opts.set = "kanji";
       opts.game = g;
     } else if (!kj && GAMES.indexOf(g) >= 0) {
@@ -8679,6 +9224,7 @@
     brushKeyFits: brushKeyFits,
     brushPool: brushPool,
     brushPts: brushPts,
+    BRUSH_LEVELS: BRUSH_LEVELS,
     stoneChoices: stoneChoices,
     stoneMs: stoneMs,
     // Runs fn with the clips a test names as baked (node reads the manifests itself).

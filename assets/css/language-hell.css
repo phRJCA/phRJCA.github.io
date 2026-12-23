@@ -9792,6 +9792,222 @@ html.hell-full-page .hell-update {
   }
 }
 
+/* Brush Lantern, kanji: the word over the paper (its reading small above it, an empty frame for each
+   kanji to write, the meaning beside), a finer brush the more strokes there are (--w), and in place of
+   the clock a small lantern for each word. */
+.is-round .is-live > .hell-kg-brush-word {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem 0.9rem;
+  align-self: center;
+  max-width: 100%;
+  color: #fff6e2;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
+
+.hell-kg-brush-line {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+}
+
+.hell-kg-brush-read {
+  font: 700 clamp(1.05rem, 3.2cqh, 1.5rem)/1.2 "Noto Sans JP", sans-serif;
+  letter-spacing: 0.08em;
+}
+
+.hell-kg-brush-slots {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  font: 700 clamp(1.5rem, 5cqh, 2.4rem)/1 "Noto Sans JP", sans-serif;
+}
+
+.hell-kg-brush-slots b {
+  font-weight: inherit;
+}
+
+.hell-kg-brush-slots .is-slot {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 1.4em;
+  height: 1.4em;
+  border: 2px dashed rgba(255, 236, 200, 0.45);
+  border-radius: 0.25em;
+}
+
+.hell-kg-brush-slots .is-now {
+  border: 2px solid #ffc774;
+  background: rgba(255, 190, 100, 0.2);
+}
+
+.hell-kg-brush-slots .is-in,
+.hell-kg-brush-slots .is-told {
+  border: 2px solid transparent;
+  background: #fff3d6;
+  color: #a02c08;
+  text-shadow: none;
+}
+
+.hell-kg-brush-slots .is-in {
+  animation: hell-kg-kanji-in 0.4s ease-out;
+}
+
+.hell-kg-brush-slots .is-told {
+  background: rgba(255, 243, 214, 0.55);
+  color: #3a2415;
+}
+
+@keyframes hell-kg-kanji-in {
+  0% { transform: scale(1.9) translateY(0.5em); opacity: 0; }
+  60% { transform: scale(0.94); opacity: 1; }
+  100% { transform: none; }
+}
+
+.hell-kg-brush-mean {
+  max-width: 15rem;
+  font-size: clamp(0.95rem, 2.6cqh, 1.2rem);
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.hell-kg-pad.is-kanji {
+  width: min(60cqh, 94cqw);
+  border-radius: 9%;
+}
+
+.hell-kg-pad.is-kanji .p-ghost path,
+.hell-kg-pad.is-kanji .p-ink path { stroke-width: var(--w, 6); }
+.hell-kg-pad.is-kanji .p-ghost path { stroke: #e9dbbb; }
+.hell-kg-pad.is-kanji .p-ghost .is-now { stroke: #cdb478; }
+.hell-kg-pad.is-kanji .p-dot circle,
+.hell-kg-pad.is-kanji .p-show circle { fill: #0c7a5c; stroke: #fff; stroke-width: 0.9; }
+.hell-kg-pad.is-kanji .p-dot.is-here circle { animation: hell-kg-here-kanji 0.6s ease-out; }
+.hell-kg-pad.is-kanji .p-show text { fill: #fff; font: 700 6px "DM Sans", sans-serif; text-anchor: middle; }
+.hell-kg-pad .p-cross { stroke: #d9b98a; stroke-width: 0.5; stroke-dasharray: 2 2.4; opacity: 0.75; }
+
+.hell-kg-pad .p-show path {
+  stroke: #17906f;
+  stroke-width: var(--w, 6);
+  stroke-dasharray: 1;
+  opacity: 0.85;
+  animation: hell-kg-show-stroke 1.6s ease-out both;
+}
+
+.hell-kg-pad .p-show g { animation: hell-kg-show-dot 1.6s ease-out both; }
+.hell-kg-pad .p-ink .is-new { animation: hell-kg-settle 0.28s ease-out; }
+
+@keyframes hell-kg-here-kanji {
+  40% { transform: scale(1.7); }
+}
+
+@keyframes hell-kg-show-stroke {
+  0% { stroke-dashoffset: 1; opacity: 0.85; }
+  45% { stroke-dashoffset: 0; opacity: 0.85; }
+  75% { stroke-dashoffset: 0; opacity: 0.85; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes hell-kg-show-dot {
+  0%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes hell-kg-settle {
+  from { opacity: 0.25; }
+}
+
+.hell-kg-pad.is-free .p-ghost { visibility: hidden; }
+.hell-kg-pad.is-shown .p-ghost { visibility: visible; }
+.hell-kg-pad.is-kanji.is-shown .p-ghost path { stroke: #7a6233; }
+
+.is-round .hell-kg-hud > .hell-kg-time.is-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.is-pips i {
+  width: 0.72rem;
+  height: 0.9rem;
+  border: 1.5px solid rgba(255, 220, 160, 0.55);
+  border-radius: 45%;
+}
+
+.is-pips .is-now { border-color: #ffd47e; background: rgba(255, 200, 110, 0.3); }
+.is-pips .is-lit { border-color: #ffd47e; background: #ffbe55; box-shadow: 0 0 8px rgba(255, 180, 80, 0.9); }
+.is-pips .is-dim { border-color: #b98a4b; background: #7c5a31; }
+
+/* Its card: a level is a kanji of it. */
+.hell-kg-brush-levels {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+  width: 100%;
+  max-width: 26rem;
+}
+
+.hell-kg-brush-levels .hell-kg-opt {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  padding: 0.35rem 0.1rem 0.4rem;
+  border-radius: 12px;
+  font-size: 0.74rem;
+}
+
+.hell-kg-brush-levels b {
+  color: var(--text, #e8e6e3);
+  font: 600 1.85rem/1.2 "Noto Sans JP", sans-serif;
+}
+
+.hell-kg-brush-levels .is-on b { color: inherit; }
+
+.hell-kg-wrote .hell-kg-miss {
+  border-radius: 14px 14px 18px 18px;
+  background: linear-gradient(#ffcf7d, #fff1c8);
+  color: #8a2a08;
+}
+
+/* A phone on its side: the word stands left of the paper, which takes the height. */
+@container kg (max-height: 430px) and (min-width: 600px) {
+  .is-round .is-live > .hell-kg-brush-word {
+    position: absolute;
+    top: 34%;
+    left: 1rem;
+    flex-direction: column;
+    width: calc(50cqw - 41cqh - 2.2rem);
+  }
+
+  .hell-kg-pad.is-kanji {
+    width: 80cqh;
+    margin: 0;
+  }
+}
+
+@container kg (max-width: 480px) {
+  .hell-kg-result .hell-kg-wrote .hell-kg-miss {
+    min-width: 3.4rem;
+    min-height: 3.4rem;
+    padding: 0.3rem 0.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hell-kg-brush-slots .is-in,
+  .hell-kg-pad .p-show path,
+  .hell-kg-pad .p-show g,
+  .hell-kg-pad .p-ink .is-new,
+  .hell-kg-pad.is-kanji .p-dot.is-here circle {
+    animation: none;
+  }
+}
+
 /* Stepping Stones: the river between the word and the foot; the scene draws the stones and the
    character, the kana stand on them. */
 .is-round .is-live > .hell-kg-river {
@@ -10552,6 +10768,7 @@ body:has(.is-round) .hell-bar-title {
 .hell-kg-demo .t-ring { fill: none; stroke: #a9deff; stroke-width: 1.5; }
 .hell-kg-demo .t-dot { fill: #0c7a5c; stroke: #fff; }
 .hell-kg-demo .d-stroke { fill: none; stroke: #d3bd8c; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.hell-kg-demo .d-inked { fill: none; stroke: #c23a12; stroke-width: 9; stroke-linecap: round; }
 .hell-kg-demo .d-draw { fill: none; stroke: #d9531c; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; opacity: 0; }
 .hell-kg-demo .d-draw.is-bad { stroke: #d8343a; }
 .hell-kg-demo .is-drawn .d-draw:not(.is-bad) { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 1.15s linear; }

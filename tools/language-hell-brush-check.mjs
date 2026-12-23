@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+// Brush Lantern's kanji: node tools/language-hell-brush-check.mjs [kanjivg archive (.xml.gz)]
+// The word lists, a stroke for every kanji, the licence note, and a simulated finger on a phone 360 px
+// wide that writes every kanji with the line and from memory; also what must not pass (another stroke
+// first, a stroke the other way round), the arrow keys, and that the hiragana are as they were. With
+// the KanjiVG archive the data files are made again and must come out the same, stroke for stroke.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import vm from "node:vm";
+import { build, levels } from "./language-hell-build-strokes.mjs";
+
+const at = (f) => new URL("../" + f, import.meta.url);
+const read = (f) => readFileSync(at(f), "utf8");
+let checks = 0;
+const bad = [];
+const ok = (v, msg) => { checks += 1; if (!v) bad.push(msg); };
+
+const sandbox = vm.createContext(vm.constants && vm.constants.DONT_CONTEXTIFY);
+const window = sandbox.window = {};
+const files = ["i18n", "romaji", "ja-data", "kana", "chars", "kana-games", "kanji-brush", ...[1, 2, 3, 4, 5].map((n) => "kanji-strokes-" + n)];
+for (const f of files) vm.runInContext(read(`assets/js/language-hell-${f}.js`), sandbox, { filename: f });
+const B = window.LANGUAGE_HELL_KANJI_BRUSH, G = window.LANGUAGE_HELL_KANA_GAMES, I18N = window.LANGUAGE_HELL_I18N;
+const STROKES = [1, 2, 3, 4, 5].map((n) => window["LANGUAGE_HELL_KANJI_STROKES_" + n]);
+
+// --- The words -----------------------------------------------------------------
+const course = new Set(window.LANGUAGE_HELL_KANA.kanjiList().flatMap((e) => B.kanjiOf(e[0])));
+const seen = new Set(), byReading = {};
+ok(B.LEVELS.length === 5 && B.ROUND.length === 5 && G.BRUSH_LEVELS.length === 5, "five levels");
+B.LEVELS.forEach((list, i) => {
+  ok(list.length >= 60 && list.length <= 82, `level ${i + 1}: ${list.length} words`);
+  ok(Object.hasOwn(STROKES[i], G.BRUSH_LEVELS[i]) || i === 0, `level ${i + 1}: its button shows ${G.BRUSH_LEVELS[i]}, which is not in it`);
+  for (const x of list) {
+    ok(/^[ぁ-ゖァ-ヺー]+$/.test(x.r), `${x.w}: reading ${x.r} is not kana only`);
+    ok(/^[\p{Script=Han}ぁ-ゖ]+$/u.test(x.w) && B.kanjiOf(x.w).length > 0, `${x.w}: kanji and hiragana only`);
+    // The word's own kana are in its reading, in order.
+    ok(new RegExp("^" + Array.from(x.w).map((c) => (B.isKanji(c) ? ".+?" : c)).join("") + "$").test(x.r), `${x.w}: ${x.r} does not fit it`);
+    ok(x.en && x.kr && /[가-힣]/.test(x.kr) && !/[ぁ-ヺ]/.test(x.en + x.kr), `${x.w}: a meaning in both languages`);
+    ok(!seen.has(x.w), `${x.w} is there twice`);
+    seen.add(x.w);
+    (byReading[x.r] = byReading[x.r] || []).push(x);
+    if (i === 0) for (const c of B.kanjiOf(x.w)) ok(course.has(c), `level 1: ${c} (${x.w}) is not one of the course's kanji`);
+  }
+});
+for (const r in byReading) ok(byReading[r].length === 1 || byReading[r].every((x) => x.jp), `${r}: ${byReading[r].map((x) => x.w)} read alike and have no hint`);
+for (const c of course) ok(Object.hasOwn(STROKES[0], c), `level 1 has no word with the course's ${c}`);
+
+// --- The strokes ----------------------------------------------------------------
+levels().forEach((list, i) => {
+  ok(list.slice().sort().join("") === Object.keys(STROKES[i]).sort().join(""), `level ${i + 1}: strokes for exactly its kanji (run tools/language-hell-build-strokes.mjs)`);
+  const head = read(`assets/js/language-hell-kanji-strokes-${i + 1}.js`).split("\nwindow.")[0];
+  ok(["KanjiVG", "Ulrich Apel", "https://kanjivg.tagaini.net", "https://creativecommons.org/licenses/by-sa/3.0/", "stays under that same licence"].every((s) => head.includes(s)), `strokes ${i + 1}: whose they are and their licence`);
+  for (const f of ["kanji-brush", "kana-games", "late"]) ok(!read(`assets/js/language-hell-${f}.js`).includes(STROKES[i][list[0]]), `${f}: has KanjiVG's data in it`);
+});
+const page = read("apps/language-hell/index.html");
+ok(page.includes('href="https://kanjivg.tagaini.net"') && page.includes('href="https://creativecommons.org/licenses/by-sa/3.0/"') && page.includes("Ulrich Apel"), "the page credits KanjiVG");
+ok(!/kanji-(brush|strokes)/.test(page), "the page itself does not load them");
+const ALL = Object.assign({}, ...STROKES);
+const COUNT = { 一: 1, 人: 2, 川: 3, 山: 3, 水: 4, 四: 5, 年: 6, 車: 7, 雨: 8, 食: 9, 時: 10, 週: 11, 晩: 12, 電: 13, 駅: 14, 質: 15, 機: 16, 優: 17, 曜: 18, 警: 19, 響: 20, 魔: 21, 驚: 22, 鷺: 24, 顰: 24, 鬱: 29 };
+for (const c in COUNT) if (ALL[c]) ok(B.paths(ALL[c]).length === COUNT[c], `${c}: ${B.paths(ALL[c]).length} strokes, not ${COUNT[c]}`);
+const archive = process.argv[2];
+if (archive && existsSync(archive)) for (const f of build(archive)) ok(f.text === read("assets/js/" + f.file), `${f.file} is not what the archive makes`);
+
+// --- A finger ---------------------------------------------------------------------
+// 360 px wide the paper is about 318 px for 93 units. Careful: 3 px beside the line, starting some 6 px
+// off; wobbly: up to 10 px beside it, starting some 10 px off, and from memory in a size of its own.
+let seed = 20261224;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const gauss = () => { let s = 0; for (let i = 0; i < 6; i += 1) s += rnd(); return (s - 3) / 0.707; };
+const PX = 93 / 318;
+const HANDS = { careful: { wob: 3 * PX, off: 4 * PX, size: 0.96 }, wobbly: { wob: 8 * PX, off: 8 * PX, size: 0.88 } };
+function hand(line, h, size) {
+  const ox = gauss() * h.off, oy = gauss() * h.off, a = rnd() * 6, b = rnd() * 6, len = B.lengthOf(line);
+  return line.map((p, i) => {
+    const t = i / line.length * len / 9;
+    return [50 + (p[0] - 50) * size + ox + h.wob * (Math.sin(t + a) * 0.9 + gauss() * 0.2), 50 + (p[1] - 50) * size + oy + h.wob * (Math.cos(t * 0.9 + b) * 0.9 + gauss() * 0.2)];
+  });
+}
+// As the game's pointer handlers do it: with the line (kanjiDown, kanjiOver, kanjiOff).
+function trace(ps, rs, si, P) {
+  const path = ps[si], how = B.down(ps, rs, si, 0, P[0], false);
+  if (how !== "go") return how || "beside";
+  const off = [path[0][0] - P[0][0], path[0][1] - P[0][1]], tol = B.tol(rs[si], false);
+  let tip = path[0], gone = 0, k = 0;
+  for (let i = 1; i < P.length; i += 1) {
+    gone += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    const f = Math.max(0, 1 - gone / 25), s = [P[i][0] + off[0] * f, P[i][1] + off[1] * f];
+    k = G.brushMove(path, k, tip, s, tol);
+    if (k < 0) return "off";
+    tip = s;
+    if (B.done(path, k)) return "go";
+  }
+  return B.lift(path, k, tip) || B.judge(P, ps, rs, si) === "go" ? "go" : "short";
+}
+const tally = {};
+const count = (k, v) => { (tally[k] = tally[k] || [0, 0])[v ? 0 : 1] += 1; };
+for (const c of Object.keys(ALL)) {
+  const ps = B.paths(ALL[c]), rs = B.rooms(ps);
+  ok(ps.flat().every((p) => p[0] >= 3.5 && p[0] <= 96.5 && p[1] >= 3.5 && p[1] <= 96.5), `${c}: off the paper`);
+  for (const [name, h] of Object.entries(HANDS)) {
+    let traced = true, free = true;
+    ps.forEach((line, si) => {
+      let n = 0;
+      while (n < 4 && trace(ps, rs, si, hand(line, h, 1)) !== "go") n += 1;
+      count(name + " traced", n === 0);
+      traced = traced && n < 4;
+      n = 0;
+      while (n < 4 && B.judge(hand(line, h, h.size), ps, rs, si) !== "go") n += 1;
+      count(name + " from memory", n === 0);
+      free = free && n < 4;
+    });
+    ok(traced, `${c}: a ${name} finger cannot finish it along the line`);
+    ok(free, `${c}: a ${name} finger cannot finish it from memory`);
+  }
+  ps.forEach((line, si) => {
+    const h = HANDS.careful, from = (l) => trace(ps, rs, si, hand(l, h, 1));
+    count("other way caught, traced", from([...line].reverse()) !== "go");
+    count("other way caught, from memory", B.judge(hand([...line].reverse(), h, 1), ps, rs, si) === "back");
+    if (ps[si + 1]) {
+      count("other stroke caught, traced", from(ps[si + 1]) !== "go");
+      count("other stroke caught, from memory", B.judge(hand(ps[si + 1], h, 1), ps, rs, si) !== "go");
+    }
+    const turns = G.brushTurns(line);
+    ok(turns.length && turns[turns.length - 1].to === line.length - 1 && turns.every((x) => ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some((k) => G.brushKeyFits(x, k))), `${c} ${si + 1}: no arrow for a part`);
+  });
+  ok(B.judge([ps[0][0], ps[0][0]], ps, rs, 0) === "tap", `${c}: a tap is taken for a stroke`);
+}
+const LEAST = { "careful traced": 0.99, "careful from memory": 0.99, "wobbly traced": 0.95, "wobbly from memory": 0.97, "other way caught, traced": 0.93, "other way caught, from memory": 0.98, "other stroke caught, traced": 0.9, "other stroke caught, from memory": 0.97 };
+for (const k in LEAST) ok(tally[k][0] / (tally[k][0] + tally[k][1]) >= LEAST[k], `${k}: ${(100 * tally[k][0] / (tally[k][0] + tally[k][1])).toFixed(1)} %, at least ${100 * LEAST[k]} wanted`);
+for (const c of "川山木三") {
+  const ps = B.paths(ALL[c]), rs = B.rooms(ps);
+  for (const mouse of [true, false]) ok(B.down(ps, rs, 0, 0, ps[1][0], mouse) === "order", `${c}: its second stroke may come first`);
+  ok(B.judge(ps[1], ps, rs, 0) === "order", `${c}: its second stroke first, from memory`);
+}
+
+// --- Guide, round, points ---------------------------------------------------------
+ok(B.clean(5, 0) && !B.clean(5, 1) && B.clean(29, 2) && !B.clean(29, 3), "slips a long kanji may have");
+B.LEVELS.forEach((list, i) => {
+  for (let k = 0; k < 40; k += 1) {
+    const last = list.slice(0, 3).map((x) => x.w), back = list[k % list.length];
+    const known = Object.fromEntries(B.kanjiOf(back.w).map((c) => [c, 1]));
+    const r = B.pick(i + 1, known, last, false, rnd);
+    ok(r.length === B.ROUND[i] && new Set(r).size === r.length, `level ${i + 1}: a round of ${r.length}`);
+    ok(r.some((x) => B.kanjiOf(x.w).some((c) => known[c])), `level ${i + 1}: ${back.w} does not come back`);
+    ok(r.every((x) => !last.includes(x.w) || B.kanjiOf(x.w).some((c) => known[c])), `level ${i + 1}: the last round's words again`);
+  }
+  const all = Object.fromEntries(Object.keys(STROKES[i]).map((c) => [c, 2]));
+  ok(B.pick(i + 1, all, [], false, rnd).length === B.ROUND[i] && B.pick(i + 1, {}, [], true, rnd).length === B.ROUND[i], `level ${i + 1}: a round once all are known, and a first one`);
+});
+ok(B.points(29, 0) > B.points(3, 0) && B.points(5, 2) > B.points(5, 1) && B.points(5, 1) > B.points(5, 0), "points: more strokes and less guide pay more");
+ok(!G.partyGames("", "every", true).includes("brush") && !G.ROOM_GAMES.includes("brush"), "no kanji brush in a party or a room");
+ok(G.bestId("brush", true) !== G.bestId("brush", false), "a best score apart from the hiragana's");
+
+// --- The hiragana are as they were (their strokes, and what counts as right) -----------
+const sum = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);
+const kana = sum(JSON.stringify(G.STROKES) + JSON.stringify(Object.keys(G.STROKES).map(G.brushPaths)) + [G.brushDown, G.brushMove, G.brushDone, G.brushLift, G.brushTurns, G.brushPts].map(String).join(""));
+ok(kana === "64ea9b530e584c37", `the hiragana's strokes or judging changed (${kana}): on purpose? then write the new sum here`);
+
+// --- Texts and late loading ---------------------------------------------------------
+const game = read("assets/js/language-hell-kana-games.js");
+const keys = new Set([...game.matchAll(/"(kgBrush\w+|kgLine_brush\w*|kgTipBrush)"/g)].map((m) => m[1]).filter((k) => k !== "kgBrushLv"));
+for (let i = 1; i <= 5; i += 1) keys.add("kgBrushLv" + i);
+ok(keys.size > 20, "the texts are found in the game");
+const T = I18N.ui || I18N;
+for (const k of keys) {
+  const v = ["en", "jp", "kr"].map((l) => (T[l] || {})[k]);
+  ok(v.every((s) => typeof s === "string" && s), `text ${k}: ${v.map((s) => !!s)}`);
+  if (v.every(Boolean)) ok(new Set(v.map((s) => (s.match(/\{\w+\}/g) || []).sort().join(""))).size === 1, `text ${k}: not the same places to fill in`);
+}
+const late = read("assets/js/language-hell-late.js");
+ok(late.includes('PARTS["brush" + n]') && late.includes('"kanji-strokes-" + n'), "one part a level in language-hell-late.js");
+
+for (const b of bad.slice(0, 40)) console.error("FAIL " + b);
+console.log(Object.entries(tally).map(([k, v]) => `${k} ${(100 * v[0] / (v[0] + v[1])).toFixed(1)} %`).join(", "));
+if (bad.length) { console.error(`${bad.length} of ${checks} brush checks failed.`); process.exit(1); }
+console.log(`ok: ${checks} brush checks, ${seen.size} words, ${Object.keys(ALL).length} kanji${archive ? ", the same as in the archive" : ""}.`);

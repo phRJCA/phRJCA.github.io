@@ -1138,7 +1138,7 @@ if (DATA_JA && DATA_JA.talks) {
       const d = GAMES.DEMOS[id];
       check(!!d, `demo ${id}: missing`);
       if (!d) continue;
-      if (id !== "party") check(!!d.kanji === GAMES.KANJI_GAMES.includes(id), `demo ${id}: a kanji picture exactly when it has a kanji kind`);
+      if (id !== "party") check(!!d.kanji === (GAMES.KANJI_GAMES.includes(id) || id === "brush"), `demo ${id}: a kanji picture exactly when it has a kanji kind`);
       for (const kanji of [false, true]) {
         if (!(kanji ? d.kanji : d.kana || d.kanji)) continue;
         const s = GAMES.demoFor(id, kanji);
@@ -1182,7 +1182,7 @@ if (DATA_JA && DATA_JA.talks) {
         });
       }
       check(GAMES.brushDown(GAMES.brushPaths("い"), 0, 0, GAMES.brushPaths("い")[1][0], 13) === "order" && GAMES.brushDown(GAMES.brushPaths("い"), 0, 0, [50, 95], 13) === "", "brush: stroke order, and a tap beside the line");
-      check(!GAMES.partyGames("kata", true).includes("brush") && GAMES.partyGames("hira", true).includes("brush") && !GAMES.KANJI_GAMES.includes("brush"), "brush: hiragana only");
+      check(!GAMES.partyGames("kata", true).includes("brush") && GAMES.partyGames("hira", true).includes("brush") && !GAMES.KANJI_GAMES.includes("brush") && !GAMES.partyGames("", "every", true).includes("brush"), "brush: hiragana only in a party (its kanji: language-hell-brush-check.mjs)");
     }
     // Stepping Stones: each kana of each word gets three stones, the right one once, none that sounds like it.
     {

@@ -24,6 +24,10 @@
     // The Japanese course's memory garden: opened by the town's goal ring (language-hell-progress.js).
     garden: { files: ["word-pics", "kana-pics", "kanji-pics", "garden"], makes: ["WORD_PICS", "KANA_PICS", "KANJI_PICS", "GARDEN"], plain: true }
   };
+  // Brush Lantern's kanji: its words and one level's strokes, asked for by the game's card.
+  [1, 2, 3, 4, 5].forEach(function (n) {
+    PARTS["brush" + n] = { files: ["kanji-brush", "kanji-strokes-" + n], makes: ["KANJI_BRUSH", "KANJI_STROKES_" + n], plain: true };
+  });
   const SLOW_MS = 12000; // after this long the notice offers another try
   const TEXT = {
     en: { load: "Loading…", slow: "Still loading. The connection is slow.", fail: "Could not load this. Check the connection.", again: "Try again", update: "A new version is ready.", refresh: "Refresh", fest: "Lantern Festival", back: "Back to town" },
