@@ -1,0 +1,1038 @@
+/* Language Hell stories (language-hell-story.js): a full-stage picture scene. The stage is measured
+   in the puppets' own units: --s is one unit in pixels, the origin is on the ground in the middle. */
+.lhs {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #08070f;
+  color: #fbf3df;
+  font-family: "Noto Sans JP", "DM Sans", "Noto Sans KR", sans-serif;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+
+.lhs[hidden],
+.lhs [hidden] {
+  display: none !important;
+}
+
+/* The curtain: a round opening that grows and shrinks. */
+.lhs-view {
+  position: absolute;
+  inset: 0;
+  clip-path: circle(0 at 50% 60%);
+}
+
+.lhs.is-up .lhs-view {
+  clip-path: circle(120% at 50% 60%);
+}
+
+.lhs.is-moving .lhs-view {
+  transition: clip-path 0.75s cubic-bezier(0.5, 0, 0.3, 1);
+}
+
+.lhs-cam,
+.lhs-back {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  transition: transform 1.1s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.lhs-cam {
+  transform-origin: 50% 70%;
+}
+
+.lhs-cam.to-left {
+  transform: translateX(1.6%) scale(1.045);
+}
+
+.lhs-cam.to-right {
+  transform: translateX(-1.6%) scale(1.045);
+}
+
+.lhs-cam.is-shaking {
+  animation: lhs-quake 0.5s linear;
+}
+
+.lhs-place {
+  position: absolute;
+  max-width: none;
+}
+
+.lhs-ground {
+  position: absolute;
+  left: 50%;
+  width: 0;
+  height: 0;
+}
+
+.lhs-ground > * {
+  position: absolute;
+  max-width: none;
+}
+
+.lhs-actor {
+  left: calc(-240px * var(--s));
+  bottom: calc(-20px * var(--s));
+  width: calc(480px * var(--s));
+  height: calc(460px * var(--s));
+  overflow: visible;
+}
+
+.lhs-slot {
+  left: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+}
+
+.lhs-slot.is-flipped .lhs-actor {
+  transform: scaleX(-1);
+}
+
+/* What stands before what: things at the back, a third player, things before it, the two, the table,
+   things on it. */
+.lhs-prop.is-back {
+  z-index: 1;
+}
+
+.lhs-slot.is-third {
+  z-index: 2;
+}
+
+.lhs-prop.is-mid {
+  z-index: 3;
+}
+
+.lhs-slot {
+  z-index: 4;
+}
+
+.lhs-table,
+.lhs-mound {
+  z-index: 5;
+}
+
+.lhs-prop {
+  z-index: 6;
+}
+
+.lhs-fx {
+  z-index: 7;
+}
+
+/* Lights out. */
+.lhs-cam::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 6, 24, 0.86);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+
+.lhs.is-dark .lhs-cam::after {
+  opacity: 1;
+}
+
+.lhs-actor,
+.lhs-table,
+.lhs-mound {
+  position: absolute;
+}
+
+/* Rising out of the ground: nothing shows below it. */
+.lhs-actor.is-rising {
+  clip-path: inset(-60% -60% 4.2% -60%);
+}
+
+.lhs-table {
+  left: calc(-200px * var(--s));
+  bottom: calc(-10px * var(--s));
+  width: calc(400px * var(--s));
+  height: calc(170px * var(--s));
+}
+
+.lhs-mound {
+  left: calc(-150px * var(--s));
+  bottom: calc(-20px * var(--s));
+  width: calc(300px * var(--s));
+  height: calc(80px * var(--s));
+}
+
+.lhs-mound.is-quaking {
+  animation: lhs-quake 0.35s linear infinite;
+}
+
+.lhs-prop {
+  width: 0;
+  height: 0;
+}
+
+.lhs-thing {
+  position: absolute;
+  left: calc(-60px * var(--s) * var(--k, 1));
+  bottom: 0;
+  width: calc(120px * var(--s) * var(--k, 1));
+  height: calc(120px * var(--s) * var(--k, 1));
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+
+.lhs-prop.in-drop .lhs-thing {
+  animation: lhs-drop 0.5s cubic-bezier(0.5, 0, 0.8, 0.6) both;
+}
+
+.lhs-prop.in-pop .lhs-thing {
+  animation: lhs-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+/* Across the whole stage, from the right to the left. */
+.lhs-prop.in-pass .lhs-thing {
+  animation: lhs-pass 3.4s cubic-bezier(0.2, 0.5, 0.8, 0.5) both;
+}
+
+.lhs-prop.in-rise .lhs-thing {
+  animation: lhs-rise 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+.lhs-prop.in-throw .lhs-thing {
+  animation: lhs-throw 0.45s linear both;
+}
+
+.lhs-prop.in-pat .lhs-thing {
+  animation: lhs-pat 0.45s ease-in-out infinite alternate;
+}
+
+.lhs-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: lhs-flame 0.5s ease-in-out infinite alternate;
+}
+
+/* Little things in the air. */
+.lhs-air {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lhs-air i {
+  position: absolute;
+  display: block;
+}
+
+.lhs-air .is-petal {
+  width: 11px;
+  height: 8px;
+  border-radius: 80% 10% 80% 30%;
+  background: #f8bfd0;
+  animation: lhs-petal 9s linear infinite;
+}
+
+.lhs-air .is-firefly {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f4ffb0;
+  box-shadow: 0 0 10px 4px rgba(214, 240, 120, 0.55);
+  animation: lhs-firefly 6s ease-in-out infinite alternate;
+}
+
+.lhs-fx {
+  width: 0;
+  height: 0;
+}
+
+.lhs-fx svg {
+  position: absolute;
+  overflow: visible;
+  width: calc(46px * var(--s));
+  height: calc(46px * var(--s));
+  left: calc(-23px * var(--s));
+  top: calc(-23px * var(--s));
+  opacity: 0;
+  animation: lhs-float 1.3s ease-out both;
+  animation-delay: var(--d, 0s);
+}
+
+.lhs-fx.is-puff svg {
+  width: calc(110px * var(--s));
+  height: calc(110px * var(--s));
+  left: calc(-55px * var(--s));
+  top: calc(-55px * var(--s));
+  animation: lhs-puff 0.7s ease-out both;
+  animation-delay: var(--d, 0s);
+}
+
+/* The bubble: words in a row, each with its picture over it and its reading under it. */
+.lhs-bubble {
+  position: absolute;
+  top: var(--top, 3.6rem);
+  left: 50%;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(calc(100% - 1rem), 46rem);
+  min-width: 9rem;
+  padding: 0.6rem 2.6rem 0.55rem 1rem;
+  border-radius: 1.5rem;
+  background: #fffaec;
+  color: #2a2030;
+  box-shadow: 0 0.5rem 1.4rem rgba(10, 6, 24, 0.35), inset 0 -0.25rem 0 rgba(120, 86, 40, 0.13);
+  transform: translateX(calc(-50% + var(--dx, 0px)));
+  transform-origin: calc(50% + var(--tail, 0px)) 100%;
+  text-align: center;
+  cursor: pointer;
+}
+
+.lhs-bubble.is-in {
+  animation: lhs-bubble 0.28s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.lhs-bubble::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(50% + var(--tail, 0px));
+  width: 1.7rem;
+  height: 1.35rem;
+  margin: -2px 0 0 -0.85rem;
+  background: #fffaec;
+  clip-path: polygon(0 0, 100% 0, var(--tip, 50%) 100%);
+}
+
+.lhs-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.2rem 0.75rem;
+}
+
+.lhs-word {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-weight: 600;
+  font-size: clamp(1.3rem, 2.2vw + 0.85rem, 2.05rem);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.lhs-word b {
+  font-weight: 600;
+  color: #a99fae;
+  transition: color 0.12s;
+}
+
+.lhs-word small {
+  font: 600 0.82rem/1.2 "DM Sans", sans-serif;
+  color: #a0855a;
+}
+
+.lhs-word.is-lit b {
+  color: #2a2030;
+}
+
+.lhs-word.is-now b {
+  color: #b3341f;
+}
+
+.lhs-word.is-now {
+  animation: lhs-hop 0.22s ease-out;
+}
+
+.lhs-pics {
+  position: relative;
+  width: calc(var(--pic, 5rem) * var(--fit, 1));
+  height: calc(var(--pic, 5rem) * var(--fit, 1));
+  margin-bottom: 0.1rem;
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+.lhs-pics.is-lit {
+  opacity: 1;
+  transform: none;
+  transition: transform 0.35s cubic-bezier(0.3, 1.7, 0.5, 1), opacity 0.15s;
+}
+
+.lhs-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.9rem;
+}
+
+.lhs-pics svg {
+  overflow: visible;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Not this: crossed out. This? with a question mark. */
+.lhs-pics.is-no::after {
+  content: "";
+  position: absolute;
+  inset: 2%;
+  border: 0.42rem solid #d4483a;
+  border-radius: 50%;
+  background: linear-gradient(45deg, transparent calc(50% - 0.21rem), #d4483a calc(50% - 0.21rem) calc(50% + 0.21rem), transparent calc(50% + 0.21rem));
+}
+
+.lhs-pics.is-q::after {
+  content: "?";
+  position: absolute;
+  right: -0.55rem;
+  top: -0.2rem;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: #e8a923;
+  color: #fff;
+  font: 700 1.25rem/1.7rem "DM Sans", sans-serif;
+  text-align: center;
+}
+
+.lhs-mean {
+  margin: 0.35rem 0 0;
+  padding-top: 0.35rem;
+  border-top: 1px dashed #d9c9a6;
+  font: 500 1rem/1.35 "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  color: #5d5266;
+}
+
+.lhs-tr {
+  position: absolute;
+  right: 0.35rem;
+  top: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #a08c6a;
+  cursor: pointer;
+}
+
+.lhs-tr svg {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+.lhs-tr[aria-pressed="true"] {
+  background: #f1e2bd;
+  color: #7a5a1e;
+}
+
+.lhs-next {
+  position: absolute;
+  right: 1rem;
+  bottom: 0.7rem;
+  width: 0.8rem;
+  height: 0.7rem;
+  background: #c9a35a;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  opacity: 0;
+}
+
+.lhs-bubble.is-done .lhs-next {
+  opacity: 1;
+  animation: lhs-next 0.8s ease-in-out infinite alternate;
+}
+
+/* What the hero can say. */
+.lhs-replies {
+  position: absolute;
+  left: 50%;
+  bottom: 0.8rem;
+  display: flex;
+  justify-content: center;
+  gap: 0.7rem;
+  width: min(calc(100% - 1.2rem), 60rem);
+  transform: translateX(-50%);
+}
+
+.lhs-reply {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-width: 0;
+  max-width: 24rem;
+  min-height: 4.2rem;
+  padding: 0.4rem 0.9rem;
+  border: 2px solid rgba(253, 230, 138, 0.5);
+  border-radius: 1.1rem;
+  background: rgba(27, 23, 46, 0.93);
+  color: #fff7e2;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 0.3rem 0 rgba(8, 6, 18, 0.6);
+  animation: lhs-reply 0.3s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation-delay: calc(var(--i) * 70ms);
+}
+
+.lhs-reply:hover,
+.lhs-reply:focus-visible {
+  border-color: #fde68a;
+  background: #2f2850;
+  outline: none;
+}
+
+.lhs-reply:active {
+  transform: translateY(0.2rem);
+  box-shadow: none;
+}
+
+.lhs-reply .lhs-words {
+  gap: 0.1rem 0.5rem;
+}
+
+.lhs-reply .lhs-word {
+  font-size: clamp(1.12rem, 1.1vw + 0.85rem, 1.5rem);
+}
+
+.lhs-reply .lhs-word b {
+  color: inherit;
+}
+
+.lhs-reply .lhs-word small {
+  color: #cdbb93;
+}
+
+.lhs-reply .lhs-pics {
+  flex: none;
+  width: 3.1rem;
+  height: 3.1rem;
+  margin: 0;
+  opacity: 1;
+  transform: none;
+}
+
+.lhs-reply.is-tried {
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #b9b1c4;
+}
+
+.lhs-reply kbd {
+  position: absolute;
+  left: 0.45rem;
+  top: 0.35rem;
+  font: 600 0.75rem/1 "DM Sans", sans-serif;
+  opacity: 0.55;
+}
+
+.lhs-reply em {
+  display: none;
+  font: 500 0.85rem/1.25 "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  color: #cfc6dc;
+}
+
+.lhs.is-mean .lhs-reply em {
+  display: block;
+}
+
+@media (hover: none) {
+  .lhs-reply kbd {
+    display: none;
+  }
+}
+
+/* The way out, and how far the story is. */
+.lhs-skip {
+  position: absolute;
+  right: 0.7rem;
+  top: 0.6rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: rgba(14, 12, 26, 0.72);
+  color: #fff7e2;
+  font: 600 0.95rem "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  cursor: pointer;
+}
+
+.lhs-skip:hover,
+.lhs-skip:focus-visible {
+  border-color: #fde68a;
+  outline: none;
+}
+
+.lhs-way {
+  position: absolute;
+  left: 1rem;
+  top: 1.65rem;
+  width: min(34%, 12rem);
+  height: 0.35rem;
+  border-radius: 1rem;
+  background: rgba(14, 12, 26, 0.45);
+  overflow: hidden;
+}
+
+.lhs-way i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: #fde68a;
+  transform: scaleX(var(--f, 0));
+  transform-origin: 0 50%;
+  transition: transform 0.5s;
+}
+
+/* The scene's name, on the backdrop itself, over the heads. */
+.lhs-title {
+  position: absolute;
+  inset: 0;
+  padding-top: clamp(1rem, 11vh, 6rem);
+  display: grid;
+  place-content: start center;
+  justify-items: center;
+  gap: 0.3rem;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+.lhs-title.is-on {
+  opacity: 1;
+}
+
+.lhs-title span {
+  font: 700 3.4rem/1 "DM Sans", sans-serif;
+  color: #ffdf8a;
+  text-shadow: 0 2px 0 rgba(14, 12, 26, 0.55), 0 0 18px rgba(14, 12, 26, 0.75);
+}
+
+.lhs-title strong {
+  text-shadow: 0 2px 0 rgba(14, 12, 26, 0.6), 0 0 16px rgba(14, 12, 26, 0.85);
+  font: 600 1.5rem/1.3 "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+}
+
+/* A phone held upright: the replies in a column, everything a little closer. */
+.lhs.is-tall .lhs-replies {
+  flex-direction: column;
+  gap: 0.5rem;
+  bottom: 0.7rem;
+}
+
+.lhs.is-tall .lhs-reply {
+  flex: none;
+  max-width: none;
+  min-height: 3.4rem;
+  padding: 0.25rem 0.7rem;
+}
+
+.lhs.is-tall .lhs-reply .lhs-pics {
+  width: 2.7rem;
+  height: 2.7rem;
+}
+
+.lhs.is-tall .lhs-bubble {
+  max-width: calc(100% - 0.8rem);
+  padding: 0.5rem 0.6rem;
+}
+
+.lhs.is-tall .lhs-bubble .lhs-words {
+  gap: 0.1rem 0.6rem;
+  padding: 0 1.7rem;
+}
+
+.lhs.is-tall .lhs-tr {
+  right: auto;
+  left: 0.1rem;
+  top: auto;
+  bottom: 0.1rem;
+}
+
+.lhs.is-tall .lhs-reply .lhs-word {
+  line-height: 1.2;
+}
+
+.lhs.is-tall .lhs-reply .lhs-word small {
+  font-size: 0.74rem;
+  line-height: 1.05;
+}
+
+.lhs.is-low .lhs-reply {
+  min-height: 3rem;
+  padding: 0.15rem 0.7rem;
+}
+
+/* Calm mode and reduced motion: still pictures. */
+.lhs.is-still *,
+.lhs.is-still *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.lhs.is-still .lhs-air,
+.lhs.is-still .lhs-fx.is-puff {
+  display: none;
+}
+
+.lhs.is-still .lhs-fx svg {
+  opacity: 1;
+}
+
+@keyframes lhs-quake {
+  0%, 100% { translate: 0 0; }
+  20% { translate: -5px 2px; }
+  40% { translate: 5px -2px; }
+  60% { translate: -4px -1px; }
+  80% { translate: 3px 2px; }
+}
+
+@keyframes lhs-drop {
+  0% { transform: translateY(-420%); }
+  70% { transform: none; }
+  80% { transform: scale(1.18, 0.78); }
+  100% { transform: none; }
+}
+
+@keyframes lhs-pop {
+  0% { transform: scale(0); }
+  100% { transform: none; }
+}
+
+/* Rain past a window or a roof: the drawing repeats every 180 units. */
+.lhs-rain {
+  animation: lhs-rain 0.42s linear infinite;
+}
+
+.lhs.is-still .lhs-rain {
+  animation: none;
+}
+
+@keyframes lhs-rain {
+  to { transform: translate(-36px, 180px); }
+}
+
+@keyframes lhs-petal {
+  0% { transform: translate(0, -5vh) rotate(0); }
+  50% { transform: translate(-9vw, 48vh) rotate(260deg); }
+  100% { transform: translate(-14vw, 105vh) rotate(560deg); }
+}
+
+@keyframes lhs-firefly {
+  0% { transform: none; opacity: 0.1; }
+  35% { opacity: 1; }
+  60% { transform: translate(26px, -34px); opacity: 0.25; }
+  100% { transform: translate(-18px, -52px); opacity: 0.9; }
+}
+
+@keyframes lhs-float {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  25% { opacity: 1; transform: translate(calc(var(--x) * 0.5), -30%) scale(1.1); }
+  100% { opacity: 0; transform: translate(var(--x), -170%) scale(0.9); }
+}
+
+@keyframes lhs-puff {
+  0% { opacity: 1; transform: scale(0.3); }
+  100% { opacity: 0; transform: translate(var(--x), var(--y, 0)) scale(1.5); }
+}
+
+@keyframes lhs-bubble {
+  0% { opacity: 0; scale: 0.6; }
+  100% { opacity: 1; scale: 1; }
+}
+
+@keyframes lhs-hop {
+  40% { translate: 0 -4px; }
+}
+
+@keyframes lhs-next {
+  100% { translate: 0 4px; }
+}
+
+@keyframes lhs-reply {
+  0% { opacity: 0; translate: 0 1.4rem; }
+}
+
+@keyframes lhs-pass {
+  0% { transform: translateX(900%); }
+  40%, 60% { transform: translateX(0); }
+  100% { transform: translateX(-900%); }
+}
+
+@keyframes lhs-rise {
+  0% { transform: scaleY(0); }
+  100% { transform: none; }
+}
+
+@keyframes lhs-throw {
+  0% { transform: translate(-320%, 60%) rotate(-400deg); }
+  100% { transform: none; }
+}
+
+@keyframes lhs-pat {
+  0% { transform: translateY(-14%); }
+  100% { transform: none; }
+}
+
+@keyframes lhs-flame {
+  0% { transform: scale(1, 1); }
+  100% { transform: scale(0.93, 1.09); }
+}
+
+/* --- the shelf (language-hell-story-shelf.js) ------------------------------------------------ */
+.lhs-open {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(247, 181, 65, 0.55);
+  border-radius: 999px;
+  background: rgba(247, 181, 65, 0.1);
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.lhs-open[hidden] {
+  display: none;
+}
+
+.lhs-open svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+/* A finger needs more than the eye. */
+.lhs-open,
+.lhs-shelf-close {
+  position: relative;
+}
+
+.lhs-open::after,
+.lhs-shelf-close::after {
+  content: "";
+  position: absolute;
+  inset: -0.45rem -0.2rem;
+}
+
+.lhs-shelf {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  display: flex;
+  flex-direction: column;
+  border-radius: inherit;
+  background: radial-gradient(120% 80% at 50% 0, #241c3c, #0c0a16 75%);
+  color: #fbf3df;
+  font-family: "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  overflow: hidden;
+}
+
+.lhs-shelf[hidden] {
+  display: none;
+}
+
+.lhs-shelf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 0.8rem 1rem 0.5rem;
+}
+
+.lhs-shelf-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  color: #fbf3df;
+}
+
+.lhs-shelf-close {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  cursor: pointer;
+}
+
+.lhs-shelf-close svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.lhs-shelf-list {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 42%), 1fr));
+  grid-auto-rows: max-content; /* many cards: the list scrolls, the cards stay whole */
+  align-content: start;
+  gap: 0.9rem;
+  padding: 0.4rem 1rem 1.2rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lhs-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 3px solid #fffaf0;
+  border-radius: 0.8rem;
+  background: #fffaf0;
+  color: #2a2030;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: center;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.4);
+}
+
+.lhs-card:focus-visible,
+.lhs-open:focus-visible,
+.lhs-shelf-close:focus-visible {
+  outline: 3px solid #f7b541;
+  outline-offset: 2px;
+}
+
+/* Still pictures: a phone draws up to seventeen of them. */
+.lhs-card-pic * {
+  animation: none !important;
+}
+
+.lhs-card-pic {
+  contain: layout paint;
+  flex: none;
+  width: 100%;
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 2;
+  border-radius: 0.55rem;
+  overflow: hidden;
+}
+
+.lhs-card-back {
+  position: absolute;
+  inset: 0;
+}
+
+.lhs-card-back .lhs-place {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 122%;
+  height: 122%;
+  transform: translateX(-50%);
+}
+
+.lhs-card-head {
+  position: absolute;
+  bottom: -5%;
+  width: 45%;
+}
+
+.lhs-card-head svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.lhs-card-head.is-left {
+  left: 6%;
+}
+
+.lhs-card-head.is-right {
+  right: 6%;
+}
+
+.lhs-card-head.is-third {
+  left: 34%;
+  bottom: 28%;
+  width: 32%;
+}
+
+.lhs-card b {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.35rem;
+  display: grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 1rem;
+  background: rgba(20, 14, 34, 0.78);
+  color: #fbf3df;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.lhs-card-name {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 0.35rem 0.3rem 0.3rem;
+  font-family: "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.lhs-card.is-fresh::after {
+  content: "";
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: #ffc83d;
+  box-shadow: 0 0 0 2px #fffaf0, 0 0 10px 3px rgba(255, 200, 61, 0.8);
+}
+
+/* The one to come. */
+.lhs-card.is-next {
+  border-color: #3a3156;
+  background: #2a2340;
+  box-shadow: none;
+  cursor: default;
+}
+
+.lhs-card.is-next .lhs-card-pic {
+  background: linear-gradient(#4a3f72, #2f2750);
+}
+
+.lhs-card.is-next .lhs-card-back {
+  display: none;
+}
+
+.lhs-card.is-next .lhs-card-head {
+  filter: brightness(0) opacity(0.75);
+}
+
+@media (hover: hover) {
+  .lhs-card:not(.is-next):hover {
+    border-color: #ffd76a;
+  }
+}

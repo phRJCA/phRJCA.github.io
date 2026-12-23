@@ -13,6 +13,8 @@
     festival: { needs: "games", files: ["festival", "festival-games"], makes: ["FESTIVAL"] },
     // The word school's drawings, its Sounds and its Sentences: no stand-in, the school does without until they are in.
     words: { files: ["word-pics", "sounds", "sentences"], makes: ["WORD_PICS", "SOUNDS", "SENTENCES"], plain: true },
+    // The Japanese course's picture stories, played on the way down to a new scene.
+    story: { files: ["word-pics", "story-art", "story-cast", "story-places", "story-things", "story-scenes", "story", "story-shelf"], makes: ["WORD_PICS", "STORY_ART", "STORY_SCENES", "STORY", "STORY_SHELF"], plain: true },
     // The games hall's Literal Genie (Katakana traps): asked for when its card is tapped.
     traps: { files: ["word-pics", "traps-pics", "traps"], makes: ["WORD_PICS", "TRAPS_PICS", "TRAPS"], plain: true },
     // The town's errands: asked for by the game when the hero is there; the file asks for the
@@ -280,6 +282,7 @@
     quietly("games");
     if (learnsJa()) {
       quietly("festival");
+      quietly("story");
       quietly("garden");
     }
   }
@@ -290,6 +293,7 @@
   document.addEventListener("click", function (e) {
     if (e.target && e.target.closest && e.target.closest('[data-study="ja"]')) {
       quietly("festival");
+      quietly("story");
       quietly("garden");
     }
   }, true);
