@@ -527,6 +527,7 @@
 .lhs-reply.is-tried {
   border-color: rgba(255, 255, 255, 0.16);
   color: #b9b1c4;
+  cursor: default;
 }
 
 .lhs-reply kbd {
@@ -701,7 +702,7 @@
 }
 
 @keyframes lhs-drop {
-  0% { transform: translateY(-420%); }
+  0% { transform: translateY(calc(-1 * var(--fall, 420%))); } /* from above the stage */
   70% { transform: none; }
   80% { transform: scale(1.18, 0.78); }
   100% { transform: none; }

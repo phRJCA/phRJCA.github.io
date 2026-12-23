@@ -409,7 +409,7 @@
       return;
     }
     if (e.key === "Tab") {
-      const all = Array.prototype.filter.call(els.root.querySelectorAll("button"), function (b) { return b.offsetParent; });
+      const all = Array.prototype.filter.call(els.root.querySelectorAll("button:not(:disabled)"), function (b) { return b.offsetParent; });
       const i = all.indexOf(document.activeElement);
       e.preventDefault();
       if (all.length) all[(i + (e.shiftKey ? (i < 0 ? 0 : all.length - 1) : 1)) % all.length].focus();
@@ -452,6 +452,7 @@
     els.root.style.setProperty("--top", tall ? "3.6rem" : low ? "0.5rem" : "1.1rem");
     els.root.style.setProperty("--pic", tall ? Math.round(Math.max(48, Math.min(78, H * 0.11))) + "px" : low ? "44px" : Math.round(Math.min(96, H * 0.13)) + "px");
     els.ground.style.top = foot + "px";
+    els.root.style.setProperty("--fall", Math.ceil(foot + 20) + "px");
     const b = Math.max(W * 1.06 / 1200, foot / 640, (H - foot) / 250);
     run.b = b;
     const place = els.back.firstElementChild;
@@ -854,6 +855,7 @@
     list.forEach(function (r, i) {
       const b = el("button", "lhs-reply" + (tried.indexOf(r) >= 0 ? " is-tried" : ""));
       b.type = "button";
+      b.disabled = tried.indexOf(r) >= 0; // said once, that joke is told
       b.style.setProperty("--i", i);
       if (pics || tried.indexOf(r) >= 0) b.appendChild(picBox(r.pic, "hero"));
       const side = el("span", "");

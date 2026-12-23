@@ -3351,6 +3351,7 @@
     hero.sceneTop = top;
     freshTalk();
     toast(t("sceneNew", { name: sceneName(top) }));
+    warmStory();
   }
   // Lines are dealt when a floor is entered, so a scene opened there was announced and then not
   // heard until the next trip. Monsters the hero has not met yet (never lit, nothing typed) are
@@ -3641,9 +3642,7 @@
       showOverlay(null);
       refreshHud();
       syncAmbient();
-      if (storyDue()) {
-        window.LANGUAGE_HELL_LATE.load("story").then(function () { window.LANGUAGE_HELL_STORY.warm(storyDue()); }).catch(function () { /* asked again at the stairs */ });
-      }
+      warmStory();
       // Kana school: one gentle reminder per town visit when reviews are due (town only, never in a fight).
       const nudge = WORDS && !isJa() ? WORDS.nudge() : KANA && KANA.townNudge ? KANA.townNudge() : "";
       if (nudge) {
@@ -5662,6 +5661,11 @@
   function storyDue() {
     const n = hero && isJa() && window.LANGUAGE_HELL_LATE ? sceneTop() : 0;
     return n && (hero.story || []).indexOf(n) < 0 ? n : 0;
+  }
+  // Its drawings and clips are fetched ahead: in town, and as soon as a fight opens a new scene.
+  function warmStory() {
+    if (!storyDue()) return;
+    window.LANGUAGE_HELL_LATE.load("story").then(function () { window.LANGUAGE_HELL_STORY.warm(storyDue()); }).catch(function () { /* asked again at the stairs */ });
   }
   function storyTime() {
     const n = storyDue();
