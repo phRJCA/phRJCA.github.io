@@ -1183,10 +1183,10 @@
 
   // Plants and standing things of one strip, far to near. skip: a plant left out (it is being moved).
   // Returns the drawings, back to front, so that they can be done a few at a time.
-  function upper(ctx, L, y0, y1, skip) {
+  function upper(ctx, L, y0, y1, skip, x0, x1) {
     const U = L.U, all = [];
     L.beds.forEach(function (b) {
-      b.slots.forEach(function (s) { if (s !== skip && s.y > y0 - 46 * U && s.y < y1 + 78 * U) all.push({ y: s.y, s: s, script: b.plot.script }); });
+      b.slots.forEach(function (s) { if (s !== skip && s.y > y0 - 46 * U && s.y < y1 + 78 * U && !(s.x < x0 - 42 * U || s.x > x1 + 42 * U)) all.push({ y: s.y, s: s, script: b.plot.script }); });
       if (b.plot.kind === "empty" && b.y < y1 + 40 && b.y + b.h > y0 - 40) all.push({ y: b.y + b.h, sign: b });
     });
     L.scenery.stand.forEach(function (o) { if (o.y + 30 > y0 && o.y - o.r < y1) all.push({ y: o.y, f: o.draw }); });
@@ -1336,7 +1336,8 @@
   }
 
   // Lay the garden out from the save and paint it. keep: stay where the view is.
-  function grow(keep, to) {
+  function grow(keep) {
+    if (shining) shining();
     const at = keep ? els.scroll.scrollTop / Math.max(1, L ? L.H : 1) : 0;
     const W = els.scroll.clientWidth, h = els.scroll.clientHeight;
     L = layout(model(KANA(), hero(), Date.now()), W, h);
@@ -1347,7 +1348,6 @@
     strips = [];
     for (let y = 0; y < L.H; y += STRIP) strips.push({ y: y, h: Math.min(STRIP, L.H - y), done: false });
     els.scroll.scrollTop = at * L.H;
-    if (to) L.beds.forEach(function (b) { b.slots.forEach(function (s) { if (s.it.u === to.u && s.it.kind === to.kind) els.scroll.scrollTop = s.y < h * 0.7 ? 0 : s.y - h * 0.5; }); });
     beds();
     guests();
     paintSoon();
@@ -1389,8 +1389,26 @@
     if (!later) list.forEach(function (f) { f(); });
     return list;
   }
+  // One plant painted anew (or left out), and nothing beyond its own patch of ground.
+  function patch(s, skip) {
+    const U = L.U, x = s.x - 42 * U, y = s.y - 72 * U, w = 84 * U, h = 88 * U;
+    strips.forEach(function (q) {
+      if (!q.upper || q.y > y + h || q.y + q.h < y) return;
+      if (!q.done) paintStrip(q);
+      const u = q.upper.getContext("2d");
+      u.save();
+      u.setTransform(L.dpr, 0, 0, L.dpr, 0, -q.y * L.dpr);
+      u.beginPath();
+      u.rect(x, y, w, h);
+      u.clip();
+      u.clearRect(x, y, w, h);
+      upper(u, L, y, y + h, skip ? s : null, x, x + w).forEach(function (f) { f(); });
+      u.restore();
+    });
+  }
   // The strips in view at once, the others one at a time while nothing else happens.
   function paintSoon() {
+    if (round_) return; // the close-up has all the time; stop() goes on with it
     const y0 = els.scroll.scrollTop - 40, y1 = y0 + els.scroll.clientHeight + 80;
     strips.forEach(function (s) { if (!s.done && s.y < y1 && s.y + s.h > y0) paintStrip(s); });
     clearTimeout(paintJob);
@@ -1446,6 +1464,7 @@
     Array.prototype.forEach.call(els.plants.querySelectorAll('[tabindex="0"]'), function (n) { n.tabIndex = -1; });
     node.tabIndex = 0;
     if (s.it.due) return water({ u: s.it.u, kind: s.it.kind });
+    if (firstVisit()) return els.go.click();
     sound(s.it);
     sway(s, b);
     card(s.it);
@@ -1480,17 +1499,17 @@
   }
   function sway(s, b) {
     if (still() || shown) return;
-    const a = alone(s, b), hit = strips.filter(function (q) { return q.done && s.y > q.y - 60 && s.y - 70 * L.U < q.y + q.h; });
+    const a = alone(s, b), was = L;
     a.el.className = "hell-gd-sway";
     a.el.style.left = s.x - a.w / 2 + "px";
     a.el.style.top = s.y - a.up + "px";
     shown = a.el;
-    hit.forEach(function (q) { paintUpper(q, s); });
+    patch(s, true);
     els.live.appendChild(a.el);
     setTimeout(function () {
-      hit.forEach(function (q) { if (strips.indexOf(q) >= 0) paintUpper(q); });
+      if (L === was) patch(s);
       a.el.remove();
-      shown = null;
+      if (shown === a.el) shown = null;
     }, 1150);
   }
 
@@ -1541,6 +1560,8 @@
       if (n < max && y > y0 && y < y1) want[key] = [cls, x, y];
     };
     L.beds.forEach(function (b) { b.slots.forEach(function (s) { if (s.it.due) add("d" + s.it.kind + s.it.u, "is-fly", s.x + 7 * L.U, s.y - 48 * L.U, 14); }); });
+    const seed = firstVisit() && L.beds[0] && L.beds[0].slots[0];
+    if (seed) add("d-first", "is-fly", seed.x - 5 * L.U, seed.y - 22 * L.U, 1);
     L.scenery.ripples.forEach(function (r, i) { if (i % 3 === 0) add("g" + i, "is-glint", r.x, r.y, 9); });
     L.scenery.lamps.forEach(function (r, i) { add("l" + i, "is-lamp", r.x, r.y, 4); });
     const q = rng(Math.floor(Math.max(0, y0) / 300) + 3);
@@ -1556,6 +1577,11 @@
     });
   }
 
+  // Nothing planted yet: one seed waits with a light on it, and every way leads to the first lesson.
+  function firstVisit() {
+    const k = hero().kana || {}, p = k.p || {};
+    return !Object.keys(k.w || {}).length && !Object.keys(p).some(function (u) { return p[u] && (p[u].s || p[u].k); });
+  }
   function head() {
     const K = KANA(), P = window.LANGUAGE_HELL_PROGRESS, g = P.goalOf(hero(), K.dayKey(Date.now()), K.dayKey(Date.now(), 1), K.GOAL);
     els.title.textContent = t("title");
@@ -1567,7 +1593,10 @@
     const p = K.progress(), due = p.due || p.frontier < 0 ? roundOf(K, hero(), Date.now()).length : 0;
     els.go.dataset.go = due ? "water" : "kana-lesson";
     els.go.firstChild.innerHTML = due ? CAN : SPROUT;
-    els.go.lastChild.textContent = due ? t("water") + " " + due : t("plant") + (p.frontier >= 0 ? " " + K.ROWS[p.frontier].units[0] : "");
+    const first = firstVisit(), what = p.frontier >= 0 ? K.ROWS[p.frontier].units[0] : "";
+    els.go.lastChild.textContent = first ? what : due ? t("water") + " " + due : (t("plant") + " " + what).trim();
+    els.go.setAttribute("aria-label", first ? t("plant") + " " + what : els.go.lastChild.textContent);
+    els.go.classList.toggle("is-first", first);
   }
 
   // ==== watering ====================================================================================
@@ -1578,7 +1607,8 @@
     if (first) list = [first].concat(list.filter(function (q) { return q.u !== first.u || q.kind !== first.kind; })).slice(0, ROUND);
     if (!list.length) return;
     closeCard();
-    round_ = { list: list, i: 0, n: list.length, done: [], right: 0, way: "" };
+    round_ = { list: list, i: 0, n: list.length, done: [], right: 0, way: "", met: goalMet() };
+    clearTimeout(paintJob);
     els.ask.hidden = false;
     els.ask.textContent = "";
     els.root.classList.add("is-asking");
@@ -1937,16 +1967,128 @@
     };
     requestAnimationFrame(step);
   }
-  // Back to the garden, to the first plant that drank.
+  // Back to the garden. After a whole round it shows once what the water did: from the lowest of them
+  // up, the view goes to where they stand and one after the other lights up in its new self.
   function stop() {
-    const R = round_, seen = R && R.state === "end" ? R.done.filter(function (x) { return x.z > x.a; })[0] || R.done[0] : null;
+    const R = round_, done = R.state === "end" ? R.done : [];
     round_ = null;
+    const list = refresh(done);
+    if (done.length) shine(list, done, !R.met && goalMet());
     els.ask.hidden = true;
     els.ask.textContent = "";
     els.root.classList.remove("is-asking");
     head();
-    grow(true, seen);
+    paintSoon();
     els.go.focus({ preventScroll: true });
+  }
+  // The painted garden brought up to date. Those that drank in this round keep their old look until
+  // the light comes to them; they are returned as [{ s: slot, b: bed, it: its new self }].
+  function refresh(done) {
+    const now = {}, late = {}, out = [], other = [];
+    const key = function (it) { return it.kind + it.u; };
+    const M = model(KANA(), hero(), Date.now());
+    let n = 0;
+    M.forEach(function (p) { p.items.forEach(function (it) { now[key(it)] = it; n += 1; }); });
+    done.forEach(function (x) { late[key(x)] = true; });
+    const have = [].concat.apply([], L.beds.map(function (b) { return b.slots; }));
+    const same = els.scroll.clientWidth === L.W && have.length === n && have.every(function (s) { return now[key(s.it)]; }) && L.beds.length === M.length;
+    if (!same) grow(true);
+    L.beds.forEach(function (b) { b.slots.forEach(function (s) {
+      const it = now[key(s.it)];
+      if (late[key(it)]) out.push({ s: s, b: b, it: it });
+      else if (it.stage !== s.it.stage || it.due !== s.it.due) { s.it = it; other.push(s); }
+    }); });
+    other.forEach(function (s) { patch(s); });
+    if (same) guests();
+    return out;
+  }
+  function renew(o) {
+    o.s.it = o.it;
+    patch(o.s);
+    o.s.node.classList.toggle("is-due", !!o.it.due);
+    o.s.node.setAttribute("aria-label", name(o.it));
+  }
+  function goalMet() {
+    const K = KANA(), g = (hero().kana || {}).dg || {};
+    return g.l === K.dayKey(Date.now());
+  }
+  let shining = null; // ends the walk at once
+  function shine(list, done, tea) {
+    const h = els.scroll.clientHeight, end = L.H - h, stops = [];
+    const grew = function (o) { return done.some(function (x) { return x.u === o.it.u && x.kind === o.it.kind && x.z > x.a; }); };
+    // Views from the bottom up, each with all that fits above the large button; at most three of them.
+    list.sort(function (a, b) { return b.s.y - a.s.y || a.s.x - b.s.x; }).forEach(function (o) {
+      const last = stops[stops.length - 1];
+      if (last && o.s.y - 60 * L.U > last.low - h * 0.72) last.all.push(o);
+      else stops.push({ low: o.s.y, all: [o] });
+    });
+    stops.forEach(function (v) {
+      const high = v.all[v.all.length - 1].s.y;
+      v.top = Math.max(0, Math.min(end, (v.low + high) / 2 - 25 * L.U - h * 0.42));
+      v.n = v.all.length + 2 * v.all.filter(grew).length;
+    });
+    const views = stops.filter(function (v, i) {
+      // Two that come to rest at nearly the same place (the garden's end) are one.
+      const near = stops.slice(0, i).filter(function (w) { return !w.gone && Math.abs(w.top - v.top) < 60; })[0];
+      if (near) { near.all = near.all.concat(v.all); near.n += v.n; v.gone = true; }
+      return !near;
+    });
+    const go = views.sort(function (a, b) { return b.n - a.n; }).slice(0, 3).sort(function (a, b) { return b.top - a.top; });
+    const rest = list.filter(function (o) { return !go.some(function (v) { return v.all.indexOf(o) >= 0; }); });
+    const ready = function (top) { strips.forEach(function (q) { if (!q.done && q.y < top + h && q.y + q.h > top) paintStrip(q); }); };
+    rest.forEach(renew);
+    ready(go[0].top);
+    els.scroll.scrollTop = go[0].top;
+    const light = function (o) {
+      renew(o);
+      const n = el("i", "is-shine" + (grew(o) ? " is-grown" : ""));
+      n.style.left = o.s.x + "px";
+      n.style.top = o.s.y - 26 * L.U + "px";
+      els.live.appendChild(n);
+      const bits = [n];
+      if (grew(o) && !still()) {
+        const a = alone(o.s, o.b);
+        a.el.className = "hell-gd-pop";
+        a.el.style.left = o.s.x - a.w / 2 + "px";
+        a.el.style.top = o.s.y - a.up + "px";
+        els.live.appendChild(a.el);
+        bits.push(a.el);
+      }
+      setTimeout(function () { bits.forEach(function (x) { x.remove(); }); }, still() ? 3000 : 1700);
+    };
+    fireflies(true);
+    if (still()) {
+      go.forEach(function (v) { v.all.forEach(light); });
+      fireflies();
+      return;
+    }
+    // The walk: a timer for each step; a touch, the wheel or a key ends it, and all stand as they are now.
+    const steps = [];
+    let at = 650, timer = [];
+    go.forEach(function (v, i) {
+      if (i) { steps.push([at, function () { ready(v.top); els.scroll.scrollTo({ top: v.top, behavior: "smooth" }); }]); at += 950; }
+      v.all.forEach(function (o) { steps.push([at, function () { o.lit = true; light(o); fireflies(); }]); at += 330; });
+      at += 800;
+    });
+    // Today's goal was met in this round: last, to Mimo, who has just come for tea.
+    const mimo = tea && els.world.querySelector(".hell-gd-guest.is-mimo");
+    if (mimo) {
+      steps.push([at, function () { ready(0); els.scroll.scrollTo({ top: 0, behavior: "smooth" }); }]);
+      steps.push([at + 1000, function () { mimo.click(); }]);
+      at += 1200;
+    }
+    const quit = function () {
+      if (shining !== quit) return;
+      shining = null;
+      timer.forEach(clearTimeout);
+      ["pointerdown", "wheel", "keydown"].forEach(function (e) { els.root.removeEventListener(e, quit, true); });
+      if (!L) return;
+      go.forEach(function (v) { v.all.forEach(function (o) { if (!o.lit) renew(o); }); });
+      fireflies();
+    };
+    shining = quit;
+    timer = steps.map(function (x) { return setTimeout(x[1], x[0]); }).concat(setTimeout(quit, at));
+    ["pointerdown", "wheel", "keydown"].forEach(function (e) { els.root.addEventListener(e, quit, { capture: true, passive: true }); });
   }
   // Letters typed on a keyboard, judged as the school does: at the first letter that cannot be right.
   function typed(k) {
@@ -2034,6 +2176,8 @@
     });
   }
   function hide() {
+    const quit = shining;
+    if (quit) { L = null; quit(); }
     clearTimeout(paintJob);
     round_ = null;
     if (!els) return;

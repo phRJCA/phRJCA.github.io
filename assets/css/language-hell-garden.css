@@ -183,6 +183,59 @@
   62% { opacity: 0.7; }
 }
 
+/* A plant that drank lights up in the garden; one that grew comes up with it. */
+.hell-gd-live .is-shine::before {
+  left: -60px;
+  top: -60px;
+  width: 120px;
+  height: 120px;
+  background: radial-gradient(circle, rgba(255, 246, 200, 0.75), rgba(255, 208, 120, 0.4) 34%, transparent 68%);
+  opacity: 0.8;
+  animation: hell-gd-shine 1.6s ease-out both;
+}
+
+.hell-gd-live .is-grown::after {
+  content: "";
+  position: absolute;
+  left: -46px;
+  top: -52px;
+  width: 92px;
+  height: 92px;
+  background:
+    radial-gradient(circle at 14% 58%, #fffbe0 0 2.5px, transparent 3.5px),
+    radial-gradient(circle at 30% 22%, #ffe9a0 0 3px, transparent 4px),
+    radial-gradient(circle at 54% 8%, #fffbe0 0 2.5px, transparent 3.5px),
+    radial-gradient(circle at 76% 24%, #ffe9a0 0 3px, transparent 4px),
+    radial-gradient(circle at 90% 56%, #fffbe0 0 2.5px, transparent 3.5px);
+  animation: hell-gd-spark 1.5s ease-out both;
+}
+
+.hell-gd-pop {
+  position: absolute;
+  max-width: none;
+  border: 0;
+  transform-origin: 50% 82%;
+  animation: hell-gd-pop 1.7s ease-in-out both;
+}
+
+@keyframes hell-gd-shine {
+  0% { opacity: 0; transform: scale(0.3); }
+  30% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+
+@keyframes hell-gd-spark {
+  0% { opacity: 0; transform: scale(0.3); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-14px) scale(1.25); }
+}
+
+@keyframes hell-gd-pop {
+  0%, 100% { transform: scale(1); }
+  22% { transform: scale(1.3); }
+  50% { transform: scale(1.08); }
+}
+
 .hell-gd-sway {
   position: absolute;
   max-width: none;
@@ -278,6 +331,16 @@
 .hell-gd-go i {
   display: grid;
   width: 2.7rem;
+}
+
+/* A new player's: a seed and its letter, and it breathes. */
+.hell-gd-go.is-first {
+  font-size: 1.7rem;
+  animation: hell-gd-call 1.9s ease-in-out infinite;
+}
+
+@keyframes hell-gd-call {
+  50% { transform: translateX(-50%) scale(1.09); }
 }
 
 .hell-gd button:focus-visible {
@@ -518,6 +581,12 @@
 
 .hell-gd.is-asking .hell-gd-live {
   display: none;
+}
+
+/* Behind the close-up, once that has faded in, the garden costs nothing. */
+.hell-gd.is-asking .hell-gd-scroll {
+  visibility: hidden;
+  transition: visibility 0s 0.45s;
 }
 
 .hell-gd-ask canvas {
@@ -778,7 +847,8 @@
 
 /* Calm mode and reduced motion: a still picture. */
 .hell-gd.is-still *,
-.hell-gd.is-still *::before {
+.hell-gd.is-still *::before,
+.hell-gd.is-still *::after {
   animation: none !important;
   transition: none !important;
 }
@@ -810,7 +880,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hell-gd *,
-  .hell-gd *::before {
+  .hell-gd *::before,
+  .hell-gd *::after {
     animation: none !important;
     transition: none !important;
   }
