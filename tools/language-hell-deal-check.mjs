@@ -5,6 +5,9 @@
 // player is still short of the last scene after MAX_TRIPS trips.
 // Then many floor 2 maps for scenes 12-17: the newest scene's own kind must be on every one, the floor
 // hardly harder for it, and the scene's conversation heard whole more often than without it.
+// And a player who types well: no slip, every line read without romaji, so the circle (RING in
+// language-hell-ink.js) closes as often as it can. The great stroke must be worth having, and must not
+// make a floor trivial or take so many lines away that a scene is never heard.
 // By itself: node tools/language-hell-deal-check.mjs [another language-hell.js]
 import fs from "node:fs";
 import path from "node:path";
@@ -19,6 +22,11 @@ const MAPS = 12;
 const MAX_TRIPS = 30;
 const REAL = ["packFloor", "talkScript", "bossBeaten", "sceneScript", "shuffled", "sceneCleared", "sceneTop", "noteScene", "freshTalk", "setLine", "byId", "spawnMonsters", "accOf", "withWeakLine", "chebyshev", "withSceneKind"];
 const KIND_MAPS = 200;
+const INK = (() => {
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(JS, "language-hell-ink.js"), "utf8"), { window });
+  return window.LANGUAGE_HELL_INK;
+})();
 
 function random(seed) {
   let a = seed >>> 0;
@@ -54,7 +62,7 @@ function dealer(src, DATA, DATA_JA, without) {
       }
     }
   }
-  return new Function("DATA", "TALKS", "JA_SCENE", "SCENE_LINES", "SCENE_LAST", "Math", "avg", `
+  return new Function("DATA", "TALKS", "JA_SCENE", "SCENE_LINES", "SCENE_LAST", "Math", "avg", "INK", "well", `
     "use strict";
     const T = DATA.tuning;
     const hero = { name: "Hero", phrasebook: {}, bossDefeated: false, beaten: {} };
@@ -83,13 +91,16 @@ function dealer(src, DATA, DATA_JA, without) {
       floor(lv) {
         level = lv;
         spawnMonsters(lv.monsters);
+        const ring = INK.newRing();
         for (const m of shuffled(monsters)) {
           for (let i = 0; i < m.lines.length && m.hp > 0; i += 1) {
             const pb = hero.phrasebook[m.lines[i]] = hero.phrasebook[m.lines[i]] || { n: 0, keys: 9, miss: 0 };
             pb.n += 1;
             m.awake = true;
             noteScene();
-            if (!m.type.boss) m.hp -= avg * (0.6 + 0.8 * Math.random());
+            const great = well && INK.ringLine(ring, true).great;
+            if (!m.type.boss) m.hp -= avg * (0.6 + 0.8 * Math.random()) * (great ? INK.RING.target : 1);
+            if (great) for (const o of monsters) if (o !== m && o.hp > 0 && chebyshev(o.x, o.y, m.x, m.y) <= 5) o.hp = INK.ringHurt(o.hp, avg * (0.6 + 0.8 * Math.random()), o.type.boss);
           }
           if (m.type.id === "bub") hero.bossDefeated = true;
           else if (m.type.boss) hero.beaten[m.type.id] = true;
@@ -104,23 +115,24 @@ export function runDealChecks(src, DATA, GEN, DATA_JA, check) {
   const maps = [];
   for (let i = 1; i <= MAPS; i += 1) maps.push([1, 2, 3].map((f) => GEN.createLevel(f, i * 7919, DATA)));
   const trips = {};
-  for (const avg of HITS) {
+  for (const [avg, well] of [...HITS.map((h) => [h, false]), ...HITS.map((h) => [h, true])]) {
     const short = [];
-    trips[avg] = 0;
+    const who = avg + (well ? " and typing well" : "");
+    trips[who] = 0;
     maps.forEach((floors, i) => {
       const rng = random(avg * 1000 + i);
-      const g = make(Object.create(Math, { random: { value: rng } }), avg);
+      const g = make(Object.create(Math, { random: { value: rng } }), avg, INK, well);
       let n = 0;
       while (n < MAX_TRIPS && g.sceneTop() < last) {
         n += 1;
         floors.forEach((lv) => g.floor(lv));
       }
-      trips[avg] = Math.max(trips[avg], n);
+      trips[who] = Math.max(trips[who], n);
       if (g.sceneTop() < last) short.push(g.sceneTop());
     });
-    check(!short.length, `dealing: hitting for ${avg}, ${short.length} of ${MAPS} players never open scene ${last} in ${MAX_TRIPS} trips (they stop at scene ${[...new Set(short)].join(", ")})`);
+    check(!short.length, `dealing: hitting for ${who}, ${short.length} of ${MAPS} players never open scene ${last} in ${MAX_TRIPS} trips (they stop at scene ${[...new Set(short)].join(", ")})`);
   }
-  return { trips, floors: runFloorChecks(DATA, GEN, check), kinds: runKindChecks(src, DATA, GEN, DATA_JA, check) };
+  return { trips, floors: runFloorChecks(DATA, GEN, check), well: runWellChecks(DATA, GEN, check), kinds: runKindChecks(src, DATA, GEN, DATA_JA, check) };
 }
 
 // What each floor asks of a hero, over many maps: monster health, lines to type, damage taken if no
@@ -171,12 +183,58 @@ function runFloorChecks(DATA, GEN, check) {
   return { met: out, again };
 }
 
+// The same floors fought line by line, with and without the circle. A line takes WELL_S seconds (45 words
+// a minute). The monsters of a group stand round the hero, so each great stroke reaches all of them:
+// the most it can ever do.
+const WELL_S = 3.6;
+function runWellChecks(DATA, GEN, check) {
+  const type = Object.fromEntries(DATA.monsters.map((m) => [m.id, m]));
+  const fight = (floor, hero, circle) => {
+    const rng = random(floor * 100);
+    const mul = Object.assign({ hp: 1, dmg: 1 }, DATA.themes[floor]);
+    const r = { floor, lines: 0, damage: 0, great: 0, reached: 0 };
+    for (let i = 1; i <= FLOOR_MAPS; i += 1) {
+      const ring = INK.newRing();
+      const left = GEN.createLevel(floor, i * 7919, DATA).monsters.filter((m) => !type[m.type].boss);
+      while (left.length) {
+        const group = [left.pop()];
+        for (let k = left.length - 1; k >= 0; k -= 1) if (Math.max(Math.abs(left[k].x - group[0].x), Math.abs(left[k].y - group[0].y)) <= 5) group.push(...left.splice(k, 1));
+        const foes = group.map((m) => {
+          const t = type[m.type];
+          return { t, hp: Math.max(1, Math.floor((t.hpMin + rng() * (t.hpMax - t.hpMin + 1)) / 2)) * DATA.tuning.hpMul * mul.hp };
+        });
+        const hit = () => hero.hit * (0.7 + 0.6 * rng());
+        while (foes.some((f) => f.hp > 0)) {
+          const alive = foes.filter((f) => f.hp > 0);
+          r.lines += 1;
+          for (const f of alive) r.damage += WELL_S / DATA.tuning.meleeCooldown * Math.max(15, 30 + f.t.toHit + 2 * (f.t.level - hero.lvl) - hero.ac) / 100 * (f.t.dmgMin + f.t.dmgMax) / 2 * mul.dmg;
+          const great = circle && INK.ringLine(ring, true).great;
+          alive[0].hp -= hit() * (great ? INK.RING.target : 1);
+          if (!great) continue;
+          r.great += 1;
+          for (const f of alive.slice(1)) { f.hp = INK.ringHurt(f.hp, hit(), false); r.reached += 1; }
+        }
+      }
+    }
+    r.reached = +(1 + r.reached / Math.max(1, r.great)).toFixed(1);
+    for (const k of ["lines", "damage", "great"]) r[k] = Math.round(r[k] / FLOOR_MAPS);
+    return r;
+  };
+  return [1, 2, 3].map((floor) => {
+    const plain = fight(floor, HEROES[floor], false), circle = fight(floor, HEROES[floor], true);
+    const lines = circle.lines / plain.lines, damage = circle.damage / plain.damage;
+    check(lines < 0.95, `floor ${floor}: the great stroke saves a player who types well only ${((1 - lines) * 100).toFixed(0)}% of the lines`);
+    check(lines > 0.75 && damage > 0.7, `floor ${floor}: too easy for a player who types well: ${(lines * 100).toFixed(0)}% of the lines and ${(damage * 100).toFixed(0)}% of the damage are left`);
+    return { floor, plain, circle, lines, damage };
+  });
+}
+
 // Scenes 12-17 on floor 2, with withSceneKind() and as it was without it.
 function runKindChecks(src, DATA, GEN, DATA_JA, check) {
   const seeds = random(2026);
   const maps = Array.from({ length: KIND_MAPS }, () => GEN.createLevel(2, Math.floor(seeds() * 4294967296), DATA));
   const talkOf = (id) => DATA.monsters.find((d) => d.id === id).talk;
-  const make = (without) => dealer(src, DATA, DATA_JA, without)(Object.create(Math, { random: { value: random(7) } }), 4.3);
+  const make = (without) => dealer(src, DATA, DATA_JA, without)(Object.create(Math, { random: { value: random(7) } }), 4.3, INK, false);
   const now = make(), before = make("withSceneKind");
   const out = [];
   // Floor 1 nearly always has every kind: a map there changes only if the newest scene's kind is missing.
@@ -244,13 +302,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const f of ["data", "gen", "romaji", "ja-data"]) vm.runInContext(fs.readFileSync(path.join(JS, `language-hell-${f}.js`), "utf8"), box);
   const bad = [];
   let n = 0;
-  const { trips, floors, kinds } = runDealChecks(fs.readFileSync(process.argv[2] || path.join(JS, "language-hell.js"), "utf8"),
+  const { trips, floors, well, kinds } = runDealChecks(fs.readFileSync(process.argv[2] || path.join(JS, "language-hell.js"), "utf8"),
     window.LANGUAGE_HELL_DATA, window.LANGUAGE_HELL_GEN, window.LANGUAGE_HELL_DATA_JA, (ok, msg) => { n += 1; if (!ok) bad.push(msg); });
   bad.forEach((m) => console.log("FAIL " + m));
-  console.log(bad.length ? `${bad.length} of ${n} dealing checks failed.` : `ok: ${n} dealing checks (most trips to the last scene: ${HITS.map((h) => `${trips[h]} hitting for ${h}`).join(", ")}).`);
+  console.log(bad.length ? `${bad.length} of ${n} dealing checks failed.` : `ok: ${n} dealing checks (most trips to the last scene: ${Object.keys(trips).map((h) => `${trips[h]} hitting for ${h}`).join(", ")}).`);
   const row = (f, who) => console.log(`floor ${f.floor}, ${who} level ${f.lvl}: ${f.n} monsters, health ${f.health}, ${f.lines} lines, damage ${f.damage} (a hard group ${f.hard}), experience ${f.xp}`);
   floors.met.forEach((f) => row(f, "as met at"));
   row(floors.again, "again at");
+  for (const w of well) console.log(`floor ${w.floor}, typing well: ${w.plain.lines} lines without the circle, ${w.circle.lines} with it (${Math.round(w.lines * 100)}%); damage ${w.plain.damage} -> ${w.circle.damage} (${Math.round(w.damage * 100)}%); ${w.circle.great} great strokes, each reaching ${w.circle.reached}`);
   const pct = (x) => Math.round((100 * x) / KIND_MAPS) + "%";
   const plus = (a) => ((a[1] / a[0] - 1) * 100).toFixed(1) + "%";
   for (const k of kinds) console.log(`scene ${k.scene} (${k.own}): missing on ${pct(k.missing)} of floor 2 maps; heard whole ${pct(k.whole[0])} -> ${pct(k.whole[1])}; on those maps health ${plus(k.health)}, damage ${plus(k.damage)}`);
