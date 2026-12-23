@@ -530,6 +530,15 @@
   height: 1.05rem;
 }
 
+/* The garden is on its way (only seen when that takes a moment). */
+.hell-prog-ring.is-loading {
+  animation: hell-prog-wait 0.9s ease-in-out 0.25s infinite alternate;
+}
+
+@keyframes hell-prog-wait {
+  to { opacity: 0.4; }
+}
+
 .hell-prog-ring.is-done {
   background: #6fbf73;
   color: #8fe29a;

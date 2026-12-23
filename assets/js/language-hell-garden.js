@@ -5,7 +5,10 @@
    A kana is a lantern plant (hoozuki) in its row's bed, a word a flower with its picture inside or a
    paper strip with the word, a kanji word a lotus that carries a floating lantern. How well a thing is
    known is how far it has grown. What is due for review droops and a firefly waits on it.
-   Watering asks for up to ten of them; every answer counts through the school's own score().
+   Watering asks for up to ten of them, and a few young words with them: see it and say it, hear it
+   and find it, see its picture and find its word. Every answer counts through the school's own
+   score() and scoreWord(). Who looks in (cat, heron, frog, raccoon dog, Mimo) follows from the day.
+   Checked by tools/language-hell-garden-check.mjs.
 
    The picture: the world is as wide as the window and as long as the garden needs, painted once in
    strips (ground below, plants above) that the browser scrolls. Nothing is drawn per frame: fireflies,
@@ -19,9 +22,9 @@
   const ROUND = 10;
 
   const TEXT = {
-    en: { title: "Garden", close: "Close", water: "Water", plant: "Plant", numbers: "Numbers", goal: "Today's goal: {n} of {m}", hear: "Listen", next: "Go on", sound: "Which sound?", read: "How is it read?", done: "Watered!", right: "Right", answer: "It is {a}", st: ["seed", "sprout", "bud", "bloom", "glowing"], thirsty: "thirsty", row: "Bed {u}", words: "Flowers", kanji: "Pond", of: "{i} of {m}" },
-    jp: { title: "庭", close: "閉じる", water: "水やり", plant: "たねまき", numbers: "きろく", goal: "今日の目標 {n}/{m}", hear: "聞く", next: "つぎへ", sound: "どの音？", read: "どう読む？", done: "水やり、できた！", right: "正解", answer: "こたえは {a}", st: ["たね", "め", "つぼみ", "花", "ひかる花"], thirsty: "水がほしい", row: "{u}の花だん", words: "花畑", kanji: "池", of: "{m}のうち{i}" },
-    kr: { title: "정원", close: "닫기", water: "물 주기", plant: "심기", numbers: "기록", goal: "오늘의 목표 {n}/{m}", hear: "듣기", next: "계속", sound: "어떤 소리?", read: "어떻게 읽어요?", done: "물 주기 끝!", right: "정답", answer: "정답은 {a}", st: ["씨앗", "새싹", "꽃봉오리", "꽃", "빛나는 꽃"], thirsty: "목말라요", row: "{u} 꽃밭", words: "꽃밭", kanji: "연못", of: "{m} 중 {i}" }
+    en: { title: "Garden", close: "Close", water: "Water", plant: "Plant", numbers: "Numbers", goal: "Today's goal: {n} of {m}", hear: "Listen", next: "Go on", sound: "Which sound?", read: "How is it read?", done: "Watered!", right: "Right", answer: "It is {a}", st: ["seed", "sprout", "bud", "bloom", "glowing"], thirsty: "thirsty", row: "Bed {u}", words: "Flowers", kanji: "Pond", of: "{i} of {m}", which: "Which one do you hear?", pic: "Which word?", guest: { cat: "a cat, asleep on the warm lantern", heron: "a heron", frog: "a frog under a leaf, in the rain", tanuki: "a raccoon dog, drumming on its belly", mimo: "Mimo, here for tea" } },
+    jp: { title: "庭", close: "閉じる", water: "水やり", plant: "たねまき", numbers: "きろく", goal: "今日の目標 {n}/{m}", hear: "聞く", next: "つぎへ", sound: "どの音？", read: "どう読む？", done: "水やり、できた！", right: "正解", answer: "こたえは {a}", st: ["たね", "め", "つぼみ", "花", "ひかる花"], thirsty: "水がほしい", row: "{u}の花だん", words: "花畑", kanji: "池", of: "{m}のうち{i}", which: "聞こえたのは？", pic: "どのことば？", guest: { cat: "とうろうの上で、ねむるねこ", heron: "サギ", frog: "雨の中、葉っぱのかさのカエル", tanuki: "はらつづみをうつタヌキ", mimo: "お茶に来たミモ" } },
+    kr: { title: "정원", close: "닫기", water: "물 주기", plant: "심기", numbers: "기록", goal: "오늘의 목표 {n}/{m}", hear: "듣기", next: "계속", sound: "어떤 소리?", read: "어떻게 읽어요?", done: "물 주기 끝!", right: "정답", answer: "정답은 {a}", st: ["씨앗", "새싹", "꽃봉오리", "꽃", "빛나는 꽃"], thirsty: "목말라요", row: "{u} 꽃밭", words: "꽃밭", kanji: "연못", of: "{m} 중 {i}", which: "어느 것이 들려요?", pic: "어떤 단어?", guest: { cat: "따뜻한 등롱 위에서 자는 고양이", heron: "왜가리", frog: "비 오는 날, 잎사귀 우산을 쓴 개구리", tanuki: "배를 두드리는 너구리", mimo: "차 마시러 온 미모" } }
   };
 
   // ==== what grows here (no page needed: tools/language-hell-garden-check.mjs) =====================
@@ -206,10 +209,93 @@
     return out;
   }
 
-  // The plants a round waters: what is due, the longest waiting first.
-  function roundOf(K, hero, now, max) {
-    const p = (hero && hero.kana && hero.kana.p) || {};
-    return K.dueList().sort(function (a, b) { return (p[a].d || 0) - (p[b].d || 0); }).slice(0, max || ROUND);
+  // What a round waters: [{ u, kind }], at most ROUND. What is due comes first, the longest waiting
+  // ahead, and a few words still young beside it (words have no due date in the school: the least
+  // practised). With nothing due, words alone.
+  function roundOf(K, hero, now) {
+    const k = (hero && hero.kana) || {}, p = k.p || {}, w = k.w || {}, wm = k.wm || {};
+    const kana = {};
+    K.ALL.forEach(function (u) { kana[u] = true; });
+    const due = K.dueList().sort(function (a, b) { return (p[a].d || 0) - (p[b].d || 0); }).map(function (u) { return { u: u, kind: kana[u] ? "kana" : "kanji" }; });
+    const young = K.WORDS.map(function (x) { return x[0]; }).filter(function (u) { return Object.prototype.hasOwnProperty.call(w, u) && stageOfWord(w[u]) < 4; })
+      .sort(function (a, b) { return (w[a] | 0) - (w[b] | 0) || (wm[b] | 0) - (wm[a] | 0); }).map(function (u) { return { u: u, kind: "word" }; });
+    if (!due.length) return young.slice(0, ROUND);
+    const out = due.slice(0, ROUND - Math.min(2, young.length));
+    young.slice(0, Math.min(3, ROUND - out.length)).forEach(function (x, i) { out.splice(Math.min(out.length, 2 + i * 3), 0, x); });
+    return out;
+  }
+  // The ways to ask for a thing: "sound" (see it, say it), "hear" (hear it, find the plant), "picture"
+  // (see what it means, find the word). can: { muted, clip(u, kind), pic(u, kind) }.
+  function waysOf(q, can) {
+    const pic = can.pic(q.u, q.kind), out = [];
+    if (!(q.kind === "word" && pic)) out.push("sound");
+    if (pic) out.push("picture");
+    if (!can.muted && can.clip(q.u, q.kind)) out.push("hear");
+    return out;
+  }
+  // Another way than the question before, when there is one.
+  function wayOf(q, can, last, rand) {
+    const all = waysOf(q, can), other = all.filter(function (x) { return x !== last; });
+    return shuffle(other.length ? other : all, rand)[0];
+  }
+  // Three other plants beside the right one (hear, picture): what the player has met first, never one
+  // that sounds or means the same.
+  function plantChoices(K, hero, q, rand) {
+    const k = (hero && hero.kana) || {}, p = k.p || {}, w = k.w || {}, u = q.u;
+    const plain = function (e) { return String(e || "").replace(/\(.*?\)/g, "").trim().toLowerCase(); };
+    let pools, says, means = function () { return ""; };
+    if (q.kind === "kana") {
+      const row = K.ROWS.filter(function (r) { return r.units.indexOf(u) >= 0; })[0];
+      const like = [].concat.apply([], (K.LOOKALIKE || []).filter(function (x) { return x.indexOf(u) >= 0; }).map(function (x) { return x.split(""); }));
+      const near = [].concat.apply([], K.ROWS.filter(function (r) { return r.script === row.script && r.group === row.group; }).map(function (r) { return r.units; }));
+      const met = function (x) { return p[x] && p[x].s; };
+      pools = [shuffle(like, rand).filter(met).slice(0, 2), shuffle(row.units, rand).filter(met), shuffle(near, rand).filter(met), shuffle(row.units, rand), shuffle(near, rand)];
+      says = function (x) { return K.romajiOf(x) ? K.accepts(x) : []; };
+    } else if (q.kind === "kanji") {
+      const list = K.kanjiList(), by = {};
+      list.forEach(function (e) { by[e[0]] = e; });
+      const all = list.map(function (e) { return e[0]; });
+      const set = K.kanjiSets().filter(function (x) { return x.indexOf(u) >= 0; })[0] || [];
+      pools = [shuffle(set, rand).filter(function (x) { return p[x]; }), shuffle(all, rand).filter(function (x) { return p[x]; }), shuffle(set, rand), shuffle(all, rand)];
+      says = function (x) { return by[x][4].concat(K.KANJI_OTHER[x] || []); };
+      means = function (x) { return plain(by[x][2]); };
+    } else {
+      const by = {};
+      K.WORDS.forEach(function (e) { by[e[0]] = e; });
+      const all = K.WORDS.map(function (e) { return e[0]; });
+      const size = function (list) { return list.sort(function (a, b) { return Math.abs(a.length - u.length) - Math.abs(b.length - u.length); }); };
+      const known = shuffle(all, rand).filter(function (x) { return Object.prototype.hasOwnProperty.call(w, x); });
+      pools = [size(known).slice(0, 8), known, size(shuffle(all, rand))];
+      says = function (x) { return [K.wordRomaji(x)]; };
+      means = function (x) { return plain(by[x][1]); };
+    }
+    const out = [u];
+    pools.forEach(function (pool) {
+      shuffle(pool, rand).forEach(function (x) {
+        if (out.length < 4 && !out.some(function (o) { return o === x || says(o).some(function (r) { return says(x).indexOf(r) >= 0; }) || (means(o) && means(o) === means(x)); })) out.push(x);
+      });
+    });
+    return shuffle(out, rand);
+  }
+  // A word's sound beside three others of about its length.
+  function wordChoices(K, hero, u, rand) {
+    return plantChoices(K, hero, { u: u, kind: "word" }, rand).map(function (x) { return K.wordRomaji(x); });
+  }
+
+  // Who looks in today. Nothing is saved: it follows from the day and the garden. Mimo comes for tea
+  // once today's goal is met; the others take turns, each when the garden has something for them.
+  function guestsOf(K, hero, now) {
+    const k = (hero && hero.kana) || {}, p = k.p || {}, g = k.dg || {}, day = K.dayKey(now);
+    const known = Object.keys(p).filter(function (u) { return p[u] && p[u].k; }).length;
+    const alive = g.l === day || g.l === K.dayKey(now, 1);
+    const pool = [];
+    if (known >= 1) pool.push("frog");
+    if (known >= 5) pool.push("cat");
+    if (known >= 15) pool.push("heron");
+    if (known >= 46 || (alive && (g.s | 0) >= 3)) pool.push("tanuki");
+    const out = g.l === day ? ["mimo"] : [];
+    if (pool.length) out.push(pool[hash(day) % pool.length]);
+    return out;
   }
   // Three wrong sounds beside the right one: look-alikes first, then the row, then anything met.
   function soundChoices(K, u, rand) {
@@ -250,7 +336,7 @@
     return a;
   }
 
-  window.LANGUAGE_HELL_GARDEN = { stageOf: stageOf, stageOfWord: stageOfWord, model: model, layout: layout, roundOf: roundOf, soundChoices: soundChoices, readChoices: readChoices, TEXT: TEXT, ROUND: ROUND };
+  window.LANGUAGE_HELL_GARDEN = { stageOf: stageOf, stageOfWord: stageOfWord, model: model, layout: layout, roundOf: roundOf, waysOf: waysOf, wayOf: wayOf, plantChoices: plantChoices, wordChoices: wordChoices, soundChoices: soundChoices, readChoices: readChoices, guestsOf: guestsOf, TEXT: TEXT, ROUND: ROUND };
   if (typeof document === "undefined" || !document.createElement) return;
 
 
@@ -542,7 +628,7 @@
     [-1.25, 1.25, -0.85, 0.85].forEach(function (a) { petal(a * (1 + d * 0.25), 21 - d * 3, 7, pink); });
     // The lantern: four paper sides on a dark frame, the word down its front.
     const ch = Array.from(o.u).length;
-    const w = 19, h = ch > 2 ? 29 : 25;
+    const w = 19, h = [30, 30, 35, 44][Math.min(3, ch)];
     const g = lin(ctx, 0, -h, 0, 0, (st === 4 ? ["#ffe6a6", "#fff8dc", "#ffc873"] : ["#efe4c8", "#e4d7b8", "#d5c5a2"]).map(function (c, i) { return mix(c, ["#c3cad2", "#b4bcc7", "#96a1b0"][i], d); }));
     ctx.translate(0, -3 + d * 2);
     ctx.rotate(0.12 * d);
@@ -553,7 +639,8 @@
     ctx.strokeStyle = "#4b2f22";
     ctx.lineWidth = 1.2;
     ctx.strokeRect(-w / 2, -h, w, h);
-    down(ctx, o.u, 0, -h + 1.5, h - 3, ch === 1 ? 15.5 : 11.5, lit ? "#5b1c10" : "#33241c");
+    // The petals in front reach over its foot: the word stands above them.
+    down(ctx, o.u, 0, -h + 1.5, h - 10, ch === 1 ? 15.5 : 12, lit ? "#5b1c10" : "#33241c");
     ctx.translate(0, 3 - d * 2);
     [-0.5, 0.5].forEach(function (a) { petal(a * 1.9, 13, 6, pink); });
     petal(0, 8, 6, pink);
@@ -649,23 +736,24 @@
     }
   }
   // A stone lantern (h about 58 units). Its window is lit.
-  function lamp(ctx, x, y, k) {
+  function lamp(ctx, x, y, k, on) {
+    const lit = on === undefined ? 1 : on;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(k, k);
     oval(ctx, 2, 1, 19, 6, "rgba(3,14,18,0.5)");
-    blob(ctx, 0, -2, 70, 26, "255,176,84", 0.4);
+    if (lit) blob(ctx, 0, -2, 70, 26, "255,176,84", 0.4 * lit);
     const face = lin(ctx, -10, 0, 10, 0, ["#4d5f70", "#8fa3b2", "#5a6c7c"]);
     path(ctx, "M-13 0L-10 -6H10L13 0Q0 5 -13 0Z", face);
     path(ctx, "M-5 -5L-4 -26H4L5 -5Z", face);
     path(ctx, "M-11 -26L-8 -31H8L11 -26Q0 -22 -11 -26Z", face);
     path(ctx, "M-8 -31V-43H8V-31Z", "#3a4654");
-    path(ctx, "M-5 -32V-42H5V-32Z", rad(ctx, 0, -36, 9, ["#fff6cf", "#ffce73", "#f08c3a"]));
+    path(ctx, "M-5 -32V-42H5V-32Z", rad(ctx, 0, -36, 9, [mix("#43566a", "#fff6cf", lit), mix("#3b4c5f", "#ffce73", lit), mix("#33424f", "#f08c3a", lit)]));
     path(ctx, "M0 -42V-32M-5 -37H5", null, "rgba(80,40,20,0.55)", 0.9);
     path(ctx, "M-18 -42Q-9 -46 -5 -53H5Q9 -46 18 -42Q19 -46 16 -47L18 -42Q0 -37 -18 -42Z", lin(ctx, 0, -54, 0, -40, ["#a5b7c2", "#596a79"]));
     path(ctx, "M-3 -53Q-4 -58 0 -61Q4 -58 3 -53Z", "#8396a4");
     path(ctx, "M-17 -42.500Q-12 -44 -9 -47Q-13 -41 -17 -42.500Z", "#4e8a66");
-    blob(ctx, 0, -37, 34, 32, "255,190,100", 0.62);
+    if (lit) blob(ctx, 0, -37, 34, 32, "255,190,100", 0.62 * lit);
     ctx.restore();
   }
   function tuft(ctx, x, y, k, q, light) {
@@ -980,7 +1068,13 @@
   function scenery(L) {
     const q = rng(41), U = L.U, W = L.W, s = { mottle: [], grass: [], dots: [], ripples: [], bank: [], steps: [], stand: [] };
     const free = function (x, y, pad) { return !L.beds.some(function (b) { return x > b.x - pad && x < b.x + b.w + pad && y > b.y - pad * 0.4 && y < b.y + b.h + pad; }); };
-    const dist = function (x, y) { let d = 1e9; for (let i = 0; i < L.stream.length; i += 2) d = Math.min(d, Math.hypot(L.stream[i].x - x, L.stream[i].y - y)); return d; };
+    const water = {}; // the stream's points by height, so that a question about one place stays short
+    L.stream.forEach(function (o) { const r = Math.floor(o.y / 40); (water[r] = water[r] || []).push(o); });
+    const dist = function (x, y) {
+      let d = 1e9;
+      for (let r = Math.floor(y / 40) - 2; r <= Math.floor(y / 40) + 2; r += 1) (water[r] || []).forEach(function (o) { d = Math.min(d, Math.hypot(o.x - x, o.y - y)); });
+      return d;
+    };
     const y0 = L.HZ + 26, area = W * (L.H - y0);
     for (let i = 0; i < area / 5200; i += 1) s.mottle.push({ x: q() * W, y: y0 + q() * (L.H - y0), r: (40 + q() * 90) * U, c: q() < 0.55 ? "70,150,122" : q() < 0.55 ? "3,20,30" : "110,175,205", a: 0.12 + q() * 0.22 });
     for (let i = 0; i < area / 1500; i += 1) {
@@ -1034,10 +1128,16 @@
     // Standing things, drawn among the plants by how near they are.
     const put = function (y, f, r) { s.stand.push({ y: y, r: r, draw: f }); };
     const tx = L.phone ? W * 0.2 : W * 0.2, ty = L.HZ + (L.phone ? 34 : 46), tk = L.phone ? 0.66 : 1.02;
+    s.house = { x: tx, y: ty, k: tk };
     put(ty, function (g) { teahouse(g, tx, ty, tk); }, 130 * tk);
     put(ty + 3, function (g) { tree(g, tx - (L.phone ? 64 : 126), ty + 4, L.phone ? 0.66 : 1.05, "pine", 4); }, 170);
     put(L.HZ + 24, function (g) { tree(g, W - (L.phone ? 16 : 120), L.HZ + (L.phone ? 30 : 40), L.phone ? 0.7 : 1.1, "cherry", 8); }, 190);
     if (!L.phone) put(L.HZ + 26, function (g) { tree(g, tx + 150, L.HZ + 26, 0.7, "maple", 15); }, 120);
+    // The warm lantern the cat likes: always there, near the tea house (on a phone across the pond).
+    const cx = L.phone ? W - 74 : Math.max(W * 0.385, tx + 225), cy = L.HZ + (L.phone ? 50 : 54), ck = L.phone ? 0.86 : 1.08;
+    s.warm = { x: cx, y: cy, k: ck };
+    s.lamps = [{ x: cx, y: cy - 37 * ck }];
+    put(cy, function (g) { lamp(g, cx, cy, ck); }, 80);
     const at = st.filter(function (p) { return p.y > L.HZ + (L.phone ? 62 : 82); })[0] || st[0];
     put(at.y + 14, function (g) { bridge(g, at.x, at.y, L.sh * 2 + (L.phone ? 44 : 74), L.phone ? 0.8 : 1.1); }, 90);
     L.free.slice().sort(function (a, b) { return a.y - b.y; }).forEach(function (r, i) {
@@ -1045,7 +1145,7 @@
       for (let j = 0; j < n; j += 1) {
         const x = r.x + r.w * (n === 1 ? 0.3 + q() * 0.4 : (j + 0.25 + q() * 0.5) / n), y = r.y + r.h * (0.45 + q() * 0.45), pick = (i * 3 + j * 2) % 7;
         if (!clear(x, y, 16 * U, (pick === 0 ? 58 : pick === 3 ? 92 : 24) * U)) continue;
-        if (pick === 0) { s.lamps = (s.lamps || []); s.lamps.push({ x: x, y: y - 37 * U }); put(y, function (g) { lamp(g, x, y, U); }, 80 * U); }
+        if (pick === 0) { s.lamps.push({ x: x, y: y - 37 * U }); put(y, function (g) { lamp(g, x, y, U); }, 80 * U); }
         else if (pick === 3 && r.h > 70 * U && !L.phone) put(y, function (g) { tree(g, x, y, 0.6 * U, i % 2 ? "cherry" : "maple", i + 20); }, 110 * U);
         else if (pick < 5) {
           const rr = (15 + q() * 13) * U, ss = i * 9 + j;
@@ -1062,7 +1162,6 @@
       const y = b.y1 + 18 * U, list = (L.phone ? [0.06, 0.94] : [0.12, 0.5, 0.88]).map(function (v) { return v * W; }).filter(function (x) { return clear(x, y, 14 * U, 60 * U); });
       if (!list.length) return;
       const x = list[i % list.length];
-      s.lamps = s.lamps || [];
       s.lamps.push({ x: x, y: y - 37 * U * 0.92 });
       put(y, function (g) { lamp(g, x, y, 0.92 * U); }, 80 * U);
     });
@@ -1083,6 +1182,7 @@
   }
 
   // Plants and standing things of one strip, far to near. skip: a plant left out (it is being moved).
+  // Returns the drawings, back to front, so that they can be done a few at a time.
   function upper(ctx, L, y0, y1, skip) {
     const U = L.U, all = [];
     L.beds.forEach(function (b) {
@@ -1091,7 +1191,7 @@
     });
     L.scenery.stand.forEach(function (o) { if (o.y + 30 > y0 && o.y - o.r < y1) all.push({ y: o.y, f: o.draw }); });
     all.sort(function (a, b) { return a.y - b.y; });
-    all.forEach(function (o) {
+    return all.map(function (o) { return function () {
       if (o.f) return o.f(ctx);
       ctx.save();
       if (o.sign) {
@@ -1104,7 +1204,7 @@
         plant(ctx, look(o.s, o.script));
       }
       ctx.restore();
-    });
+    }; });
   }
   function look(s, script) {
     const it = s.it;
@@ -1125,20 +1225,21 @@
   }
 
   // The words' drawings as images, once each.
-  const PIC = {};
+  const PIC = {}, BIG = {};
   function hasPic(u) { const P = window.LANGUAGE_HELL_WORD_PICS; return !!P && P.has(u); }
-  function loadPics(list) {
+  function loadPics(list, big) {
+    const into = big ? BIG : PIC, size = big ? 300 : 72;
     const P = window.LANGUAGE_HELL_WORD_PICS;
     if (!P) return Promise.resolve();
-    return Promise.all(list.filter(function (u) { return !PIC[u] && P.has(u); }).map(function (u) {
+    return Promise.all(list.filter(function (u) { return !into[u] && P.has(u); }).map(function (u) {
       return new Promise(function (ok) {
         const im = new Image();
         im.onload = function () {
           // Kept as a bitmap: drawing an SVG again for every strip is slow.
           const c = document.createElement("canvas");
-          c.width = c.height = 72;
-          c.getContext("2d").drawImage(im, 0, 0, 72, 72);
-          PIC[u] = c;
+          c.width = c.height = size;
+          c.getContext("2d").drawImage(im, 0, 0, size, size);
+          into[u] = c;
           ok();
         };
         im.onerror = function () { ok(); };
@@ -1201,7 +1302,7 @@
     root.setAttribute("aria-modal", "true");
     root.setAttribute("aria-labelledby", "garden-title");
     root.innerHTML = '<h2 class="hell-gd-title" id="garden-title"></h2>' +
-      '<div class="hell-gd-scroll"><div class="hell-gd-world"><div class="hell-gd-paint" aria-hidden="true"></div><div class="hell-gd-live" aria-hidden="true"></div><div class="hell-gd-plants"></div></div></div>' +
+      '<div class="hell-gd-scroll"><div class="hell-gd-world"><div class="hell-gd-paint" aria-hidden="true"></div><div class="hell-gd-live" aria-hidden="true"></div><div class="hell-gd-plants"></div></div></div><div class="hell-gd-rain" aria-hidden="true"></div>' +
       '<div class="hell-gd-top"><button type="button" class="hell-gd-ring"><span></span></button><button type="button" class="hell-gd-x">✕</button></div>' +
       '<button type="button" class="hell-gd-go"><i></i><span></span></button>' +
       '<div class="hell-gd-card" hidden></div><div class="hell-gd-ask" hidden></div>';
@@ -1216,20 +1317,26 @@
       host.go(els.go.dataset.go);
     });
     let waiting = 0;
+    // A tap on the open ground puts the slip away.
+    els.world.addEventListener("click", function (e) { if (!e.target.closest("button")) closeCard(); });
     els.scroll.addEventListener("scroll", function () {
       if (waiting) return;
       waiting = setTimeout(function () { waiting = 0; if (L) { paintSoon(); fireflies(); } }, 90);
     }, { passive: true });
     window.addEventListener("resize", function () {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(function () { if (isOpen() && L && (els.scroll.clientWidth !== L.W || els.scroll.clientHeight > L.H)) grow(true); }, 160);
+      resizeTimer = setTimeout(function () {
+        // A phone turned in the middle of a question: the close-up is laid out anew.
+        if (isOpen() && round_ && round_.last && (round_.state === "ask" || round_.state === "shown")) { backdrop(round_.back); one(round_.last); }
+        if (isOpen() && L && (els.scroll.clientWidth !== L.W || els.scroll.clientHeight > L.H)) grow(true);
+      }, 160);
     });
     root.addEventListener("keydown", onKey);
     document.addEventListener("keydown", function (e) { if (isOpen() && !root.inert && !root.contains(e.target)) onKey(e); });
   }
 
   // Lay the garden out from the save and paint it. keep: stay where the view is.
-  function grow(keep) {
+  function grow(keep, to) {
     const at = keep ? els.scroll.scrollTop / Math.max(1, L ? L.H : 1) : 0;
     const W = els.scroll.clientWidth, h = els.scroll.clientHeight;
     L = layout(model(KANA(), hero(), Date.now()), W, h);
@@ -1240,7 +1347,9 @@
     strips = [];
     for (let y = 0; y < L.H; y += STRIP) strips.push({ y: y, h: Math.min(STRIP, L.H - y), done: false });
     els.scroll.scrollTop = at * L.H;
+    if (to) L.beds.forEach(function (b) { b.slots.forEach(function (s) { if (s.it.u === to.u && s.it.kind === to.kind) els.scroll.scrollTop = s.y < h * 0.7 ? 0 : s.y - h * 0.5; }); });
     beds();
+    guests();
     paintSoon();
     fireflies(true);
   }
@@ -1255,23 +1364,30 @@
     els.paint.appendChild(c);
     return c;
   }
-  function paintStrip(s, half) {
+  // few: only the next few things on it (a slow phone stays smooth), else all that is still missing.
+  function paintStrip(s, few) {
     if (!s.ground) {
       s.ground = canvas(s, "is-ground");
       const g = s.ground.getContext("2d", { alpha: false });
       g.setTransform(L.dpr, 0, 0, L.dpr, 0, -s.y * L.dpr);
       ground(g, L, s.y, s.y + s.h);
-      if (half) return;
+      if (few) return;
     }
-    s.upper = canvas(s, "is-upper");
-    paintUpper(s);
-    s.done = true;
+    if (!s.upper) {
+      s.upper = canvas(s, "is-upper");
+      s.left = paintUpper(s, null, true);
+    }
+    const t0 = performance.now();
+    for (let n = 0; s.left.length && !(few && (n >= 5 || performance.now() - t0 > 6)); n += 1) s.left.shift()();
+    s.done = !s.left.length;
   }
-  function paintUpper(s, skip) {
+  function paintUpper(s, skip, later) {
     const u = s.upper.getContext("2d");
     u.setTransform(L.dpr, 0, 0, L.dpr, 0, -s.y * L.dpr);
     u.clearRect(0, s.y, L.W, s.h);
-    upper(u, L, s.y, s.y + s.h, skip);
+    const list = upper(u, L, s.y, s.y + s.h, skip);
+    if (!later) list.forEach(function (f) { f(); });
+    return list;
   }
   // The strips in view at once, the others one at a time while nothing else happens.
   function paintSoon() {
@@ -1281,7 +1397,7 @@
     const next = strips.filter(function (s) { return !s.done; }).sort(function (a, b) { return Math.abs(a.y - y0) - Math.abs(b.y - y0); })[0];
     if (!next) return;
     const run = function () { if (isOpen() && !next.done && strips.indexOf(next) >= 0) paintStrip(next, true); if (isOpen()) paintSoon(); };
-    paintJob = setTimeout(function () { if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 600 }); else run(); }, 60);
+    paintJob = setTimeout(function () { if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 600 }); else run(); }, 24);
   }
 
   // A button over every plant, bed by bed; one of them is in the tab order, the arrows walk on.
@@ -1323,15 +1439,32 @@
   function name(it) { return [it.u, sayAs(it), meaning(it), TEXT[lang()].st[it.stage], it.due ? t("thirsty") : ""].filter(Boolean).join(", "); }
   function sound(it) {
     if (host.unlock) host.unlock();
-    const K = KANA();
-    return host.playUrl(it.kind === "kana" ? K.soundUrl(it.u) : K.wordSoundUrl(it.u));
+    return host.playUrl(urlOf(it));
   }
+  function urlOf(it) { const K = KANA(); return it.kind === "kana" ? K.soundUrl(it.u) : K.wordSoundUrl(it.u); }
   function tap(s, node, b) {
     Array.prototype.forEach.call(els.plants.querySelectorAll('[tabindex="0"]'), function (n) { n.tabIndex = -1; });
     node.tabIndex = 0;
-    if (s.it.due) return water(s.it.u);
+    if (s.it.due) return water({ u: s.it.u, kind: s.it.kind });
     sound(s.it);
     sway(s, b);
+    card(s.it);
+  }
+  // What grows here, on a slip of paper where the large button was.
+  function card(it) {
+    els.card.textContent = "";
+    els.card.appendChild(facts(it, sayAs(it)));
+    const x = button("hell-gd-off", t("close"));
+    x.textContent = "✕";
+    x.addEventListener("click", function () { closeCard(); const n = els.plants.querySelector('[tabindex="0"]'); if (n) n.focus({ preventScroll: true }); });
+    els.card.appendChild(x);
+    els.card.hidden = false;
+    els.go.hidden = true;
+  }
+  function closeCard() {
+    els.card.hidden = true;
+    els.card.textContent = "";
+    els.go.hidden = false;
   }
   // The plant alone on a small canvas, so that it can move while the rest stays painted.
   function alone(s, b, size) {
@@ -1361,6 +1494,42 @@
     }, 1150);
   }
 
+  // Today's guests: small drawings among the beds, each with one little thing it does when tapped.
+  const GUEST = {
+    cat: '<g class="breathe"><path d="M9 45Q5 32 18 28Q34 21 47 29Q56 35 53 45Q50 51 30 51Q12 51 9 45Z" fill="#f3e6d3"/><path d="M24 26Q34 22 43 27Q41 37 32 37Q24 35 24 26ZM49 33Q56 38 53 46L46 49Q43 40 49 33Z" fill="#dd8b4a"/></g><path class="tail" d="M52 45Q60 50 52 54Q42 57 32 53" fill="none" stroke="#dd8b4a" stroke-width="5" stroke-linecap="round"/><g class="nod"><path d="M8 35L9 24L17 29H22L29 24L30 36Q30 46 19 46Q8 46 8 35Z" fill="#f3e6d3"/><path d="M8 35L9 24L17 29Q15 35 8 35ZM11 29l1 3l2 -1.500Z" fill="#dd8b4a"/><path class="shut" d="M12 37q2.500 2.500 5 0M21 37q2.500 2.500 5 0" fill="none" stroke="#4a3028" stroke-width="1.500" stroke-linecap="round"/><g class="wake" fill="#4a3028"><circle cx="14.500" cy="37" r="2"/><circle cx="23.500" cy="37" r="2"/></g><path d="M18 40.500h2l-1 1.200Z" fill="#c96a5c"/></g>',
+    heron: '<path d="M27 38V57M33 38V50L38 46" fill="none" stroke="#6b5a48" stroke-width="1.800" stroke-linecap="round"/><ellipse cx="27" cy="57" rx="9" ry="1.800" fill="#bfe0f0" opacity=".5"/><path d="M12 37Q19 22 35 25Q43 28 38 36Q30 43 12 37Z" fill="#dfe8f2"/><path d="M8 40Q18 27 34 30Q28 41 8 40Z" fill="#8fa3bd"/><g class="dip"><path d="M36 30Q45 24 39 15Q36 9 42 7" fill="none" stroke="#eef4fa" stroke-width="4.400" stroke-linecap="round"/><ellipse cx="43" cy="7.500" rx="4.200" ry="3.200" fill="#f5f9fd"/><path d="M46 6L59 9.500L46 10Z" fill="#e9a93c"/><path d="M41 5Q34 4 29 8" fill="none" stroke="#33415c" stroke-width="1.800" stroke-linecap="round"/><circle cx="44" cy="7" r="1" fill="#1c2436"/></g>',
+    frog: '<ellipse cx="29" cy="53" rx="24" ry="6" fill="#2f7a58"/><path d="M29 53L50 49.500L52 53Z" fill="#12385f"/><path d="M40 47Q45 30 42 14" fill="none" stroke="#4f9a5c" stroke-width="2.400" stroke-linecap="round"/><path d="M14 19Q24 1 46 6Q58 10 58 21Q48 14 42 17Q30 12 14 19Z" fill="#6cc06f"/><path d="M42 16Q38 9 42 5M42 16Q50 11 55 15M42 16Q30 9 22 13" fill="none" stroke="#3f8d50" stroke-width="1.200"/><g class="hop"><path d="M12 49Q9 41 17 41M44 49Q47 41 38 41" fill="none" stroke="#58a94f" stroke-width="6" stroke-linecap="round"/><ellipse cx="28" cy="41" rx="14" ry="11" fill="#7ccb62"/><ellipse cx="28" cy="45" rx="9" ry="6.500" fill="#e6f3bd"/><circle cx="20.500" cy="30.500" r="5" fill="#7ccb62"/><circle cx="35.500" cy="30.500" r="5" fill="#7ccb62"/><circle cx="20.500" cy="30" r="3" fill="#fffdf0"/><circle cx="35.500" cy="30" r="3" fill="#fffdf0"/><circle cx="21" cy="30.300" r="1.600" fill="#22301c"/><circle cx="35" cy="30.300" r="1.600" fill="#22301c"/><path d="M20 38.500Q28 43 36 38.500" fill="none" stroke="#3b6b33" stroke-width="1.500" stroke-linecap="round"/></g>',
+    tanuki: '<path d="M42 48Q58 50 56 38Q54 30 47 36Z" fill="#6e4c36"/><path d="M52 32.500Q57 34 56 41L50 40Z" fill="#3c2a22"/><ellipse cx="30" cy="42" rx="17" ry="14.500" fill="#8a6244"/><g class="drum"><ellipse cx="30" cy="44" rx="11.500" ry="10.500" fill="#f2dfbd"/></g><ellipse cx="21" cy="56" rx="6" ry="2.800" fill="#4a3428"/><ellipse cx="39" cy="56" rx="6" ry="2.800" fill="#4a3428"/><path class="arm-a" d="M15 36Q12 44 22 44" fill="none" stroke="#4a3428" stroke-width="5" stroke-linecap="round"/><path class="arm-b" d="M45 36Q48 44 38 44" fill="none" stroke="#4a3428" stroke-width="5" stroke-linecap="round"/><circle cx="18" cy="13" r="5" fill="#4a3428"/><circle cx="42" cy="13" r="5" fill="#4a3428"/><path d="M13 23Q14 10 30 10Q46 10 47 23Q44 34 30 34Q16 34 13 23Z" fill="#a57a55"/><path d="M14 23Q18 16 26 21Q24 29 17 28ZM46 23Q42 16 34 21Q36 29 43 28Z" fill="#3c2a22"/><circle cx="22" cy="22.500" r="1.900" fill="#fff"/><circle cx="38" cy="22.500" r="1.900" fill="#fff"/><ellipse cx="30" cy="27.500" rx="5" ry="4" fill="#f2dfbd"/><ellipse cx="30" cy="25.500" rx="2.200" ry="1.600" fill="#22171a"/><path d="M27 29q3 2 6 0" fill="none" stroke="#6b4630" stroke-width="1.200" stroke-linecap="round"/><path d="M30 10Q24 2 33 0Q42 3 30 10Z" fill="#5fae5a"/><path d="M30 10L34 2" stroke="#3b7d42" stroke-width="1"/>',
+    mimo: '<g class="wing-l"><path d="M25 30Q17 40 11 37Q9 31 25 27Z" fill="#e3b9c9" stroke="#8a78ad" stroke-width="1"/><path d="M26 27C20 11 5 9 1 18C0 28 13 34 26 29Z" fill="#cdbfe6" stroke="#8a78ad" stroke-width="1.200"/><circle cx="11" cy="20.500" r="4.600" fill="#f3dba2"/><circle cx="11" cy="20.500" r="2.500" fill="#4a2d5e"/></g><g class="wing-r"><path d="M35 30Q43 40 49 37Q51 31 35 27Z" fill="#e3b9c9" stroke="#8a78ad" stroke-width="1"/><path d="M34 27C40 11 55 9 59 18C60 28 47 34 34 29Z" fill="#cdbfe6" stroke="#8a78ad" stroke-width="1.200"/><circle cx="49" cy="20.500" r="4.600" fill="#f3dba2"/><circle cx="49" cy="20.500" r="2.500" fill="#4a2d5e"/></g><path d="M24 28H36L43 56Q30 60 17 56Z" fill="#5b3a6e"/><path d="M28 28H32L35 58H25Z" fill="#7d5590"/><path d="M17 55.500Q30 60 43 55.500" fill="none" stroke="#e9c67f" stroke-width="2"/><path d="M27 12Q24 3 18 2M33 12Q36 3 42 2M24 6l-3.500 1M22 4l-3 2M36 6l3.500 1M38 4l3 2" fill="none" stroke="#8a6a4a" stroke-width="1.300" stroke-linecap="round"/><path d="M20 27Q22 22 30 23Q38 22 40 27Q36 32 30 31Q24 32 20 27Z" fill="#f3ead9"/><ellipse cx="30" cy="18" rx="8.500" ry="7.800" fill="#f3ead9"/><ellipse cx="26.500" cy="18" rx="1.900" ry="2.500" fill="#2a1838"/><ellipse cx="33.500" cy="18" rx="1.900" ry="2.500" fill="#2a1838"/><circle cx="27.100" cy="17" r=".7" fill="#fff"/><circle cx="34.100" cy="17" r=".7" fill="#fff"/><ellipse cx="23.700" cy="21.300" rx="1.500" ry=".8" fill="#eab0b4"/><ellipse cx="36.300" cy="21.300" rx="1.500" ry=".8" fill="#eab0b4"/><path d="M29 21.800q1 .8 2 0" fill="none" stroke="#7a4654" stroke-width=".9" stroke-linecap="round"/><g class="sip"><path d="M24 33Q24 39 28 38.500M36 33Q36 39 32 38.500" fill="none" stroke="#f3ead9" stroke-width="3.200" stroke-linecap="round"/><path d="M26 34.500H34L33 41H27Z" fill="#f8f3e8"/><ellipse cx="30" cy="34.500" rx="4" ry="1.200" fill="#b7793a"/><path class="steam" d="M28.500 32q-1.500 -2 0 -4M31.500 32q1.500 -2 0 -4" fill="none" stroke="#fff" stroke-width="1" stroke-linecap="round" opacity=".7"/></g>'
+  };
+  function guests() {
+    Array.prototype.forEach.call(els.world.querySelectorAll(".hell-gd-guest"), function (n) { n.remove(); });
+    const list = guestsOf(KANA(), hero(), Date.now()), W = L.W, U = L.U, ph = L.phone, S = L.scenery;
+    els.root.classList.toggle("is-rain", list.indexOf("frog") >= 0);
+    const swim = L.stream.filter(function (o) { return o.y > L.HZ + (ph ? 150 : 170); })[0] || L.stream[4];
+    const at = {
+      // [middle, foot, size]
+      cat: [S.warm.x + S.warm.k, S.warm.y - 50 * S.warm.k, 46 * S.warm.k],
+      heron: [moonX(W) - (ph ? 62 : 132), L.HZ + (ph ? 32 : 42), ph ? 44 : 62],
+      frog: [swim.x, swim.y + 14 * U, ph ? 40 : 58],
+      tanuki: [ph ? W * 0.47 : W < 1000 ? W * 0.72 : S.warm.x + 84, L.HZ + (ph ? 48 : 62), ph ? 42 : 58],
+      mimo: [S.house.x + (ph ? 58 : 98), S.house.y + (ph ? 9 : 16), ph ? 46 : 68]
+    };
+    list.forEach(function (id) {
+      const p = at[id], b = button("hell-gd-guest is-" + id, t("guest")[id]);
+      b.innerHTML = '<svg viewBox="0 0 60 60" aria-hidden="true">' + GUEST[id] + "</svg>";
+      b.style.cssText = "left:" + (p[0] - p[2] / 2) + "px;top:" + (p[1] - p[2]) + "px;width:" + p[2] + "px;height:" + p[2] + "px";
+      b.addEventListener("click", function () {
+        b.classList.remove("is-hi");
+        void b.offsetWidth;
+        b.classList.add("is-hi");
+        clearTimeout(b.hi);
+        b.hi = setTimeout(function () { b.classList.remove("is-hi"); }, 1600);
+      });
+      els.world.appendChild(b);
+    });
+  }
+
   // Fireflies: one waits on each thirsty plant in view, a few wander; glints on the water and the lamps'
   // breath. All CSS, at most 34 elements, moved to what is in view after a scroll.
   function fireflies(fresh) {
@@ -1373,7 +1542,7 @@
     };
     L.beds.forEach(function (b) { b.slots.forEach(function (s) { if (s.it.due) add("d" + s.it.kind + s.it.u, "is-fly", s.x + 7 * L.U, s.y - 48 * L.U, 14); }); });
     L.scenery.ripples.forEach(function (r, i) { if (i % 3 === 0) add("g" + i, "is-glint", r.x, r.y, 9); });
-    (L.scenery.lamps || []).forEach(function (r, i) { add("l" + i, "is-lamp", r.x, r.y, 4); });
+    L.scenery.lamps.forEach(function (r, i) { add("l" + i, "is-lamp", r.x, r.y, 4); });
     const q = rng(Math.floor(Math.max(0, y0) / 300) + 3);
     for (let i = 0; i < 7; i += 1) add("w" + Math.floor(Math.max(0, y0) / 300) + "-" + i, "is-wander", L.W * (0.08 + q() * 0.84), Math.max(L.HZ + 30, y0 + 60) + q() * (y1 - y0 - 160), 7);
     Object.keys(flies).forEach(function (k) { if (!want[k]) { flies[k].remove(); delete flies[k]; } });
@@ -1395,29 +1564,29 @@
     els.ring.classList.toggle("is-done", g.done);
     els.ring.firstChild.textContent = g.done ? "✓" : g.n + "/" + g.m;
     els.ring.setAttribute("aria-label", t("numbers") + ". " + t("goal", { n: g.n, m: g.m }));
-    const p = K.progress(), due = p.due;
+    const p = K.progress(), due = p.due || p.frontier < 0 ? roundOf(K, hero(), Date.now()).length : 0;
     els.go.dataset.go = due ? "water" : "kana-lesson";
     els.go.firstChild.innerHTML = due ? CAN : SPROUT;
-    els.go.lastChild.textContent = due ? t("water") + " " + Math.min(due, ROUND) : t("plant") + (p.frontier >= 0 ? " " + K.ROWS[p.frontier].units[0] : "");
+    els.go.lastChild.textContent = due ? t("water") + " " + due : t("plant") + (p.frontier >= 0 ? " " + K.ROWS[p.frontier].units[0] : "");
   }
 
   // ==== watering ====================================================================================
   function water(first) {
     if (round_) return;
     const K = KANA();
-    let list = roundOf(K, hero(), Date.now(), K.dueList().length);
-    if (first) list = [first].concat(list.filter(function (u) { return u !== first; }));
-    list = list.slice(0, ROUND);
+    let list = roundOf(K, hero(), Date.now());
+    if (first) list = [first].concat(list.filter(function (q) { return q.u !== first.u || q.kind !== first.kind; })).slice(0, ROUND);
     if (!list.length) return;
-    round_ = { list: list.map(function (u) { return { u: u, missed: false }; }), i: 0, n: list.length, grown: [], right: 0 };
+    closeCard();
+    round_ = { list: list, i: 0, n: list.length, done: [], right: 0, way: "" };
     els.ask.hidden = false;
     els.ask.textContent = "";
     els.root.classList.add("is-asking");
     els.ask.innerHTML = '<canvas class="hell-gd-back" aria-hidden="true"></canvas><canvas class="hell-gd-one" aria-hidden="true"></canvas><div class="hell-gd-drops" role="img"></div>' +
-      '<div class="hell-gd-stage"><div class="hell-gd-pour" aria-hidden="true"></div><p class="hell-gd-typed" aria-hidden="true"></p></div>' +
+      '<div class="hell-gd-stage"><div class="hell-gd-cue"></div><div class="hell-gd-pour" aria-hidden="true"></div><p class="hell-gd-typed" aria-hidden="true"></p></div>' +
       '<div class="hell-gd-foot"><p class="hell-gd-say" role="status"></p><div class="hell-gd-picks"></div></div>';
     const q = function (s) { return els.ask.querySelector(s); };
-    Object.assign(round_, { back: q(".hell-gd-back"), drops: q(".hell-gd-drops"), one: q(".hell-gd-one"), pour: q(".hell-gd-pour"), typed: q(".hell-gd-typed"), say: q(".hell-gd-say"), picks: q(".hell-gd-picks"), stage: q(".hell-gd-stage") });
+    Object.assign(round_, { back: q(".hell-gd-back"), drops: q(".hell-gd-drops"), one: q(".hell-gd-one"), cue: q(".hell-gd-cue"), pour: q(".hell-gd-pour"), typed: q(".hell-gd-typed"), say: q(".hell-gd-say"), picks: q(".hell-gd-picks"), stage: q(".hell-gd-stage") });
     for (let i = 0; i < list.length; i += 1) round_.drops.appendChild(el("i"));
     round_.x = button("hell-gd-x", t("close"));
     round_.x.textContent = "✕";
@@ -1425,8 +1594,19 @@
     els.ask.appendChild(round_.x);
     round_.say.textContent = t("sound");
     backdrop(round_.back);
-    ask();
+    const R = round_;
+    loadPics(list.map(picWord).filter(Boolean), true).then(function () { if (round_ === R) ask(); });
   }
+  // The word whose drawing shows what q means ("" for none): its own, or its kanji's reading.
+  function picWord(q) {
+    const u = q.kind === "word" ? q.u : q.kind === "kanji" ? KANA().kanjiList().filter(function (e) { return e[0] === q.u; })[0][1] : "";
+    return u && hasPic(u) ? u : "";
+  }
+  const can = {
+    get muted() { return !!(host.muted && host.muted()); },
+    clip: function (u, kind) { return KANA().hasClip(urlOf({ u: u, kind: kind })); },
+    pic: function (u, kind) { return !!picWord({ u: u, kind: kind }); }
+  };
   // Close up: the plant before a great moon.
   function backdrop(c) {
     const W = els.ask.clientWidth, H = els.ask.clientHeight, d = Math.min(2, window.devicePixelRatio || 1);
@@ -1437,10 +1617,15 @@
     const g = c.getContext("2d", { alpha: false }), q = rng(12);
     g.scale(d, d);
     const S = round_.stage.getBoundingClientRect(), O = els.ask.getBoundingClientRect();
-    const foot = S.bottom - O.top - 42, room = foot - (S.top - O.top), mx = W / 2, r = Math.min(W * 0.39, room * 0.42), my = foot - r * 1.22;
-    round_.k = Math.min(room / 66, W / 66, 6.6);
+    // In a low window the answers stand beside the plant, not under it: the middle is the stage's.
+    const foot = S.bottom - O.top - (W < 700 ? 60 : 50), room = foot - (S.top - O.top), mx = S.left - O.left + S.width / 2, r = Math.min(S.width * 0.39, room * 0.42), my = foot - r * 1.22;
+    round_.k = Math.min(room / 66, S.width / 66, 6.6);
+    round_.mx = mx;
+    round_.wide = S.width;
+    const cue = r * 1.16;
+    round_.cue.style.cssText = "width:" + cue + "px;height:" + cue + "px;left:" + (S.width / 2 - cue / 2) + "px;top:" + (my - (S.top - O.top) - cue / 2) + "px";
     round_.pour.style.top = foot - (S.top - O.top) - 60 * round_.k + "px";
-    round_.pour.style.left = W / 2 + 10 * round_.k + "px";
+    round_.pour.style.left = S.width / 2 + 10 * round_.k + "px";
     round_.foot = foot;
     g.fillStyle = lin(g, 0, 0, 0, foot + 20, ["#060a20", "#132052", "#2f5387", "#5d8ba6"]);
     g.fillRect(0, 0, W, H);
@@ -1465,11 +1650,12 @@
     g.fillStyle = lin(g, 0, foot - 16, 0, H, [[0, "#3c8069"], [0.12, "#235a50"], [0.5, "#133b3c"], [1, "#0a2329"]]);
     g.fill();
     for (let i = 0; i < 16; i += 1) blob(g, q() * W, foot + 14 + q() * (H - foot), 90 + q() * 160, 22 + q() * 26, "90,170,130", 0.12);
-    for (let i = 0; i < W / 9; i += 1) { const x = q() * W, k = 0.8 + q() * 0.7; if (Math.abs(x - mx) > 44) tuft(g, x, foot + 2 + q() * 20 - (1 - Math.pow((x - mx) / mx, 2)) * 10, k, q, q() < 0.5); }
+    for (let i = 0; i < W / 9; i += 1) { const x = q() * W, k = 0.8 + q() * 0.7; if (Math.abs(x - mx) > 44) tuft(g, x, foot + 2 + q() * 20 - (1 - Math.pow((x - W / 2) / (W / 2), 2)) * 10, k, q, q() < 0.5); }
     [0, 1].forEach(function (s) { for (let i = 0; i < (W > 700 ? 4 : 2); i += 1) bamboo(g, s ? W - i * 15 : i * 15, H, H * (0.98 - i * 0.17), 9 - i * 1.5, (s ? -1 : 1) * (0.004 + i * 0.022), true); });
-    if (W > 700) { tree(g, W * 0.17, foot + 16, 1.7, "pine", 4); tree(g, W * 0.84, foot + 16, 1.6, "cherry", 8); }
+    if (W > 700 && H > 480) { tree(g, W * 0.17, foot + 16, 1.7, "pine", 4); tree(g, W * 0.84, foot + 16, 1.6, "cherry", 8); }
   }
   function one(v) {
+    round_.last = v;
     // v: { stage, droop, pop, flash }
     const d = Math.min(2, window.devicePixelRatio || 1), c = round_.one, W = els.ask.clientWidth, top = 0, h = els.ask.clientHeight;
     if (c.width !== Math.ceil(W * d) || c.height !== Math.ceil(h * d)) { c.width = Math.ceil(W * d); c.height = Math.ceil(h * d); c.style.width = W + "px"; c.style.height = h + "px"; }
@@ -1477,14 +1663,15 @@
     g.setTransform(d, 0, 0, d, 0, 0);
     g.clearRect(0, 0, W, h);
     const now = round_.now, k = round_.k * (v.pop || 1);
-    if (v.flash) blob(g, W / 2, round_.foot - top - 26 * round_.k, 60 * round_.k, 60 * round_.k, "255,244,190", v.flash);
-    g.translate(W / 2, round_.foot - top + 4);
-    if (now.kind === "kanji") {
+    if (v.flash) blob(g, round_.mx, round_.foot - top - 26 * round_.k, 60 * round_.k, 60 * round_.k, "255,244,190", v.flash);
+    g.translate(round_.mx, round_.foot - top + 4);
+    if (now.kind === "kanji" && !v.hidden) {
       oval(g, 0, 2, 30 * round_.k, 9 * round_.k, "#0a2340");
       oval(g, 0, 3, 28 * round_.k, 8 * round_.k, lin(g, 0, -20, 0, 30, ["#1f5788", "#143c66"]));
     } else mound(g, round_.k);
+    if (v.hidden) return;
     g.scale(k, k);
-    plant(g, { u: now.u, kind: now.kind, stage: v.stage, droop: v.droop, row: now.row, script: now.script, seed: hash(now.u), pic: PIC[now.u], hasPic: now.kind === "word" && hasPic(now.u) });
+    plant(g, { u: now.u, kind: now.kind, stage: v.stage, droop: v.droop, row: now.row, script: now.script, seed: hash(now.u), pic: BIG[now.u] || PIC[now.u], hasPic: now.kind === "word" && hasPic(now.u) });
   }
   // The plant's own patch of earth, close up: soil, moss, a few stones, grass in front.
   function mound(g, k) {
@@ -1498,37 +1685,87 @@
     for (let i = 0; i < 9; i += 1) tuft(g, (q() - 0.5) * 52, 7.4 + q() * 1.6, 0.26 + q() * 0.14, q, q() < 0.6);
     g.restore();
   }
+  function stageNow(q) { const k = hero().kana || {}; return q.kind === "word" ? stageOfWord((k.w || {})[q.u]) : stageOf((k.p || {})[q.u]); }
   function ask() {
-    const R = round_, K = KANA(), q = R.list[R.i], s = hero().kana.p[q.u];
-    const row = K.ROWS.findIndex(function (r) { return r.units.indexOf(q.u) >= 0; });
-    R.now = { u: q.u, kind: row >= 0 ? "kana" : "kanji", row: row, script: row >= 0 ? K.ROWS[row].script : "", stage: stageOf(s), q: q };
+    const R = round_, K = KANA(), q = R.list[R.i];
+    const row = q.kind === "kana" ? K.ROWS.findIndex(function (r) { return r.units.indexOf(q.u) >= 0; }) : 0;
+    const way = R.way = wayOf(q, can, R.way);
+    R.now = { u: q.u, kind: q.kind, row: row, script: q.kind === "kana" ? K.ROWS[row].script : "", stage: stageNow(q), way: way };
     R.state = "ask";
     R.typedText = "";
     R.typed.textContent = "";
-    els.ask.className = "hell-gd-ask";
+    els.ask.className = "hell-gd-ask is-" + way;
     R.pour.textContent = "";
+    R.cue.textContent = "";
     drops();
-    one({ stage: R.now.stage, droop: 1 });
-    R.say.textContent = t(row >= 0 ? "sound" : "read");
-    R.picks.className = "hell-gd-picks";
+    one({ stage: R.now.stage, droop: way === "sound" ? 1 : 0, hidden: way !== "sound" });
+    R.say.textContent = t(way === "hear" ? "which" : way === "picture" ? "pic" : q.kind === "kana" ? "sound" : "read");
+    R.picks.className = "hell-gd-picks is-" + way;
     R.picks.textContent = "";
-    const list = row >= 0 ? soundChoices(K, q.u) : readChoices(K, q.u);
-    R.answer = row >= 0 ? K.romajiOf(q.u) : K.kanjiList().filter(function (e) { return e[0] === q.u; })[0][1];
-    list.forEach(function (c, i) {
-      const b = button("hell-gd-pick");
-      b.appendChild(el("span", "", c));
-      if (row < 0) b.lang = "ja";
-      b.dataset.v = c;
-      b.dataset.n = String(i + 1);
-      b.addEventListener("click", function () { answer(c === R.answer, b); });
-      R.picks.appendChild(b);
-    });
-    R.stage.setAttribute("role", "img");
-    R.stage.setAttribute("aria-label", q.u);
-    R.stage.lang = "ja";
+    if (way === "hear") {
+      const b = button("hell-gd-speak", t("hear"));
+      b.innerHTML = SOUND + "<i></i><i></i>";
+      b.addEventListener("click", function () { sound(R.now); });
+      R.cue.appendChild(b);
+      sound(R.now);
+    } else if (way === "picture") {
+      const f = el("div", "hell-gd-show");
+      f.innerHTML = window.LANGUAGE_HELL_WORD_PICS.get(picWord(q), lang()).svg;
+      R.cue.appendChild(f);
+    }
+    // A young word's plant carries nothing to read yet: the word stands on the moon.
+    if (way === "sound" && q.kind === "word" && R.now.stage < 3) {
+      const w = el("b", "hell-gd-write" + (Array.from(q.u).length > 4 ? " is-long" : ""), q.u);
+      w.lang = "ja";
+      R.cue.appendChild(w);
+    }
+    // The answers: sounds, or plants (one of them is the right one).
+    if (way === "sound") {
+      R.answer = q.kind === "kana" ? K.romajiOf(q.u) : q.kind === "word" ? K.wordRomaji(q.u) : readingOf(q.u);
+      (q.kind === "kana" ? soundChoices(K, q.u) : q.kind === "word" ? wordChoices(K, hero(), q.u) : readChoices(K, q.u)).forEach(function (c) { pick(c, c); });
+    } else {
+      R.answer = q.u;
+      plantChoices(K, hero(), q).forEach(function (u) { pick(u, u, way === "hear"); });
+    }
+    // One size for all four: that of the longest.
+    const big = ["is-long", "is-mid"].filter(function (c) { return R.picks.querySelector("." + c); })[0];
+    if (big) R.picks.querySelectorAll("span").forEach(function (n) { n.className = big; });
+    if (way === "sound") {
+      R.stage.setAttribute("role", "img");
+      R.stage.setAttribute("aria-label", q.u);
+      R.stage.lang = "ja";
+    } else {
+      R.stage.removeAttribute("role");
+      R.stage.removeAttribute("aria-label");
+      R.stage.removeAttribute("lang");
+    }
     // Not on the first choice: a ring there would look like a hint. The keys work from here.
     R.stage.tabIndex = -1;
     R.stage.focus({ preventScroll: true });
+  }
+  function readingOf(u) { return KANA().kanjiList().filter(function (e) { return e[0] === u; })[0][1]; }
+  function pick(v, label, grown) {
+    const R = round_, b = button("hell-gd-pick" + (grown ? " is-plant" : ""), grown ? label : ""), n = Array.from(label).length + (/[a-z]/.test(label) ? 0 : 1);
+    if (/[^a-z' -]/i.test(label)) b.lang = "ja";
+    b.dataset.v = v;
+    b.dataset.n = String(R.picks.children.length + 1);
+    if (!grown) {
+      b.appendChild(el("span", n > 7 ? "is-long" : n > 4 ? "is-mid" : "", label));
+    } else {
+      const c = document.createElement("canvas"), d = Math.min(2, window.devicePixelRatio || 1), w = 120, h = 104, g = c.getContext("2d"), now = R.now, k = now.kind === "kanji" ? [2.1, 2.1, 1.85, 1.55][Math.min(3, Array.from(v).length)] : 1.72;
+      c.width = w * d;
+      c.height = h * d;
+      c.style.cssText = "width:" + w + "px;height:" + h + "px";
+      g.setTransform(k * d, 0, 0, k * d, w / 2 * d, (now.kind === "kanji" ? 84 : 98) * d);
+      const row = KANA().ROWS.findIndex(function (r) { return r.units.indexOf(v) >= 0; });
+      const o = { u: v, kind: now.kind, stage: 3, droop: 0, row: Math.max(0, row), script: row >= 0 ? KANA().ROWS[row].script : "", seed: hash(v), hasPic: now.kind === "word" && hasPic(v) };
+      const draw = function () { g.clearRect(-99, -99, 198, 198); o.pic = BIG[v] || PIC[v]; plant(g, o); };
+      draw();
+      if (o.hasPic && !o.pic) loadPics([v], true).then(draw);
+      b.appendChild(c);
+    }
+    b.addEventListener("click", function () { answer(v === R.answer, b); });
+    R.picks.appendChild(b);
   }
   function drops() {
     const R = round_;
@@ -1539,25 +1776,30 @@
     const R = round_;
     if (!R || R.state !== "ask") return;
     const K = KANA(), now = R.now;
-    K.score(now.u, ok);
+    if (now.kind === "word") K.scoreWord(now.u, ok, false);
+    else K.score(now.u, ok);
     if (host.save) host.save();
     if (host.sfx) host.sfx(ok ? "right" : "miss");
     if (b) b.classList.add(ok ? "is-right" : "is-wrong");
     Array.prototype.forEach.call(R.picks.children, function (n) { if (n.dataset.v === R.answer) n.classList.add("is-right"); });
     sound(now);
+    R.cue.textContent = "";
+    R.typed.textContent = "";
+    const says = now.kind === "kana" ? K.romajiOf(now.u) : now.kind === "word" ? K.wordRomaji(now.u) : readingOf(now.u);
     if (!ok) {
       R.state = "shown";
-      R.list.push({ u: now.u, missed: true });
+      R.list.push({ u: now.u, kind: now.kind });
+      one({ stage: now.stage, droop: 1 });
       els.ask.classList.add("is-shown");
-      R.say.textContent = t("answer", { a: R.answer });
-      help(now);
+      R.say.textContent = t("answer", { a: now.way === "sound" ? R.answer : now.u });
+      help(now, says);
       return;
     }
     R.state = "right";
     R.right += 1;
-    const to = stageOf(hero().kana.p[now.u]);
-    if (to > now.stage) R.grown.push(now.u);
-    R.say.textContent = t("right") + "! " + now.u + " " + R.answer;
+    const to = stageNow(now);
+    R.done.push({ u: now.u, kind: now.kind, row: now.row, script: now.script, a: now.stage, z: to });
+    R.say.textContent = t("right") + "! " + now.u + " " + says;
     els.ask.classList.add("is-right");
     drops();
     grewUp(now.stage, to).then(function () { if (round_ === R && R.state === "right") next(); });
@@ -1585,25 +1827,33 @@
       requestAnimationFrame(step);
     });
   }
-  // After a miss: the thing again with its drawing and its line, until the player goes on.
-  function help(now) {
-    const R = round_, box = el("div", "hell-gd-help");
-    const P = now.kind === "kana" ? window.LANGUAGE_HELL_KANA_PICS : window.LANGUAGE_HELL_KANJI_PICS;
-    const chars = P ? (now.kind === "kana" ? [now.u].filter(P.has) : P.chars(now.u)).slice(0, 3) : [];
-    chars.forEach(function (c) { const f = el("div", "hell-gd-pic"); f.appendChild(P.make(c).el); box.appendChild(f); });
+  // A thing's drawing, itself, its sound, and one line: its memory line or its meaning.
+  function facts(it, says) {
+    const box = el("div", "hell-gd-help");
+    const W = window.LANGUAGE_HELL_WORD_PICS, P = it.kind === "kana" ? window.LANGUAGE_HELL_KANA_PICS : window.LANGUAGE_HELL_KANJI_PICS;
+    const word = picWord(it), chars = word || !P || it.kind === "word" ? [] : it.kind === "kana" ? [it.u].filter(P.has) : P.chars(it.u).slice(0, 2);
+    if (word) { const f = el("div", "hell-gd-pic"); f.innerHTML = W.get(word, "en", { quiet: true }).svg; box.appendChild(f); }
+    chars.forEach(function (c) { const f = el("div", "hell-gd-pic is-char"); f.appendChild(P.make(c).el); box.appendChild(f); });
     const say = el("div", "");
     const w = el("p", "hell-gd-word");
-    w.appendChild(el("b", "", now.u));
+    w.appendChild(el("b", Array.from(it.u).length > 4 ? "is-long" : "", it.u));
     w.firstChild.lang = "ja";
-    w.appendChild(el("span", "", R.answer));
+    w.appendChild(el("span", "", says));
     say.appendChild(w);
-    const line = chars.length === 1 ? P.line(chars[0], lang()) : meaning(now);
+    const line = it.kind === "kana" ? (chars.length ? P.line(it.u, lang()) : "") : meaning(it) || (chars.length === 1 ? P.line(chars[0], lang()) : "");
     if (line) say.appendChild(el("p", "", line));
     box.appendChild(say);
-    const hear = button("hell-gd-hear", t("hear"));
-    hear.innerHTML = SOUND;
-    hear.addEventListener("click", function () { sound(now); });
-    box.appendChild(hear);
+    if (urlOf(it) && !can.muted) {
+      const hear = button("hell-gd-hear", t("hear"));
+      hear.innerHTML = SOUND;
+      hear.addEventListener("click", function () { sound(it); });
+      box.appendChild(hear);
+    }
+    return box;
+  }
+  // After a miss: the thing again with its drawing and its line, until the player goes on.
+  function help(now, says) {
+    const R = round_, box = facts(now, says);
     const go = button("quiz-btn primary hell-gd-next");
     go.textContent = t("next");
     go.addEventListener("click", next);
@@ -1618,15 +1868,84 @@
     if (!R) return;
     R.i += 1;
     if (R.i < R.list.length) ask();
-    else stop();
+    else finish();
   }
+  // All that drank, together before the moon: each stands up and grows, then the stone lamps light.
+  function finish() {
+    const R = round_, W = els.ask.clientWidth, h = els.ask.clientHeight, d = Math.min(2, window.devicePixelRatio || 1), g = R.one.getContext("2d");
+    R.state = "end";
+    R.now = null;
+    els.ask.className = "hell-gd-ask is-end";
+    R.pour.textContent = "";
+    R.cue.textContent = "";
+    R.typed.textContent = "";
+    R.stage.setAttribute("role", "img");
+    R.stage.setAttribute("aria-label", R.done.map(function (x) { return x.u; }).join(" "));
+    R.say.textContent = t("done");
+    const P = window.LANGUAGE_HELL_PROGRESS, K = KANA(), goal = P.goalOf(hero(), K.dayKey(Date.now()), K.dayKey(Date.now(), 1), K.GOAL);
+    R.picks.className = "hell-gd-picks is-help";
+    R.picks.textContent = "";
+    const dial = el("div", "hell-gd-ring is-big" + (goal.done ? " is-done" : ""));
+    dial.style.setProperty("--f", 100 * goal.n / goal.m + "%");
+    dial.appendChild(el("span", "", goal.done ? "✓" : goal.n + "/" + goal.m));
+    dial.setAttribute("role", "img");
+    dial.setAttribute("aria-label", t("goal", { n: goal.n, m: goal.m }));
+    const go = button("quiz-btn primary hell-gd-next");
+    go.textContent = t("next");
+    go.addEventListener("click", stop);
+    R.picks.appendChild(dial);
+    R.picks.appendChild(go);
+    go.focus({ preventScroll: true });
+    // Two rows on a phone, the back one a little higher and between those in front.
+    const w = R.wide, mx = R.mx, n = R.done.length, room = Math.min(w - 24, 1120), rows = n > 5 && w < 700 ? 2 : 1, per = Math.ceil(n / rows), k = Math.min(room / (per * 41 + (rows > 1 ? 20 : 0)), 3.4, R.foot / 150);
+    const spots = R.done.map(function (x, i) {
+      const r = rows - 1 - Math.floor(i / per), m = r ? per : n - per * (rows - 1), q = i % per;
+      return { x: mx + (q - (m - 1) / 2) * 41 * k + (rows > 1 ? (r ? -9 : 9) * k : 0), y: R.foot + 6 - r * 47 * k + (q % 2) * 5 * k, i: i, it: x };
+    });
+    const D = 1500 + n * 130, t0 = performance.now(), ease = function (v) { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+    const draw = function (ms) {
+      g.setTransform(d, 0, 0, d, 0, 0);
+      g.clearRect(0, 0, W, h);
+      if (rows > 1) {
+        const top = R.foot - 47 * k - 34;
+        g.beginPath();
+        g.moveTo(0, top + 16);
+        g.quadraticCurveTo(mx, top - 22, W, top + 16);
+        g.lineTo(W, R.foot + 40);
+        g.lineTo(0, R.foot + 40);
+        g.fillStyle = lin(g, 0, top - 4, 0, R.foot + 40, ["#3d7c6c", "#2a6458", "rgba(31,84,76,0)"]);
+        g.fill();
+      }
+      if (R.done.some(function (x) { return x.kind === "kanji"; })) spots.forEach(function (s) { if (s.it.kind === "kanji") { oval(g, s.x, s.y, 23 * k, 8 * k, "#0a2340"); oval(g, s.x, s.y + k, 21 * k, 7 * k, "#1b4f7f"); } });
+      const on = ease((ms - 300 - n * 130) / 700), lx = Math.min(w / 2 - 26, room / 2 + 40), ly = R.foot + 26;
+      if (w > 700) [-1, 1].forEach(function (s) { lamp(g, mx + s * lx, ly, 2, on); });
+      else [-1, 1].forEach(function (s) { lamp(g, mx + s * (w / 2 - 30), R.foot - (rows - 1) * 47 * k - 14, 1.15, on); });
+      spots.slice().sort(function (a, b) { return a.y - b.y; }).forEach(function (s) {
+        const v = (ms - 250 - s.i * 130) / 700, up = ease(v), pop = v > 0.5 && v < 1.4 ? 1 + 0.13 * Math.sin((v - 0.5) / 0.9 * Math.PI) : 1;
+        g.save();
+        g.translate(s.x, s.y);
+        g.scale(k * pop, k * pop);
+        plant(g, { u: s.it.u, kind: s.it.kind, stage: v > 0.6 ? s.it.z : s.it.a, droop: 0.6 * (1 - up), row: s.it.row, script: s.it.script, seed: hash(s.it.u), pic: BIG[s.it.u] || PIC[s.it.u], hasPic: s.it.kind === "word" && hasPic(s.it.u) });
+        g.restore();
+      });
+    };
+    if (still()) return draw(1e6);
+    const step = function (ts) {
+      if (round_ !== R) return;
+      draw(ts - t0);
+      if (ts - t0 < D) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  // Back to the garden, to the first plant that drank.
   function stop() {
+    const R = round_, seen = R && R.state === "end" ? R.done.filter(function (x) { return x.z > x.a; })[0] || R.done[0] : null;
     round_ = null;
     els.ask.hidden = true;
     els.ask.textContent = "";
     els.root.classList.remove("is-asking");
     head();
-    grow(true);
+    grow(true, seen);
     els.go.focus({ preventScroll: true });
   }
   // Letters typed on a keyboard, judged as the school does: at the first letter that cannot be right.
@@ -1634,7 +1953,7 @@
     const R = round_, K = KANA(), now = R.now;
     R.typedText += k.toLowerCase();
     const kj = now.kind === "kanji" ? K.kanjiList().filter(function (e) { return e[0] === now.u; })[0] : null;
-    const j = kj ? K.judgeKanji(kj, R.typedText) : K.judge(now.u, R.typedText);
+    const j = kj ? K.judgeKanji(kj, R.typedText) : now.kind === "word" ? K.judgeWord(now.u, R.typedText) : K.judge(now.u, R.typedText);
     R.typed.textContent = R.typedText;
     if (j === "ok" || j === "no") answer(j === "ok");
     else if (j === "other") R.typedText = "";
@@ -1645,7 +1964,9 @@
     const asking = !!round_;
     if (e.key === "Escape") {
       e.preventDefault();
-      if (asking) stop(); else close();
+      if (asking) stop();
+      else if (!els.card.hidden) closeCard();
+      else close();
     } else if (e.key === "Tab") {
       const all = Array.prototype.filter.call((asking ? els.ask : els.root).querySelectorAll("button"), function (b) { return !b.disabled && b.tabIndex >= 0 && b.offsetParent; });
       if (all.length) {
@@ -1656,7 +1977,7 @@
     } else if (asking) {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (round_.state === "ask" && /^[1-4]$/.test(e.key)) { e.preventDefault(); const b = round_.picks.children[+e.key - 1]; if (b) b.click(); }
-      else if (round_.state === "ask" && /^[a-z'-]$/i.test(e.key)) { e.preventDefault(); typed(e.key); }
+      else if (round_.state === "ask" && round_.way !== "hear" && /^[a-z'-]$/i.test(e.key)) { e.preventDefault(); typed(e.key); }
       else if (round_.state === "ask" && /^Arrow/.test(e.key)) {
         const all = Array.from(round_.picks.children), i = all.indexOf(document.activeElement);
         e.preventDefault();
@@ -1724,6 +2045,8 @@
     els.paint.textContent = "";
     els.live.textContent = "";
     els.plants.textContent = "";
+    Array.prototype.forEach.call(els.world.querySelectorAll(".hell-gd-guest"), function (n) { n.remove(); });
+    closeCard();
     strips = [];
     flies = null;
     L = null;
@@ -1735,5 +2058,5 @@
     if (back && back.isConnected) back.focus({ preventScroll: true });
   }
 
-  Object.assign(window.LANGUAGE_HELL_GARDEN, { open: open, close: close, hide: hide, isOpen: isOpen, from: function () { return from; }, plant: plant });
+  Object.assign(window.LANGUAGE_HELL_GARDEN, { open: open, close: close, hide: hide, isOpen: isOpen, from: function () { return from; }, plant: plant, asked: function () { const R = round_; return R && R.now && R.state === "ask" ? { u: R.now.u, kind: R.now.kind, way: R.way, answer: R.answer } : null; } });
 }());

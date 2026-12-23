@@ -53,6 +53,13 @@
   transition: none;
 }
 
+/* The page gives every canvas in its stage a dark ground, a height and no touch scrolling. */
+.hell-gd canvas {
+  background: none;
+  cursor: inherit;
+  touch-action: auto;
+}
+
 .hell-gd-paint canvas {
   position: absolute;
   left: 0;
@@ -206,6 +213,7 @@
 
 .hell-gd-ring,
 .hell-gd-x {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   width: 2.9rem;
@@ -277,7 +285,223 @@
   outline-offset: 2px;
 }
 
+/* --- a plant's slip --- */
+.hell-gd-card {
+  position: absolute;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 5;
+  box-sizing: border-box;
+  width: min(30rem, calc(100% - 1.6rem));
+  transform: translateX(-50%);
+  animation: hell-gd-in 0.2s ease;
+}
+
+.hell-gd-card .hell-gd-help {
+  padding-right: 3.3rem;
+  box-shadow: 0 8px 30px rgba(2, 10, 20, 0.6);
+}
+
+.hell-gd-off {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 2.9rem;
+  height: 2.9rem;
+  border: 0;
+  background: none;
+  color: #7a6148;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+/* --- guests --- */
+.hell-gd-guest {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.hell-gd-guest svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* At rest only the whole drawing moves (the browser does that without drawing anew); its parts move
+   when it is tapped. */
+.hell-gd-guest.is-cat svg { transform-origin: 50% 90%; animation: hell-gd-breathe 3.6s ease-in-out infinite; }
+.hell-gd-guest.is-mimo svg { animation: hell-gd-float 4.4s ease-in-out infinite; }
+
+.hell-gd-guest g,
+.hell-gd-guest path {
+  transform-box: fill-box;
+}
+
+.hell-gd-guest .wake { opacity: 0; }
+.hell-gd-guest .dip { transform-origin: 0 100%; }
+.hell-gd-guest.is-hi .shut { opacity: 0; }
+.hell-gd-guest.is-hi .wake { opacity: 1; }
+.hell-gd-guest.is-hi .nod { transform-origin: 50% 90%; animation: hell-gd-nod-hi 1.4s ease; }
+.hell-gd-guest.is-hi .tail { transform-origin: 90% 0; animation: hell-gd-nod-hi 0.7s ease 2; }
+.hell-gd-guest.is-hi .hop { animation: hell-gd-hop-hi 0.7s ease; }
+.hell-gd-guest.is-hi .dip { animation: hell-gd-dip-hi 1.5s ease; }
+.hell-gd-guest.is-hi .drum { transform-origin: 50% 50%; animation: hell-gd-drum-hi 0.3s ease 4; }
+.hell-gd-guest.is-hi .arm-a { transform-origin: 0 0; animation: hell-gd-arm-hi 0.6s ease 2; }
+.hell-gd-guest.is-hi .arm-b { transform-origin: 100% 0; animation: hell-gd-arm-hi 0.6s ease 0.3s 2 reverse; }
+.hell-gd-guest.is-hi .wing-l { transform-origin: 100% 60%; animation: hell-gd-wing-hi 0.5s ease 3; }
+.hell-gd-guest.is-hi .wing-r { transform-origin: 0 60%; animation: hell-gd-wing-hi 0.5s ease 3; }
+.hell-gd-guest.is-hi .sip { animation: hell-gd-sip-hi 1.5s ease; }
+
+@keyframes hell-gd-breathe { 50% { transform: scaleY(1.05); } }
+@keyframes hell-gd-float { 50% { transform: translateY(-3px); } }
+@keyframes hell-gd-wing-hi { 50% { transform: scaleX(0.7); } }
+@keyframes hell-gd-nod-hi { 25% { transform: rotate(-8deg); } 60% { transform: rotate(6deg); } }
+@keyframes hell-gd-hop-hi { 40% { transform: translateY(-9px) scaleY(1.08); } 85% { transform: scaleY(0.92); } }
+@keyframes hell-gd-dip-hi { 35%, 55% { transform: rotate(62deg); } }
+@keyframes hell-gd-drum-hi { 50% { transform: scale(1.1); } }
+@keyframes hell-gd-arm-hi { 50% { transform: rotate(-26deg); } }
+@keyframes hell-gd-sip-hi { 35%, 70% { transform: translateY(-12px); } }
+
+.hell-gd-rain {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hell-gd.is-rain:not(.is-asking) .hell-gd-rain {
+  display: block;
+}
+
+.hell-gd-rain::before {
+  content: "";
+  position: absolute;
+  inset: -260px 0 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260'%3E%3Cpath d='M20 12l-3 24M78 60l-3 20M130 20l-3 26M190 84l-3 22M48 128l-3 24M104 160l-3 20M160 140l-3 26M208 206l-3 20M18 216l-3 22M84 222l-3 18' stroke='%23cfe6ff' stroke-opacity='.4' stroke-width='1.300' stroke-linecap='round'/%3E%3C/svg%3E");
+  animation: hell-gd-rain 0.9s linear infinite;
+}
+
+@keyframes hell-gd-rain { to { transform: translateY(260px); } }
+
 /* --- watering --- */
+.hell-gd-cue {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+}
+
+.hell-gd-cue:empty {
+  display: none;
+}
+
+.hell-gd-speak {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 7.4rem;
+  height: 7.4rem;
+  border: 0;
+  border-radius: 50%;
+  background: #1d3f63;
+  box-shadow: 0 8px 26px rgba(20, 30, 50, 0.45);
+  color: #fff6d8;
+  cursor: pointer;
+}
+
+.hell-gd-speak svg {
+  width: 3.6rem;
+}
+
+.hell-gd-speak i {
+  position: absolute;
+  inset: 0;
+  border: 3px solid #1d3f63;
+  border-radius: 50%;
+  opacity: 0;
+  animation: hell-gd-wave 2.4s ease-out infinite;
+}
+
+.hell-gd-speak i + i {
+  animation-delay: 1.2s;
+}
+
+@keyframes hell-gd-wave {
+  0% { opacity: 0.5; transform: scale(1); }
+  70%, 100% { opacity: 0; transform: scale(1.55); }
+}
+
+.hell-gd-show {
+  width: 100%;
+  height: 100%;
+}
+
+.hell-gd-show svg {
+  display: block;
+  filter: drop-shadow(0 3px 5px rgba(60, 40, 10, 0.35));
+}
+
+.hell-gd-write {
+  align-self: start;
+  color: #4b2f22;
+  font: 800 3.6rem/1 "Noto Sans JP", "Hiragino Sans", sans-serif;
+  white-space: nowrap;
+}
+
+.hell-gd-write.is-long {
+  font-size: 2.5rem;
+}
+
+.hell-gd-pick.is-plant {
+  display: grid;
+  place-items: end center;
+  min-height: 6.6rem;
+  background: radial-gradient(ellipse 62% 26% at 50% 88%, rgba(126, 214, 156, 0.42), transparent), rgba(190, 235, 215, 0.09);
+  box-shadow: inset 0 0 0 1.5px rgba(200, 240, 220, 0.24);
+}
+
+.hell-gd-pick.is-plant.is-right {
+  background: radial-gradient(ellipse 70% 60% at 50% 60%, rgba(150, 250, 170, 0.5), transparent), rgba(190, 235, 215, 0.12);
+}
+
+.hell-gd-pick .is-mid {
+  font-size: 1.4rem;
+}
+
+.hell-gd-pick .is-long {
+  font-size: 1.12rem;
+}
+
+.hell-gd-ask.is-end .hell-gd-say {
+  font-size: 1.5rem;
+}
+
+.hell-gd-ask.is-end .hell-gd-picks {
+  justify-items: center;
+}
+
+.hell-gd-ring.is-big {
+  width: 4.4rem;
+  height: 4.4rem;
+}
+
+.hell-gd-ring.is-big span {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 1.05rem;
+}
+
+.hell-gd-ask.is-end .hell-gd-next {
+  width: min(24rem, 100%);
+}
+
 .hell-gd-ask {
   position: absolute;
   inset: 0;
@@ -496,13 +720,19 @@
 .hell-gd-help .hell-gd-word {
   display: flex;
   align-items: baseline;
-  gap: 0.7rem;
+  flex-wrap: wrap;
+  gap: 0 0.7rem;
   font-size: 1.35rem;
   font-weight: 700;
 }
 
 .hell-gd-word b {
   font-size: 1.9rem;
+  white-space: nowrap;
+}
+
+.hell-gd-word b.is-long {
+  font-size: 1.45rem;
 }
 
 .hell-gd-hear {
@@ -556,6 +786,26 @@
 .hell-gd.is-still .is-wander,
 .hell-gd.is-still .is-glint {
   display: none;
+}
+
+/* A phone on its side: the plant to the left, the answers to the right. */
+@media (max-height: 480px) and (min-width: 560px) {
+  .hell-gd-ask {
+    grid-template: auto minmax(0, 1fr) / 1fr 1fr;
+  }
+
+  .hell-gd-drops {
+    grid-column: 1 / -1;
+  }
+
+  .hell-gd-foot {
+    align-content: center;
+    min-height: 0;
+  }
+
+  .hell-gd-picks:not(.is-help) {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

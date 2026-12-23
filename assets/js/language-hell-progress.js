@@ -424,14 +424,15 @@
     const late = window.LANGUAGE_HELL_LATE;
     if (!ja() || !late) return open();
     let gone = false;
-    const plain = setTimeout(function () { gone = true; open(); }, 5000);
-    late.load("garden", true).then(function () {
+    const end = function (then) {
       clearTimeout(plain);
-      if (!gone) garden("");
-    }, function () {
-      clearTimeout(plain);
-      if (!gone) open();
-    });
+      if (ring) ring.classList.remove("is-loading");
+      if (!gone) then();
+      gone = true;
+    };
+    const plain = setTimeout(function () { end(open); }, 5000);
+    if (ring) ring.classList.add("is-loading");
+    late.load("garden", true).then(function () { end(function () { garden(""); }); }, function () { end(open); });
   }
   function garden(was) {
     const G = window.LANGUAGE_HELL_GARDEN;
