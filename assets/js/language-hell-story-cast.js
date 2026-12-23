@@ -1,5 +1,5 @@
 /* Language Hell stories, the monsters: large puppets of Ghoul, Scavenger, Skeleton, Captain, Imp,
-   Fiend and Bub, the same ones as in the dungeon (paintGhoul, paintBeast ... in language-hell.js).
+   Fiend, Bub and Mimo, the same ones as in the dungeon (paintGhoul, paintBeast ... in language-hell.js).
    They join the hero and Bob in LANGUAGE_HELL_STORY_ART.CAST and move by the same numbers. */
 (function () {
   "use strict";
@@ -187,6 +187,43 @@
         nose: l("M38 -262q5 -4 10 0", line, 4),
         brow: function (k) { return l(k === "a" ? "M-18 0Q0 -8 18 3" : "M-13 3Q0 -7 13 0", line, 9); },
         teeth: p("M-34 -30H34V-10H24L18 6L12 -10H-12L-18 6L-24 -10H-34Z", "#fffbe8"), mouth: { dark: "#45101c", line: line }
+      };
+    }
+  };
+
+  // Mimo, the moth: wings like two sleepy eyes, a fur collar, a long robe with a golden hem. She floats
+  // more than she walks, so the robe goes down to the ground.
+  CAST.mimo = {
+    size: 0.98, brows: [9, 7], shF: [36, -184], shB: [-36, -184], arm: [48, 48], w: 18, sw: 30, cut: 0.7, neck: [2, -206], hip: -80,
+    eyes: { a: { x: 2, y: -282, rx: 21, ry: 28 }, b: { x: 56, y: -283, rx: 16, ry: 24 } }, mouth: { x: 34, y: -234, w: 15 },
+    svg: function () {
+      const fur = ["#fffaf0", "#f3ead9", "#cdbca4"];
+      const line = "#3a2440";
+      const feeler = "#8a6a4a";
+      const wing = g("", e(-88, -122, 74, 44, "#8a6a9c", "", 0, 24) + e(-90, -124, 60, 32, "#e3b9c9", "", 0, 24) +
+        p("M-10 -166C-44 -300 -146 -334 -200 -286C-212 -222 -128 -154 -10 -150Z", u("wing"), "#6d4a82", 7) + c(-136, -254, 29, "#f3dba2") + c(-136, -254, 16, "#4a2d5e") + c(-142, -261, 5, "#fff8e6") +
+        l("M-34 -178Q-60 -236 -102 -272M-40 -164Q-70 -184 -112 -196", "#8a6a9c", 4));
+      const antenna = function (d) {
+        let s = l("M" + d * 16 + " -352Q" + d * 30 + " -396 " + d * 66 + " -420", feeler, 6);
+        for (let i = 0; i < 5; i += 1) s += l("M" + d * (22 + i * 9) + " " + (-370 - i * 11) + "l" + d * 21 + " 5", feeler, 4);
+        return s;
+      };
+      return {
+        defs: K.ball("skin", [fur[0], [fur[1], 0.62], fur[2]]) + K.slant("robe", ["#8a609e", "#5b3a6e", "#382246"]) + K.slant("wing", ["#e6dcf4", "#cdbfe6", "#9a86bc"]),
+        skin: fur[1], dark: fur[2], sleeve: "#6d4a82", sleeveFlat: "#6d4a82", sleeveDark: "#46305a", lid: "#e3d5be", line: line, hand: "#f3ead9",
+        legF: "", legB: "", back: wing + g("scale(-1 1)", wing),
+        body: p("M-36 -212Q0 -226 40 -212Q62 -120 96 -10Q48 6 0 6Q-52 6 -92 -10Q-58 -120 -36 -212Z", u("robe")) + p("M-10 -210H16Q26 -110 38 3Q4 8 -30 4Q-18 -110 -10 -210Z", "#7d5590") +
+          dim(0.4, p("M-36 -212Q-58 -120 -92 -10Q-76 0 -54 3Q-30 -110 -16 -216Z", "#1f1230")) + p("M-88 -24Q0 -2 92 -24L96 -10Q48 6 0 6Q-52 6 -92 -10Z", "#e9c67f") + rim("M40 -212Q62 -120 96 -10L84 -5Q50 -120 26 -215Z"),
+        front: [[-34, -198, 20], [40, -198, 20], [-16, -188, 22], [24, -188, 22], [4, -183, 23]].map(function (q) { return c(q[0], q[1], q[2], fur[1]); }).join("") + l("M-44 -186q10 10 22 6M-8 -170q12 8 24 0M36 -180q12 2 20 -8", fur[2], 4),
+        neck: "",
+        head: antenna(-1) + g("translate(8 0)", antenna(1)) +
+          p("M-74 -284C-76 -338 -38 -360 6 -360C54 -360 84 -334 82 -284Q90 -262 72 -252Q70 -230 50 -228Q38 -206 10 -206Q-14 -204 -30 -222Q-54 -224 -56 -246Q-82 -258 -74 -284Z", u("skin")) +
+          dim(0.36, p("M-74 -284Q-82 -258 -56 -246Q-54 -224 -30 -222Q-14 -204 10 -206Q32 -206 44 -220Q4 -212 -24 -238C-54 -260 -62 -296 -50 -334Q-74 -314 -74 -284Z", fur[2])) +
+          rim("M50 -346C72 -334 84 -314 82 -284Q90 -262 72 -252Q70 -236 58 -230Q82 -288 50 -346Z") + dim(0.7, e(-18, -338, 24, 9, "#ffffff", "", 0, -20)) + l("M-12 -356q6 14 0 22M6 -358q4 12 0 18M22 -356q0 10 -6 16", fur[2], 4),
+        // Dark all through, with two lights in them.
+        iris: c(6, -8, 6.500, "#ffffff") + c(-4, 8, 3, "#c9a6dc"), white: "#2a1838", rim: "#6d4a82", nose: l("M42 -254q3 3 6 0", "#a8866e", 4),
+        brow: function (k) { return l(k === "a" ? "M-15 2Q0 -6 15 1" : "M-11 1Q0 -5 11 2", feeler, 5); },
+        teeth: "", mouth: { dark: "#4a2434", line: "#7a4654" }
       };
     }
   };

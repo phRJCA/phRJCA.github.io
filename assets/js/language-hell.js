@@ -3640,7 +3640,9 @@
       showOverlay(null);
       refreshHud();
       syncAmbient();
-      if (storyDue()) window.LANGUAGE_HELL_LATE.load("story").catch(function () { /* asked again at the stairs */ });
+      if (storyDue()) {
+        window.LANGUAGE_HELL_LATE.load("story").then(function () { window.LANGUAGE_HELL_STORY.warm(storyDue()); }).catch(function () { /* asked again at the stairs */ });
+      }
       // Kana school: one gentle reminder per town visit when reviews are due (town only, never in a fight).
       const nudge = WORDS && !isJa() ? WORDS.nudge() : KANA && KANA.townNudge ? KANA.townNudge() : "";
       if (nudge) {

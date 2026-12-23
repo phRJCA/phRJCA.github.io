@@ -610,7 +610,7 @@
 
     // Tea at Ghoul's. The house is old, the sweets are fresh. Very fresh.
     17: {
-      place: "ghoulhome", cast: ["hero", "ghoul"], set: "tea", look: { ghoul: { apron: 1 } },
+      place: "ghoulhome", cast: ["hero", "ghoul", "mimo"], third: { at: 0, up: 0, k: 0.96, tall: 1.34 }, set: "tea", look: { ghoul: { apron: 1 } },
       steps: [
         { beat: 1300, put: [{ id: "pot", thing: "pot", x: 0, y: TOP + 10, k: 0.72, how: "none" }], hero: { act: "enter", mood: "happy" }, mon: { act: "wave", mood: "joy" } },
         { who: "ghoul", say: "いらっしゃい。どうぞ。", pics: { 0: "welcome", 1: "offer" }, mood: "joy", act: "offer", hero: { act: "bow", mood: "happy" } },
@@ -643,7 +643,10 @@
             { say: "いまから クビです！", pic: "fired", act: "point", mood: "angry", oops: [{ beat: 2200, put: [{ id: "bx", thing: "box", x: 76, y: TOP + 8, k: 0.9, how: "drop" }], mon: { act: "slump", mood: "cry" }, sfx: "hit" }] }
           ]
         },
-        { beat: 1900, put: [{ id: "sw", thing: "crawl", x: 0, y: 14, k: 1, how: "throw" }], hero: { act: "wave", mood: "joy" }, mon: { act: "wave", mood: "joy" }, sfx: "gold" }
+        // Where a light burns there is a moth. She has brought her own cup.
+        { beat: 900, third: { gone: 0, act: "rise", mood: "happy", hold: "tea" }, hero: { act: "shock", mood: "shock" }, mon: { act: "shock", mood: "shock" }, sfx: "miss" },
+        { who: "mimo", say: "もう いっぱい いかがですか。", pics: { 1: { pic: "word:おちゃ", q: 1 } }, mood: "happy", act: "show", hold: "tea", hero: { act: "", mood: "worry" }, mon: { act: "", mood: "confused" } },
+        { beat: 1900, put: [{ id: "sw", thing: "crawl", x: 0, y: 14, k: 1, how: "throw" }], hero: { act: "drink", mood: "joy", hold: "tea" }, mon: { act: "drink", mood: "joy", hold: "tea" }, third: { act: "drink", mood: "joy", hold: "tea" }, sfx: "gold" }
       ]
     }
   };

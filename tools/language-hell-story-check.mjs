@@ -19,6 +19,11 @@ const S = window.LANGUAGE_HELL_STORY;
 const SCENES = window.LANGUAGE_HELL_STORY_SCENES;
 const R = window.LANGUAGE_HELL_ROMAJI;
 
+// Voices still being recorded: until such a speaker has a folder of clips, her lines are listed, not
+// faults (the story shows them with the browser's own voice or in silence).
+const COMING = ["mimo"].filter((k) => !existsSync(at("assets/audio/language-hell/voice-lines-ja/" + k)));
+const silent = new Set();
+
 let checks = 0;
 const bad = [];
 const ok = (yes, msg) => { checks += 1; if (!yes) bad.push(msg); };
@@ -70,7 +75,9 @@ for (const [n, scene] of Object.entries(SCENES)) {
       ok(scene.cast.includes(who), tag + who + " speaks but is not there");
       ok(x.say in lines, tag + "not a line of the course: " + x.say);
       const voice = who === "hero" ? "warrior" : who;
-      ok(existsSync(at("assets/audio/language-hell/voice-lines-ja/" + voice + "/" + R.clipSlug(x.say) + ".mp3")), tag + voice + " has no clip for " + x.say);
+      const file = voice + "/" + R.clipSlug(x.say) + ".mp3";
+      if (COMING.includes(voice)) silent.add("  " + tag + file + "  " + x.say);
+      else ok(existsSync(at("assets/audio/language-hell/voice-lines-ja/" + file)), tag + voice + " has no clip for " + x.say);
       const words = S.wordsOf(x.say).length;
       for (const i of [...Object.keys(x.pics === 1 ? {} : x.pics || {}), ...Object.keys(x.cues || {})]) ok(+i < words, tag + "no word " + i + " in " + x.say);
     }
@@ -109,4 +116,5 @@ if (bad.length) {
   console.error(bad.length + " problems");
   process.exit(1);
 }
+if (silent.size) console.log("clips still to come:\n" + [...silent].join("\n"));
 console.log("stories: " + checks + " checks, " + Object.keys(SCENES).length + " scenes, all fine");

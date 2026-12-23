@@ -251,6 +251,29 @@
   }
   // { words: [start seconds], moras: [{ at, vowel }], end }. With a clip its own pauses set the
   // stops between the parts of a line; without one every mora takes the same time.
+  // How many of the first sounds are not words: a growl, a beat of wings, of whatever length. A sound
+  // is let go when what follows it is long enough for the whole line, and it is no first part itself.
+  function leadIn(gaps, a, z, parts, tight) {
+    const all = parts.reduce(function (n, x) { return n + x.n; }, 0);
+    const first = parts[0].n;
+    let from = a;
+    let k = 0;
+    while (k < 3 && k < gaps.length) {
+      const g = gaps[k];
+      const quiet = (g[1] - g[0]) * STEP;
+      const burst = (g[0] - from) * STEP;
+      const rest = gaps.slice(k + 1).reduce(function (n, x) { return n - (x[1] - x[0]); }, z - g[1]) * STEP;
+      if (rest / all < 0.07) break;
+      const brief = burst < Math.min(first, 6) * 0.075 && quiet > (tight ? 0.24 : 0.11);
+      // As fast as the rest of the line: it is its first part.
+      const pace = parts.length > 1 ? (burst / first) / (rest / (all - first)) : 0;
+      const odd = parts.length > 1 ? pace < 0.5 || pace > 2 : quiet >= 0.2 && rest / all >= 0.1;
+      if (!brief && !odd) break;
+      from = g[1];
+      k += 1;
+    }
+    return k;
+  }
   function timing(words, buf) {
     const parts = [];
     let part = null;
@@ -274,8 +297,8 @@
         if (loud[i] < 0.06) { if (from < 0) from = i; }
         else if (from >= 0) { if (i - from > 5) gaps.push([from, i]); from = -1; }
       }
-      // A monster may growl before it speaks: a first sound too short for the first words is not them.
-      if (gaps.length && (gaps[0][0] - a) * STEP < parts[0].n * 0.075 && gaps[0][1] - gaps[0][0] > 9) a = gaps.shift()[1];
+      const tight = words[0].moras.slice(0, 4).some(function (m) { return m === "っ" || m === "ッ"; });
+      for (let k = leadIn(gaps, a, z, parts, tight); k > 0; k -= 1) a = gaps.shift()[1];
       // Each stop of the line is a pause near where it should come by the count of moras. No such
       // pause: said in one breath, the two parts share their time.
       const cuts = [];
@@ -718,6 +741,7 @@
     els.root.classList.remove("is-mean");
     els.tr.setAttribute("aria-pressed", "false");
     run.held = false;
+    els.title.classList.remove("is-on");
     els.bubble.hidden = false;
     els.bubble.classList.remove("is-done", "is-in");
     run.said = speaker;
@@ -935,6 +959,25 @@
     }
     return s;
   }
+  // Every spoken line of a story: fn(speaker as the scene names them, line).
+  function eachLine(list, fn) {
+    list.forEach(function (x) {
+      if (x.say) fn(x.who || "hero", x.say);
+      [x.ask, x.then, x.oops].forEach(function (y) { if (y) eachLine(y, fn); });
+    });
+  }
+  // Ahead of time, while the hero is still in town: the styles, the backdrop and the clips.
+  let kept = null; // { n, box }: a backdrop drawn and waiting
+  function warm(n) {
+    if (run || !has(n) || (kept && kept.n === n)) return;
+    kept = { n: n, box: el("div", "") };
+    kept.box.innerHTML = A.place(SCENES[n].place);
+    styles();
+    if (host().muted()) return;
+    eachLine(SCENES[n].steps, function (k, raw) {
+      host().load(clipOf(k in ALIAS ? SCENES[n].cast[ALIAS[k]] : k), raw).catch(function () { /* asked again when it is said */ });
+    });
+  }
   async function play(n, opt) {
     if (run || !has(n)) return false;
     const def = SCENES[n];
@@ -959,7 +1002,9 @@
     if (run !== mine) return false;
     els.root.hidden = false;
     els.title.classList.add("is-on");
-    els.back.innerHTML = A.place(def.place);
+    if (kept && kept.n === n) els.back.replaceChildren(kept.box.firstElementChild);
+    else els.back.innerHTML = A.place(def.place);
+    kept = null;
     els.air.innerHTML = air(def.place);
     els.ground.style.setProperty("--rim", A.LIGHT[def.place] || "transparent");
     els.ground.textContent = "";
@@ -979,17 +1024,10 @@
     els.root.focus({ preventScroll: true });
     if (!raf) raf = window.requestAnimationFrame(frame);
     // The clips of the whole story, so that no line has to wait.
-    (function fetchAll(list) {
-      list.forEach(function (x) {
-        if (x.say) clip(who(x.who || "hero"), x.say);
-        if (x.ask) fetchAll(x.ask);
-        if (x.then) fetchAll(x.then);
-        if (x.oops) fetchAll(x.oops);
-      });
-    }(def.steps));
+    eachLine(def.steps, function (k, raw) { clip(who(k), raw); });
     try {
-      await pause(1150);
-      els.title.classList.remove("is-on");
+      // No title card: the curtain opens at once and the place wears the scene's name for a moment.
+      later(1000, function () { els.title.classList.remove("is-on"); });
       def.cast.slice(0, 2).forEach(function (k) { change(mine.actors[k], { gone: 0 }); });
       els.root.classList.add("is-moving", "is-up");
       await steps(def.steps, true);
@@ -1032,7 +1070,7 @@
   styles(); // on its way before the first curtain
 
   window.LANGUAGE_HELL_STORY = {
-    has: has, play: play, stop: function () { finish(false); }, TEXT: TEXT,
+    has: has, warm: warm, play: play, stop: function () { finish(false); }, TEXT: TEXT,
     playing: function () { return run ? run.n : 0; },
     // Play-tests: what has been answered, what is waited for.
     state: function () { return run && { n: run.n, asking: !!run.asking, asked: run.asked, said: run.said, count: run.count, now: run.now, s: run.s, gap: run.gap }; },

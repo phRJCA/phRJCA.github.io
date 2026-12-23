@@ -113,17 +113,26 @@
       l("M700 640V560M760 640V560M820 640V560M880 640V560M680 582H900M680 616H900", "#d8c0a4", 9) + g("translate(660 664)", l("M0 0V-70", "#7a5238", 9) + r(-26, -108, 58, 40, "#c8412f", 8) + r(-26, -108, 20, 40, "#9c2f24", 8) + l("M4 -90h18", "#fff0d8", 5)) + K.grass(rnd, 872, 130, "#234a3a", 50, -200, 1400);
   };
 
-  // The market: stalls, crates, flags.
+  // The evening market: stalls, crates, flags, paper lanterns.
   PLACES.market = function () {
     const stall = function (x, a, b, goods) { return l("M" + (x + 14) + " 650V420M" + (x + 236) + " 650V420", "#8a5a36", 13) + awning(x, 392, 250, a, b) + p("M" + (x - 8) + " 392L" + (x + 30) + " 340H" + (x + 220) + "L" + (x + 258) + " 392Z", a) + r(x + 8, 556, 234, 96, "#b98a55", 6) + r(x + 8, 556, 234, 16, "#d3a873", 4) + l("M" + (x + 66) + " 576V650M" + (x + 124) + " 576V650M" + (x + 184) + " 576V650", "#94693b", 5) + goods; };
     const fruit = function (x, col) { let s = ""; for (let i = 0; i < 5; i += 1) s += c(x + i * 19, 548 - (i % 2) * 9, 12, col); return s; };
     let flags = "";
     for (let i = 0; i < 16; i += 1) { const x = 60 + i * 72; flags += p("M" + (x - 17) + " " + n1(300 + Math.sin(i / 15 * Math.PI) * 46) + "h34l-17 34Z", ["#e2574a", "#f2b84a", "#4f9fc4", "#6fb25a", "#e98aa8"][i % 5]); }
+    // Evening: stars, and paper lanterns between the flags.
+    const rnd = K.dice(12);
+    let stars = "";
+    for (let i = 0; i < 36; i += 1) stars += dim(n1(0.3 + rnd() * 0.6), c(n1(rnd() * 1200), n1(rnd() * 250), n1(0.8 + rnd() * 1.5), "#fff6dc"));
+    let lamps = "";
+    [150, 330, 510, 690, 870, 1050].forEach(function (x, i) {
+      const y = n1(322 + Math.sin((x - 60) / 1080 * Math.PI) * 46);
+      lamps += c(x, y + 22, 96, u("lamp")) + l("M" + x + " " + (y - 26) + "V" + y, "#fff3dc", 3) + e(x, y + 22, 23, 26, ["#ffb35a", "#ff8a6a", "#ffd98a"][i % 3]) + e(x, y + 22, 10, 26, "", "#ffffff66", 2.5) + r(x - 11, y - 7, 22, 7, "#5a3040", 2) + r(x - 11, y + 44, 22, 7, "#5a3040", 2);
+    });
     const bottle = function (x, col) { return p("M" + (x - 10) + " 554V512Q" + (x - 10) + " 502 " + (x - 4) + " 498V482H" + (x + 4) + "V498Q" + (x + 10) + " 502 " + (x + 10) + " 512V554Z", col) + r(x - 10, 520, 20, 18, "#fff3d6"); };
-    return "<defs>" + sky(["#4fa6d8", ["#9fd6ea", 0.55], "#fff1cf"]) + down("ground", ["#dcc197", "#a27e5c"]) + "</defs>" + skyBox("#4fa6d8") + cloud(240, 140, 0.9) + cloud(820, 110, 0.8, "", "", 0.9) + hills(600, 80, "#b4d2bd") +
-      house(330, 150, 270, "#e8c98c", "#5f6f8c", "#bfe6f2") + house(690, 170, 300, "#e2b0a0", "#7a4a5c", "#bfe6f2") + house(500, 170, 220, "#b9c8b0", "#8a4a48", "#bfe6f2") + l("M-60 290Q600 376 1260 290", "#fff3dc", 3) + flags +
+    return "<defs>" + sky(["#25265c", ["#6a4d8c", 0.55], "#d98a7c"]) + down("ground", ["#b48a74", "#5c4358"]) + ball("lamp", LAMP, 0.5, 0.5, 0.5) + "</defs>" + skyBox("#25265c") + stars + c(1010, 130, 40, "#fff3cf") + c(994, 120, 36, "#2f2d66") + cloud(240, 170, 0.9, "#6f5a94", "#54457c", 0.8) + cloud(720, 120, 0.7, "#6f5a94", "#54457c", 0.7) + hills(600, 80, "#4a4474") +
+      house(330, 150, 270, "#8a7a94", "#3f3c68", "#ffd88a") + house(690, 170, 300, "#94748c", "#4c3358", "#ffd88a") + house(500, 170, 220, "#767c98", "#54385a", "#ffd88a") + l("M-60 290Q600 376 1260 290", "#fff3dc", 3) + flags + lamps +
       p(X, u("ground")) + stall(-30, "#e2574a", "#fff6ea", fruit(4, "#e2574a") + fruit(116, "#f2b84a")) + stall(230, "#4f9fc4", "#fff6ea", fruit(262, "#7cb34c") + fruit(372, "#b98a55")) + stall(730, "#7a4a8c", "#fff6ea", [762, 792, 822, 852, 882, 912, 942].map(function (x, i) { return bottle(x, i % 2 ? "#7a2440" : "#3f6a44"); }).join("")) + stall(990, "#e8a030", "#fff6ea", fruit(1020, "#e98aa8") + fruit(1130, "#f2b84a")) +
-      paving("#efdab4", 0.6) + g("translate(140 726)", e(0, 4, 72, 11, "#00000022") + r(-56, -58, 112, 58, "#b98a55", 5) + l("M-56 -38H56M-56 -18H56", "#94693b", 5) + c(-30, -64, 15, "#e2574a") + c(0, -68, 16, "#e2574a") + c(30, -63, 15, "#e2574a"));
+      paving("#d8ae90", 0.5) + g("translate(140 726)", e(0, 4, 72, 11, "#00000022") + r(-56, -58, 112, 58, "#b98a55", 5) + l("M-56 -38H56M-56 -18H56", "#94693b", 5) + c(-30, -64, 15, "#e2574a") + c(0, -68, 16, "#e2574a") + c(30, -63, 15, "#e2574a"));
   };
 
   // A department store, ground floor: the lift in the middle, the floor guide beside it.
@@ -195,12 +204,20 @@
   PLACES.station = function () {
     let ties = "";
     for (let x = -390; x < 1600; x += 46) ties += r(x, 610, 24, 13, "#6b5040", 2);
-    return "<defs>" + sky(["#5aaede", ["#aadcee", 0.55], "#fff0d0"]) + down("ground", ["#cfc4b4", "#8f8478"]) + "</defs>" + skyBox("#5aaede") + cloud(200, 150, 0.9) + cloud(900, 120, 0.8, "", "", 0.9) + hills(560, 100, "#a5cfae") + hills(592, 50, "#86b98c") +
-      house(20, 150, 180, "#e2b0a0", "#54708a", "#bfe6f2") + house(960, 160, 200, "#e8c98c", "#8a4a48", "#bfe6f2") + r(-400, 588, 2000, 54, "#9c8a78") + ties + l("M-400 608H1600M-400 626H1600", "#c9d2da", 6) +
+    // Rain beyond the roof; it moves by one repeat and begins again (.lhs-rain).
+    const rnd = K.dice(77);
+    let rain = "";
+    for (let i = 0; i < 26; i += 1) {
+      const x = rnd() * 1700 - 120;
+      const y = rnd() * 180 - 560;
+      for (let k = 0; k < 7; k += 1) rain += "M" + n1(x - k * 36) + " " + n1(y + k * 180) + "l-9 45";
+    }
+    return "<defs>" + sky(["#5d7890", ["#8fa9b8", 0.55], "#c9d6d6"]) + down("ground", ["#b3aeb0", "#6f6c78"]) + "</defs>" + skyBox("#5d7890") + cloud(200, 150, 1.3, "#7f95a6", "#667d90") + cloud(620, 110, 1.2, "#8a9fae", "#6d8496") + cloud(980, 160, 1.4, "#7f95a6", "#667d90") + hills(560, 100, "#7fa094") + hills(592, 50, "#66897c") +
+      house(20, 150, 180, "#b0949a", "#465a74", "#ffe2a0") + house(960, 160, 200, "#b8a88c", "#744850", "#ffe2a0") + r(-400, 588, 2000, 54, "#9c8a78") + ties + l("M-400 608H1600M-400 626H1600", "#c9d2da", 6) + '<g class="lhs-rain" opacity=".6">' + l(rain, "#e4f1fa", 3) + "</g>" +
       // the roof over the platform, the name board, a clock
       p("M-400 250H1600V292H-400Z", "#a8504a") + p("M-400 292H1600V306H-400Z", "#7f3438") + (function () { let s = ""; for (let x = -390; x < 1600; x += 44) s += p("M" + x + " 306h44l-22 24Z", "#c8705c"); return s; }()) + [170, 1030].map(function (x) { return l("M" + x + " 660V330", "#6b4a4a", 17) + l("M" + (x - 60) + " 332Q" + x + " 340 " + x + " 400Q" + x + " 340 " + (x + 60) + " 332", "#6b4a4a", 9); }).join("") +
       l("M520 330V372M680 330V372", "#6b4a4a", 6) + r(486, 370, 228, 74, "#fffaf0", 8, "#3f6f94", 8) + text(600, 420, 38, "えき", "#2a3a54") +
-      p("M-400 644H1600V1300H-400Z", u("ground")) + r(-400, 640, 2000, 13, "#efe6d6") + r(-400, 660, 2000, 11, "#f2c25a") + paving("#ded4c4", 0.5) +
+      p("M-400 644H1600V1300H-400Z", u("ground")) + r(-400, 640, 2000, 13, "#efe6d6") + r(-400, 660, 2000, 11, "#f2c25a") + paving("#c4c0c4", 0.5) + dim(0.55, e(250, 742, 120, 13, "#a9c0d0") + e(900, 800, 150, 16, "#a9c0d0") + e(560, 850, 110, 12, "#a9c0d0")) +
       g("translate(1070 716)", e(0, 4, 84, 11, "#00000022") + l("M-66 0V-42M66 0V-42", "#5f6a74", 9) + r(-80, -56, 160, 16, "#b87a44", 5) + r(-80, -96, 160, 14, "#b87a44", 5) + r(-80, -76, 160, 14, "#a06a3a", 5));
   };
 
@@ -268,7 +285,7 @@
 
   // The light of each place on the side of the puppets that faces its middle; what floats about.
   A.LIGHT = {
-    gate: "rgba(255, 178, 96, 0.55)", picnic: "rgba(255, 246, 200, 0.45)", grave: "rgba(255, 246, 200, 0.45)", street: "rgba(255, 246, 210, 0.4)", market: "rgba(255, 246, 210, 0.4)", shopfront: "rgba(255, 246, 210, 0.4)", road: "rgba(255, 246, 210, 0.45)", station: "rgba(255, 246, 210, 0.4)",
+    gate: "rgba(255, 178, 96, 0.55)", picnic: "rgba(255, 246, 200, 0.45)", grave: "rgba(255, 246, 200, 0.45)", street: "rgba(255, 246, 210, 0.4)", market: "rgba(255, 184, 110, 0.55)", shopfront: "rgba(255, 246, 210, 0.4)", road: "rgba(255, 246, 210, 0.45)", station: "rgba(214, 232, 246, 0.4)",
     cellar: "rgba(255, 176, 90, 0.5)", home: "rgba(255, 190, 120, 0.5)", lift: "rgba(255, 226, 160, 0.4)", office: "rgba(235, 250, 255, 0.4)", officenight: "rgba(255, 206, 130, 0.42)", party: "rgba(255, 214, 170, 0.38)", pitch: "rgba(255, 190, 110, 0.6)", noodles: "rgba(255, 190, 100, 0.55)", ghoulhome: "rgba(255, 170, 90, 0.5)"
   };
   A.AIR = { picnic: "petal", grave: "petal", gate: "firefly", home: "firefly", road: "petal" };
