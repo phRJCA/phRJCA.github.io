@@ -28,6 +28,12 @@
   [1, 2, 3, 4, 5].forEach(function (n) {
     PARTS["brush" + n] = { files: ["kanji-brush", "kanji-strokes-" + n], makes: ["KANJI_BRUSH", "KANJI_STROKES_" + n], plain: true };
   });
+  // The same for the joyo kanji (6 to 11: school years 1 to 6; 12 to 15: secondary school). Their words
+  // alone are what the kanji school studies.
+  [6, 7, 8, 9, 10, 11, 12, 13, 14, 15].forEach(function (n) {
+    PARTS["brush" + n] = { files: ["kanji-brush", "kanji-joyo", "kanji-strokes-" + n], makes: ["KANJI_BRUSH", "KANJI_JOYO", "KANJI_STROKES_" + n], plain: true };
+  });
+  PARTS.joyo = { files: ["kanji-joyo"], makes: ["KANJI_JOYO"], plain: true };
   const SLOW_MS = 12000; // after this long the notice offers another try
   const TEXT = {
     en: { load: "Loading…", slow: "Still loading. The connection is slow.", fail: "Could not load this. Check the connection.", again: "Try again", update: "A new version is ready.", refresh: "Refresh", fest: "Lantern Festival", back: "Back to town" },
@@ -170,7 +176,7 @@
   }
 
   // --- The mini games' stand-in ----------------------------------------------------------------
-  const G = { attached: null, used: null, plain: null, fresh: null, wait: null };
+  const G = { attached: null, used: null, plain: null, fresh: null, brush: null, wait: null };
   function no() { return false; }
   const gamesStandIn = {
     attach: function (h, panel) { G.attached = [h, panel]; },
@@ -182,11 +188,15 @@
       const at = G.used ? { panel: G.used[0], host: G.used[2] } : G.attached && { panel: G.attached[1], host: G.attached[0] };
       if (at && at.panel) G.wait = wait("games", at.panel, at.host);
     },
+    openBrush: function (year, words) {
+      G.brush = [year, words];
+      gamesStandIn.show();
+    },
     render: function () { /* the notice keeps itself */ },
     stop: function () {
       if (G.wait) G.wait.end();
       G.wait = null;
-      G.fresh = null;
+      G.fresh = G.brush = null;
     },
     escape: no, busy: no, playing: no, partyOn: no
   };
@@ -253,7 +263,8 @@
       if (G.used) K.use(G.used[0], G.used[1], G.used[2]);
       if (!wanted) return;
       if (G.fresh) K.freshDefaults(G.fresh[0]);
-      K.show();
+      if (G.brush) K.openBrush(G.brush[0], G.brush[1]);
+      else K.show();
     },
     festival: function () {
       const wanted = !!F.wait;

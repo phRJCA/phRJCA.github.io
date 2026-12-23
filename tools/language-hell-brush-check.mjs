@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Brush Lantern's kanji: node tools/language-hell-brush-check.mjs [kanjivg archive (.xml.gz)]
+// Brush Lantern's kanji, and the joyo kanji the kanji school studies: node tools/language-hell-brush-check.mjs [kanjivg archive (.xml.gz)]
 // The word lists, a stroke for every kanji, the licence note, and a simulated finger on a phone 360 px
 // wide that writes every kanji with the line and from memory; also what must not pass (another stroke
 // first, a stroke the other way round), the arrow keys, and that the hiragana are as they were. With
@@ -17,24 +17,28 @@ const ok = (v, msg) => { checks += 1; if (!v) bad.push(msg); };
 
 const sandbox = vm.createContext(vm.constants && vm.constants.DONT_CONTEXTIFY);
 const window = sandbox.window = {};
-const files = ["i18n", "romaji", "ja-data", "kana", "chars", "kana-games", "kanji-brush", ...[1, 2, 3, 4, 5].map((n) => "kanji-strokes-" + n)];
+const files = ["i18n", "romaji", "ja-data", "kana", "chars", "kana-games", "kanji-brush", "kanji-joyo", ...Array.from({ length: 15 }, (_, i) => "kanji-strokes-" + (i + 1))];
 for (const f of files) vm.runInContext(read(`assets/js/language-hell-${f}.js`), sandbox, { filename: f });
 const B = window.LANGUAGE_HELL_KANJI_BRUSH, G = window.LANGUAGE_HELL_KANA_GAMES, I18N = window.LANGUAGE_HELL_I18N;
-const STROKES = [1, 2, 3, 4, 5].map((n) => window["LANGUAGE_HELL_KANJI_STROKES_" + n]);
+const J = window.LANGUAGE_HELL_KANJI_JOYO, STROKES = Array.from({ length: 15 }, (_, i) => i + 1).map((n) => window["LANGUAGE_HELL_KANJI_STROKES_" + n]);
 
 // --- The words -----------------------------------------------------------------
 const course = new Set(window.LANGUAGE_HELL_KANA.kanjiList().flatMap((e) => B.kanjiOf(e[0])));
 const seen = new Set(), byReading = {};
 ok(B.LEVELS.length === 5 && B.ROUND.length === 5 && G.BRUSH_LEVELS.length === 5, "five levels");
+function word(x) {
+  ok(/^[ぁ-ゖァ-ヺー]+$/.test(x.r), `${x.w}: reading ${x.r} is not kana only`);
+  ok(/^[\p{Script=Han}ぁ-ゖ]+$/u.test(x.w) && B.kanjiOf(x.w).length > 0, `${x.w}: kanji and hiragana only`);
+  // The word's own kana are in its reading, in order.
+  ok(new RegExp("^" + Array.from(x.w).map((c) => (B.isKanji(c) ? ".+?" : c)).join("") + "$").test(x.r), `${x.w}: ${x.r} does not fit it`);
+  ok(x.en && x.kr && /[가-힣]/.test(x.kr) && !/[ぁ-ヺ]/.test(x.en + x.kr), `${x.w}: a meaning in both languages`);
+  ok(!x.jp || !B.kanjiOf(x.w).some((c) => x.jp.includes(c)), `${x.w}: its hint ${x.jp} shows its kanji`);
+}
 B.LEVELS.forEach((list, i) => {
   ok(list.length >= 60 && list.length <= 82, `level ${i + 1}: ${list.length} words`);
   ok(Object.hasOwn(STROKES[i], G.BRUSH_LEVELS[i]) || i === 0, `level ${i + 1}: its button shows ${G.BRUSH_LEVELS[i]}, which is not in it`);
   for (const x of list) {
-    ok(/^[ぁ-ゖァ-ヺー]+$/.test(x.r), `${x.w}: reading ${x.r} is not kana only`);
-    ok(/^[\p{Script=Han}ぁ-ゖ]+$/u.test(x.w) && B.kanjiOf(x.w).length > 0, `${x.w}: kanji and hiragana only`);
-    // The word's own kana are in its reading, in order.
-    ok(new RegExp("^" + Array.from(x.w).map((c) => (B.isKanji(c) ? ".+?" : c)).join("") + "$").test(x.r), `${x.w}: ${x.r} does not fit it`);
-    ok(x.en && x.kr && /[가-힣]/.test(x.kr) && !/[ぁ-ヺ]/.test(x.en + x.kr), `${x.w}: a meaning in both languages`);
+    word(x);
     ok(!seen.has(x.w), `${x.w} is there twice`);
     seen.add(x.w);
     (byReading[x.r] = byReading[x.r] || []).push(x);
@@ -43,6 +47,34 @@ B.LEVELS.forEach((list, i) => {
 });
 for (const r in byReading) ok(byReading[r].length === 1 || byReading[r].every((x) => x.jp), `${r}: ${byReading[r].map((x) => x.w)} read alike and have no hint`);
 for (const c of course) ok(Object.hasOwn(STROKES[0], c), `level 1 has no word with the course's ${c}`);
+
+// --- The joyo kanji: every one of the 2,136 in a word, in its year, and no other kanji ---
+{
+  const all = J.KANJI.join(""), YEAR = {}, used = new Set(), words = new Set(), byR = {};
+  J.KANJI.forEach((s, i) => Array.from(s).forEach((c) => { YEAR[c] = i + 1; }));
+  ok(J.LEVELS.length === 10 && Array.from(all).length === 2136 && new Set(all).size === 2136, "the joyo list has 2,136 kanji in ten steps");
+  ok(J.KANJI.slice(0, 6).map((s) => Array.from(s).length).join() === "80,160,200,202,193,191", "the six years' kanji, as the school list has them");
+  // The list itself (years in the list's order, secondary school sorted): a slip of the hand shows here.
+  const list = createHash("sha256").update(J.KANJI.slice(0, 6).map((s) => Array.from(s).sort().join("")).join("/") + "/" + Array.from(J.KANJI.slice(6).join("")).sort().join("")).digest("hex").slice(0, 16);
+  ok(list === "a7fc564a717f8835", `the joyo list changed (${list})`);
+  J.LEVELS.forEach((lv, i) => {
+    for (const x of lv) {
+      word(x);
+      ok(!words.has(x.w), `${x.w} is in the joyo words twice`);
+      words.add(x.w);
+      (byR[x.r] = byR[x.r] || []).push(x);
+      for (const c of B.kanjiOf(x.w)) { ok(YEAR[c], `${x.w}: ${c} is not a joyo kanji`); used.add(c); }
+      ok(B.kanjiOf(x.w).every((c) => YEAR[c] <= i + 1) || x.w === "名前", `${x.w}: a kanji of a later year than ${i + 1}`);
+    }
+    const s = J.sets(i + 1);
+    ok(s.flat().length === lv.length && s.flat().every((x, k) => x === lv[k]) && s.every((ws) => ws.length >= 6 && ws.length <= 10), `year ${i + 1}: its sets`);
+  });
+  const missing = Array.from(all).filter((c) => !used.has(c));
+  ok(!missing.length, `no word for ${missing.join("")}`);
+  for (const r in byR) ok(byR[r].length === 1 || byR[r].every((x) => x.jp), `joyo words read ${r}: ${byR[r].map((x) => x.w)} and no hint`);
+  // Words that are the course's too: read the same in both (何 alone is なに; the course has it as なん, in 何ですか).
+  for (const e of window.LANGUAGE_HELL_KANA.kanjiList()) if (J.BY[e[0]] && e[0] !== "何") ok([].concat(e[1], e[4]).includes(J.BY[e[0]].r), `${e[0]}: ${J.BY[e[0]].r} here, ${e[1]} in the course`);
+}
 
 // --- The strokes ----------------------------------------------------------------
 levels().forEach((list, i) => {
@@ -54,7 +86,9 @@ levels().forEach((list, i) => {
 const page = read("apps/language-hell/index.html");
 ok(page.includes('href="https://kanjivg.tagaini.net"') && page.includes('href="https://creativecommons.org/licenses/by-sa/3.0/"') && page.includes("Ulrich Apel"), "the page credits KanjiVG");
 ok(!/kanji-(brush|strokes)/.test(page), "the page itself does not load them");
+ok(!/kanji-joyo/.test(page), "nor the joyo words");
 const ALL = Object.assign({}, ...STROKES);
+STROKES.forEach((s, i) => { for (const c in s) ok(s[c] === ALL[c], `${c}: other strokes in level ${i + 1}`); });
 const COUNT = { 一: 1, 人: 2, 川: 3, 山: 3, 水: 4, 四: 5, 年: 6, 車: 7, 雨: 8, 食: 9, 時: 10, 週: 11, 晩: 12, 電: 13, 駅: 14, 質: 15, 機: 16, 優: 17, 曜: 18, 警: 19, 響: 20, 魔: 21, 驚: 22, 鷺: 24, 顰: 24, 鬱: 29 };
 for (const c in COUNT) if (ALL[c]) ok(B.paths(ALL[c]).length === COUNT[c], `${c}: ${B.paths(ALL[c]).length} strokes, not ${COUNT[c]}`);
 const archive = process.argv[2];
@@ -149,6 +183,23 @@ B.LEVELS.forEach((list, i) => {
 ok(B.points(29, 0) > B.points(3, 0) && B.points(5, 2) > B.points(5, 1) && B.points(5, 1) > B.points(5, 0), "points: more strokes and less guide pay more");
 ok(!G.partyGames("", "every", true).includes("brush") && !G.ROOM_GAMES.includes("brush"), "no kanji brush in a party or a room");
 ok(G.bestId("brush", true) !== G.bestId("brush", false), "a best score apart from the hiragana's");
+
+J.LEVELS.forEach((list, i) => {
+  const lv = i + 6, n = B.roundOf(lv), first = B.pick(lv, {}, [], false, rnd);
+  ok(first.length === n && first.every((x) => list.indexOf(x) < 2 * n), `joyo ${i + 1}: a first round of ${n} of its first words`);
+  // Round after round, always from memory: every kanji of the year comes up.
+  const known = {};
+  let last = [], rounds = 0;
+  while (list.some((x) => B.kanjiOf(x.w).some((c) => !known[c])) && rounds < 200) {
+    const r = B.pick(lv, known, last, false, rnd);
+    r.forEach((x) => B.kanjiOf(x.w).forEach((c) => { known[c] = 2; }));
+    last = r.map((x) => x.w);
+    rounds += 1;
+  }
+  ok(rounds < 200, `joyo ${i + 1}: words that never come up`);
+  const set = J.sets(i + 1)[0], own = B.pick(lv, {}, set.slice(0, 3).map((x) => x.w), false, rnd, set);
+  ok(own.length === Math.min(n, set.length) && own.every((x) => set.includes(x)), `joyo ${i + 1}: a round of just one set`);
+});
 
 // --- The hiragana are as they were (their strokes, and what counts as right) -----------
 const sum = (s) => createHash("sha256").update(s).digest("hex").slice(0, 16);

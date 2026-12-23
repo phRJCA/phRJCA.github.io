@@ -18,7 +18,7 @@
 九つ|ここのつ|nine (things)|아홉
 百円|ひゃくえん|100 yen|백 엔
 千円|せんえん|1,000 yen|천 엔
-一万円|いちまんえん|10,000 yen|만 엔
+一万円|いちまんえん|10,000 yen|만 엔|おさつでいちばん大きい
 月曜日|げつようび|Monday|월요일
 火曜日|かようび|Tuesday|화요일
 水曜日|すいようび|Wednesday|수요일
@@ -62,7 +62,7 @@
 日本人|にほんじん|Japanese person|일본 사람
 中国|ちゅうごく|China|중국
 人生|じんせい|life (from birth to death)|인생
-火山|かざん|volcano|화산|火をふく
+火山|かざん|volcano|화산|ようがんが出る
 何|なに|what|무엇
 何時|なんじ|what time|몇 시
 午前|ごぜん|morning, a.m.|오전
@@ -91,9 +91,9 @@
 食べる|たべる|eat|먹다
 飲む|のむ|drink|마시다
 見る|みる|see, look|보다
-聞く|きく|listen, ask|듣다, 묻다
+聞く|きく|listen, ask|듣다, 묻다|音楽を
 書く|かく|write|쓰다
-読む|よむ|read|읽다
+読む|よむ|read|읽다|本を
 話す|はなす|speak|말하다|ことばを
 買う|かう|buy|사다|店で
 歩く|あるく|walk|걷다
@@ -101,7 +101,7 @@
 泳ぐ|およぐ|swim|헤엄치다
 起きる|おきる|get up|일어나다
 休む|やすむ|rest|쉬다
-待つ|まつ|wait|기다리다
+待つ|まつ|wait|기다리다|バスを
 持つ|もつ|hold, have|들다, 가지다
 帰る|かえる|go home|돌아가다|家に
 教える|おしえる|teach|가르치다
@@ -142,7 +142,7 @@
 雨|あめ|rain|비|空から
 雪|ゆき|snow|눈
 風|かぜ|wind|바람|ふく
-春|はる|spring|봄
+春|はる|spring|봄|夏の前
 夏|なつ|summer|여름
 秋|あき|autumn|가을
 冬|ふゆ|winter|겨울
@@ -163,7 +163,7 @@
 問題|もんだい|problem|문제
 時間|じかん|time, hour|시간
 世界|せかい|world|세계
-漢字|かんじ|kanji|한자|文字
+漢字|かんじ|kanji|한자|中国から来たもじ
 英語|えいご|English|영어
 地図|ちず|map|지도
 `;
@@ -211,7 +211,7 @@
 呼吸|こきゅう|breathing|호흡
 批判|ひはん|criticism|비판
 穀物|こくもつ|grain, cereals|곡물
-蒸気|じょうき|steam|증기|湯気
+蒸気|じょうき|steam|증기|ゆげ
 鋼鉄|こうてつ|steel|강철|かたい金属
 灰色|はいいろ|grey|회색
 縮む|ちぢむ|shrink|줄어들다
@@ -246,7 +246,7 @@
   const L4 = `
 挨拶|あいさつ|greeting|인사
 掃除|そうじ|cleaning|청소|部屋をきれいに
-洗濯|せんたく|laundry|세탁, 빨래|服を洗う
+洗濯|せんたく|laundry|세탁, 빨래|ふくをきれいにする
 冗談|じょうだん|joke|농담|ジョーク
 我慢|がまん|patience, holding out|참음
 遠慮|えんりょ|holding back out of politeness|사양
@@ -277,7 +277,7 @@
 犠牲|ぎせい|sacrifice|희생
 砂漠|さばく|desert|사막
 洞窟|どうくつ|cave|동굴
-渓谷|けいこく|gorge|계곡|谷
+渓谷|けいこく|gorge|계곡|山のあいだの川
 稲妻|いなずま|flash of lightning|번개
 噴火|ふんか|volcanic eruption|분화
 避難|ひなん|evacuation|피난|にげる
@@ -554,15 +554,22 @@
   // The words of a round: up to two with a kanji that was written once or twice before and is still
   // guided (known: kanji -> 0 the line, 1 the faint shape, 2 from memory), the others new ones first.
   // last: the words of the round before, left out while there are enough others.
-  function pick(level, known, last, easy, rnd) {
+  // Levels 6 to 15 are the joyo kanji, school year by school year (language-hell-kanji-joyo.js): there
+  // the new ones come in the list's order. only: just these words (a set of the kanji school).
+  function joyo() { return window.LANGUAGE_HELL_KANJI_JOYO || null; }
+  function wordsOf(level) { return level <= LEVELS.length ? LEVELS[level - 1] : joyo() ? joyo().LEVELS[level - LEVELS.length - 1] : []; }
+  function roundOf(level) { return level <= LEVELS.length ? ROUND[level - 1] : level <= LEVELS.length + 3 ? 5 : 4; }
+  function pick(level, known, last, easy, rnd, only) {
     rnd = rnd || Math.random;
-    const all = LEVELS[level - 1], n = ROUND[level - 1];
+    const all = only || wordsOf(level), n = Math.min(all.length, roundOf(level));
     const mix = all.map(function (x) { return { x: x, k: rnd() }; }).sort(function (a, b) { return a.k - b.k; }).map(function (o) { return o.x; });
     const at = function (x) { return kanjiOf(x.w).map(function (c) { return known[c] | 0; }); };
-    const fresh = mix.filter(function (x) { return last.indexOf(x.w) < 0; });
+    const spare = mix.filter(function (x) { return last.indexOf(x.w) < 0; });
+    const fresh = spare.length >= n ? spare : mix;
     const back = mix.filter(function (x) { return at(x).some(function (v) { return v === 1; }); }).slice(0, 2);
     const rest = fresh.filter(function (x) { return back.indexOf(x) < 0; });
     const unseen = rest.filter(function (x) { return at(x).indexOf(0) >= 0; });
+    if (level > LEVELS.length) unseen.sort(function (a, b) { return all.indexOf(a) - all.indexOf(b); });
     // A strong writer's known ones come up too: one in three of the others.
     const old = rest.filter(function (x) { return at(x).indexOf(0) < 0; });
     const out = back.slice();
@@ -579,7 +586,8 @@
     return out.map(function (x) { return { x: x, k: rnd() }; }).sort(function (a, b) { return a.k - b.k; }).map(function (o) { return o.x; });
   }
   function find(w) {
-    for (let i = 0; i < LEVELS.length; i += 1) for (let j = 0; j < LEVELS[i].length; j += 1) if (LEVELS[i][j].w === w) return LEVELS[i][j];
+    const lists = LEVELS.concat(joyo() ? joyo().LEVELS : []);
+    for (let i = 0; i < lists.length; i += 1) for (let j = 0; j < lists[i].length; j += 1) if (lists[i][j].w === w) return lists[i][j];
     return null;
   }
   // Points for a kanji: by its strokes, more without the line and more again from memory.
@@ -588,7 +596,7 @@
   function width(strokes) { return Math.round(105 / Math.pow(strokes, 0.3)) / 10; }
 
   window.LANGUAGE_HELL_KANJI_BRUSH = {
-    LEVELS: LEVELS, ROUND: ROUND, isKanji: isKanji, kanjiOf: kanjiOf, paths: paths, rooms: rooms, down: down, tol: tol,
+    LEVELS: LEVELS, ROUND: ROUND, wordsOf: wordsOf, roundOf: roundOf, isKanji: isKanji, kanjiOf: kanjiOf, paths: paths, rooms: rooms, down: down, tol: tol,
     done: done, lift: lift, judge: judge, clean: clean, pick: pick, find: find, points: points, width: width, even: even, lengthOf: lengthOf
   };
 })();

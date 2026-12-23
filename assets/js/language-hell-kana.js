@@ -204,7 +204,7 @@
   // Kana and kanji share one review list (kanji keep their state in hero.kana.p too).
   function dueList() {
     const n = now();
-    return ALL.concat(kanjiChars()).filter(function (u) {
+    return reviewed().filter(function (u) {
       const s = peek(u);
       return s && s.k && s.d <= n;
     });
@@ -244,8 +244,54 @@
     return kanjiCache;
   }
   function kanjiOf(u) {
-    return u && !UNIT[u] ? kanjiList().by[u] || null : null;
+    return u && !UNIT[u] ? kanjiList().by[u] || joyoRow(u) : null;
   }
+  // --- The joyo kanji (language-hell-kanji-joyo.js): a word for every one of the 2,136, year by year --
+  // Studied like the course's kanji, in sets of about eight, with the same review state (hero.kana.p).
+  // hero.kana.jy: the year studied in the Kanji tab (0 or none: the course's own sets, 1 to 6 primary
+  // school, 7 to 10 secondary). The rest of the game (floors, garden, games, progress) counts only the
+  // course's kanji: these words never leave the school. The file comes when somebody studies them.
+  const YEARS = 10;
+  let joyoState = "";  // "load", "lost"
+  const joyoRows = {};
+  function joyo() { return (typeof window !== "undefined" && window.LANGUAGE_HELL_KANJI_JOYO) || null; }
+  function joyoRow(u) {
+    const J = joyo(), x = J && Object.prototype.hasOwnProperty.call(J.BY, u) ? J.BY[u] : null;
+    if (!x) return null;
+    return joyoRows[u] || (joyoRows[u] = [x.w, x.r, x.en, x.kr, [x.r], []]);
+  }
+  function joyoOnly(u) { return !UNIT[u] && !kanjiList().by[u] && !!joyoRow(u); }
+  function loadJoyo(then) {
+    const late = window.LANGUAGE_HELL_LATE;
+    if (joyo() || joyoState === "load" || !late) return;
+    joyoState = "load";
+    late.load("joyo", true).then(function () { joyoState = ""; if (then) then(); }, function () { joyoState = "lost"; if (then) then(); });
+  }
+  // What may come up for review: the kana, the course's kanji, and the joyo words met so far.
+  function reviewed() {
+    const list = ALL.concat(kanjiChars()), d = data();
+    if (!d || !d.jy) return list;
+    if (!joyo()) {
+      if (!joyoState) loadJoyo(function () { if (isOpen()) render(); });
+      return list;
+    }
+    return list.concat(Object.keys(d.p).filter(joyoOnly));
+  }
+  function year() {
+    const d = data();
+    return Math.max(0, Math.min(YEARS, (d && d.jy) | 0));
+  }
+  // A set by its number: 0, 1, 2... the course's; 1000 a year on top of that, a year's own.
+  function setWords(i) {
+    if (i < 1000) return kanjiSets()[i];
+    return joyo() ? yearSets(Math.floor(i / 1000))[i % 1000] : undefined;
+  }
+  const yearCache = {};
+  function yearSets(y) {
+    if (!joyo()) return [];
+    return yearCache[y] || (yearCache[y] = joyo().sets(y).map(function (ws) { return ws.map(function (x) { return x.w; }); }));
+  }
+  function yearName(y) { return y <= 6 ? t("kanjiYear", { n: y }) : t("kanjiYearHigh", { n: y - 6 }); }
   function kanjiChars() {
     return kanjiList().list.map(function (e) { return e[0]; });
   }
@@ -311,8 +357,9 @@
     flash(t(inSentence ? "kanjiOtherReading" : "kanjiOtherReadingAny", { k: kj[0] }), 4000);
   }
   // A kanji word opens once every kana in its readings is learned.
-  function openKanji() {
-    return kanjiList().list.filter(function (e) { return e[4].every(wordKnown); }).map(function (e) { return e[0]; });
+  function openKanji(words) {
+    const rows = words ? words.map(kanjiOf).filter(Boolean) : kanjiList().list;
+    return rows.filter(function (e) { return e[4].every(wordKnown); }).map(function (e) { return e[0]; });
   }
   function knownKanji() {
     return kanjiChars().filter(learned);
@@ -344,11 +391,16 @@
     return setCache;
   }
   function setDone(i) {
-    const ws = kanjiSets()[i];
+    const ws = setWords(i);
     return !!ws && ws.every(learned);
   }
   // The set being learned: the first one not done (-1 when all are).
   function kanjiSet() {
+    const y = year();
+    if (y) {
+      for (let i = 0; i < yearSets(y).length; i += 1) if (!setDone(y * 1000 + i)) return y * 1000 + i;
+      return -1;
+    }
     const sets = kanjiSets();
     for (let i = 0; i < sets.length; i += 1) if (!setDone(i)) return i;
     return -1;
@@ -359,7 +411,7 @@
     return f ? +f : 0;
   }
   function setName(i) {
-    return t("kanjiSet" + i);
+    return i < 1000 ? t("kanjiSet" + i) : t("kanjiYearSet", { y: yearName(Math.floor(i / 1000)), i: i % 1000 + 1 });
   }
   function scriptDone(script) {
     return CORE.every(function (u) { return UNIT[u].script !== script || learned(u); });
@@ -404,7 +456,7 @@
     if (!drill || drill.test || drill.words || drill.listen || drill.trouble) return "";
     if (drill.kanji) {
       const i = drill.kset;
-      return i >= 0 && !setDone(i) && kanjiSets()[i].every(function (w) { return kanjiOf(w)[4].every(wordKnown); }) ? "j" + i : "";
+      return i >= 0 && setWords(i) && !setDone(i) && setWords(i).every(function (w) { return kanjiOf(w)[4].every(wordKnown); }) ? "j" + i : "";
     }
     if (drill.review) return "";
     if (view === "hira" && !scriptDone("hira")) return "hira";
@@ -413,7 +465,7 @@
   }
   // Passed: everything the test covered counts as learned; reviews spread over the next days.
   function passTest(kind) {
-    const units = kind.charAt(0) === "j" ? kanjiSets()[+kind.slice(1)] : CORE.filter(function (u) { return UNIT[u].script === kind; });
+    const units = kind.charAt(0) === "j" ? setWords(+kind.slice(1)) : CORE.filter(function (u) { return UNIT[u].script === kind; });
     const n = now();
     let fresh = 0;
     units.forEach(function (u) {
@@ -615,7 +667,7 @@
     if (!l && !r) return "";
     const n = now();
     let next = Infinity;
-    ALL.concat(kanjiChars()).forEach(function (u) {
+    reviewed().forEach(function (u) {
       const s = peek(u);
       if (s && s.k && s.d > n && s.d < next) next = s.d;
     });
@@ -954,8 +1006,7 @@
     } else {
       // The kanji tab asks from the set being learned, so the first card of that set.
       const ks = kanjiSet();
-      const by = kanjiList().by;
-      (ks >= 0 ? kanjiSets()[ks].map(function (w) { return by[w]; }) : kanjiList().list).forEach(function (e) {
+      (ks >= 0 ? setWords(ks).map(kanjiOf) : kanjiList().list).forEach(function (e) {
         const r = Math.max.apply(null, e[4].map(topRow));
         if (r >= 0 && (at < 0 || r < at)) at = r;
       });
@@ -1064,7 +1115,7 @@
       const due = dueList();
       if (due.length) return pickFrom(due.map(function (u) { return { u: u, w: 1 }; }), last);
       // Nothing due: practice the kana whose review is closest.
-      const known = ALL.concat(kanjiChars()).filter(learned).sort(function (a, b) { return peek(a).d - peek(b).d; }).slice(0, 8);
+      const known = reviewed().filter(learned).sort(function (a, b) { return peek(a).d - peek(b).d; }).slice(0, 8);
       if (known.length) return pickFrom(known.map(function (u) { return { u: u, w: 1 }; }), last);
       drill.review = false;
       drill.row = Math.max(0, frontier());
@@ -1075,10 +1126,11 @@
 
   // The kanji tab's cards: the set being learned (its open words); all open ones once every set is done.
   function kanjiCards() {
-    const open = openKanji();
+    const y = year();
+    if (y && !joyo()) return [];
     if (drill.kset == null || drill.kset >= 0 && setDone(drill.kset)) drill.kset = kanjiSet();
-    if (drill.kset < 0) return open;
-    return kanjiSets()[drill.kset].filter(function (w) { return open.indexOf(w) >= 0; });
+    if (drill.kset < 0) return y ? openKanji([].concat.apply([], yearSets(y))) : openKanji();
+    return openKanji(setWords(drill.kset));
   }
 
   // Same script for two kana; kanji (no kana unit) only with kanji.
@@ -1213,7 +1265,7 @@
   // words from hero.kana.wm / .w (a practice word like て is a word item, apart from the kana て).
   function troubleItems() {
     const d = data();
-    const items = ALL.concat(kanjiChars()).map(function (u) {
+    const items = reviewed().map(function (u) {
       const s = peek(u);
       return { u: u, word: false, w: s ? s.w | 0 : 0, r: s ? s.r | 0 : 0 };
     });
@@ -1569,6 +1621,8 @@
   function play(unit) {
     if (!unit) return Promise.resolve(0);
     const url = drill && drill.words ? wordSoundUrl(unit) : soundUrl(unit);
+    // Few of the joyo words were recorded: the others stay silent, and nothing is asked for in vain.
+    if (joyoOnly(unit) && !hasClip(url)) return Promise.resolve(0);
     return playUrl(url);
   }
   function playUrl(url) {
@@ -1852,8 +1906,14 @@
       }
     } else if (drill.gain === "learned" && drill.kanji && drill.kset >= 0 && setDone(drill.kset)) {
       // A kanji set learned: say so and name the next one (the drill moves on to it).
-      const next = kanjiSet();
-      drill.banner = t(next >= 0 ? "kanjiSetDone" : "kanjiSetAll", { set: setName(drill.kset), next: next >= 0 ? setName(next) : "" });
+      const was = setName(drill.kset), y = year();
+      let next = kanjiSet();
+      if (next < 0 && y && y < YEARS) {
+        // The year is done: on to the next one.
+        data().jy = y + 1;
+        next = kanjiSet();
+      }
+      drill.banner = t(next >= 0 ? "kanjiSetDone" : "kanjiSetAll", { set: was, next: next >= 0 ? setName(next) : "" });
       drill.kset = next;
     } else if (drill.gain === "learned" && !drill.review && UNIT[unit] && ROWS[UNIT[unit].row].units.length > 5) {
       // Long rows (nine combined kana): a small win every three learned.
@@ -2563,7 +2623,7 @@
     if (!drill || !kind || testWait(kind)) return;
     clearTimeout(busy);
     stopExample();
-    const items = kind.charAt(0) === "j" ? shuffled(kanjiSets()[+kind.slice(1)]) : shuffled(TEST_SENT[kind]).slice(0, TEST_LEN);
+    const items = kind.charAt(0) === "j" ? shuffled(setWords(+kind.slice(1))) : shuffled(TEST_SENT[kind]).slice(0, TEST_LEN);
     drill.test = { kind: kind, items: items, i: 0, tries: 0, end: "" };
     drill.banner = "";
     // The floating note (welcome, banners) would sit over the test.
@@ -2834,12 +2894,13 @@
     els.drill.hidden = chart || play;
     if (pad) pad.names(t("kanaKeys"), { "<": t("kanaKeyBack"), ">": t("kanaTestCheck"), "-": "- (ー)", "'": "'" });
     if (chart || play) layout();
-    els.rows.hidden = chart || play || view === "words" || view === "kanji" || view === "review" || !!(drill && (drill.test || drill.listen || drill.trouble));
+    els.rows.hidden = chart || play || view === "words" || view === "review" || !!(drill && (drill.test || drill.listen || drill.trouble));
     if (play) {
       if (els.test) els.test.hidden = true;
       if (games()) games().render();
       return;
     }
+    els.root.classList.toggle("is-years", view === "kanji" && !els.rows.hidden);
     els.drill.classList.toggle("is-full", els.rows.hidden);
     if (chart) {
       const body = els.chart.parentNode;
@@ -2863,8 +2924,68 @@
     layout();
   }
 
+  // The Kanji tab's row: the course's own sets, then the joyo kanji year by year, and a way to write
+  // the set being learned with the brush.
+  function renderYears() {
+    const now = year();
+    const chip = function (text, name, y) {
+      const b = el("button", "hell-kana-row hell-kana-year" + (y === now ? " is-on" : ""));
+      const sets = y ? yearSets(y) : kanjiSets();
+      const n = [].concat.apply([], sets), done = n.length > 0 && n.every(learned);
+      b.type = "button";
+      b.textContent = text;
+      b.title = name;
+      b.setAttribute("data-kana-year", y);
+      b.setAttribute("aria-label", name + (done ? " (" + t("kanaRowLearned") + ")" : ""));
+      if (done) b.classList.add("is-done");
+      if (y === now) b.setAttribute("aria-current", "true");
+      b.addEventListener("click", function () { pickYear(y); });
+      els.rows.appendChild(b);
+    };
+    chip(t("kanjiCourseShort"), t("kanjiCourse"), 0);
+    els.rows.appendChild(el("span", "hell-kana-yearhead", t("kanjiJoyo")));
+    for (let y = 1; y <= YEARS; y += 1) chip(y <= 6 ? t("kanjiYearShort", { n: y }) : t("kanjiHighShort", { n: y - 6 }), yearName(y), y);
+    if (now && drill && drill.kset >= 1000 && games()) {
+      const w = el("button", "hell-kana-row hell-kana-look hell-kana-write", "✎");
+      w.type = "button";
+      w.setAttribute("aria-label", t("kanjiWrite"));
+      w.appendChild(el("span", "", " " + t("kanjiWrite")));
+      w.addEventListener("click", function () {
+        const at = drill.kset, tab = els.tabs.filter(function (b) { return b.getAttribute("data-kana-tab") === "games"; })[0];
+        tab.click();
+        if (games()) games().openBrush(Math.floor(at / 1000), setWords(at));
+      });
+      els.rows.appendChild(w);
+    }
+    // On a phone the row is one line that slides: the year studied stays in sight.
+    const on = els.rows.querySelector(".is-on");
+    if (on && els.rows.scrollWidth > els.rows.clientWidth) els.rows.scrollLeft = on.offsetLeft - els.rows.offsetLeft - els.rows.clientWidth / 2 + on.offsetWidth / 2;
+  }
+  function pickYear(y) {
+    const d = data();
+    if (!d || !drill) return;
+    d.jy = y;
+    drill.kset = null;
+    drill.banner = "";
+    const again = function () {
+      if (!drill || !isOpen() || view !== "kanji" || year() !== y) return;
+      drill.kset = null;
+      newPrompt();
+    };
+    if (y && !joyo()) {
+      if (joyoState === "lost") joyoState = "";
+      loadJoyo(again);
+    }
+    if (host && host.save) host.save();
+    newPrompt();
+  }
+
   function renderRows() {
     els.rows.innerHTML = "";
+    if (view === "kanji") {
+      renderYears();
+      return;
+    }
     let part = "";
     ROWS.forEach(function (r, i) {
       if (r.script !== view) return;
@@ -3303,9 +3424,12 @@
       // The set being learned and how far along it is; every set done: all the kanji words.
       kanjiCards();
       const ks = drill.kset;
-      const ws = ks >= 0 ? kanjiSets()[ks] : null;
+      const ws = ks >= 0 ? setWords(ks) : null;
       const fl = ws ? setFloor(ks) : 0;
-      els.lesson.textContent = ws ? t("kanjiSetHead", { i: ks + 1, s: kanjiSets().length, set: setName(ks), n: ws.filter(learned).length, m: ws.length }) +
+      const y = year(), all = y ? [].concat.apply([], yearSets(y)) : null;
+      els.lesson.textContent = y ? (ws ? t("kanjiYearHead", { y: yearName(y), i: ks % 1000 + 1, s: yearSets(y).length, n: all.filter(learned).length, m: all.length }) :
+        yearName(y) + (all.length ? " · " + t("kanaRowLearned") : "")) :
+        ws ? t("kanjiSetHead", { i: ks + 1, s: kanjiSets().length, set: setName(ks), n: ws.filter(learned).length, m: ws.length }) +
         (fl ? " · " + t("kanjiOpensFloor", { f: fl }) : "") :
         t("kanaKanjiHead", { n: knownKanji().length, m: kanjiList().list.length });
     } else {
@@ -3317,8 +3441,10 @@
       // Kanji tab before any kanji's reading is known.
       setBig("…");
       els.big.classList.remove("is-right", "is-wrong", "is-combo");
-      const at = unlockAt("kanji");
-      els.hint.textContent = at ? t("kanjiAt", at) : t("kanjiLocked");
+      const wait = drill.kanji && year() && !joyo();
+      if (wait && !joyoState) loadJoyo(function () { if (drill && isOpen() && view === "kanji") newPrompt(); });
+      const at = wait ? null : unlockAt("kanji");
+      els.hint.textContent = wait ? t(joyoState === "lost" ? "kanjiJoyoLost" : "kanjiJoyoLoad") : at ? t("kanjiAt", at) : t("kanjiLocked");
       els.hint.className = "hell-kana-hint";
       showToLessons();
       els.banner.hidden = true;
@@ -3357,7 +3483,7 @@
     els.hint.textContent = hint;
     els.hint.className = "hell-kana-hint" + (drill.state === "right" ? " is-right" : drill.missed ? " is-wrong" : drill.intro ? " is-new" : "");
     showBanner();
-    renderDots(drill.review ? [] : drill.kanji ? (drill.kset >= 0 ? kanjiSets()[drill.kset] : openKanji()) : ROWS[drill.row].units, u);
+    renderDots(drill.review ? [] : drill.kanji ? (drill.kset >= 0 ? setWords(drill.kset) : kanjiCards()) : ROWS[drill.row].units, u);
   }
 
   // The row's kana (or the open kanji) as dots: new, learning, learned.
@@ -3411,6 +3537,11 @@
       els.chart.appendChild(el("p", "hell-how hell-kana-chart-note", t("kanaReadable", { list: list })));
     }
     const sets = kanjiSets().map(function (ws, si) { return { id: "k" + si, label: (si + 1) + ". " + setName(si), done: setDone(si) }; });
+    const years = [];
+    for (let y = 1; y <= YEARS; y += 1) {
+      const ws = [].concat.apply([], yearSets(y));
+      years.push({ id: "y" + y, label: yearName(y), done: ws.length > 0 && ws.every(learned) });
+    }
     const parts = [
       { id: "hira", label: t("kanaHira"), done: scriptCleared("hira") },
       { id: "kata", label: t("kanaKata"), done: scriptCleared("kata") },
@@ -3420,10 +3551,12 @@
     const tuck = !chartShowDone && !parts.every(function (x) { return x.done; });
     const shown = function (x) { return !tuck || !x.done; };
     const isSet = function (id) { return /^k\d+$/.test(id); };
-    const kanjiOn = function () { return chartSel === "kanji" || isSet(chartSel); };
+    const isYear = function (id) { return /^y\d+$/.test(id); };
+    const kanjiOn = function () { return chartSel === "kanji" || isSet(chartSel) || isYear(chartSel); };
     const setsShown = sets.filter(function (x) { return !tuck || !x.done || parts[2].done; });
     let ok = parts.some(function (x) { return x.id === chartSel && shown(x); }) ||
       (isSet(chartSel) && shown(parts[2]) && setsShown.some(function (x) { return x.id === chartSel; }));
+    ok = ok || isYear(chartSel);
     if (!ok) chartSel = (parts.filter(shown)[0] || parts[0]).id;
     const wrap = el("div", "hell-kana-chart-wrap");
     const nav = el("nav", "hell-kana-chart-nav");
@@ -3447,6 +3580,8 @@
         const sub = el("div", "hell-kana-chart-sub");
         item({ id: "kanji", label: t("kanaChartAll"), done: false }, "hell-kana-chart-item is-sub", sub);
         setsShown.forEach(function (st) { item(st, "hell-kana-chart-item is-sub", sub); });
+        sub.appendChild(el("span", "hell-kana-yearhead", t("kanjiJoyo")));
+        years.forEach(function (st) { item(st, "hell-kana-chart-item is-sub", sub); });
         nav.appendChild(sub);
       }
     });
@@ -3464,6 +3599,7 @@
     }
     const pane = el("div", "hell-kana-chart-pane");
     if (chartSel === "hira" || chartSel === "kata") pane.appendChild(chartScript(chartSel));
+    else if (isYear(chartSel)) pane.appendChild(chartYear(+chartSel.slice(1)));
     else pane.appendChild(chartKanji(chartSel === "kanji" ? -1 : +chartSel.slice(1), tuck && !parts[2].done));
     wrap.appendChild(nav);
     wrap.appendChild(pane);
@@ -3517,6 +3653,24 @@
     });
     return sec;
   }
+  // A year of the joyo kanji: its words, set by set.
+  function chartYear(y) {
+    const sec = el("section", "hell-kana-chart-sec");
+    sec.appendChild(el("h3", "hell-kana-chart-h", yearName(y)));
+    if (!joyo()) {
+      if (joyoState !== "lost") loadJoyo(function () { if (isOpen() && view === "chart") renderChart(); });
+      sec.appendChild(el("p", "hell-kana-chart-set", t(joyoState === "lost" ? "kanjiJoyoLost" : "kanjiJoyoLoad")));
+      return sec;
+    }
+    yearSets(y).forEach(function (ws, i) {
+      const open = openKanji(ws);
+      sec.appendChild(el("p", "hell-kana-chart-set", t("kanjiYearSet", { y: yearName(y), i: i + 1 })));
+      const grid = el("div", "hell-kana-grid is-kanji");
+      ws.forEach(function (w) { grid.appendChild(kanjiCell(kanjiOf(w), open)); });
+      sec.appendChild(grid);
+    });
+    return sec;
+  }
   function kanjiCell(e, open) {
     const st0 = peek(e[0]);
     const c = el("button", "hell-kana-cell" + (st0 && st0.k ? " is-known" : st0 && st0.s ? " is-learning" : open.indexOf(e[0]) >= 0 ? "" : " is-locked"));
@@ -3538,7 +3692,7 @@
         if (!m) flash(t("kanaMuted"), 2600);
         return;
       }
-      playUrl(wordSoundUrl(e[0]));
+      if (!joyoOnly(e[0]) || hasClip(wordSoundUrl(e[0]))) playUrl(wordSoundUrl(e[0]));
     });
     return c;
   }
@@ -4062,6 +4216,9 @@
         if (k === "words" || k === "kanji") {
           drill.words = k === "words";
           drill.kanji = k === "kanji";
+          drill.kset = null;
+          // The course's kanji all learned: the first school year is next.
+          if (drill.kanji && data() && data().jy == null && kanjiSet() < 0) data().jy = 1;
           drill.review = false;
           drill.banner = "";
           newPrompt();
@@ -4245,7 +4402,7 @@
     kanjiSets: function () { return kanjiSets().map(function (ws) { return ws.slice(); }); },
     TEST_SENT: TEST_SENT,
     TEST_MAX: TEST_MAX,
-    troubleList: troubleList,
+    troubleList: function () { return troubleList().filter(function (u) { return !joyoOnly(u); }); },
     dayKey: dayKey,
     GOAL: GOAL,
     goalTick: goalTick, // the word school and new lines in fights count toward it too
@@ -4274,7 +4431,7 @@
     credit: credit,
     score: score,
     scoreWord: scoreWord,
-    dueList: dueList,
+    dueList: function () { return dueList().filter(function (u) { return !joyoOnly(u); }); },
     rowOpen: rowOpen,
     speakRefresh: function () { if (isOpen()) updateMic(); },
     renderFull: renderFull

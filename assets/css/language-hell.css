@@ -2878,6 +2878,31 @@ html.hell-kana-page body {
   color: #fde68a;
 }
 
+/* The Kanji tab: the course, then the joyo kanji year by year. */
+.hell-kana-year {
+  font-size: 0.92rem;
+}
+
+.hell-kana-yearhead {
+  flex: none;
+  margin: 0 0.15rem 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.hell-kana-rows .hell-kana-yearhead {
+  flex: 1 0 100%;
+  margin: 0.25rem 0 0;
+}
+
+.hell-kana-chart-sub .hell-kana-yearhead {
+  margin: 0.4rem 0 0.1rem;
+}
+
+.hell-kana-write {
+  margin-left: auto;
+}
+
 .hell-kana-row:disabled {
   opacity: 0.35;
   cursor: not-allowed;
@@ -5828,6 +5853,44 @@ html.hell-kana-page body {
 #overlay-kana.is-dock .quiz-actions {
   margin: 0;
   padding: 0.3rem 0.7rem;
+}
+
+/* The Kanji tab's school years: one line that slides, above the card; the brush stays at its end. */
+#overlay-kana.is-dock.is-years .hell-kana-body {
+  display: flex;
+  flex-direction: column;
+}
+
+#overlay-kana.is-dock.is-years .hell-kana-body > * {
+  flex: none;
+}
+
+#overlay-kana.is-dock.is-years .hell-kana-rows {
+  position: relative;
+  order: -1;
+  flex-wrap: nowrap;
+  padding-right: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#overlay-kana.is-dock.is-years .hell-kana-rows > * {
+  flex: none;
+}
+
+#overlay-kana.is-dock.is-years .hell-kana-drill {
+  height: calc(100cqh - 24px - 44px - 0.6rem);
+}
+
+#overlay-kana.is-dock.is-years :is(.hell-kana-yearhead, .hell-kana-write span) {
+  display: none;
+}
+
+#overlay-kana.is-dock.is-years .hell-kana-write {
+  position: sticky;
+  right: 0.7rem;
+  background: #14181f;
+  box-shadow: 0 0 0 1px var(--accent) inset, -10px 0 12px 4px #0b0d11, 0.7rem 0 0 #0b0d11;
 }
 
 #overlay-kana.is-dock #btn-kana-close {
@@ -9971,6 +10034,17 @@ html.hell-full-page .hell-update {
 }
 
 .hell-kg-brush-levels .is-on b { color: inherit; }
+
+/* The ten steps of the joyo kanji: two rows, each with how much of it is known by heart. */
+.hell-kg-brush-levels.is-joyo b { font-size: 1.45rem; }
+.hell-kg-brush-levels.is-joyo .hell-kg-opt { padding: 0.2rem 0.1rem 0.35rem; }
+
+.hell-kg-brush-bar {
+  width: 70%;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(#ffc774, #ffc774) left / calc(var(--p, 0) * 100%) 100% no-repeat, rgba(255, 255, 255, 0.14);
+}
 
 .hell-kg-wrote .hell-kg-miss {
   border-radius: 14px 14px 18px 18px;

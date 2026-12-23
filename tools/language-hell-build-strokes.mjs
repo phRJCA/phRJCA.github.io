@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Brush Lantern's kanji strokes: node tools/language-hell-build-strokes.mjs <kanjivg-....xml.gz>
 // Reads the KanjiVG release archive (https://github.com/KanjiVG/kanjivg/releases) as text, takes the
-// kanji of the words in assets/js/language-hell-kanji-brush.js and writes one data file a level:
-// assets/js/language-hell-kanji-strokes-1.js to -5.js. Those files are KanjiVG's data in a shorter
+// kanji of the words in assets/js/language-hell-kanji-brush.js (levels 1 to 5) and -kanji-joyo.js (the
+// joyo kanji, 6 to 15) and writes one data file a level: assets/js/language-hell-kanji-strokes-1.js to -15.js. Those files are KanjiVG's data in a shorter
 // form and stay under its licence (CC BY-SA 3.0); nothing else goes into them.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -53,11 +53,11 @@ export function strokesOf(xml, wanted) {
   return out;
 }
 export function levels() {
-  const window = {};
-  vm.runInContext(fs.readFileSync(path.join(JS, "language-hell-kanji-brush.js"), "utf8"), vm.createContext({ window }));
-  return window.LANGUAGE_HELL_KANJI_BRUSH.LEVELS.map((l) => [...new Set(l.flatMap((x) => [...x.w].filter((c) => /\p{Script=Han}/u.test(c))))]);
+  const window = {}, sandbox = vm.createContext({ window });
+  for (const f of ["brush", "joyo"]) vm.runInContext(fs.readFileSync(path.join(JS, `language-hell-kanji-${f}.js`), "utf8"), sandbox);
+  return [...window.LANGUAGE_HELL_KANJI_BRUSH.LEVELS, ...window.LANGUAGE_HELL_KANJI_JOYO.LEVELS].map((l) => [...new Set(l.flatMap((x) => [...x.w].filter((c) => /\p{Script=Han}/u.test(c))))]);
 }
-// The five files: [{ file, text }].
+// The files: [{ file, text }].
 export function build(archive) {
   const raw = fs.readFileSync(archive);
   const xml = gunzipSync(raw).toString("utf8");

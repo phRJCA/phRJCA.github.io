@@ -1975,6 +1975,8 @@
   // (k1: written once, the faint shape is next; k2: known) are kept in this browser, not with the hero:
   // the mini games of the title card save nothing of a hero's.
   const BRUSH_LEVELS = ["山", "雪", "機", "響", "鬱"];
+  // The joyo kanji by school year, then secondary school in four steps: levels 6 to 15 of the data.
+  const BRUSH_YEARS = ["森", "魚", "島", "城", "夢", "宝", "猫", "嵐", "剣", "麓"];
   const BRUSH_KEY = "rjca-language-hell-brush";
   let brushNow = null;
   let brushLast = [];  // the words of the round before
@@ -1989,7 +1991,9 @@
       try { x = JSON.parse(window.localStorage.getItem(BRUSH_KEY)); } catch (err) { /* none kept, or not ours */ }
       x = x && typeof x === "object" ? x : {};
       const text = function (s) { return typeof s === "string" ? s : ""; };
-      brushNow = { kanji: x.kanji ? 1 : 0, lv: Math.max(1, Math.min(BRUSH_LEVELS.length, x.lv | 0)), mem: x.mem ? 1 : 0, k1: text(x.k1), k2: text(x.k2) };
+      // kanji: 0 kana, 1 the five levels (lv), 2 the joyo kanji (year); was: 1 or 2, whichever was last.
+      const kind = Math.max(0, Math.min(2, x.kanji | 0));
+      brushNow = { kanji: kind, was: x.was === 2 ? 2 : 1, lv: Math.max(1, Math.min(BRUSH_LEVELS.length, x.lv | 0)), year: Math.max(1, Math.min(BRUSH_YEARS.length, x.year | 0)), mem: x.mem ? 1 : 0, k1: text(x.k1), k2: text(x.k2) };
     }
     if (v !== undefined && v !== brushNow[k]) {
       brushNow[k] = v;
@@ -2012,6 +2016,16 @@
   }
   // Brush Lantern plays kanji now. Never in the English hall, a party or a room.
   function brushKanji() { return !src && !party && !inRoom() && !!brushOpt("kanji"); }
+  // The level its data goes by: 1 to 5, or 6 to 15 for the joyo kanji.
+  function brushLv() { return brushOpt("kanji") === 2 ? BRUSH_LEVELS.length + brushOpt("year") : brushOpt("lv"); }
+  function brushKind(n) {
+    brushOpt("kanji", n);
+    if (n) brushOpt("was", n);
+    brushOnly = null;
+  }
+  // A set of the kanji school to write (openBrush): { lv, words }, until another level is picked.
+  let brushOnly = null;
+  function brushSet(lv) { return brushOnly && brushOnly.lv === lv ? brushOnly.words.map(KB().find).filter(Boolean) : null; }
   // The level's files, asked for as its card opens.
   function brushLoad(lv) {
     const late = window.LANGUAGE_HELL_LATE;
@@ -2031,7 +2045,7 @@
     late.load("brush" + lv, true).then(function () { show(false); }, function () { show(true); });
   }
   // A game's best as its box and its window show it: the brush has one for the hiragana and one a level.
-  function bestOf(id, kanji) { return id === "brush" && brushKanji() ? "brushKanji" + brushOpt("lv") : bestId(id, kanji); }
+  function bestOf(id, kanji) { return id === "brush" && brushKanji() ? "brushKanji" + brushLv() : bestId(id, kanji); }
 
   // --- Stepping Stones helpers -----------------------------------------------------
   // The stones for one kana of a word: the right one (toks[i]) and n - 1 others that do not sound the
@@ -2921,27 +2935,43 @@
   // Brush Lantern's window: kana or kanji; for kanji a level (each button a kanji of it) and whether
   // the guide is wanted at all.
   function brushOptions(pane) {
-    const kj = brushKanji(), lv = brushOpt("lv");
-    pane.appendChild(radios(t("kgSet"), "data-kg-brush", [["kana", t("kgSetKana")], ["kanji", t("kgSetKanji")]], kj ? "kanji" : "kana", function (v) { brushOpt("kanji", v === "kanji" ? 1 : 0); }));
+    const kj = brushKanji(), lv = brushLv(), joyo = brushOpt("kanji") === 2;
+    pane.appendChild(radios(t("kgSet"), "data-kg-brush", [["kana", t("kgSetKana")], ["kanji", t("kgSetKanji")], ["joyo", t("kgBrushJoyo")]], !kj ? "kana" : joyo ? "joyo" : "kanji", function (v) { brushKind(["kana", "kanji", "joyo"].indexOf(v)); }));
     if (!kj) {
       pane.appendChild(checkbox("hell-kg-cb-all", t("kgAll"), opts.all, false, function (v) { opts.all = v; }));
       newGameFoot(pane, firstQ("brush", "hira", opts.all), newGameCount("brush"));
       return;
     }
-    const row = radios(t("kgBrushLevel"), "data-kg-level", BRUSH_LEVELS.map(function (c, i) { return [i + 1, ""]; }), lv, function (v) { brushOpt("lv", v); });
+    const faces = joyo ? BRUSH_YEARS : BRUSH_LEVELS, J = window.LANGUAGE_HELL_KANJI_JOYO, known = joyo && J ? brushKnown() : {};
+    const row = radios(t("kgBrushLevel"), "data-kg-level", faces.map(function (c, i) { return [i + 1, ""]; }), joyo ? brushOpt("year") : lv, function (v) {
+      brushOpt(joyo ? "year" : "lv", v);
+      brushOnly = null;
+    });
     row.classList.add("hell-kg-brush-levels");
+    row.classList.toggle("is-joyo", joyo);
     [].forEach.call(row.children, function (b, i) {
-      const k = el("b", "", BRUSH_LEVELS[i]);
+      const k = el("b", "", faces[i]);
       k.lang = "ja";
       k.setAttribute("aria-hidden", "true");
       b.appendChild(k);
-      b.appendChild(el("span", "", t("kgBrushLv" + (i + 1))));
+      b.appendChild(el("span", "", !joyo ? t("kgBrushLv" + (i + 1)) : i < 6 ? t("kgBrushYear", { n: i + 1 }) : t("kgBrushSec", { n: i - 5 })));
+      if (!joyo) return;
+      // How much of the year is written: half for one that was written once, whole from memory.
+      const cs = J ? Array.from(J.KANJI[i]) : [], bar = b.appendChild(el("i", "hell-kg-brush-bar"));
+      bar.style.setProperty("--p", cs.length ? cs.reduce(function (n, c) { return n + (known[c] | 0); }, 0) / cs.length / 2 : 0);
     });
     pane.appendChild(row);
     pane.appendChild(checkbox("hell-kg-cb-mem", t("kgBrushMem"), !!brushOpt("mem"), false, function (v) { brushOpt("mem", v ? 1 : 0); }));
     brushLoad(lv);
     const ready = brushReady(lv), lost = brushLost === lv;
-    newGameFoot(pane, ready || lost, ready ? t("kgTilesPool", { n: KB().LEVELS[lv - 1].length }) : t(lost ? "kgBrushLost" : "kgBrushLoad"));
+    const set = ready ? brushSet(lv) : null;
+    let line = "";
+    if (set) line = t("kgBrushSet", { w: set.map(function (x) { return x.w; }).join("、") });
+    else if (ready && joyo) {
+      const all = Array.from(J.KANJI.join("")), mine = Array.from(J.KANJI[lv - BRUSH_LEVELS.length - 1]), by = function (c) { return known[c] === 2; };
+      line = t("kgBrushJoyoN", { n: mine.filter(by).length, m: mine.length, a: all.filter(by).length, b: all.length });
+    } else if (ready) line = t("kgTilesPool", { n: KB().LEVELS[lv - 1].length });
+    newGameFoot(pane, ready || lost, line || t(lost ? "kgBrushLost" : "kgBrushLoad"));
     if (!ready && lost) {
       const go = pane.querySelector(".hell-kg-go"), again = button(go.className, t("kgBrushRetry"), function () {
         brushLost = 0;
@@ -3002,7 +3032,7 @@
     const row = radios(t("kgSet"), "data-kg-set", [["kana", t("kgSetKana")], ["kanji", t("kgSetKanji")]], opts.set, function (v) {
       opts.set = v;
       // Brush Lantern goes along with the filter; its own card can change it back.
-      brushOpt("kanji", v === "kanji" ? 1 : 0);
+      brushKind(v === "kanji" ? brushOpt("was") : 0);
       closeTip();
     });
     row.classList.add("hell-kg-set");
@@ -7297,9 +7327,9 @@
   // back: Practise these (the score screen it came from), with units, the words.
   const KANJI_IDLE = 8000;
   function startBrushKanji(back, units) {
-    const B = KB(), calm = !!back, lv = calm ? back.brushLv : brushOpt("lv");
+    const B = KB(), calm = !!back, lv = calm ? back.brushLv : brushLv();
     if (!brushReady(lv)) return;
-    const words = calm ? units.map(B.find).filter(Boolean) : B.pick(lv, brushKnown(), brushLast, easyFirst);
+    const words = calm ? units.map(B.find).filter(Boolean) : B.pick(lv, brushKnown(), brushLast, easyFirst, null, brushSet(lv));
     if (!words.length) return;
     if (!calm) {
       stop();
@@ -9002,15 +9032,26 @@
     if (kanjiPool(false).length < TWIN_KANJI_MIN) opts.kSets = kanjiSetList().map(function (w, i) { return i; });
     if (typeof id !== "string" || !id) return;
     const kj = id.indexOf("kanji-") === 0;
-    const g = kj ? id.slice(6) : id;
-    if (g === "brush") brushOpt("kanji", kj ? 1 : 0);
-    if ((kj || KANJI_ONLY.indexOf(g) >= 0) && (KANJI_GAMES.indexOf(g) >= 0 || g === "brush")) {
+    const g = kj ? id.slice(6) : id === "joyo-brush" ? "brush" : id;
+    if (g === "brush") brushKind(id === "joyo-brush" ? 2 : kj ? 1 : 0);
+    if ((kj || id === "joyo-brush" || KANJI_ONLY.indexOf(g) >= 0) && (KANJI_GAMES.indexOf(g) >= 0 || g === "brush")) {
       opts.set = "kanji";
       opts.game = g;
     } else if (!kj && GAMES.indexOf(g) >= 0) {
       opts.set = "kana";
       opts.game = g;
     }
+  }
+  // From the kanji school: Brush Lantern's window, ready to write these joyo words (year 1 to 10).
+  function openBrush(year, words) {
+    brushKind(2);
+    brushOpt("year", year);
+    brushOnly = { lv: BRUSH_LEVELS.length + year, words: words.slice() };
+    opts.set = "kanji";
+    opts.game = "brush";
+    result = null;
+    sheet = true;
+    show();
   }
   // Leaving the tab or closing the school: a round in play just stops.
   function stop() {
@@ -9077,6 +9118,7 @@
     },
     escape: escape,
     freshDefaults: freshDefaults,
+    openBrush: openBrush,
     setPlain: function (on) { plain = !!on; },
     isPlain: function () { return plain; },
     playing: function () { return !!game; },
