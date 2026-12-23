@@ -143,7 +143,7 @@
     // Straight over backwards.
     faint: function (q, s, gap) {
       const k = Math.max(0, Math.min(1, (s - 0.45) / 0.5));
-      q.rot = s < 0.45 ? wave(s * 18) * 5 : -86 * k * k; q.x = -46 * k; q.y = -8 * k; q.fx = 70; q.fy = -240; q.bx = -70; q.by = -240; q.handF = "palm"; q.handB = "palm"; q.free = 1;
+      q.rot = s < 0.45 ? wave(s * 18) * 5 : -86 * k * k; q.x = 24 * k; q.y = -8 * k; q.fx = 70; q.fy = -240; q.bx = -70; q.by = -240; q.handF = "palm"; q.handB = "palm"; q.free = 1;
       if (k >= 1) { q.legF = -10 + wave(s * 9) * 5; q.legB = 6; }
       if (gap < CLOSE) { q.x = 170 * k; q.sx = q.sy = 1 - 0.27 * k; } // a phone: still in the picture
     }
@@ -251,54 +251,38 @@
   }
   // { words: [start seconds], moras: [{ at, vowel }], end }. With a clip its own pauses set the
   // stops between the parts of a line; without one every mora takes the same time.
-  // How many of the first sounds are not words: a growl, a beat of wings, of whatever length. A sound
-  // is let go when what follows it is long enough for the whole line, and it is no first part itself.
-  function leadIn(gaps, a, z, parts, tight) {
-    const all = parts.reduce(function (n, x) { return n + x.n; }, 0);
-    const first = parts[0].n;
-    let from = a;
-    let k = 0;
-    while (k < 3 && k < gaps.length) {
-      const g = gaps[k];
-      const quiet = (g[1] - g[0]) * STEP;
-      const burst = (g[0] - from) * STEP;
-      const rest = gaps.slice(k + 1).reduce(function (n, x) { return n - (x[1] - x[0]); }, z - g[1]) * STEP;
-      if (rest / all < 0.07) break;
-      const brief = burst < Math.min(first, 6) * 0.075 && quiet > (tight ? 0.24 : 0.11);
-      // As fast as the rest of the line: it is its first part.
-      const pace = parts.length > 1 ? (burst / first) / (rest / (all - first)) : 0;
-      const odd = parts.length > 1 ? pace < 0.5 || pace > 2 : quiet >= 0.2 && rest / all >= 0.1;
-      if (!brief && !odd) break;
-      from = g[1];
-      k += 1;
-    }
-    return k;
-  }
-  function timing(words, buf) {
+  // A creature growls before its words and sniffs after them, always as long: seconds before the
+  // first word, seconds after the last (from ja_voices.py's recipes). People only have the breath at the end.
+  const AROUND = {
+    bub: [0.72, 0.9], captain: [0.47, 0.54], carver: [0.42, 0.59], corpse: [0.49, 0.66], fallen: [0.44, 0.73],
+    fiend: [0.42, 1.13], ghoul: [0.47, 0.96], mimo: [0.51, 0.74], scavenger: [0.45, 0.63], "skel-bow": [0.34, 0.73],
+    skeleton: [0.48, 0.51], zombie: [0.47, 0.96]
+  };
+  function timing(words, buf, who) {
     const parts = [];
     let part = null;
     words.forEach(function (w, i) {
       if (!part) parts.push(part = { words: [], n: 0 });
       part.words.push(i);
-      part.n += w.moras.length;
+      part.n += w.moras.length + (/か[。？]$/.test(w.text) ? 0.9 : 0); // a question draws its か out, upwards
       if (w.stop) part = null;
     });
     let spans;
     let loud = null;
     if (buf) {
       loud = loudness(buf);
-      let a = 0;
-      let z = loud.length - 1;
-      while (a < z && loud[a] < 0.06) a += 1;
-      while (z > a && loud[z] < 0.06) z -= 1;
+      const around = AROUND[who] || [0, 0.12];
+      const near = Math.round(0.12 / STEP);
+      let a = Math.min(loud.length - 1, Math.round(around[0] / STEP));
+      let z = Math.max(a + 1, Math.min(loud.length - 1, Math.round((buf.duration - around[1]) / STEP)));
+      for (let i = near; i > 0 && a < z && loud[a] < 0.06; i -= 1) a += 1;
+      for (let i = near; i > 0 && z > a && loud[z] < 0.06; i -= 1) z -= 1;
       const gaps = [];
       let from = -1;
       for (let i = a; i <= z; i += 1) {
         if (loud[i] < 0.06) { if (from < 0) from = i; }
         else if (from >= 0) { if (i - from > 5) gaps.push([from, i]); from = -1; }
       }
-      const tight = words[0].moras.slice(0, 4).some(function (m) { return m === "っ" || m === "ッ"; });
-      for (let k = leadIn(gaps, a, z, parts, tight); k > 0; k -= 1) a = gaps.shift()[1];
       // Each stop of the line is a pause near where it should come by the count of moras. No such
       // pause: said in one breath, the two parts share their time.
       const cuts = [];
@@ -342,9 +326,10 @@
           at += one;
         });
       });
+      beats[beats.length - 1].end = spans[i][1];
     });
     beats.forEach(function (b, i) { if (b.vowel === "-") b.vowel = i ? beats[i - 1].vowel : "a"; });
-    return { words: starts, beats: beats, end: buf ? Math.max(buf.duration, spans[spans.length - 1][1]) : spans[spans.length - 1][1] + 0.1, loud: loud };
+    return { words: starts, beats: beats, said: spans[spans.length - 1][1], end: buf ? Math.max(buf.duration, spans[spans.length - 1][1]) : spans[spans.length - 1][1] + 0.1, loud: loud };
   }
   const MOUTHS = { a: [0.8, 1], i: [0.24, 1.2], u: [0.24, 0.62], e: [0.46, 1.08], o: [0.55, 0.72], n: [0.04, 0.9] };
 
@@ -761,7 +746,7 @@
   }
   // The clip starts, the words light up. Returns the timing.
   function voice(step, speaker, words, nodes, buf) {
-    const time = timing(words, buf);
+    const time = timing(words, buf, clipOf(speaker));
     const a = run.actors[speaker];
     const cues = Object.assign({}, step.cues);
     host().stop();
@@ -828,7 +813,8 @@
     hush();
     if (cut) host().stop();
     els.bubble.classList.add("is-done");
-    if (!cut || run.held) await pause(reading, true);
+    // A creature's sniff after its words is time to read as well.
+    if (!cut || run.held) await pause(Math.max(250, reading - (time.end - time.said) * 1000), true);
   }
 
   // --- the hero answers ------------------------------------------------------------------------------
@@ -1072,7 +1058,7 @@
   styles(); // on its way before the first curtain
 
   window.LANGUAGE_HELL_STORY = {
-    has: has, warm: warm, play: play, stop: function () { finish(false); }, TEXT: TEXT,
+    has: has, warm: warm, play: play, stop: function () { finish(false); }, TEXT: TEXT, AROUND: AROUND,
     playing: function () { return run ? run.n : 0; },
     // Play-tests: what has been answered, what is waited for.
     state: function () { return run && { n: run.n, asking: !!run.asking, asked: run.asked, said: run.said, count: run.count, now: run.now, s: run.s, gap: run.gap }; },

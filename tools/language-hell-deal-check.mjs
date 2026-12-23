@@ -75,7 +75,7 @@ function dealer(src, DATA, DATA_JA, without) {
     ${line(/const SCENE_KIND_N = \d+;/)}
     ${line(/const SCENE_KIND_FAR = \d+;/)}
     const isJa = () => true, talksSrc = () => TALKS, avgHit = () => avg;
-    const lineGoal = () => "", swapTime = () => 0, toast = () => {}, t = () => "";
+    const lineGoal = () => "", swapTime = () => 0, toast = () => {}, warmStory = () => {}, t = () => "";
     ${lift}
     return {
       sceneTop,
