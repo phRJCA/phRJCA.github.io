@@ -5,8 +5,10 @@
       u_ms      voiced "u" after the last s of a line in です / ます (de-su); under 40 ms is des
       falls     accents that still fall after the effects / accents that should (needs the marks of the bake)
       speed     morae a second without the pauses;  f0, range, bright: the voice, side by side
-  hear [who ...] [--dir=DIR] [--json=out.json] [--by=whisper|qwen]   what a speech recogniser writes, compared by
-      sound with the line (needs Metal, so run it outside a sandbox). whisper = whisper-large-v3-turbo, qwen = Qwen3-ASR
+  hear [who ...] [--dir=DIR] [--json=out.json] [--by=qwen|whisper]   what a speech recogniser writes, compared by
+      sound with the line (needs Metal, so run it outside a sandbox). qwen = Qwen3-ASR-0.6B (small, for everything);
+      whisper = whisper-large-v3-turbo, for a second opinion: --missed=qwen.json hears only what qwen got wrong and
+      a tenth of the rest
 DIR has <who>/<slug>.mp3 like voice-lines-ja. Run with voice-lines/.venv-ai/bin/python.
 """
 import os
@@ -80,6 +82,13 @@ def melody(x, marks, sr=24000):
         v = f0[int(m["vowel"] / 0.005):int(m["end"] / 0.005)]
         v = v[v > 0]
         st.append(None if m["silent"] or len(v) < 3 else float(12 * np.log2(np.median(v) / med)))
+    # a voice with an octave below it (Bub) makes the tracker jump by octaves; the aim says which one is meant
+    aim = [12 * m["pitch"] / np.log(2) if m["pitch"] > 0 else None for m in marks]
+    pair = [(k, a) for k, a in enumerate(aim) if a is not None and st[k] is not None]
+    if pair:
+        off = np.median([st[k] - a for k, a in pair])
+        for k, a in pair:
+            st[k] -= 12 * round((st[k] - a - off) / 12)
     good, lost = 0, []
     for i, m in enumerate(marks):
         if not m["falls"]:
@@ -136,7 +145,11 @@ def one(job):
     e = (x[:len(x) // 320 * 320].reshape(-1, 320) ** 2).mean(1)
     loud = e[e > 10 ** -4.5]
     r["level"] = float(10 * np.log10(loud.mean())) if len(loud) else -99.0
-    r["u_ms"] = voiced_u(x) if re.search("(です|ます)[。！]?$", line) else None
+    if marks:  # only the last sound: a soft final s must not make it count from an earlier one
+        x_u = x[max(0, int((marks["marks"][-1]["at"] - 0.06) * SR)):]
+    else:
+        x_u = x
+    r["u_ms"] = voiced_u(x_u) if re.search("(です|ます)[。！]?$", line) else None
     r.update(voice(x))
     return r
 
@@ -164,6 +177,7 @@ def fold(text):
     """Any Japanese spelling -> its sounds, through VOICEVOX's reader (kanji, kana and digits compare alike)."""
     import bake_ja as b
     t = re.sub(r"[\s、。？！?!,.・「」…]", "", text)
+    t = re.sub("何(?=[でのとじ])", "なん", t)  # the reader says なに
     if not t:
         return ""
     try:
@@ -187,7 +201,7 @@ def listener(name):
         from transformers import pipeline
         p = pipeline("automatic-speech-recognition", model="openai/whisper-large-v3-turbo", dtype=torch.float16,
                      device="mps" if torch.backends.mps.is_available() else "cpu")
-        return lambda xs: [r["text"] for r in p([{"raw": x, "sampling_rate": SR} for x in xs], batch_size=16,
+        return lambda xs: [r["text"] for r in p([{"raw": x, "sampling_rate": SR} for x in xs], batch_size=4,
                                                 generate_kwargs={"language": "ja", "task": "transcribe"})]
     from mlx_audio.stt.utils import load_model
     m = load_model("Qwen/Qwen3-ASR-0.6B")
@@ -237,7 +251,10 @@ def main():
                   f"{med('speed'):7.1f} {med('f0'):6.0f} {med('range'):5.1f} {med('bright'):6.0f} {med('level'):7.1f} {max(r['peak'] for r in R):5.2f}")
         closest(rows)
     else:
-        hear, xs = listener(opt.get("by", "whisper")), []
+        if "missed" in opt:  # only what the other listener got wrong, and every tenth of the rest
+            bad = {(r["who"], r["slug"]) for r in json.load(open(opt["missed"])) if r["errors"]}
+            todo = [t for i, t in enumerate(todo) if (t[1], t[2]) in bad or i % 10 == 0]
+        hear, xs = listener(opt.get("by", "qwen")), []
         for f, who, slug, line, marks in todo:
             x = load(f)
             if marks:  # the words only: recognisers turn groans and clacks into words
