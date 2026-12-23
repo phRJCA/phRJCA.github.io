@@ -44,6 +44,7 @@ for (const [n, scene] of Object.entries(SCENES)) {
   ok(A.LIGHT[scene.place], tag + "no light for " + scene.place);
   ok(scene.cast[0] === "hero" && scene.cast.length >= 2 && scene.cast.length <= 3, tag + "cast " + scene.cast);
   scene.cast.forEach((k) => ok(A.CAST[k], tag + "nobody called " + k));
+  scene.cast.slice(1).forEach((k) => ok(S.AROUND[k], tag + "how long the sounds before and after " + k + "'s words are is not in AROUND"));
   const player = (k) => ({ hero: "hero", mon: scene.cast[1], third: scene.cast[2] }[k] || k);
   const change = (x, inside) => {
     if (!x) return;

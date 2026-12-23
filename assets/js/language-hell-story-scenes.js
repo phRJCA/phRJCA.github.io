@@ -140,7 +140,8 @@
         { who: "fallen", say: "ゲームです。", pics: { 0: "game" }, mood: "joy", act: "play", hold: "game", hero: { act: "", mood: "confused" }, mon: { act: "", mood: "confused" } },
         { who: "fallen", say: "かぎです。", pics: { 0: "key" }, mood: "smug", act: "show", hold: "key", mon: { act: "", mood: "shock", hold: "" }, sfx: "item" },
         { beat: 1300, third: { gone: 1, hold: "" }, put: [{ id: "door", thing: "door", at: "place", x: 0, y: 20, k: 2, z: "mid", how: "none" }], hero: { act: "shock", mood: "shock" }, mon: { act: "shock", mood: "shock" }, sfx: "kill", shake: 1 },
-        { beat: 1900, hero: { act: "laugh", mood: "joy" }, mon: { act: "slump", mood: "cry" } }
+        { who: "zombie", say: "それは かぎです。", pics: { 1: "key" }, mood: "cry", act: "point", hero: { act: "", mood: "worry" } },
+        { beat: 1700, hero: { act: "laugh", mood: "joy" }, mon: { act: "slump", mood: "cry" } }
       ]
     },
 
@@ -270,6 +271,7 @@
         { beat: 900, third: { gone: 0, act: "", mood: "calm" }, mon: { act: "arms", mood: "hungry" }, hero: { act: "", mood: "happy", hold: "" }, sfx: "gold" },
         { who: "fallen", say: "やすみです。", pics: { 0: "dayoff" }, mood: "smug", act: "shake", mon: { act: "", mood: "shock" }, hero: { act: "", mood: "shock" } },
         { beat: 1500, third: { gone: 1 }, put: [{ id: "cl", thing: "closed", at: "place", x: 0, y: 116, k: 1.25, z: "mid", how: "drop" }], mon: { act: "faint", mood: "out" }, hero: { act: "shock", mood: "shock" }, sfx: "kill", shake: 1 },
+        { who: "scavenger", say: "今[いま] 何時[なんじ]ですか。", pics: { 0: "today", 1: { pic: "t930", q: 1 } }, mood: "cry", hero: { act: "", mood: "worry" } },
         { beat: 1500, hero: { act: "laugh", mood: "worry" } }
       ]
     },
@@ -365,7 +367,9 @@
         { beat: 900, take: ["tr"], hero: { act: "point", mood: "happy" }, mon: { act: "cheer", mood: "joy" }, sfx: "item" },
         { beat: 2900, take: ["b"], hero: { gone: 1 }, mon: { gone: 1 }, put: [{ id: "r", thing: "riders", x: 0, y: 6, k: 1.7, how: "pass" }], sfx: "gold" },
         { beat: 800, take: ["r"], sfx: "kill", shake: 1 },
-        { beat: 2300, put: [{ id: "w", thing: "wreck", x: 0, y: 10, k: 1.15, how: "throw" }], hero: { gone: 0, act: "enter", mood: "out" }, mon: { gone: 0, act: "enter", mood: "out" }, sfx: "hit" }
+        { beat: 1700, put: [{ id: "w", thing: "wreck", x: 0, y: 10, k: 1.15, how: "throw" }], hero: { gone: 0, act: "enter", mood: "out" }, mon: { gone: 0, act: "enter", mood: "out" }, sfx: "hit" },
+        { who: "hero", say: "どこも 行[い]きません。", pics: { 0: "nowhere", 1: { pic: "go", no: 1 } }, mood: "worry", act: "shake", mon: { act: "", mood: "sad" } },
+        { beat: 1200, mon: { act: "nod", mood: "sad" }, hero: { act: "", mood: "calm" } }
       ]
     },
 
