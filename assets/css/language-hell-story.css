@@ -96,6 +96,52 @@
   transform: scaleX(-1);
 }
 
+/* What stands before what: things at the back, a third player, things before it, the two, the table,
+   things on it. */
+.lhs-prop.is-back {
+  z-index: 1;
+}
+
+.lhs-slot.is-third {
+  z-index: 2;
+}
+
+.lhs-prop.is-mid {
+  z-index: 3;
+}
+
+.lhs-slot {
+  z-index: 4;
+}
+
+.lhs-table,
+.lhs-mound {
+  z-index: 5;
+}
+
+.lhs-prop {
+  z-index: 6;
+}
+
+.lhs-fx {
+  z-index: 7;
+}
+
+/* Lights out. */
+.lhs-cam::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 6, 24, 0.86);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+
+.lhs.is-dark .lhs-cam::after {
+  opacity: 1;
+}
+
 .lhs-actor,
 .lhs-table,
 .lhs-mound {
@@ -146,6 +192,29 @@
 
 .lhs-prop.in-pop .lhs-thing {
   animation: lhs-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+/* Across the whole stage, from the right to the left. */
+.lhs-prop.in-pass .lhs-thing {
+  animation: lhs-pass 3.4s cubic-bezier(0.2, 0.5, 0.8, 0.5) both;
+}
+
+.lhs-prop.in-rise .lhs-thing {
+  animation: lhs-rise 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+.lhs-prop.in-throw .lhs-thing {
+  animation: lhs-throw 0.45s linear both;
+}
+
+.lhs-prop.in-pat .lhs-thing {
+  animation: lhs-pat 0.45s ease-in-out infinite alternate;
+}
+
+.lhs-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: lhs-flame 0.5s ease-in-out infinite alternate;
 }
 
 /* Little things in the air. */
@@ -678,4 +747,275 @@
 
 @keyframes lhs-reply {
   0% { opacity: 0; translate: 0 1.4rem; }
+}
+
+@keyframes lhs-pass {
+  0% { transform: translateX(900%); }
+  40%, 60% { transform: translateX(0); }
+  100% { transform: translateX(-900%); }
+}
+
+@keyframes lhs-rise {
+  0% { transform: scaleY(0); }
+  100% { transform: none; }
+}
+
+@keyframes lhs-throw {
+  0% { transform: translate(-320%, 60%) rotate(-400deg); }
+  100% { transform: none; }
+}
+
+@keyframes lhs-pat {
+  0% { transform: translateY(-14%); }
+  100% { transform: none; }
+}
+
+@keyframes lhs-flame {
+  0% { transform: scale(1, 1); }
+  100% { transform: scale(0.93, 1.09); }
+}
+
+/* --- the shelf (language-hell-story-shelf.js) ------------------------------------------------ */
+.lhs-open {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.9rem;
+  height: 1.9rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(247, 181, 65, 0.55);
+  border-radius: 999px;
+  background: rgba(247, 181, 65, 0.1);
+  color: #fde68a;
+  cursor: pointer;
+}
+
+.lhs-open[hidden] {
+  display: none;
+}
+
+.lhs-open svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+/* A finger needs more than the eye. */
+.lhs-open,
+.lhs-shelf-close {
+  position: relative;
+}
+
+.lhs-open::after,
+.lhs-shelf-close::after {
+  content: "";
+  position: absolute;
+  inset: -0.45rem -0.2rem;
+}
+
+.lhs-shelf {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  display: flex;
+  flex-direction: column;
+  border-radius: inherit;
+  background: radial-gradient(120% 80% at 50% 0, #241c3c, #0c0a16 75%);
+  color: #fbf3df;
+  font-family: "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  overflow: hidden;
+}
+
+.lhs-shelf[hidden] {
+  display: none;
+}
+
+.lhs-shelf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: 0.8rem 1rem 0.5rem;
+}
+
+.lhs-shelf-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  color: #fbf3df;
+}
+
+.lhs-shelf-close {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  cursor: pointer;
+}
+
+.lhs-shelf-close svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.lhs-shelf-list {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 42%), 1fr));
+  grid-auto-rows: max-content; /* many cards: the list scrolls, the cards stay whole */
+  align-content: start;
+  gap: 0.9rem;
+  padding: 0.4rem 1rem 1.2rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.lhs-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 3px solid #fffaf0;
+  border-radius: 0.8rem;
+  background: #fffaf0;
+  color: #2a2030;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: center;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.4);
+}
+
+.lhs-card:focus-visible,
+.lhs-open:focus-visible,
+.lhs-shelf-close:focus-visible {
+  outline: 3px solid #f7b541;
+  outline-offset: 2px;
+}
+
+/* Still pictures: a phone draws up to seventeen of them. */
+.lhs-card-pic * {
+  animation: none !important;
+}
+
+.lhs-card-pic {
+  contain: layout paint;
+  flex: none;
+  width: 100%;
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 2;
+  border-radius: 0.55rem;
+  overflow: hidden;
+}
+
+.lhs-card-back {
+  position: absolute;
+  inset: 0;
+}
+
+.lhs-card-back .lhs-place {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 122%;
+  height: 122%;
+  transform: translateX(-50%);
+}
+
+.lhs-card-head {
+  position: absolute;
+  bottom: -5%;
+  width: 45%;
+}
+
+.lhs-card-head svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.lhs-card-head.is-left {
+  left: 6%;
+}
+
+.lhs-card-head.is-right {
+  right: 6%;
+}
+
+.lhs-card-head.is-third {
+  left: 34%;
+  bottom: 28%;
+  width: 32%;
+}
+
+.lhs-card b {
+  position: absolute;
+  top: 0.35rem;
+  left: 0.35rem;
+  display: grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 1rem;
+  background: rgba(20, 14, 34, 0.78);
+  color: #fbf3df;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.lhs-card-name {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 0.35rem 0.3rem 0.3rem;
+  font-family: "DM Sans", "Noto Sans JP", "Noto Sans KR", sans-serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.lhs-card.is-fresh::after {
+  content: "";
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: #ffc83d;
+  box-shadow: 0 0 0 2px #fffaf0, 0 0 10px 3px rgba(255, 200, 61, 0.8);
+}
+
+/* The one to come. */
+.lhs-card.is-next {
+  border-color: #3a3156;
+  background: #2a2340;
+  box-shadow: none;
+  cursor: default;
+}
+
+.lhs-card.is-next .lhs-card-pic {
+  background: linear-gradient(#4a3f72, #2f2750);
+}
+
+.lhs-card.is-next .lhs-card-back {
+  display: none;
+}
+
+.lhs-card.is-next .lhs-card-head {
+  filter: brightness(0) opacity(0.75);
+}
+
+@media (hover: hover) {
+  .lhs-card:not(.is-next):hover {
+    border-color: #ffd76a;
+  }
 }

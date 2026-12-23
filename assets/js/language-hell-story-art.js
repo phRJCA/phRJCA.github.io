@@ -61,7 +61,7 @@
   const REST = {
     x: 0, y: 0, rot: 0, sx: 1, sy: 1, // the whole figure, about its feet
     lean: 0, bodyY: 0, legF: 0, legB: 0,
-    headX: 0, headY: 0, headRot: 0, turn: 0, // turn: -1 looks back over the shoulder, 1 further on
+    headX: 0, headY: 0, headRot: 0, headK: 1, turn: 0, // turn: -1 looks back over the shoulder, 1 further on
     fx: 62, fy: -112, fr: 0, bx: -62, by: -114, br: 0, // hands: front, back
     lookX: 0, lookY: 0, lid: 0.12, lidRot: 0, wide: 1, pupil: 1,
     browY: 0, browRot: 0,
@@ -221,6 +221,9 @@
   function actor(kind, look, flipped) {
     const spec = CAST[kind];
     const s = spec.svg(look || {});
+    const big = spec.size || 1;
+    const lift = spec.brows || [13, 11]; // under a cap the brows stay low
+    const off = spec.off || [0, 0]; // broad shoulders: the hands are that much further out
     const arm = function (k) {
       return part("arm" + k,
         '<path data-p="limb' + k + '" fill="none" stroke="' + s.skin + '" stroke-width="' + spec.w + '" stroke-linecap="round" stroke-linejoin="round"/>' +
@@ -228,7 +231,7 @@
         part("hand" + k, part("under" + k, "") + handSvg(s.hand, s.dark) + part("held" + k, "")));
     };
     // A gradient on a stroke follows the path's own box, which jumps as the arm bends: a flat colour.
-    s.sleeveFlat = { hero: look && look.armor ? "#66754f" : "#79a856", zombie: "#978d7d" }[kind] || s.sleeve;
+    s.sleeveFlat = s.sleeveFlat || { hero: look && look.armor ? "#66754f" : "#79a856", zombie: "#978d7d" }[kind];
     const el = dom(own('<svg class="lhs-actor" xmlns="' + XMLNS + '" viewBox="-240 -440 480 460" aria-hidden="true"><defs>' + s.defs + "</defs>" +
       part("shade", fade(0.3, e(0, 0, 86, 12, "#0a0814"))) + part("all",
         part("legB", s.legB) + part("legF", s.legF) +
@@ -269,12 +272,12 @@
     }
     let front = false;
     function set(q) {
-      tf("all", "translate(" + n1(q.x) + " " + n1(q.y) + ") rotate(" + n1(q.rot) + ") scale(" + q.sx.toFixed(3) + " " + q.sy.toFixed(3) + ")");
+      tf("all", "translate(" + n1(q.x) + " " + n1(q.y) + ") rotate(" + n1(q.rot) + ") scale(" + (q.sx * big).toFixed(3) + " " + (q.sy * big).toFixed(3) + ")");
       tf("shade", "translate(" + n1(q.x) + " 0) scale(" + Math.max(0.3, 1 + Math.min(0, q.y) / 200).toFixed(2) + " 1)");
       tf("torso", "translate(0 " + n1(q.bodyY) + ") rotate(" + n1(q.lean) + " 0 " + spec.hip + ")");
       tf("legF", "rotate(" + n1(q.legF) + " 24 " + spec.hip + ")");
       tf("legB", "rotate(" + n1(q.legB) + " -26 " + spec.hip + ")");
-      tf("head", "translate(" + n1(q.headX) + " " + n1(q.headY) + ") rotate(" + n1(q.headRot) + " " + spec.neck[0] + " " + spec.neck[1] + ")");
+      tf("head", "translate(" + n1(q.headX) + " " + n1(q.headY) + ") rotate(" + n1(q.headRot) + " " + (q.headK < 0.999 ? "0 -290) translate(0 " + n1(-290 * (1 - q.headK)) + ") scale(" + q.headK.toFixed(3) + ")" : spec.neck[0] + " " + spec.neck[1] + ")"));
       tf("face", "translate(" + n1(q.turn * 16 + q.lookX * 4) + " " + n1(q.lookY * 4) + ")");
       tf("lock", "translate(0 -362) rotate(" + n1(q.curl * 22) + ") scale(1 " + (1 + q.curl * 0.3).toFixed(2) + ") translate(0 362)");
       [["a", 1], ["b", -1]].forEach(function (x) {
@@ -288,7 +291,7 @@
         tf("eye" + k, "translate(" + o.x + " " + o.y + ") scale(" + q.wide.toFixed(3) + ")");
         tf("pup" + k, "translate(" + n1(q.lookX * o.rx * 0.42) + " " + n1(q.lookY * o.ry * 0.4) + ") scale(" + q.pupil.toFixed(2) + ")");
         tf("lid" + k, "translate(0 " + n1(-o.ry + q.lid * o.ry * 2.05) + ") rotate(" + n1(q.lidRot * 16 * x[1]) + ")");
-        tf("brow" + k, "translate(" + (o.x + 1) + " " + n1(o.y - o.ry * q.wide - 13 - q.browY * 11) + ") rotate(" + n1(q.browRot * 20 * x[1]) + ")");
+        tf("brow" + k, "translate(" + (o.x + 1) + " " + n1(o.y - o.ry * q.wide - lift[0] - q.browY * lift[1]) + ") rotate(" + n1(q.browRot * 20 * x[1]) + ")");
       });
       // The mouth: one shape between a line and a hole.
       const w = spec.mouth.w * q.mw * (1 + q.open * 0.12);
@@ -310,7 +313,7 @@
         front = !!q.over;
         at1.torso.insertBefore(at1.armB, front ? at1.head.nextSibling : at1.torso.querySelector('[data-p="bodyg"]').previousSibling);
       }
-      [["F", q.fx, q.fy, q.fr, spec.shF, 1], ["B", q.bx, q.by, q.br, spec.shB, -1]].forEach(function (x) {
+      [["F", q.fx + off[0], q.fy, q.fr, spec.shF, 1], ["B", q.bx + off[1], q.by, q.br, spec.shB, -1]].forEach(function (x) {
         const sh = x[4];
         // Elbows hang: the bend that puts the elbow lower or further out.
         let bend = x[5];
@@ -446,7 +449,8 @@
   }
 
   // --- the table: stands in front of the two, over their knees --------------------------------
-  const TABLE = function () {
+  const TABLE = function (kind) {
+    if (kind === "desk" || kind === "tea") return wooden(kind === "tea");
     let checks = "";
     for (let i = 0; i < 9; i += 1) for (let j = 0; j < 3; j += 1) if ((i + j) % 2 === 0) checks += r(-153 + i * 34, -112 + j * 26, 34, 26, "#d8483a");
     return own('<svg class="lhs-table" xmlns="' + XMLNS + '" viewBox="-200 -160 400 170" aria-hidden="true"><defs>' + down("st", ["#a9a7b4", "#6f6d80"]) +
@@ -456,6 +460,17 @@
       '<g clip-path="url(#@cl)">' + r(-170, -112, 340, 80, "#fffaf0") + checks + p("M-170 -112H170V-104H-170Z", "#00000022") + "</g>" +
       p("M-160 -112L-146 -140H146L160 -112Z", "#fffaf0") + p("M-120 -112L-111 -140H-76L-83 -112ZM-46 -112L-42 -140H-8L-9 -112ZM28 -112L26 -140H60L65 -112ZM102 -112L94 -140H128L139 -112Z", "#d8483a") + "</svg>");
   };
+  // The same size in wood: the office desk, and Ghoul's old tea table with a cloth of lace.
+  function wooden(tea) {
+    const w = tea ? ["#8a5a3c", "#6b4028", "#a8734c"] : ["#a8784c", "#7f5534", "#c99a68"];
+    let lace = "";
+    for (let i = 0; i < 9; i += 1) lace += p("M" + (-112 + i * 25) + " -138h25v14a12.500 12.500 0 0 1 -25 0Z", i % 2 ? "#f6ecd8" : "#fffaf0") + c(-99.500 + i * 25, -124, 3, "#d8b8a8");
+    return own('<svg class="lhs-table" xmlns="' + XMLNS + '" viewBox="-200 -160 400 170" aria-hidden="true">' + dim(0.3, e(0, 0, 168, 12, "#0a0814")) +
+      (tea ? p("M-130 -120H-98L-92 0Q-112 4 -120 0ZM130 -120H98L92 0Q112 4 120 0Z", w[1]) + p("M-150 -124H150V-104Q0 -86 -150 -104Z", w[0])
+        : r(-150, -122, 300, 122, w[0], 4) + r(-150, -122, 300, 14, "#00000030") + r(-138, -98, 92, 38, w[1], 4) + r(-138, -52, 92, 42, w[1], 4) + r(46, -98, 92, 38, w[1], 4) + r(46, -52, 92, 42, w[1], 4) + l("M-104 -79h24M-104 -31h24M80 -79h24M80 -31h24", "#e8c98c", 6) + r(-34, -108, 68, 108, w[1])) +
+      p("M-164 -122L-150 -140H150L164 -122Z", w[2]) + r(-164, -123, 328, 10, w[1], 4) + (tea ? lace + p("M-112 -138L-104 -141H104L112 -138Z", "#fffaf0") : "") + "</svg>");
+  }
+  function dim(o, shape) { return shape.replace(/^<(\w+)/, '<$1 opacity="' + o + '"'); }
   const MOUND = own('<svg class="lhs-mound" xmlns="' + XMLNS + '" viewBox="-150 -60 300 80" aria-hidden="true">' + p("M-120 12Q-108 -22 -64 -26Q-40 -46 0 -38Q44 -50 70 -26Q110 -20 122 12Q0 24 -120 12Z", "#4a3426") + p("M-96 8Q-82 -14 -50 -18Q-20 -34 14 -28Q-20 -14 -34 12Z", "#6b4c35") + c(-70, -8, 7, "#7d5c42") + c(48, -14, 9, "#6b4c35") + c(84, 2, 6, "#7d5c42") + c(10, 4, 7, "#6b4c35") + "</svg>");
 
   // --- the places -----------------------------------------------------------------------------
@@ -569,7 +584,12 @@
 
   window.LANGUAGE_HELL_STORY_ART = {
     REST: REST, CAST: CAST, THINGS: THINGS, PLACES: PLACES, PICS: PICS,
-    actor: actor, face: face, place: place, thing: thing, pic: pic,
-    table: TABLE, mound: function () { return MOUND; }, own: own
+    actor: actor, face: face, place: place, thing: thing, pic: pic, mini: mini, tomato: tomato, carrot: carrot,
+    table: TABLE, mound: function () { return MOUND; }, own: own,
+    // The pens this is drawn with, for the other picture files (story-cast, story-places).
+    kit: {
+      INK: INK, at: at, c: c, e: e, p: p, l: l, r: r, g: g, part: part, fade: fade, down: down, slant: slant, ball: ball, u: u, rim: rim, n1: n1, dice: dice,
+      gothic: gothic, grass: grass, lantern: lantern, tomb: tomb, spire: spire, dim: dim
+    }
   };
 }());

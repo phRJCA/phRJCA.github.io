@@ -7,7 +7,8 @@
 
      const S = window.LANGUAGE_HELL_STORY;
      S.has(n)                    is there a story for scene n
-     S.play(n, { onEnd, speed }) plays it over the stage; onEnd(finished) after the curtain (speed: play-tests)
+     S.play(n, { onEnd, speed }) plays it over the stage; onEnd(finished) after the curtain
+                                            (guest: the caller has stopped the game; speed: play-tests)
      S.stop()                    ends it at once
 
    One line at a time: a bubble with the words, each with its picture over it, lighting up as the
@@ -60,6 +61,7 @@
     effort: { joy: 1, smile: -0.8, browRot: 0.9, blush: 1.2, sweat: 1 },
     out: { out: 1, open: 0.45, smile: -0.5, browY: 0.6 }
   };
+  const CLOSE = 300; // the two stand closer than this on a phone held upright (330 on a wide screen)
   function wave(x) { return Math.sin(x); }
   function ease(x) { return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x); }
   // Acts: the body. (q: the numbers to change, s: seconds since it began, gap: how far apart the
@@ -139,12 +141,45 @@
     drink: function (q, s) { const k = ease(s / 0.3); q.fx = 72; q.fy = -204 - k * 14; q.fr = -34 * k; q.headRot = -13 * k; q.lean = -6 * k; q.open = 0.2; q.mw = 0.5; q.smile = 0.2; q.bodyY = wave(s * 12) * 2; q.free = 1; q.lid = 0.6; },
     lookdown: function (q, s) { q.lean = 6; q.headRot += 15; q.lookY = 1; q.lookX = -0.4; q.fx = 104; q.fy = -196; q.fr = 0; q.bx = -88; q.by = -196; q.handB = "palm"; q.y = wave(s * 26) * 1.2; },
     // Straight over backwards.
-    faint: function (q, s) {
+    faint: function (q, s, gap) {
       const k = Math.max(0, Math.min(1, (s - 0.45) / 0.5));
       q.rot = s < 0.45 ? wave(s * 18) * 5 : -86 * k * k; q.x = -46 * k; q.y = -8 * k; q.fx = 70; q.fy = -240; q.bx = -70; q.by = -240; q.handF = "palm"; q.handB = "palm"; q.free = 1;
       if (k >= 1) { q.legF = -10 + wave(s * 9) * 5; q.legB = 6; }
+      if (gap < CLOSE) { q.x = 170 * k; q.sx = q.sy = 1 - 0.27 * k; } // a phone: still in the picture
     }
   };
+  // More of them, for scenes 2 to 17.
+  function walk(q, s, k) { const w = wave(s * k); q.legF = w * 28; q.legB = -w * 28; q.y = -Math.abs(w) * 9; q.fx = 60 - w * 24; q.bx = -60 - w * 24; q.free = 1; }
+  Object.assign(STILL, { flee: 9, run: 9, lie: 9, sink: 9, holdhead: 9, headfly: 9, kick: 0.3, dance: 0.2, back: 9, cling: 9, takeoff: 9 });
+  Object.assign(ACTS, {
+    // Off the stage behind one's back, or across it to the other side.
+    flee: function (q, s) { walk(q, s, 17); q.x = -760 * Math.pow(Math.min(1, s / 1.25), 1.4); q.lean = 7; q.sx = -1; },
+    run: function (q, s) { walk(q, s, 17); q.x = 1100 * Math.pow(Math.min(1, s / 1.5), 1.3); q.lean = 9; },
+    back: function (q, s) { const k = Math.min(1, s / 1.4); if (k < 1) walk(q, -s, 9); q.x = -70 * k; q.lean = -4; },
+    // Needs to go. Now.
+    hop: function (q, s) { const w = wave(s * 15); q.y = -Math.abs(w) * 12; q.legF = -11 + w * 7; q.legB = 13 - w * 7; q.fx = 30; q.fy = -92; q.bx = -6; q.by = -90; q.over = 1; q.lean = 9 + w * 2; q.headRot += w * 4; },
+    play: function (q, s) { q.fx = 78; q.fy = -166 + wave(s * 22) * 3; q.bx = 48; q.by = -160 - wave(s * 19) * 3; q.over = 1; q.lookY = 0.7; q.lookX = 0.6; q.lean = 6 + wave(s * 5) * 4; q.headRot += 6; },
+    write: function (q, s) { q.fx = 92 + wave(s * 13) * 12; q.fy = -140 + wave(s * 21) * 6; q.fr = 160; q.lookY = 0.8; q.lookX = 0.7; q.lean = 7; q.headRot += 5; },
+    overhead: function (q, s) { q.fx = 26; q.fy = -372 + wave(s * 6) * 3; q.fr = 0; q.bx = -40; q.by = -340; q.handB = "palm"; q.lookY = -0.9; q.lean = 0; q.lookX = 0; },
+    lookup: function (q, s) { q.lookY = -1; q.headRot += -13; q.lean = -5; q.fx = 58; q.fy = -110; },
+    lookround: function (q, s) { q.turn = wave(s * 3.4) * 1.7; q.lookX = wave(s * 3.4) * 1.1; q.headRot += wave(s * 3.4) * 5; q.fx = 84; q.fy = -170; q.bx = -84; q.by = -170; q.handF = "palm"; q.handB = "palm"; q.fr = 60; q.br = -60; q.free = 1; },
+    stare: function (q, s) { q.lean = 18 + wave(s * 3) * 2; q.x = 26; q.wide = 1.42; q.pupil = 1.25; q.lid = -0.1; q.browY = 1.3; q.fx = 60; q.fy = -104; q.bx = -40; q.by = -150; q.open = 0; q.smile = 0.1; q.lookX = 0.9; },
+    lie: function (q, s, gap) { const k = ease(s / 0.5); q.rot = -82 * k; q.x = 96 * k; if (gap < CLOSE) { q.x = 190 * k; q.sx = q.sy = 1 - 0.27 * k; } q.y = -34 * k; q.fx = 40; q.fy = -320; q.bx = -46; q.by = -320; q.handF = "palm"; q.handB = "palm"; q.legF = -16 * k; q.legB = 5; q.bodyY += wave(s * 2.2) * 2; q.free = 1; },
+    nap: function (q, s) { q.lean = 24; q.headRot += 14 + wave(s * 2) * 1.5; q.sy = 0.97 + wave(s * 2) * 0.012; q.fx = 92; q.fy = -122; q.bx = 34; q.by = -118; q.over = 1; q.lid = 1; q.open = 0.12 + (wave(s * 2) + 1) * 0.09; q.free = 1; },
+    // Gone through the floor.
+    sink: function (q, s) { const k = Math.max(0, Math.min(1, (s - 0.25) / 0.5)); q.y = 430 * k * k; q.fx = 84; q.fy = -330; q.bx = -84; q.by = -330; q.handF = "palm"; q.handB = "palm"; q.free = 1; },
+    // On the desk, or nobody would find him.
+    tiny: function (q, s) { const k = ease(s / 0.6); q.sx = q.sy = 1 - 0.66 * k; q.x = 34 * k; q.y = -138 * k; q.lookY = -0.9; q.fx = 78; q.fy = -200; q.handF = "palm"; },
+    freeze: function (q, s) { q.fx = 30 + wave(s * 60) * 2; q.fy = -150; q.bx = -20 + wave(s * 60) * 2; q.by = -150; q.over = 1; q.x = wave(s * 55) * 2; q.sx = 0.97; q.lean = 3; },
+    cling: function (q, s, gap) { q.x = (gap - 104) * ease(s / 0.4); q.y = -44 * ease(s / 0.4) + wave(s * 6) * 2; q.fx = 104; q.fy = -176; q.bx = 92; q.by = -210; q.over = 1; q.lean = 12; q.legF = -34; q.legB = -46; q.free = 1; },
+    dance: function (q, s) { const w = wave(s * 8); q.x = w * 12; q.y = -Math.abs(wave(s * 16)) * 9; q.lean = w * 8; q.fx = 90; q.fy = -200 - w * 60; q.bx = -90; q.by = -200 + w * 60; q.handF = "palm"; q.handB = "palm"; q.headRot += -w * 8; },
+    salute: function (q, s) { q.fx = 66; q.fy = -300; q.fr = -58; q.handF = "palm"; q.lean = -4; q.headRot += -3; },
+    huglove: function (q, s) { q.fx = 6; q.fy = -168; q.bx = 30; q.by = -150; q.over = 1; q.fr = -80; q.br = 80; q.handF = "palm"; q.handB = "palm"; q.headRot += 8; q.lean = wave(s * 3) * 4; },
+    // His own head in his own hands, offered as a ball; then off it goes, over the goal.
+    holdhead: function (q, s) { const k = ease(s / 0.6); q.headX = 104 * k; q.headY = 96 * k - 60 * wave(k * Math.PI); q.fx = 124; q.fy = -86; q.bx = 72; q.by = -78; q.over = 1; q.fr = 50; q.br = 40; q.handF = "palm"; q.handB = "palm"; q.headRot = wave(s * 4) * 6 * k; q.free = 1; },
+    headfly: function (q, s, gap) { const k = Math.min(1, s / 1.1); q.headX = 104 + (gap / 2 - 104) * k; q.headY = 96 - 330 * wave(k * Math.PI) + 74 * k; q.headRot = 700 * k; q.headK = 1 - 0.62 * k; q.free = 1; q.fx = 96; q.fy = -196; q.bx = -84; q.by = -196; q.handF = "palm"; q.handB = "palm"; if (k >= 1) { q.fx = 96; q.fy = -250; q.fr = wave(s * 9) * 26; q.headRot = 720 + wave(s * 4) * 8; } },
+    kick: function (q, s) { const k = s < 0.22 ? -ease(s / 0.22) * 0.6 : ease((s - 0.22) / 0.12) * (1 - ease((s - 0.6) / 0.5)); q.legF = -78 * k; q.lean = -12 * Math.max(0, k); q.x = 20 * Math.max(0, k); q.fx = 96; q.fy = -190; q.bx = -96; q.by = -200; q.handB = "palm"; }
+  });
   const GREEN = ["#a3c47c", "#7da35c", "#4e6e3a"];
 
   // --- the lines ------------------------------------------------------------------------------
@@ -367,6 +402,8 @@
       if (b) b.click();
     } else if (e.key === " " || e.key === "Enter" || e.key === "ArrowRight") go();
   }
+  // How far from the middle someone stands: the two at the sides, a third where the scene says.
+  function spot(a) { return a.side ? a.side * run.gap / 2 : (run.def.third || {}).at || 0; }
   // Where everything stands. One unit of the puppets is --s pixels.
   function layout() {
     if (!run || els.root.hidden) return;
@@ -393,6 +430,7 @@
     els.root.style.setProperty("--pic", tall ? Math.round(Math.max(48, Math.min(78, H * 0.11))) + "px" : low ? "44px" : Math.round(Math.min(96, H * 0.13)) + "px");
     els.ground.style.top = foot + "px";
     const b = Math.max(W * 1.06 / 1200, foot / 640, (H - foot) / 250);
+    run.b = b;
     const place = els.back.firstElementChild;
     if (place) {
       place.style.width = Math.ceil(1200 * b) + "px";
@@ -402,7 +440,13 @@
     }
     Object.keys(run.actors).forEach(function (k) {
       const a = run.actors[k];
-      a.slot.style.left = n1(a.side * gap / 2 * s) + "px";
+      a.slot.style.left = n1(spot(a) * s) + "px";
+      if (!a.side) {
+        const far = run.def.third || {};
+        a.slot.style.bottom = n1((far.up || 0) * b) + "px";
+        // Where the two stand close (a phone), the third needs height to be seen between their heads.
+        a.slot.style.transform = "scale(" + (gap < CLOSE && far.tall || far.k || 1) + ")";
+      }
     });
     if (run.mound) run.mound.style.marginLeft = n1(gap / 2 * s) + "px";
     Object.keys(run.props).forEach(function (id) { placeProp(run.props[id]); });
@@ -411,13 +455,16 @@
   function n1(x) { return Math.round(x * 10) / 10; }
   function placeProp(o) {
     const c = o.o;
-    o.el.style.left = n1((c.x || 0) * run.s) + "px";
-    o.el.style.bottom = n1((c.y || 0) * run.s) + "px";
-    o.el.style.setProperty("--k", c.k || 1);
+    // by: beside or on one of the players, wherever the screen puts them.
+    // at: "place" is measured in the backdrop's own units, for a door that belongs in its arch.
+    const one = c.at === "place" ? run.b : run.s;
+    o.el.style.left = n1((c.x || 0) * one + (c.by ? spot(run.actors[who(c.by)]) * run.s : 0)) + "px";
+    o.el.style.bottom = n1((c.y || 0) * one) + "px";
+    o.el.style.setProperty("--k", (c.k || 1) * one / run.s);
   }
   function placeBubble(who) {
     const a = run.actors[who];
-    const mid = a.side * run.gap / 2 * run.s;
+    const mid = spot(a) * run.s;
     // Never over a face: a long line gets smaller pictures.
     const floor = run.foot - 352 * run.s;
     for (let fit = 1; fit > 0.45; fit -= 0.12) {
@@ -430,12 +477,12 @@
     const tail = Math.max(-w / 2 + 34, Math.min(w / 2 - 34, mid - dx));
     els.bubble.style.setProperty("--dx", n1(dx) + "px");
     els.bubble.style.setProperty("--tail", n1(tail) + "px");
-    els.bubble.style.setProperty("--tip", a.side < 0 ? "20%" : "80%");
+    els.bubble.style.setProperty("--tip", a.side < 0 ? "20%" : a.side ? "80%" : "50%");
   }
 
   // --- the players on it ----------------------------------------------------------------------
   function newActor(kind, side) {
-    const slot = el("div", "lhs-slot" + (side > 0 ? " is-flipped" : ""));
+    const slot = el("div", "lhs-slot" + (side >= 0 ? " is-flipped" : "") + (side ? "" : " is-third"));
     const a = { kind: kind, side: side, slot: slot, st: { mood: "calm", act: "", hold: "", holdB: "", look: 0, wear: "", marks: [], lost: 0, gone: 0 }, at: 0, cur: Object.assign({}, A.REST), vel: {}, blink: 1 + Math.random() * 2, talk: null };
     dress(a);
     return a;
@@ -444,7 +491,7 @@
   function dress(a) {
     const look = Object.assign({}, a.kind === "hero" ? host().look() : {}, (run.def.look || {})[a.kind]);
     if (a.st.wear === "green") look.skin = GREEN;
-    const p = A.actor(a.kind, look, a.side > 0);
+    const p = A.actor(a.kind, look, a.side >= 0);
     if (a.p) a.p.el.remove();
     a.p = p;
     a.slot.appendChild(p.el);
@@ -472,14 +519,16 @@
     }
     if (a.st.wear !== wear) dress(a);
     else hands(a);
-    a.p.el.classList.toggle("is-rising", a.st.act === "rise");
+    a.p.el.classList.toggle("is-rising", a.st.act === "rise" || a.st.act === "sink");
   }
-  const ALIAS = { mon: 1, hero: 0 };
+  const ALIAS = { hero: 0, mon: 1, third: 2 };
   function who(k) { return k in ALIAS ? run.def.cast[ALIAS[k]] : k; }
   // Everything a step changes beside its words.
   function apply(x) {
     if (x.hero) change(run.actors.hero, x.hero);
     if (x.mon) change(run.actors[who("mon")], x.mon);
+    if (x.third) change(run.actors[who("third")], x.third);
+    if (x.dark != null) els.root.classList.toggle("is-dark", !!x.dark);
     (x.take || []).forEach(function (id) { if (run.props[id]) { run.props[id].el.remove(); delete run.props[id]; } });
     (x.put || []).forEach(put);
     (x.fx || []).forEach(function (f) { fx(f[0], who(f[1])); });
@@ -497,7 +546,7 @@
   }
   function put(o) {
     if (run.props[o.id]) run.props[o.id].el.remove();
-    const box = el("div", "lhs-prop in-" + (o.how || "pop"));
+    const box = el("div", "lhs-prop in-" + (o.how || "pop") + (o.z ? " is-" + o.z : ""));
     box.innerHTML = A.thing(o.thing);
     els.ground.appendChild(box);
     run.props[o.id] = { el: box, o: o };
@@ -508,15 +557,20 @@
     star: '<svg viewBox="0 0 40 40"><path d="M20 2L25 15L38 20L25 25L20 38L15 25L2 20L15 15Z" fill="#fde68a"/></svg>',
     dirt: '<svg viewBox="0 0 40 40"><circle cx="12" cy="20" r="8" fill="#6b4c35"/><circle cx="28" cy="26" r="6" fill="#4a3426"/></svg>',
     splash: '<svg viewBox="0 0 40 40"><path d="M20 4Q32 22 28 30Q20 40 12 30Q8 22 20 4Z" fill="#d23a30"/></svg>',
+    splash2: '<svg viewBox="0 0 40 40"><path d="M20 4Q32 22 28 30Q20 40 12 30Q8 22 20 4Z" fill="#4fa8dc"/></svg>',
+    rain: '<svg viewBox="0 0 40 40"><path d="M22 4L16 26" stroke="#8fc4e8" stroke-width="5" stroke-linecap="round"/></svg>',
+    note: '<svg viewBox="0 0 40 40"><path d="M14 30V8L32 4V26" fill="none" stroke="#fde68a" stroke-width="4"/><circle cx="10" cy="30" r="6" fill="#fde68a"/><circle cx="28" cy="26" r="6" fill="#fde68a"/></svg>',
+    smoke: '<svg viewBox="0 0 40 40"><circle cx="16" cy="22" r="11" fill="#b9b0c0"/><circle cx="27" cy="16" r="9" fill="#cfc8d6"/></svg>',
+    confetti: '<svg viewBox="0 0 40 40"><rect x="4" y="6" width="10" height="7" fill="#e2574a" transform="rotate(24 9 9)"/><rect x="24" y="4" width="10" height="7" fill="#6fc3df" transform="rotate(-20 29 8)"/><rect x="10" y="24" width="10" height="7" fill="#f2b84a" transform="rotate(-34 15 27)"/><rect x="27" y="24" width="9" height="7" fill="#8fd08a" transform="rotate(12 31 27)"/></svg>',
     puff: '<svg viewBox="0 0 40 40"><circle cx="14" cy="22" r="11" fill="#fffdf6"/><circle cx="26" cy="18" r="12" fill="#f0ecf6"/><circle cx="24" cy="28" r="9" fill="#fffdf6"/></svg>'
   };
   function fx(kind, name) {
-    if (run.still && kind !== "heart" && kind !== "star") return;
+    if (run.still && !{ heart: 1, star: 1, note: 1, confetti: 1 }[kind]) return;
     const a = run.actors[name];
     const n = kind === "puff" ? 7 : 6;
     const box = el("div", "lhs-fx is-" + kind);
-    box.style.left = n1(a.side * run.gap / 2 * run.s) + "px";
-    box.style.bottom = n1({ dirt: 30, splash: 210, puff: 230, heart: 330, star: 300 }[kind] * run.s) + "px";
+    box.style.left = n1(spot(a) * run.s) + "px";
+    box.style.bottom = n1({ dirt: 30, splash: 210, puff: 230, heart: 330, star: 300, splash2: 240, rain: 420, note: 330, smoke: 370, confetti: 380 }[kind] * run.s) + "px";
     let html = "";
     for (let i = 0; i < n; i += 1) html += FX[kind].replace("<svg", '<svg style="--x:' + Math.round((i - (n - 1) / 2) * 46 * run.s) + "px;--y:" + Math.round((i % 3 - 1) * 60 * run.s) + "px;--d:" + (kind === "puff" ? 0 : (i * 0.37 % 0.5).toFixed(2)) + 's;margin-left:' + Math.round((i - (n - 1) / 2) * 26 * run.s) + 'px"');
     box.innerHTML = html;
@@ -796,7 +850,7 @@
   }
   async function ask(step) {
     const mine = run;
-    const question = run.question;
+    const question = step.of || run.question; // of: another line than the last one is the question
     apply(step);
     if (!step.hero) change(run.actors.hero, { act: "think", mood: "calm", hold: "" });
     const before = snapshot();
@@ -853,10 +907,11 @@
   async function steps(list, top) {
     for (let i = 0; i < list.length; i += 1) {
       const x = list[i];
+      run.count += 1;
       if (top) els.way.style.setProperty("--f", (i / list.length).toFixed(3));
       if (x.ask) await ask(x);
       else if (x.say) {
-        if (who(x.who) !== "hero" && top) run.question = x;
+        if (who(x.who) !== "hero" && top) run.question = Object.assign({ cues: null }, x, { cues: null });
         await speak(x);
       } else {
         els.bubble.hidden = true;
@@ -870,10 +925,12 @@
 
   // --- a whole story ----------------------------------------------------------------------------------
   function has(n) { return !!SCENES[n]; }
-  function air(kind) {
+  function air(place) {
+    const kind = A.AIR[place];
     let s = "";
+    if (!kind) return s;
     for (let i = 0; i < 12; i += 1) {
-      s += kind === "picnic" ? '<i class="is-petal" style="left:' + (18 + i * 8) + "%;top:0;animation-delay:" + (-i * 1.7).toFixed(1) + "s;animation-duration:" + (8 + i % 4 * 1.6) + 's"></i>'
+      s += kind === "petal" ? '<i class="is-petal" style="left:' + (18 + i * 8) + "%;top:0;animation-delay:" + (-i * 1.7).toFixed(1) + "s;animation-duration:" + (8 + i % 4 * 1.6) + 's"></i>'
         : '<i class="is-firefly" style="left:' + (5 + i * 37 % 90) + "%;top:" + (58 + i * 23 % 34) + "%;animation-delay:" + (-i * 1.3).toFixed(1) + 's"></i>';
     }
     return s;
@@ -883,11 +940,11 @@
     const def = SCENES[n];
     const mine = run = {
       n: n, def: def, opt: opt || {}, actors: {}, props: {}, clips: {}, timers: [], now: 0, last: 0, s: 1, gap: 260, still: host().still(),
-      go: null, leave: null, asking: null, said: "", question: null, voice: null, held: false, asked: [], from: "", speed: (opt && opt.speed) || 1
+      go: null, leave: null, asking: null, said: "", question: null, voice: null, held: false, asked: [], count: 0, from: "", speed: (opt && opt.speed) || 1
     };
-    mine.from = host().enter();
+    if (!mine.opt.guest) mine.from = host().enter();
     if (!els) build();
-    els.root.classList.remove("is-up", "is-moving", "is-mean");
+    els.root.classList.remove("is-up", "is-moving", "is-mean", "is-dark");
     els.root.classList.toggle("is-still", mine.still);
     els.root.setAttribute("aria-label", t("story", { n: n }));
     els.skip.textContent = t("skip");
@@ -904,13 +961,13 @@
     els.title.classList.add("is-on");
     els.back.innerHTML = A.place(def.place);
     els.air.innerHTML = air(def.place);
-    els.ground.style.setProperty("--rim", { gate: "rgba(255, 178, 96, 0.55)", picnic: "rgba(255, 246, 200, 0.45)" }[def.place] || "transparent");
+    els.ground.style.setProperty("--rim", A.LIGHT[def.place] || "transparent");
     els.ground.textContent = "";
     def.cast.forEach(function (k, i) {
-      const a = mine.actors[k] = newActor(k, i ? 1 : -1);
+      const a = mine.actors[k] = newActor(k, [-1, 1, 0][i]);
       els.ground.appendChild(a.slot);
     });
-    if (def.set === "table") els.ground.insertAdjacentHTML("beforeend", A.table());
+    if (/table|desk|tea/.test(def.set)) els.ground.insertAdjacentHTML("beforeend", A.table(def.set));
     if (def.set === "mound") {
       els.ground.insertAdjacentHTML("beforeend", A.mound());
       mine.mound = els.ground.lastElementChild;
@@ -933,7 +990,7 @@
     try {
       await pause(1150);
       els.title.classList.remove("is-on");
-      Object.keys(mine.actors).forEach(function (k) { change(mine.actors[k], { gone: 0 }); });
+      def.cast.slice(0, 2).forEach(function (k) { change(mine.actors[k], { gone: 0 }); });
       els.root.classList.add("is-moving", "is-up");
       await steps(def.steps, true);
       els.way.style.setProperty("--f", 1);
@@ -967,7 +1024,7 @@
       els.back.textContent = "";
       els.air.textContent = "";
       els.ground.textContent = "";
-      host().leave(mine.from);
+      if (!mine.opt.guest) host().leave(mine.from);
       if (mine.opt.onEnd) mine.opt.onEnd(!!all);
     }, mine.still ? 0 : all ? 700 : 380);
   }
@@ -978,7 +1035,7 @@
     has: has, play: play, stop: function () { finish(false); }, TEXT: TEXT,
     playing: function () { return run ? run.n : 0; },
     // Play-tests: what has been answered, what is waited for.
-    state: function () { return run && { n: run.n, asking: !!run.asking, asked: run.asked, said: run.said, s: run.s, gap: run.gap }; },
+    state: function () { return run && { n: run.n, asking: !!run.asking, asked: run.asked, said: run.said, count: run.count, now: run.now, s: run.s, gap: run.gap }; },
     MOODS: MOODS, ACTS: ACTS, wordsOf: wordsOf, timing: timing
   };
 }());

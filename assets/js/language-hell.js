@@ -5525,14 +5525,20 @@
       const tip = toastTimer > 0 ? els.toast.textContent : "";
       S.play(n, {
         onEnd: function () {
-          h.story = (h.story || []).concat(n);
-          save();
+          sawStory(n);
           if (tip) toast(tip);
         }
       });
     }).catch(function () { /* no story this time */ });
   }
+  function sawStory(n) {
+    if ((hero.story || []).indexOf(n) >= 0) return;
+    hero.story = (hero.story || []).concat(n);
+    save();
+  }
   window.LANGUAGE_HELL_STORY_HOST = {
+    // For the shelf (language-hell-story-shelf.js): what is open and what has been watched.
+    scenes: function () { return hero && isJa() ? { top: sceneTop(), seen: hero.story || [] } : null; }, saw: sawStory,
     stage: stage, lang: lang, sceneName: sceneName, help: helpRomaji, gloss: glossOf,
     load: loadClip, playBuf: function (buf) { return playClipBuf(buf, 1); }, say: speakLine,
     stop: function () { stopClipPlay(); if (window.speechSynthesis) speechSynthesis.cancel(); },
