@@ -513,14 +513,18 @@
     const last = ERRANDS[rec().n - 1];
     if (last && last.next) one(last.each ? "healer" : last.done[last.done.length - 1][0], last.next);
   }
+  let talked = -1e9; // when somebody was last talked to (ms)
   // A person was clicked or walked up to. True: the errand answers; false: their usual business.
   function talk(n) {
     if (off() || !H.town()) return false;
     const E = cur();
     if (!E || !NOT_MINE[n.id]) return false;
+    // An arrow held towards somebody talks to them again every frame: that is one talk, not many.
+    const again = performance.now() - talked > 400;
+    talked = performance.now();
     if (card && card.lines[card.i][0] === n.id) {
-      // Not by a double tap: it would skip a line nobody has read.
-      if (!card.picks && !card.offer && performance.now() - card.shown > 700) nextLine();
+      // Not by a double tap or a held arrow: it would skip a line nobody has read.
+      if (again && !card.picks && !card.offer && performance.now() - card.shown > 700) nextLine();
       return true;
     }
     const r = rec();
