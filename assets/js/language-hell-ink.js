@@ -1,7 +1,10 @@
 /* Language Hell ink: what a fight looks like. You write, and the ink strikes.
      - each kana typed is pressed into the label, and a wisp of its ink flies to the hero's blade;
      - a finished line is one big brush stroke across the monster, with the line's key word in it;
-     - a beaten monster folds into a paper figure of itself and flutters off.
+     - a beaten monster folds into a paper figure of itself and flutters off;
+     - lines without a slip paint a circle round the hero's feet (RING). Once it is closed, the next
+       line is the great stroke, and that one reaches every awake monster near;
+     - a boss makes an entrance, and beating one is a picture of its own.
    Only pictures: the hit is already done when a stroke starts, and no key ever waits for one.
    Strokes and words are painted once to small canvases; a frame only lays them down.
    The kana are written with this file's own brush (KANA below), kanji and English words with the
@@ -35,6 +38,7 @@
       }
     }
     if (w.length > 3 && !WHOLE[w] && /さん$/.test(w)) w = w.slice(0, -2);
+    if (w.length > 7) w = w.replace(/(ませんでした|しました|しましょう|しません|します)$/, ""); // べんきょう, not all of べんきょうしました
     return w;
   }
   const RUBY = /([一-龯々〆ヶ]+)\[([^\]]+)\]/g;
@@ -133,6 +137,7 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
+  const TURN = Math.PI * 2;
   function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
   function ease(t) { return 1 - (1 - t) * (1 - t) * (1 - t); }
   // Even points along a smooth line through p (flat list of x, y): [x, y, normal x, normal y, 0-1].
@@ -288,11 +293,15 @@
         const u = 1 - 2 * (k + 0.5) / tongues;
         const mid = 1 - u * u;
         const out = Math.round(n * (0.36 + (k % 2 ? 0.03 : 0.12 + r() * 0.26) * (0.4 + 0.6 * mid)));
-        [[upto + 1, 0.9 / tongues], [out, 0], [upto + 1, -0.9 / tongues]].forEach(function (q) {
-          const o = line[Math.min(n, q[0])];
-          const w = shape.w * width(o[4]) * (u * 0.95 + q[1]);
+        // Along the way of the brush, thinner and thinner, and back on the other side.
+        const lick = function (i, side) {
+          const o = line[Math.min(n, i)];
+          const w = shape.w * width(o[4]) * (u * 0.95 + side * 0.9 / tongues * (out - i) / (out - upto - 1));
           g.lineTo(o[0] + o[2] * w, o[1] + o[3] * w);
-        });
+        };
+        for (let i = upto + 1; i < out; i += 3) lick(i, 1);
+        lick(out, 0);
+        for (let i = out - (out - upto - 2) % 3 - 1; i > upto; i -= 3) lick(i, -1);
       }
       for (let i = upto; i >= 0; i -= 1) { const q = rim(-1, i); g.lineTo(q[0], q[1]); }
       for (let k = 1; k < 12; k += 1) {
@@ -359,6 +368,44 @@
     return Math.min(1, 0.72 + t * 5) * (1 + 0.16 * Math.exp(-Math.pow((t - 0.1) / 0.09, 2))) * (1 - 0.3 * Math.pow(t, 3));
   }
 
+  // --- The circle: a streak you can see (no page needed) ----------------------------------------
+  // A line without a slip paints one part of it, a line read without romaji two. A slip takes one
+  // part away, at most one a line. Closed, it is spent on the next finished line.
+  const RING = { full: 6, line: 1, read: 2, slip: 1, near: 3, target: 1.5, others: 0.7 };
+  function newRing() { return { n: 0, slip: false }; }
+  // True when it cost something (a second slip in the same line does not).
+  function ringSlip(r) {
+    if (r.slip) return false;
+    r.slip = true;
+    r.n = Math.max(0, r.n - RING.slip);
+    return true;
+  }
+  // A line is finished. read: no romaji was on the screen. -> { great, gain, closed }
+  function ringLine(r, read) {
+    const clean = !r.slip;
+    r.slip = false;
+    if (r.n >= RING.full) {
+      r.n = 0;
+      return { great: true, gain: 0, closed: false };
+    }
+    const was = r.n;
+    if (clean) r.n = Math.min(RING.full, r.n + (read ? RING.read : RING.line));
+    return { great: false, gain: r.n - was, closed: r.n >= RING.full };
+  }
+  // The great stroke wears the others down; a boss never falls to a stroke meant for another.
+  function ringHurt(hp, dmg, boss) {
+    const left = hp - Math.max(1, Math.round(dmg * RING.others));
+    return boss ? Math.max(1, left) : left;
+  }
+
+  // The few words this file ever says, each once (English, Japanese, Korean).
+  const TEXT = {
+    en: { closed: "The circle is closed. Your next line strikes everyone near!", read: "Read without romaji: twice the ink!" },
+    jp: { closed: "円がとじた！次の一行は、まわりのみんなにとどく。", read: "ローマ字なしで読めた！墨が2倍。" },
+    kr: { closed: "원이 완성됐어요! 다음 한 줄은 주위 모두를 칩니다.", read: "로마자 없이 읽었어요! 먹이 두 배." }
+  };
+  function say(key, lang) { return (TEXT[lang] || TEXT.en)[key]; }
+
   // --- Paper figures ---------------------------------------------------------------------------
   // What a beaten monster folds into: flat facets around (0, 0), about 30 across. Tones: 0 dark,
   // 1 its own colour, 2 light, 3 the paper's white side, 4 ink, 5 gold. "m" facets are drawn on both sides.
@@ -370,12 +417,17 @@
     skull: [[3, -11, -11, 0, -14, 11, -11, 13, -1, 7.5, 5, 7, 12, -7, 12, -7.5, 5, -13, -1], [2, 0, -14, 11, -11, 13, -1, 7.5, 5, 7, 12, 0, 12], [4, "m", 2.4, -4, 8.6, -5, 8, 0.6, 3.6, 1.4], [4, 0, 1.6, 1.9, 5, -1.9, 5], [0, "m", 1.2, 8, 2.1, 8, 2.1, 12, 1.2, 12]],
     kabuto: [[5, "m", 2, -5, 15, -21, 9.5, -3], [1, -17, 6, 0, -12, 17, 6], [2, 0, -12, -17, 6, 0, 6], [0, -17, 6, 17, 6, 11, 13, -11, 13], [5, 0, -9, 4.4, -3, 0, 3, -4.4, -3], [4, "m", 2.6, 7.4, 7.6, 7.4, 6.6, 9.6, 3.2, 9.6]],
     dog: [[1, -11, -9, 11, -9, 13.5, 1, 0, 13, -13.5, 1], [2, -11, -9, 11, -9, 0, 1], [0, "m", 10, -10, 19, 5, 5.5, -4], [3, -5.5, 3.6, 5.5, 3.6, 0, 13], [4, -2.6, 3.4, 2.6, 3.4, 0, 6.8], [4, "m", 3.2, -2.6, 6, -3.4, 6.2, -0.4, 3.8, 0]],
+    // Bub: horns, a red tie. Mimo: four wings, two feathers.
+    bub: [[7, "m", 5, -9, 13, -22, 10.5, -5], [0, "m", 9, -5, 17, 1, 9, 5], [1, -11, -9, 11, -9, 12, 3, 0, 14, -12, 3], [2, -11, -9, 11, -9, 0, 0], [0, 12, 3, 0, 14, 0, 4], [4, "m", 1.6, -3.4, 7.6, -6.6, 7.2, -4.8, 2.4, -1.8], [6, "m", 2.6, -2.6, 6.6, -4, 6, -0.8, 3.4, -0.2], [6, -1.7, 4, 1.7, 4, 2.6, 13, 0, 17, -2.6, 13]],
+    moth: [[1, "m", 2, -3, 26, -21, 28, -2, 8, 5], [2, "m", 2, -3, 26, -21, 17, -4], [5, "m", 17, -11, 23, -12, 20, -6], [0, "m", 3, 3, 21, 5, 15, 17, 4, 10], [8, "m", 6, 5, 18, 7, 13, 13], [4, "m", 1, -11, 7, -21, 8.4, -19.6, 2.6, -10], [3, 0, -13, 6, -8, 4.4, 1, 0, 15, -4.4, 1, -6, -8], [0, 0, 1, 4.4, 1, 0, 15, -4.4, 1], [4, "m", 1.2, -7, 4.4, -7.6, 3.8, -4, 1.6, -4]],
     bat: [[0, "m", 3, -7, 9, -19, 11, -4], [1, -11, -6, 0, -9, 11, -6, 9, 6, 0, 13, -9, 6], [2, 0, -9, -11, -6, -9, 6, 0, 2], EYES, [3, "m", 1.4, 5, 4.6, 5, 3, 9.4]]
   };
-  const FIG_OF = { imp: "imp", goblin: "goblin", zombie: "ghost", ghoul: "ghost", skeleton: "skull", archer: "skull", axe: "skull", knight: "kabuto", beast: "dog", fiend: "bat", bub: "goblin", moth: "bat" };
+  const FIG_OF = { imp: "imp", goblin: "goblin", zombie: "ghost", ghoul: "ghost", skeleton: "skull", archer: "skull", axe: "skull", knight: "kabuto", beast: "dog", fiend: "bat", bub: "bub", moth: "moth" };
+  const OWN_WINGS = { moth: true };
 
   // --- In the game -----------------------------------------------------------------------------
   const PAPER = ["#fff3d9", "#eedcb6", "#ffffff"];
+  const RED = ["#c8372d", "#a62a22", "#e0644c"];
   const GOLD = ["#ffe3a0", "#edbb55", "#fff6dc"];
   const WORD_INK = "#1c120d";
   const FOLD_LIFE = 1.95;
@@ -389,6 +441,10 @@
     let last = -1, lastWay = -1, stop = 0, seed = 7;
     let push = { t: 0, x: 0, y: 0 };
     let charge = 0, full = 0;
+    const ring = newRing();
+    let ringSeen = 0, ringTurn = 0, ringWarm = 0; // the part of the circle on the floor, on its way to ring.n
+    let circles = [], seal = 9; // great strokes; seconds since the last "read" seal
+    let act = null; // a boss: { kind: "enter" | "win", age, life, ... }
     // Each stroke's picture is no larger than the stroke: every empty pixel is paid for in every frame.
     const lines = SHAPES.map(function (s) {
       const line = trace(s.p, 84);
@@ -481,6 +537,100 @@
       }
       return made[key];
     }
+    // A circle in one stroke, seen from above; the floor's slant is put on when it is drawn.
+    function circleArt(big, gold) {
+      const key = "o" + (big ? "b" : "") + (gold ? "g" : "");
+      if (!made[key]) {
+        const R = big ? 100 : 32, w = big ? 11 : 3.7, n = 84;
+        const line = [];
+        for (let i = 0; i <= n; i += 1) {
+          const a = i / n * TURN, r = R * (1 + 0.02 * Math.sin(a * 2 + 1) - 0.03 * i / n);
+          line.push([Math.cos(a) * r, Math.sin(a) * r, Math.cos(a), Math.sin(a), i / n]);
+        }
+        const out = R + w + (big ? 16 : 5);
+        const sharp = Z;
+        if (big) Z *= 0.7;
+        made[key] = sheet(out * 2, out * 2, out, out, function (g, c) {
+          paintStroke(g, { line: line, w: w }, big ? 31 : 47, gold ? GOLD : PAPER, 0);
+          if (!big) edge(g, c, 0, 1.4, "rgba(20,10,4,0.6)");
+        });
+        Z = sharp;
+      }
+      return made[key];
+    }
+    // The first part k (0-1) of a circle's stroke, with the brush's teeth at its end. In the circle's own space.
+    function pie(k, R, on) {
+      const g = on || ctx;
+      if (k >= 1) return;
+      const a = TURN * k;
+      g.beginPath();
+      g.moveTo(0, 0);
+      const n = Math.max(2, Math.ceil(k * 18));
+      for (let i = 0; i <= n; i += 1) {
+        const b = -0.16 + (a + 0.16) * i / n;
+        g.lineTo(Math.cos(b) * R, Math.sin(b) * R);
+      }
+      [0.93, 0.85, 0.78, 0.7].forEach(function (d, i) { g.lineTo(Math.cos(a + (i % 2 ? -0.05 : 0.07)) * R * d, Math.sin(a + (i % 2 ? -0.05 : 0.07)) * R * d); });
+      g.closePath();
+      g.clip();
+    }
+    // Kana (or a short English word) in light ink, one under the other.
+    function nameArt(text, colour, size) {
+      const key = "n" + colour + size + text;
+      if (!made[key]) {
+        const kana = canPaint(text);
+        const n = kana ? text.length : 1;
+        const w = kana ? size + 8 : text.length * size * 0.7 + 12;
+        made[key] = sheet(w, size * n + 8, w / 2, (size * n + 8) / 2, function (g) {
+          g.fillStyle = colour;
+          if (!kana) {
+            g.font = "italic 700 " + size + "px Cinzel, Georgia, serif";
+            g.textAlign = "center";
+            g.textBaseline = "middle";
+            g.fillText(text, 0, 1);
+            return;
+          }
+          for (let i = 0; i < n; i += 1) brushKana(g, text.charAt(i), -size / 2, (i - n / 2) * size, size, 23 + i * 7);
+        });
+      }
+      return made[key];
+    }
+    function canPaint(text) { return Array.from(text).every(function (ch) { return !!kanaStrokes(ch); }); }
+    // A red seal, as at the end of a piece of calligraphy.
+    function sealArt(text) {
+      const key = "e" + text;
+      if (!made[key]) {
+        const n = text.length, size = 11, h = n * size + 5, w = size + 6;
+        made[key] = sheet(w + 2, h + 2, w / 2 + 1, h / 2 + 1, function (g) {
+          const r = rnd(9);
+          g.fillStyle = RED[0];
+          g.beginPath();
+          g.roundRect(-w / 2, -h / 2, w, h, 3.4);
+          g.fill();
+          g.fillStyle = "#fff3e0";
+          for (let i = 0; i < n; i += 1) brushKana(g, text.charAt(i), -size / 2, (i - n / 2) * size, size, 3 + i);
+          // Not every spot of it took the colour.
+          g.globalCompositeOperation = "destination-out";
+          for (let i = 0; i < 9; i += 1) {
+            g.beginPath();
+            g.arc((r() - 0.5) * w, (r() - 0.5) * h, 0.25 + r() * 0.45, 0, TURN);
+            g.fill();
+          }
+        });
+      }
+      return made[key];
+    }
+    function drawSeal(text, x, y, age, life, k) {
+      const a = sealArt(text);
+      const still = host.still();
+      const p = (k || 1) * (still ? 1 : 1 + 0.7 * (1 - ease(clamp(age / 0.12))));
+      ctx.save();
+      ctx.globalAlpha = Math.min(clamp(age / 0.06), clamp((life - age) / 0.25));
+      ctx.translate(x, y);
+      ctx.rotate(-0.07);
+      ctx.drawImage(a.c, -a.ax * p, -a.ay * p, a.w * p, a.h * p);
+      ctx.restore();
+    }
     function blotArt() {
       if (!made.blot) {
         made.blot = sheet(40, 32, 20, 16, function (g) {
@@ -512,7 +662,7 @@
       if (!Z || z > Z * 1.25 || z < Z * 0.6) {
         Z = z;
         made = {};
-        warmAt = 0;
+        warmAt = ringWarm = 0;
       }
     }
     function warm() {
@@ -520,6 +670,9 @@
       if (warmAt < SHAPES.length * 4) {
         strokeArt(warmAt % SHAPES.length, warmAt >= SHAPES.length * 2, Math.floor(warmAt / SHAPES.length) % 2 === 1);
         warmAt += 1;
+      } else if (ringWarm < 4) {
+        circleArt(ringWarm > 1, ringWarm % 2 === 0);
+        ringWarm += 1;
       }
     }
     // The word of a line that is being typed, painted before it is needed.
@@ -589,10 +742,48 @@
         push = { t: 0.16, x: Math.cos(lean) * (o.dir < 0 ? -1 : 1) * 3, y: Math.sin(lean) * 3 };
       }
     }
+    // A line is finished: the circle grows, or is spent (then the stroke is the great one).
+    function finished(read) {
+      const r = ringLine(ring, read);
+      if (read && r.gain > 0) seal = 0;
+      return r;
+    }
+    function lapse() { ringSlip(ring); }
+    // The great stroke: round the hero at (x, y), from the monster at (tx, ty) on.
+    function great(x, y, tx, ty) {
+      const a = host.screenOf(x, y), b = host.screenOf(tx, ty);
+      circles.push({ x: x, y: y, from: Math.atan2((b.y - a.y) * 2, b.x - a.x), age: 0 });
+      if (circles.length > 2) circles.shift();
+    }
+
+    // --- Bosses ---
+    // o: { mon, x, y, name, scale, paint(pose), moth }
+    function arrive(o) {
+      fitZoom();
+      act = Object.assign({ kind: "enter", age: 0, life: host.still() ? 1.9 : 2.25 }, o);
+      act.out = act.life - 0.3;
+    }
+    // o: { x, y, dir, word, name, eyes, scale, paint(), hero(), done() }
+    function win(o) { act = Object.assign({ kind: "win", age: 0, life: 3.9, bits: null }, o); }
+    // A key: the entrance leaves at once (the key does its work all the same); the last picture gives way
+    // to the card once it has been seen for a moment.
+    function skip() {
+      if (!act) return;
+      if (act.kind === "enter") act.age = Math.max(act.age, act.out);
+      else if (act.age > 0.9) act.age = act.life;
+    }
     function loot(it, far) { spring.set(it, { age: 0, side: Math.random() < 0.5 ? -1 : 1, wait: far }); }
 
     function step(dt) {
       warm();
+      if (act) {
+        act.age += dt;
+        if (act.age >= act.life) {
+          const a = act;
+          act = null;
+          if (a.done) a.done();
+        }
+      }
       if (stop > 0) {
         stop -= dt;
         // Held for a moment where the stroke is at its fullest.
@@ -603,6 +794,13 @@
       stamps.forEach(older);
       wisps.forEach(older);
       blots.forEach(older);
+      circles.forEach(older);
+      seal += dt;
+      const want = ring.n / RING.full;
+      ringSeen += (want - ringSeen) * Math.min(1, dt * 9);
+      if (Math.abs(want - ringSeen) < 0.004) ringSeen = want;
+      ringTurn = want >= 1 ? ringTurn + dt : 0; // seconds it has been closed
+      circles = circles.filter(function (c) { return c.age < 0.8; });
       strokes = strokes.filter(function (s) { return s.age < s.life; });
       stamps = stamps.filter(function (s) { return s.age < 0.26; });
       wisps = wisps.filter(function (w) { return w.age < w.life; });
@@ -612,16 +810,29 @@
       charge += (full - charge) * Math.min(1, dt * 14);
     }
     // True while a strong hit is held: the monsters wait, the player never does.
-    function held() { return stop > 0; }
+    function held() { return stop > 0 || !!act; }
     function nudge(cam) {
+      if (act && act.kind === "enter" && !host.still()) {
+        // The view leans over to the boss and back.
+        const p = (narrow() ? 0.97 : 0.7) * ease(clamp(act.age / 0.4)) * (1 - ease(clamp((act.age - act.out) / 0.3)));
+        const b = host.screenOf(act.x, act.y);
+        cam.x += (b.x - host.canvas.width / 2) * p;
+        cam.y += (b.y - host.canvas.height / 2) * p;
+      }
       if (push.t <= 0) return;
       const k = push.t / 0.16;
       const s = k * k * Math.cos((1 - k) * 7);
       cam.x -= push.x * s;
       cam.y -= push.y * s;
     }
-    function clear() {
-      strokes = []; wisps = []; stamps = []; blots = [];
+    // all: the circle too (back in town, or another hero).
+    function clear(all) {
+      strokes = []; wisps = []; stamps = []; blots = []; circles = [];
+      act = null;
+      if (all) {
+        ring.n = ringSeen = 0;
+        ring.slip = false;
+      }
       spring.clear();
       charge = full = stop = 0;
     }
@@ -708,14 +919,64 @@
       }
       ctx.restore();
     }
+    // On the floor, before anything that stands on it.
+    function floor() {
+      if (ringSeen <= 0.004) return;
+      const h = host.hero();
+      const p = host.screenOf(h.x, h.y);
+      const closed = ring.n >= RING.full && ringSeen === 1;
+      ctx.save();
+      ctx.translate(p.x, p.y + 18);
+      if (closed) host.glow("255,214,130", 0, 0, 44, host.still() ? 0.42 : 0.42 + 0.12 * Math.sin(ringTurn * 3), 0.5);
+      if (ringSeen === ring.n / RING.full) {
+        // Nothing moves: one small picture, laid down as it is.
+        const key = "f" + ring.n;
+        if (!made[key]) made[key] = sheet(82, 42, 41, 21, function (g) { layCircle(g, closed, ringSeen); });
+        const f = made[key];
+        ctx.drawImage(f.c, -f.ax, -f.ay, f.w, f.h);
+      } else layCircle(ctx, false, ringSeen);
+      ctx.restore();
+    }
+    // The circle on the floor: a faint track, and the part that is painted.
+    function layCircle(g, gold, k) {
+      const a = circleArt(false, gold);
+      g.scale(1, 0.5);
+      g.rotate(2.2);
+      g.globalAlpha = 0.24;
+      g.drawImage(a.c, -a.ax, -a.ay, a.w, a.h);
+      g.globalAlpha = 0.95;
+      pie(k, 44, g);
+      g.drawImage(a.c, -a.ax, -a.ay, a.w, a.h);
+    }
+    function drawCircle(c) {
+      const p = host.screenOf(c.x, c.y);
+      const still = host.still();
+      const a = circleArt(true, true);
+      const off = clamp((c.age - 0.4) / 0.4);
+      ctx.save();
+      ctx.translate(p.x, p.y + 14);
+      const k = still ? 1 : 1 + 0.05 * ease(clamp(c.age / 0.8));
+      ctx.scale(k, k * 0.5);
+      ctx.rotate(c.from);
+      ctx.globalAlpha = still ? Math.min(clamp(c.age / 0.1), 1 - off) : 1 - off;
+      if (!still) pie(0.06 + 0.94 * ease(clamp(c.age / 0.22)), 140);
+      ctx.drawImage(a.c, -a.ax, -a.ay, a.w, a.h);
+      ctx.restore();
+    }
     const BLINK = 0.1; // for this long a new stroke may lie over the lines to type
     // In the world, under the labels...
     function under() {
+      circles.forEach(drawCircle);
       if (charge > 0.02 && full > 0) {
         const b = host.blade();
         host.glow("255,232,180", b.x, b.y, 4 + 7 * charge, 0.35 + 0.45 * charge);
       }
       strokes.forEach(function (s) { if (s.age >= BLINK || host.still()) drawStroke(s); });
+      if (seal < 1.1) {
+        const h = host.hero(), p = host.screenOf(h.x, h.y);
+        drawSeal("よめた", p.x - (h.face || 1) * 23, p.y + 19, seal, 1.1, 0.8);
+      }
+      if (act && act.kind === "enter") drawEntrance();
     }
     // ...and over them. True when a stroke was laid there.
     function over() {
@@ -847,7 +1108,7 @@
     }
     function tones(colour) {
       const key = "c" + colour;
-      if (!made[key]) made[key] = [host.tint(colour, 0.62), host.tint(colour, 1.08), host.tint(colour, 1.36), "#fff6e2", "#2a1c18", "#f2c14e"];
+      if (!made[key]) made[key] = [host.tint(colour, 0.62), host.tint(colour, 1.08), host.tint(colour, 1.36), "#fff6e2", "#2a1c18", "#f2c14e", "#c8372d", "#efe2c4", "#e8b9c6"];
       return made[key];
     }
     function figure(fam, colour, flap) {
@@ -855,7 +1116,7 @@
       const wing = 1 - flap * 1.5;
       ctx.save();
       ctx.scale(1, wing);
-      [1, -1].forEach(function (d) {
+      if (!OWN_WINGS[fam]) [1, -1].forEach(function (d) {
         facet([7, 1, 30, -15, 25, 2], 0, c[3], d);
         facet([7, 1, 25, 2, 12, 7], 0, c[2], d);
       });
@@ -878,7 +1139,7 @@
         ctx.globalAlpha = Math.min(clamp((t - 0.45) / 0.2), clamp((FOLD_LIFE - t) / 0.4));
         if (ctx.globalAlpha <= 0) { ctx.restore(); return; }
         ctx.translate(0, -14);
-        ctx.scale(0.75, 0.75);
+        ctx.scale(0.75 * (o.big || 1), 0.75 * (o.big || 1));
         figure(o.fam, o.colour, 0.2);
         ctx.restore();
         return;
@@ -941,11 +1202,381 @@
         ctx.globalAlpha = clamp((1 - fly) / 0.28);
         ctx.translate(-o.face * 6 + dx, -mid + dy);
         ctx.rotate(turn);
-        const s = pop * (0.6 + 0.14 * o.scale) * (1 - 0.2 * fly);
+        const s = pop * (0.6 + 0.14 * o.scale) * (1 - 0.2 * fly) * (o.big || 1);
         ctx.scale(s * wide, s * (1 - 0.12 * bow));
         figure(o.fam, o.colour, beat);
       }
       ctx.restore();
+    }
+    // --- A boss comes in ---
+    // The light goes, a circle is drawn, and it takes its pose in front of it; its name is written beside.
+    const bossPose = { t: 0, moving: false, sw: 0, a: 0 };
+    function narrow() { return host.canvas.width / 2 / host.zoom() < 150; }
+    function drawEntrance() {
+      const o = act, t = o.age, still = host.still();
+      const seen = Math.min(clamp(t / (still ? 0.4 : 0.22)), clamp((o.life - t) / (o.life - o.out)));
+      const hw = host.canvas.width / 2 / host.zoom(), hh = host.canvas.height / 2 / host.zoom();
+      const mx = host.canvas.width / 2, my = host.canvas.height / 2;
+      const p = host.screenOf(o.x, o.y);
+      const foot = p.y + 18;
+      ctx.save();
+      ctx.globalAlpha = 0.8 * seen;
+      ctx.fillStyle = "#0b0613";
+      ctx.fillRect(mx - hw - 8, my - hh - 8, hw * 2 + 16, hh * 2 + 16);
+      ctx.globalAlpha = seen;
+      const drawn = still ? 1 : ease(clamp((t - 0.36) / 0.34));
+      host.glow(o.moth ? "214,170,255" : "255,170,96", p.x, foot - 24, 92, 0.55 * seen * (0.4 + 0.6 * drawn));
+      if (drawn > 0) {
+        const a = circleArt(true, true);
+        ctx.save();
+        ctx.translate(p.x, foot - 24);
+        ctx.scale(narrow() ? 0.43 : 0.5, narrow() ? 0.43 : 0.5);
+        ctx.rotate(2.4);
+        if (drawn < 1) pie(drawn, 140);
+        ctx.globalAlpha = seen;
+        ctx.drawImage(a.c, -a.ax, -a.ay, a.w, a.h);
+        ctx.restore();
+      }
+      // The pose.
+      let dx = 0, dy = 0, sx = 1, sy = 1, turn = 0;
+      bossPose.t = t;
+      bossPose.a = 0;
+      if (!still) {
+        if (o.moth) {
+          // Up, round in a loop and down again, a curtsy, the cup up.
+          const f = clamp(t / 0.9), e = f * f * (3 - 2 * f), round = e * TURN;
+          dx = Math.sin(round) * 34;
+          dy = -(1 - Math.cos(round)) * 27;
+          turn = Math.sin(round) * 0.34;
+          bossPose.a = f < 1 ? 0.5 + 0.5 * Math.sin(t * 26) : 0;
+          const c = clamp((t - 0.95) / 0.42);
+          sy = 1 - 0.13 * Math.sin(c * Math.PI);
+          turn += 0.16 * Math.sin(c * Math.PI);
+          if (t > 1.4) bossPose.a = ease(clamp((t - 1.4) / 0.2));
+        } else {
+          // One great leap, a landing that shakes, then he shows off.
+          const f = clamp((t - 0.06) / 0.36);
+          dy = -Math.sin(f * Math.PI) * 62;
+          const l = clamp((t - 0.42) / 0.36);
+          const wob = l < 1 && f >= 1 ? Math.cos(l * 9) * (1 - l) * 0.3 : 0;
+          sy = 1 - wob;
+          sx = 1 + wob * 0.8;
+          const laugh = clamp((t - 1.15) / 0.6);
+          if (laugh > 0 && laugh < 1) dy = -Math.abs(Math.sin(laugh * Math.PI * 3)) * 5;
+          bossPose.a = ease(clamp((t - 0.88) / 0.2));
+        }
+      }
+      const low = clamp(1 + dy / 120);
+      ctx.globalAlpha = 0.5 * seen * low;
+      ctx.fillStyle = "#000000";
+      ctx.beginPath();
+      ctx.ellipse(p.x + dx, foot, 22 * (0.6 + 0.4 * low), 8 * (0.6 + 0.4 * low), 0, 0, TURN);
+      ctx.fill();
+      if (!still && !o.moth && t > 0.42 && t < 0.84) {
+        // Dust from under his feet.
+        const d = (t - 0.42) / 0.42;
+        for (let i = 0; i < 8; i += 1) {
+          const s = i % 2 ? 1 : -1;
+          host.glow("226,206,178", p.x + s * (16 + (20 + i * 4) * ease(d)), foot - 3 - (i % 3) * 3 * d, 8 + 7 * d, 0.5 * (1 - d));
+        }
+      }
+      const big = o.scale * (1 + 0.14 * seen);
+      ctx.save();
+      ctx.globalAlpha = 1;
+      ctx.translate(p.x + dx, foot + dy);
+      ctx.rotate(turn);
+      ctx.scale((o.face || 1) * big * sx, big * sy);
+      ctx.translate(0, -18);
+      o.paint(bossPose);
+      ctx.restore();
+      // The name, one sign after the other, at the side with more room.
+      const side = p.x > mx + 14 && narrow() ? -1 : 1;
+      const nx = Math.max(mx - hw + 20, Math.min(mx + hw - 20, p.x + side * 69));
+      const kana = canPaint(o.name);
+      const art = nameArt(o.name, "#fff0d2", kana ? 34 : 26);
+      const n = kana ? o.name.length : 1;
+      const ny = foot - 40;
+      ctx.save();
+      ctx.translate(kana ? nx : p.x, kana ? ny : foot + 44);
+      for (let i = 0; i < n; i += 1) {
+        const k = still ? 1 : clamp((t - 0.72 - i * 0.24) / 0.26);
+        if (k <= 0) break;
+        const h = art.h / n, y0 = -art.ay + h * i;
+        ctx.save();
+        ctx.beginPath();
+        // Uncovered from the upper left on, the way it is written.
+        const w = art.w + h, to = -art.ax - h + (w + h) * k;
+        ctx.moveTo(-art.ax - h, y0 - 1);
+        ctx.lineTo(to + h, y0 - 1);
+        ctx.lineTo(to, y0 + h + 1);
+        ctx.lineTo(-art.ax - h, y0 + h + 1);
+        ctx.closePath();
+        ctx.clip();
+        ctx.globalAlpha = seen;
+        ctx.drawImage(art.c, -art.ax, -art.ay, art.w, art.h);
+        ctx.restore();
+      }
+      ctx.restore();
+      if (kana && t > 1.42) drawSeal("ボス", nx + side * 2, ny + art.h / 2 + 18, t - 1.42, o.life - 1.42, 1);
+      ctx.restore();
+    }
+
+    // --- A boss is beaten ---
+    // The last stroke, then the whole fight as one ink picture; the picture folds up into the boss's
+    // paper figure, which bows and flies off in a shower of paper.
+    const PAGE_IN = 0.34, PAGE_FULL = 0.62, PAGE_OUT = 1.95, PAGE_GONE = 2.3;
+    // Before anything of a frame is drawn: the picture's two layers. The figures are painted on the
+    // game's own canvas (their painters know no other) and taken off it again.
+    function prepare() {
+      const o = act;
+      if (!o || o.kind !== "win" || o.page || o.age <= 0) return;
+      const W = host.canvas.width, H = host.canvas.height;
+      const U = Math.min(W / 240, H / 240), uw = W / U / 2, uh = H / U / 2; // half sizes, in the picture's units
+      const tall = uh > uw * 1.25;
+      const bx = Math.min(74, uw - 66), by = tall ? 34 : 78, hx = -Math.min(98, uw - 44), hy = tall ? 122 : 92;
+      const Zwas = Z;
+      const put = function (g) { g.setTransform(U, 0, 0, U, W / 2, H / 2); };
+      const boss = function (g) {
+        g.translate(bx, by);
+        g.rotate(0.2);
+        g.scale(-o.scale * 1.95, o.scale * 1.95);
+        g.translate(0, -18);
+      };
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+      put(ctx);
+      boss(ctx);
+      o.paint();
+      ctx.restore();
+      ctx.save();
+      put(ctx);
+      ctx.translate(hx, hy);
+      ctx.scale(2.5, 2.5);
+      ctx.rotate(0.1);
+      ctx.translate(0, -18);
+      o.hero();
+      ctx.restore();
+      ctx.restore();
+      const layer = function () {
+        const c = document.createElement("canvas");
+        c.width = W;
+        c.height = H;
+        return c;
+      };
+      const ink = layer(), ig = ink.getContext("2d");
+      ig.drawImage(host.canvas, 0, 0);
+      ig.globalCompositeOperation = "source-atop";
+      ig.fillStyle = "rgba(28,18,13,0.84)";
+      ig.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.restore();
+      const page = layer(), g = page.getContext("2d");
+      g.fillStyle = "#ecdcb9";
+      g.fillRect(0, 0, W, H);
+      put(g);
+      const r = rnd(77);
+      // Fibres of the paper, a low sun, the ground in thin ink.
+      g.lineCap = "round";
+      for (let i = 0; i < 150; i += 1) {
+        g.strokeStyle = i % 3 ? "rgba(150,118,70,0.17)" : "rgba(255,250,232,0.5)";
+        g.lineWidth = 0.35 + r() * 0.5;
+        const x = (r() * 2 - 1) * uw, y = (r() * 2 - 1) * uh, a = r() * 6.3, l = 3 + r() * 8;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.quadraticCurveTo(x + Math.cos(a) * l, y + Math.sin(a) * l, x + Math.cos(a + 0.5) * l * 1.7, y + Math.sin(a + 0.5) * l * 1.7);
+        g.stroke();
+      }
+      g.fillStyle = "#e9b04a";
+      g.beginPath();
+      for (let i = 0; i <= 180; i += 1) {
+        const a = i / 180 * TURN, d = 55 * (1 + 0.008 * Math.sin(a * 9) + 0.006 * Math.sin(a * 23));
+        g.lineTo(bx - 4 + Math.cos(a) * d, by - 50 + Math.sin(a) * d);
+      }
+      g.fill();
+      [[by + 3, 1.25, 0.55], [hy + 4, 0.95, 0.4]].forEach(function (l, i) {
+        g.save();
+        g.translate(i ? hx + 26 : bx - 34, l[0]);
+        g.scale(l[1], 0.42 * l[1]);
+        g.globalAlpha = l[2];
+        const under = layerStroke(3, ["#5b4a3c", "#7a6652", "#3f3128"], i ? 15 : 12);
+        g.drawImage(under.c, -under.ax, -under.ay, under.w, under.h);
+        g.restore();
+      });
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(ink, 0, 0);
+      put(g);
+      // Screwed-up eyes: that one hit home.
+      g.save();
+      boss(g);
+      g.strokeStyle = "#f6e8c8";
+      g.lineWidth = 0.75;
+      g.lineCap = g.lineJoin = "round";
+      o.eyes.forEach(function (e, i) {
+        const d = i ? -1 : 1;
+        g.beginPath();
+        g.moveTo(e[0] + d * 1.3, e[1] - 1.3);
+        g.lineTo(e[0] - d * 0.9, e[1]);
+        g.lineTo(e[0] + d * 1.3, e[1] + 1.3);
+        g.stroke();
+      });
+      g.restore();
+      // The great red stroke with the word of the last line.
+      Z = Math.min(U * 1.4, 5);
+      const s = lines[1], k = Math.min(2.05, uw * 2 / 142);
+      const art = layerStroke(1, RED, 28);
+      o.brush = { art: art, line: s.line, k: k, x: tall ? 0 : -Math.min(36, uw - 100), y: tall ? by - 148 : -46, U: U, word: null };
+      if (o.word) {
+        const kana = /[ぁ-ヿ一-龯]/.test(o.word);
+        const size = Math.min(kana ? 33 : 26, (kana ? 108 : 170) / o.word.length);
+        o.brush.word = sheet(150, 50, 75, 25, function (w) { lightWord(w, o.word, kana, size); });
+      }
+      o.name0 = canPaint(o.name) ? nameArt(o.name, "#2a1c14", 15) : null;
+      o.nameAt = [tall ? uw - 18 : Math.min(uw - 18, bx + 82), tall ? by + 44 : by - 52];
+      if (o.name0) g.drawImage(o.name0.c, o.nameAt[0] - o.name0.ax, o.nameAt[1] - o.name0.ay, o.name0.w, o.name0.h);
+      o.seal = canPaint(o.name) ? sealArt("やった") : null;
+      Z = Zwas;
+      ["n#2a1c1415" + o.name, "eやった"].forEach(function (key) { delete made[key]; });
+      o.page = page;
+    }
+    function layerStroke(i, pal, seed0) {
+      const s = lines[i];
+      return sheet(s.wide, s.high, s.ax, s.ay, function (g) { paintStroke(g, s, seed0, pal, 0); });
+    }
+    function lightWord(g, word, kana, size) {
+      g.fillStyle = "#fff3dc";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      if (!kana) {
+        g.font = "italic 700 " + size.toFixed(1) + "px Cinzel, Georgia, serif";
+        g.fillText(word, 0, 1, 124);
+        return;
+      }
+      for (let i = 0; i < word.length; i += 1) {
+        const x = (i - (word.length - 1) / 2) * size * 0.97;
+        if (brushKana(g, word.charAt(i), x - size / 2, -size / 2, size, 5 + i * 13 + word.charCodeAt(i))) continue;
+        g.font = "700 " + (size * 0.98).toFixed(1) + "px \"Hiragino Mincho ProN\", \"Yu Mincho\", \"Noto Serif CJK JP\", \"Noto Serif JP\", \"Noto Sans JP\", serif";
+        g.fillText(word.charAt(i), x, size * 0.04);
+      }
+    }
+    // The picture's stroke, word and seal, on g in the picture's own units.
+    function drawBrush(g, o, t) {
+      const b = o.brush, still = host.still();
+      const grown = still ? 1 : ease(clamp((t - PAGE_FULL + 0.04) / 0.16));
+      if (grown <= 0) return;
+      g.save();
+      g.translate(b.x, b.y);
+      g.scale(b.k, b.k);
+      g.save();
+      if (grown < 1) sweep(b.line, grown, 40);
+      g.drawImage(b.art.c, -b.art.ax, -b.art.ay, b.art.w, b.art.h);
+      const w = b.word;
+      if (w) {
+        const pop = still ? 1 : 1 + 0.12 * (1 - ease(clamp((t - PAGE_FULL - 0.02) / 0.14)));
+        g.translate(SHAPES[1].x, SHAPES[1].y);
+        g.rotate(SHAPES[1].lean);
+        g.scale(pop, pop);
+        g.drawImage(w.c, -w.ax, -w.ay, w.w, w.h);
+      }
+      g.restore();
+      g.restore();
+      const st = t - PAGE_FULL - 0.42;
+      if (o.seal && (st > 0 || still)) {
+        const p = still ? 1.25 : 1.25 * (1 + 0.8 * (1 - ease(clamp(st / 0.12))));
+        g.save();
+        g.translate(o.nameAt[0], o.nameAt[1] + (o.name0 ? o.name0.h / 2 : 0) + 26);
+        g.rotate(-0.07);
+        g.globalAlpha = still ? 1 : clamp(st / 0.05);
+        g.drawImage(o.seal.c, -o.seal.ax * p, -o.seal.ay * p, o.seal.w * p, o.seal.h * p);
+        g.restore();
+      }
+    }
+    // True while nothing of the game can be seen behind the picture.
+    function covers() { return !!(act && act.page && act.age >= PAGE_FULL + (host.still() ? 0.2 : 0) && act.age < PAGE_OUT); }
+    // Over everything, in canvas pixels.
+    function picture() {
+      const o = act;
+      if (!o || o.kind !== "win" || !o.page || o.age < PAGE_IN) return;
+      const W = host.canvas.width, H = host.canvas.height, t = o.age, still = host.still(), U = o.brush.U;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (still) {
+        ctx.globalAlpha = Math.min(clamp((t - PAGE_IN) / 0.45), clamp((PAGE_GONE + 0.1 - t) / 0.45));
+        if (ctx.globalAlpha > 0) {
+          if (!o.whole) mergeBrush(o);
+          ctx.drawImage(o.page, 0, 0);
+        }
+      } else if (t < PAGE_OUT) {
+        if (t < PAGE_FULL) {
+          // It comes over the scene like one wide brush.
+          const k = ease(clamp((t - PAGE_IN) / (PAGE_FULL - PAGE_IN)));
+          const to = -W * 0.25 + W * 1.5 * k, n = 12;
+          ctx.beginPath();
+          ctx.moveTo(-W, 0);
+          for (let i = 0; i <= n; i += 1) ctx.lineTo(to + (TEETH[i % TEETH.length] - 3) * W * 0.014 - i / n * W * 0.2, H * i / n);
+          ctx.lineTo(-W, H);
+          ctx.closePath();
+          ctx.clip();
+        }
+        ctx.drawImage(o.page, 0, 0);
+        ctx.setTransform(U, 0, 0, U, W / 2, H / 2);
+        drawBrush(ctx, o, t);
+      } else if (t < PAGE_GONE) {
+        if (!o.whole) mergeBrush(o);
+        // Folded in half, in half again, smaller each time, over to where the boss stood.
+        const k = clamp((t - PAGE_OUT) / (PAGE_GONE - PAGE_OUT)), e = k * k * (3 - 2 * k);
+        const z = host.zoom(), p = host.screenOf(o.x, o.y);
+        const px = W / 2 + (p.x - W / 2) * z, py = H / 2 + (p.y - 8 - H / 2) * z;
+        const size = Math.pow(0.05, e);
+        ctx.translate(W / 2 + (px - W / 2) * e, H / 2 + (py - H / 2) * e);
+        ctx.rotate(-0.5 * e * (o.dir || 1));
+        ctx.scale(size * Math.max(0.04, Math.abs(Math.cos(k * Math.PI * 2))), size * H / Math.max(W, H) * (W > H ? W / H : 1));
+        if (k > 0.25 && k < 0.75) {
+          ctx.fillStyle = "#f7ecd2";
+          ctx.fillRect(-W / 2, -H / 2, W, H);
+        } else ctx.drawImage(o.page, -W / 2, -H / 2);
+      } else drawBits(o, t - PAGE_GONE, W, H);
+      ctx.restore();
+    }
+    function mergeBrush(o) {
+      const g = o.page.getContext("2d");
+      const U = o.brush.U;
+      g.setTransform(U, 0, 0, U, o.page.width / 2, o.page.height / 2);
+      drawBrush(g, o, 9);
+      o.whole = true;
+    }
+    const BITS = ["#fff3d9", "#f2c14e", "#c8372d", "#6ee7c5", "#e8b9c6"];
+    function drawBits(o, t, W, H) {
+      const z = host.zoom(), p = host.screenOf(o.x, o.y);
+      const x0 = W / 2 + (p.x - W / 2) * z, y0 = H / 2 + (p.y - 8 - H / 2) * z;
+      if (!o.bits) {
+        const r = rnd(o.word.length * 91 + 5);
+        o.bits = [];
+        for (let i = 0; i < 44; i += 1) o.bits.push([(r() - 0.5) * 230, -90 - r() * 150, r() * 6.3, 5 + r() * 6, 1.7 + r() * 1.9, i % BITS.length]);
+      }
+      // Thrown up fast, then slowly down, turning over.
+      const up = (1 - Math.exp(-3.4 * t)) / 3.4;
+      ctx.globalAlpha = clamp((o.life - PAGE_GONE - t) / 0.4);
+      BITS.forEach(function (col, c) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        o.bits.forEach(function (b) {
+          if (b[5] !== c) return;
+          const x = x0 + z * (b[0] * up * 1.5 + Math.sin(t * b[3] * 0.6 + b[2]) * 5);
+          const y = y0 + z * (b[1] * up * 1.5 + 34 * t * t);
+          const w = b[4] * z * Math.cos(t * b[3] + b[2]), h = b[4] * z * 0.75, a = b[2] + t * 1.2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          ctx.moveTo(x - w * ca + h * sa, y - w * sa - h * ca);
+          ctx.lineTo(x + w * ca + h * sa, y + w * sa - h * ca);
+          ctx.lineTo(x + w * ca - h * sa, y + w * sa + h * ca);
+          ctx.lineTo(x - w * ca - h * sa, y - w * sa + h * ca);
+          ctx.closePath();
+        });
+        ctx.fill();
+      });
     }
     function way() {
       let w = lastWay;
@@ -970,6 +1601,12 @@
       return hopAt;
     }
     const api = {
+      ring: ring, finished: finished, lapse: lapse, great: great, floor: floor,
+      arrive: arrive, win: win, skip: skip, prepare: prepare, covers: covers, picture: picture, POP: PAGE_GONE,
+      // "enter" or "win" while a boss has the stage, else "".
+      stage: function () { return act ? act.kind : ""; },
+      // The boss that is drawn by its own entrance just now.
+      hides: function (mon) { return !!act && act.kind === "enter" && act.mon === mon; },
       next: null, pressed: pressed, slipped: slipped, strike: strike, ready: ready, loot: loot, hop: hop, step: step, held: held, nudge: nudge, clear: clear,
       under: under, over: over, figure: figure, labelBlot: labelBlot, labelStamps: labelStamps, flinch: flinch, fold: fold, way: way,
       striking: function () { return strokes.length > 0; },
@@ -978,7 +1615,8 @@
     return api;
   }
 
-  const API = { keyWord: keyWord, bareWord: bareWord, canBrush: function (ch) { return !!kanaStrokes(ch); }, create: create, FOLD_LIFE: FOLD_LIFE };
+  const API = { keyWord: keyWord, bareWord: bareWord, canBrush: function (ch) { return !!kanaStrokes(ch); }, create: create, FOLD_LIFE: FOLD_LIFE,
+    RING: RING, newRing: newRing, ringSlip: ringSlip, ringLine: ringLine, ringHurt: ringHurt, say: say, TEXT: TEXT, FIGS: FIGS, FIG_OF: FIG_OF, SHAPES: SHAPES };
   if (typeof window !== "undefined") window.LANGUAGE_HELL_INK = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;
 })();
