@@ -508,6 +508,7 @@
         // A light rim: the word reads where the stroke under it runs dry, too.
         [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) { edge(g, c, d[0], d[1], "rgba(255,243,217,0.55)"); });
       });
+      keepWord(key);
       function writeWord(g) {
         g.fillStyle = WORD_INK;
         g.strokeStyle = WORD_INK;
@@ -662,6 +663,7 @@
       if (!Z || z > Z * 1.25 || z < Z * 0.6) {
         Z = z;
         made = {};
+        words = [];
         warmAt = ringWarm = 0;
       }
     }
@@ -676,16 +678,21 @@
       }
     }
     // The word of a line that is being typed, painted before it is needed.
-    const words = [];
     function ready(word) {
-      if (!word || !Z || made["w" + word]) return;
-      wordArt(word, false);
-      words.push(word);
-      if (words.length > 40) {
-        const old = words.shift();
-        delete made["w" + old];
-        delete made["w|" + old];
-      }
+      if (word && Z) wordArt(word, false);
+    }
+    // Words are the only pictures that keep coming: the last WORDS stay, however long a fight is.
+    const WORDS = 24;
+    let words = [];
+    function keepWord(key) {
+      words.push(key);
+      while (words.length > WORDS) delete made[words.shift()];
+    }
+    // What is kept: { pieces, words, megabytes }.
+    function stock() {
+      const all = Object.keys(made).filter(function (k) { return made[k].c; });
+      const px = all.reduce(function (n, k) { return n + made[k].c.width * made[k].c.height; }, 0);
+      return { pieces: all.length, words: words.length, megabytes: Math.round(px * 4 / 1048576 * 10) / 10 };
     }
 
     // --- What happened ---
@@ -733,7 +740,8 @@
       }
       strokes.push({
         x: x, y: y, i: i, dir: o.dir < 0 ? -1 : 1, word: word, gold: !!o.gold, k: k,
-        age: 0, grow: 0.08, hold: kill ? 0.34 : 0.26, life: kill ? 0.58 : 0.46, drops: drops
+        // A plain hit clears the view soon: the monster under it is still there to be read.
+        age: 0, grow: 0.08, hold: kill ? 0.34 : strong ? 0.28 : 0.2, life: kill ? 0.58 : strong ? 0.5 : 0.34, drops: drops
       });
       charge = full = 0;
       if (strong && !host.still()) {
@@ -963,7 +971,6 @@
       ctx.drawImage(a.c, -a.ax, -a.ay, a.w, a.h);
       ctx.restore();
     }
-    const BLINK = 0.1; // for this long a new stroke may lie over the lines to type
     // In the world, under the labels...
     function under() {
       circles.forEach(drawCircle);
@@ -971,24 +978,16 @@
         const b = host.blade();
         host.glow("255,232,180", b.x, b.y, 4 + 7 * charge, 0.35 + 0.45 * charge);
       }
-      strokes.forEach(function (s) { if (s.age >= BLINK || host.still()) drawStroke(s); });
+      strokes.forEach(drawStroke);
       if (seal < 1.1) {
         const h = host.hero(), p = host.screenOf(h.x, h.y);
         drawSeal("よめた", p.x - (h.face || 1) * 23, p.y + 19, seal, 1.1, 0.8);
       }
       if (act && act.kind === "enter") drawEntrance();
     }
-    // ...and over them. True when a stroke was laid there.
+    // ...and over them: only the drops on their way to the blade.
     function over() {
-      if (host.still()) return false;
-      let laid = false;
-      strokes.forEach(function (s) {
-        if (s.age >= BLINK) return;
-        drawStroke(s);
-        laid = true;
-      });
-      if (wisps.length) drawWisps();
-      return laid;
+      if (wisps.length && !host.still()) drawWisps();
     }
     function drawWisps() {
       const b = host.blade();
@@ -1601,7 +1600,7 @@
       return hopAt;
     }
     const api = {
-      ring: ring, finished: finished, lapse: lapse, great: great, floor: floor,
+      stock: stock, ring: ring, finished: finished, lapse: lapse, great: great, floor: floor,
       arrive: arrive, win: win, skip: skip, prepare: prepare, covers: covers, picture: picture, POP: PAGE_GONE,
       // "enter" or "win" while a boss has the stage, else "".
       stage: function () { return act ? act.kind : ""; },

@@ -10676,7 +10676,7 @@
       ctx.globalAlpha = 1;
     });
     if (!INK.stage()) drawMonsterLabels();
-    if (INK.over()) drawHeroFigure();
+    INK.over();
     ctx.restore();
     if (INK.stage() === "win") {
       INK.picture();
