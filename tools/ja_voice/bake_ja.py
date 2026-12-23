@@ -1,41 +1,49 @@
 #!/usr/bin/env python3
-"""Bake Language Hell's Japanese voice clips (study=ja).
+"""Bake Language Hell's Japanese voice clips (study=ja). Everything is spoken by VOICEVOX, which knows standard
+pitch accent and which vowels are silent (です = des); nothing is read by Kokoro any more.
 
   kana   one clip per kana sound -> assets/audio/language-hell/kana/<slug>.mp3 + manifest.json
   lines  every Japanese line per voice -> assets/audio/language-hell/voice-lines-ja/<who>/<slug>.mp3
          + manifest.json. Lines come from assets/js/language-hell-ja-data.js
-         (DATA_JA.talks[talk][floor] = [{ja, romaji, en, kr}], plus the warrior echo of every line);
-         until that file exists, a few SAMPLE lines are used ($LH_DATA_JA points at another copy).
-         Town greetings (DATA_JA.town.<npc>Talk) are baked for the town voices too.
+         (DATA_JA.talks[talk][floor] = [{ja, romaji, en, kr}], plus the warrior echo of every line;
+         $LH_DATA_JA points at another copy) and the town greetings (DATA_JA.town.<npc>Talk).
 
+How a line is made:
+  1. ja_read.py    the line as it is normally written -> its sounds, silent vowels and accent, checked against the
+                   game's kana, with a table of the words VOICEVOX accents wrongly
+  2. ja_voices.py  who speaks: a plain adult VOICEVOX voice, melody turned down, each sentence on its own with a real
+                   pause after it; then the creature body and signature sounds of the English clips
+                   (voice-lines/creature_voices.py), with the silent vowels kept silent
+  3. here          loudness, limiter, mp3
+Then judge_ja.py measures the clips and has two speech recognisers write them down.
+
+A new line needs its written form in tools/language-hell-ja-written.json. The bake stops when VOICEVOX would say
+other sounds than the line shows; look at the accents with ja_read.py and correct a wrong one in its ACCENT table.
 Slugs come from the game's own romaji module (LANGUAGE_HELL_ROMAJI.clipSlug in
 assets/js/language-hell-romaji.js, or $LH_ROMAJI_JS), so the bake and the game always agree.
 
-Voices: Kokoro-82M Japanese voices (jf_alpha, jf_gongitsune, jf_nezumi, jf_tebukuro, jm_kumo; already
-in the local model snapshot) through a small kana front end (ja_front.py), then the same creature body,
-signature sounds and level matching as the English clips (voice-lines/creature_voices.py), with the
-voice swapped. Clips no line uses any more are removed.
-
-usage (from the site checkout; needs Metal, so run outside a sandbox):
+usage (from the site checkout; lines, words and examples also run inside a sandbox):
   /Users/rjca/RJCA/RJCA-projects/voice-lines/.venv-ai/bin/python tools/ja_voice/bake_ja.py [kana] [lines] [who ...] [--check]
-  --check  transcribe each new clip with the local whisper-small (slow, ~10 s a clip on CPU)
+         First all the speech, then the effects (LH_JOBS processes, 2 unless told). A bake that was stopped goes on
+         where it was; a change in ja_read.py or ja_voices.py makes only the clips it touches again.
   lines --only-new  bakes only lines with no clip yet: no clip that exists is made again, changed or removed
   words        kana school word clips -> kana-words/<slug>.mp3 (KANA.WORDS, and KANA.KANJI when it exists);
                --only-new bakes only words with no clip yet. The kana voice (VOICEVOX), each reading checked
   examples     kanji example sentences (DATA_JA.kanji[].ex) -> kanji-ex/<slug>.mp3
   kana-redo <slug ...>   re-bake only these kana clips (the rest and their manifest entries are kept)
-  check-kana   whisper every kana clip and list the unclear ones
-  check [who ...] [--per=2]   whisper the first few baked clips per voice and print line -> heard
+  check-kana   whisper every kana clip and list the unclear ones (--check does the same for a kana bake)
 """
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.modules.setdefault("bake_ja", sys.modules[__name__])  # ja_read and ja_voices import this script back
 SITE = os.path.abspath(os.environ.get("LH_SITE") or os.path.join(HERE, "..", ".."))
 
 import numpy as np  # noqa: E402
@@ -43,10 +51,13 @@ import numpy as np  # noqa: E402
 import ja_synth as js  # noqa: E402  (adds voice-lines to sys.path)
 import kana_hold as kh  # noqa: E402
 import creature_voices as cv  # noqa: E402
+import ja_voices as jv  # noqa: E402
 
 AUDIO = os.path.join(SITE, "assets", "audio", "language-hell")
 KANA_DIR = os.path.join(AUDIO, "kana")
 LINES_DIR = os.path.join(AUDIO, "voice-lines-ja")
+# When each mora of a clip is said, for judge_ja.py (not part of the site)
+MARKS_DIR = os.environ.get("LH_JA_MARKS") or os.path.join(tempfile.gettempdir(), "lh-ja-marks")
 DATA_JA = os.environ.get("LH_DATA_JA") or os.path.join(SITE, "assets", "js", "language-hell-ja-data.js")
 ROMAJI_JS = os.environ.get("LH_ROMAJI_JS") or os.path.join(SITE, "assets", "js", "language-hell-romaji.js")
 
@@ -88,28 +99,34 @@ KANA_VOICE = ("say:Kyoko", 140)
 KANA_VOICE = ("voicevox:74", 0.38)
 KANA_CREDIT = "VOICEVOX:琴詠ニア"
 # Which VOICEVOX model file holds each style used here (voicevox_vvm 0.17.1 table).
-VV_MODEL_OF = {8: "0.vvm", 74: "14.vvm"}
+VV_MODEL_OF = {8: "0.vvm", 74: "14.vvm", 73: "14.vvm", 16: "2.vvm", 55: "13.vvm", 56: "13.vvm", **{
+    n: "15.vvm" for n in (13, 81, 82, 83, 84, 85, 86)}, **{n: "18.vvm" for n in (94, 95, 96, 97)}}
 VOICEVOX = os.environ.get("LH_VOICEVOX") or "/Users/rjca/RJCA/RJCA-projects/voice-lines/voicevox"
 _vvx = None
+_vv_loaded = set()
 
 
-def _voicevox():
+def _voicevox(style=8):
+    """The synthesizer, with the model of `style` loaded (the text reader needs one loaded model, any)."""
     global _vvx
+    from voicevox_core.blocking import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
     if _vvx is None:
-        from voicevox_core.blocking import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
         ort = Onnxruntime.load_once(filename=os.path.join(
             VOICEVOX, "ort", "voicevox_onnxruntime-osx-arm64-1.17.3", "lib", "libvoicevox_onnxruntime.1.17.3.dylib"))
-        _vvx = Synthesizer(ort, OpenJtalk(os.path.join(VOICEVOX, "dict", "open_jtalk_dic_utf_8-1.11")))
-        for f in sorted(set(VV_MODEL_OF.values())):
-            with VoiceModelFile.open(os.path.join(VOICEVOX, "models", f)) as m:
-                _vvx.load_voice_model(m)
+        _vvx = Synthesizer(ort, OpenJtalk(os.path.join(VOICEVOX, "dict", "open_jtalk_dic_utf_8-1.11")),
+                           cpu_num_threads=int(os.environ.get("LH_THREADS", "2")))  # leave the Mac some room
+    f = VV_MODEL_OF[style]
+    if f not in _vv_loaded:
+        with VoiceModelFile.open(os.path.join(VOICEVOX, "models", f)) as m:
+            _vvx.load_voice_model(m)
+        _vv_loaded.add(f)
     return _vvx
 
 
 def _vv_wave(q, style):
     import io
     import wave
-    with wave.open(io.BytesIO(_voicevox().synthesis(q, style))) as w:
+    with wave.open(io.BytesIO(_voicevox(style).synthesis(q, style))) as w:
         x = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
         sr = w.getframerate()
     if sr != cv.SR:
@@ -126,23 +143,23 @@ def voicevox_synth(style, vowel, text):
     some takes, so a few takes are made (pauses around it; the long vowel as ー or as its own kana)
     and the most voiced one is kept. `vowel` is kept for the call shape only."""
     kata = to_kata(text)
-    v = _voicevox().create_audio_query_from_kana(kata + "'", style).accent_phrases[0].moras[-1].vowel.lower()
+    v = _voicevox(style).create_audio_query_from_kana(kata + "'", style).accent_phrases[0].moras[-1].vowel.lower()
     queries = []
-    q = _voicevox().create_audio_query(text + "ー", style)
+    q = _voicevox(style).create_audio_query(text + "ー", style)
     moras = [m for ap in q.accent_phrases for m in ap.moras]
     # The text reader says a lone は as "wa" (the particle) and ヴ as "bu": then kana notation only.
     if len(moras) == 2 and moras[0].text == kata:
-        queries.append(lambda: _voicevox().create_audio_query(text + "ー", style))
+        queries.append(lambda: _voicevox(style).create_audio_query(text + "ー", style))
     if v in "aiueo":
         # The vowel written out as its own mora (ハ, ア), accent at the end like the text reading.
-        queries.append(lambda: _voicevox().create_audio_query_from_kana(kata + "アイウエオ"["aiueo".index(v)] + "'", style))
+        queries.append(lambda: _voicevox(style).create_audio_query_from_kana(kata + "アイウエオ"["aiueo".index(v)] + "'", style))
     if not queries:
         raise SystemExit(f"voicevox misreads kana {text!r}: {q.kana}")
     if text in KANA_VOWEL_FIRST:
         queries.reverse()
 
     def held():
-        q = _voicevox().create_audio_query_from_kana(kata + "'", style)
+        q = _voicevox(style).create_audio_query_from_kana(kata + "'", style)
         q.accent_phrases[0].moras[-1].vowel_length = max(q.accent_phrases[0].moras[-1].vowel_length, KANA_HELD_VOWEL)
         return q
     queries.append(held)
@@ -315,7 +332,7 @@ def voicevox_word(style, word, sentence=False):
     """One school word (or a kanji example sentence) from VOICEVOX -> (float32 at cv.SR, its reading in
     kana notation). Stops when what it would say is not the reading the school shows."""
     if word in VV_KANA:  # a lone word VOICEVOX splits in two (なま/え): its standard accent, in kana notation
-        q = _voicevox().create_audio_query_from_kana(VV_KANA[word], style)
+        q = _voicevox(style).create_audio_query_from_kana(VV_KANA[word], style)
         q.speed_scale = WORD_VV_SPEED
         q.pre_phoneme_length = 0.05
         q.post_phoneme_length = 0.12
@@ -324,7 +341,7 @@ def voicevox_word(style, word, sentence=False):
     # The school writes sentences with spaces between words for learners; VOICEVOX pauses at each space
     # (ちょっと / まって / ください: the user heard it as unnatural), so it reads them run together.
     text = re.sub(r"\s+", "", text)
-    q = _voicevox().create_audio_query(text, style)
+    q = _voicevox(style).create_audio_query(text, style)
     if sounds(q.kana) != sounds(word, sentence):
         raise SystemExit(f"voicevox misreads {word!r} (as text {text!r}): says {q.kana}, want {sounds(word, sentence)}; add it to VV_TEXT")
     q.speed_scale = WORD_VV_SPEED
@@ -338,7 +355,6 @@ KANA_TONE = dict(lift=3.0, rise=2.0, fall=0.10, wobble=0.25)
 
 def say_synth(voice, rate, text):
     """One clip from a macOS system voice -> float32 at cv.SR (needs the speech service: outside a sandbox)."""
-    import tempfile
     with tempfile.TemporaryDirectory() as d:
         f = os.path.join(d, "k.aiff")
         subprocess.run(["say", "-v", voice, "-r", str(rate), "-o", f, text], check=True)
@@ -367,130 +383,6 @@ def to_kata(s):
     return "".join(chr(ord(c) + 0x60) if "ぁ" <= c <= "ゖ" else c for c in s)
 
 
-# ------------------------------------------------------------------ voices per family
-# (voice, speed, pitch scale on top of the English recipe's pitch). The English recipes mostly start
-# from male voices; Kokoro has one Japanese male voice (jm_kumo), so the female voices are pitched down
-# where the family is male and the WORLD body (formant, breath, growl ...) does the rest.
-JA_VOICE = {
-    "fallen":    ("jf_nezumi", 1.05, 0.95),     # imp: tiny, high, bratty
-    "carver":    ("jm_kumo", 0.95, 1.0),        # goblin: snarl through teeth
-    "zombie":    ("jm_kumo", 0.78, 0.95),       # slow, low, wet
-    "ghoul":     ("jf_tebukuro", 0.86, 0.72),   # cold, breathy, patient
-    "skeleton":  ("jm_kumo", 0.95, 1.0),        # dry, rattling, polite
-    "skel-bow":  ("jf_gongitsune", 0.95, 0.8),  # thin, airy archer
-    "captain":   ("jm_kumo", 0.85, 0.95),       # deep, formal, helmet
-    "corpse":    ("jm_kumo", 0.8, 0.95),        # heavy bones
-    "scavenger": ("jf_nezumi", 1.0, 0.75),      # twitchy beast
-    "fiend":     ("jm_kumo", 1.0, 1.0),         # hissing demon
-    "bub":       ("jm_kumo", 0.9, 0.95),        # booming demon boss
-    "warrior":   ("jm_kumo", 0.92, 1.0),        # the hero's echo: plain, clear
-    "smith":     ("jm_kumo", 0.95, 1.0),
-    "healer":    ("jf_alpha", 0.92, 1.0),
-    "herbalist": ("jf_gongitsune", 0.98, 1.0),
-    "inn":       ("jm_kumo", 0.95, 1.0),
-    # An old man, like the English chronicler (the female jf_tebukuro read as a happy young woman):
-    # the one male voice, slower, raised ~1.5 semitones (lowered, it was too deep: an old voice thins),
-    # then the aged wobble.
-    "chronicler": ("jm_kumo", 0.85, 1.1),
-}
-
-# Per-line fixes found by the whisper QA (qa_ja.py / `check`): (speed factor, seed). The creature effects
-# blurred these words; a little slower and/or another random seed for the signature sounds made them clear.
-TWEAK = {
-    ("carver", "よい いちにちを。"): (0.88, 7),
-    ("carver", "いらっしゃいませ。"): (0.88, None),
-    ("scavenger", "よい いちにちを。"): (0.88, None),
-    ("fiend", "バイバイ。"): (0.88, None),
-    ("captain", "ええ、げんきです。ありがとう。"): (0.88, None),
-    ("bub", "ながい ひるやすみは だめです。"): (0.88, 7),
-    ("zombie", "はい、すきです。"): (0.88, 7),
-    ("captain", "こんばんは。"): (0.88, None),
-    ("bub", "ここの ボスは わたしです。"): (0.88, None),
-    ("corpse", "コックです。"): (0.88, None),
-    # Scenes 12 to 17
-    ("warrior", "ははに はなを あげます。"): (0.88, None),
-    ("warrior", "てがみです。"): (0.88, None),
-    ("warrior", "あいます。"): (0.94, 7),
-    ("warrior", "うちです。"): (0.82, None),
-    ("warrior", "じゃ、きょうは はしで たべましょう。"): (0.88, None),
-    ("warrior", "じゃ、まちで あいましょう。"): (0.88, None),
-    ("warrior", "いっしょに サッカーを しませんか。"): (0.94, None),
-    ("warrior", "あ、ボスです。しつれいします。"): (0.94, None),
-    ("fallen", "しずかです。"): (0.88, None),
-    ("carver", "ジュースです。"): (0.88, None),
-    ("carver", "日曜日[にちようび]です。"): (1.0, 23),
-    ("carver", "みます。"): (1.0, 23),
-    ("zombie", "さあ、昼[ひる]ごはんです。"): (0.88, None),
-    ("zombie", "トマトジュースを のみます。"): (0.88, None),
-    ("corpse", "はなです。"): (1.08, None),
-    ("corpse", "たんじょうびです。"): (0.94, 7),
-    ("skeleton", "きます。"): (1.08, None),
-    ("skeleton", "きれいです。"): (1.08, 7),
-    ("skeleton", "うちです。"): (0.88, None),
-    ("skel-bow", "はしです。"): (1.06, 7),
-}
-# Lines the voice said wrong as written, at every speed: the spelling it is given instead. Only the sound
-# changes; the line on screen and the clip's name stay.
-SAY = {
-    ("warrior", "にくです。"): "にくです…",
-    ("warrior", "きれいです。"): "きれいです！",
-    ("warrior", "えいがです。"): "えいがです！",
-    ("warrior", "いっしょに サッカーを しませんか。"): "いっしょに サッカア を しませんか。",
-    ("warrior", "にくですか。いいえ、たべません。"): "にくですか。いいい え、たべません。",
-    ("carver", "えいがです。"): "ええがです。",
-    ("skeleton", "きれいです。"): "きれい です！",
-    ("skeleton", "うちです。"): "うちです！",
-}
-# Still misheard by whisper but left as is: ひゃくえんです (the plain warrior voice too: Kokoro's ç is weak),
-# skeleton おげんきで (heard as お元気だ at every speed), carver/scavenger よい いちにちを (heard よいちにちよ, same as plain).
-
-# Lines said sentence by sentence with real silence between (Kokoro runs 。 and 、 together, the hero's voice
-# most of all): line -> (seconds after a sentence, seconds after a comma, or None to keep commas inside).
-# Listed one by one, so that no earlier clip changes on a full bake.
-PAUSE = {
-    "いらっしゃい。どうぞ。": (0.3, None),
-    "はしですか。ありがとう ございます。": (0.3, None),
-    "にくですか。いいえ、たべません。": (0.3, None),
-    "あ、ボスです。しつれいします。": (0.3, 0.15),
-}
-
-SAMPLE = {  # used only until language-hell-ja-data.js exists
-    "zombie": ["こんにちは。", "おはよう ございます。"],
-    "fallen": ["やあ！", "はじめまして。"],
-    "skeleton": ["すみません。", "わたしは がいこつ です。"],
-    "scavenger": ["げんき です か？"],
-    "captain": ["こんばんは。", "どうぞ よろしく おねがいします。"],
-    "bub": ["しごと に もどって ください！"],
-}
-
-
-def _recipe(who):
-    voice, speed, pk = JA_VOICE[who]
-    base = cv.RECIPES[who][0] if who in cv.RECIPES else dict(fx="highpass=f=80")
-    p = dict(base)
-    p["voice"] = ("kokoro-ja", voice, speed)
-    if who not in cv.HUMANS:
-        p["pitch"] = base.get("pitch", 1.0) * pk
-    elif pk != 1.0:
-        # Humans skip the creature body, so their pitch moves in the ffmpeg chain (tempo kept).
-        p["fx"] = f"asetrate={cv.SR}*{pk},aresample={cv.SR},atempo={1 / pk:.4f}," + p.get("fx", "")
-    return p
-
-
-def _install():
-    """Point creature_voices at Japanese synthesis and our recipes (render() reads both)."""
-    orig = cv.tts_cache.synth
-
-    def synth(engine, voice, speed, text, steps=16):
-        if engine == "kokoro-ja":
-            return js.synth(voice, speed, text)
-        return orig(engine, voice, speed, text, steps)
-
-    cv.tts_cache.synth = synth
-    cv.RECIPES = {w: [_recipe(w)] for w in JA_VOICE}
-    cv.HUMANS = set(cv.HUMANS) | {"warrior"} | set(TOWN)
-
-
 # ------------------------------------------------------------------ data + slugs
 
 def node_json(code, *args):
@@ -509,18 +401,14 @@ def slugs(texts):
 
 def ja_lines():
     """-> {who: [kana line, ...]}, with 'warrior' = every monster line."""
-    if not os.path.exists(DATA_JA):
-        print("no", DATA_JA, "- using SAMPLE lines")
-        lines = {k: list(v) for k, v in SAMPLE.items()}
-    else:
-        code = ("const vm=require('vm'),fs=require('fs');const c={window:{}};vm.createContext(c);"
-                "vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),c);"
-                "const D=Object.values(c.window).find(v=>v&&v.talks);const o={};"
-                "const say=l=>typeof l==='string'?l:(l.kana||l.ja);"
-                "for(const k in D.talks)o[k]=[...new Set([].concat(...Object.values(D.talks[k])).map(say))];"
-                "if(D.town)for(const k in D.town){o[k.replace(/Talk$/,'')]=[].concat(D.town[k]).map(say);}"
-                "console.log(JSON.stringify(o))")
-        lines = node_json(code, DATA_JA)
+    code = ("const vm=require('vm'),fs=require('fs');const c={window:{}};vm.createContext(c);"
+            "vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),c);"
+            "const D=Object.values(c.window).find(v=>v&&v.talks);const o={};"
+            "const say=l=>typeof l==='string'?l:(l.kana||l.ja);"
+            "for(const k in D.talks)o[k]=[...new Set([].concat(...Object.values(D.talks[k])).map(say))];"
+            "if(D.town)for(const k in D.town){o[k.replace(/Talk$/,'')]=[].concat(D.town[k]).map(say);}"
+            "console.log(JSON.stringify(o))")
+    lines = node_json(code, DATA_JA)
     lines["warrior"] = sorted({x for w, v in lines.items() if w not in TOWN for x in v})
     return lines
 
@@ -591,82 +479,96 @@ def bake_kana(check, redo=None):
     print("kana:", len(sounds), "clips")
 
 
-def render_line(who, text, out, k=1.0, seed=None):
-    """One line clip -> out. k: speed factor; seed: for the signature sounds (both from TWEAK)."""
-    base = cv.RECIPES[who][0]
-    p = base
-    if k != 1.0:
-        v = base["voice"]
-        p = dict(p, voice=(v[0], v[1], round(v[2] * k, 2)))
-    if text in PAUSE:
-        p = dict(p, pause=PAUSE[text][0], comma_pause=PAUSE[text][1])
-    cv.RECIPES[who] = [p]
-    z, words = cv.render(who, SAY.get((who, text), text), 0, seed=seed)
-    cv.RECIPES[who] = [base]
-    if who not in cv.HUMANS and words[0] > 0:
+def render_line(who, text, out, slower=1.0, seed=None):
+    """One line clip -> out. slower: speed factor; seed: for the signature sounds (both from TWEAK).
+    Returns where the words are in the clip and when each mora is said (for judge_ja.py)."""
+    z, words, marks = jv.render(who, text, slower, seed)
+    if who not in jv.HUMANS and words[0] > 0:
         # A little more air between the lead-in sound and the first syllable: with only the recipe's
         # 70 ms gap, speech recognisers lost the first kana of the zombie's lines (ja-speak, round 3).
         gap = np.zeros(int(LEAD_GAP * cv.SR), np.float32)
         z = np.concatenate([z[:words[0]], gap, z[words[0]:]])
         words = (words[0] + len(gap), words[1] + len(gap))
     mp3(z, words, out, TOWN_DB if who in TOWN else MONSTER_DB)
+    return dict(start=words[0] / cv.SR, stop=words[1] / cv.SR, marks=marks)
 
 
-def bake_lines(only, check, only_new=False):
-    _install()
+def record(todo, marks_dir):
+    """todo: [(who, line, path)] -> the clips, and marks_dir/<who>/<slug>.json for judge_ja.py. In two steps, so that
+    the speech models are out of memory before the effects start. It can be stopped: what is done is not done again."""
+    with tempfile.TemporaryDirectory() as d:
+        job = os.path.join(d, "todo.json")
+        with open(job, "w") as f:
+            json.dump([marks_dir, todo], f)
+        for step, n in ("speech", 1), ("body", int(os.environ.get("LH_JOBS", "2"))):
+            ps = [subprocess.Popen([sys.executable, "-W", "ignore", os.path.abspath(__file__), "record-" + step, job,
+                                    str(i), str(n)]) for i in range(n)]
+            if any([p.wait() for p in ps]):
+                raise SystemExit(f"the {step} step stopped; run it again to go on from there")
+
+
+def record_step(step, job, i, n):
+    with open(job) as f:
+        marks_dir, todo = json.load(f)
+    if step == "speech":
+        model = lambda t: VV_MODEL_OF[jv.VOICES[t[0]]["style"]]  # noqa: E731
+        last = None
+        for k, (who, text, _) in enumerate(sorted(todo, key=lambda t: (model(t), t[0]))):
+            if who != last:
+                print(f"speech {k}/{len(todo)} {who}", flush=True)
+                last = who
+            jv.prepare(who, text, jv.TWEAK.get((who, text), (1.0, None))[0])
+        return
+    jv.install()
+    made = 0
+    for who, text, out in todo[i::n]:
+        tweak = jv.TWEAK.get((who, text), (1.0, None))
+        notes = os.path.join(marks_dir, who, os.path.basename(out)[:-4] + ".json")
+        code = jv.recipe(who, text, *tweak)
+        if os.path.exists(out) and os.path.exists(notes) and json.load(open(notes))["recipe"] == code:
+            continue
+        marks = render_line(who, text, out, *tweak)
+        os.makedirs(os.path.dirname(notes), exist_ok=True)
+        with open(notes + ".part", "w") as f:
+            json.dump(dict(marks, recipe=code), f)
+        os.replace(notes + ".part", notes)
+        made += 1
+        if made % 50 == 0:
+            print(f"body {i}: {made} clips", flush=True)
+
+
+def bake_lines(only, only_new=False):
     lines = ja_lines()
     sl = slugs(sorted({x for v in lines.values() for x in v}))
-    bad = []
+    todo, keep = {}, {}
     for who in sorted(lines):
         if only and who not in only:
             continue
-        if who not in JA_VOICE:
+        if who not in jv.VOICES:
             raise SystemExit("no Japanese voice for " + who)
-        keep = set()
         for text in lines[who]:
-            s = sl[text]
-            if not s:
+            if not sl[text]:
                 print("skip (no slug)", who, text)
                 continue
-            out = os.path.join(LINES_DIR, who, s + ".mp3")
-            if only_new and os.path.exists(out):
-                keep.add(s)
-                continue
-            render_line(who, text, out, *TWEAK.get((who, text), (1.0, None)))
-            keep.add(s)
-            if check:
-                heard = js.hear(out)
-                print(f"  {who} {text} -> {heard}", flush=True)
-                if not heard:
-                    bad.append((who, text, heard))
+            keep.setdefault(who, set()).add(sl[text])
+            out = os.path.join(LINES_DIR, who, sl[text] + ".mp3")
+            if not (only_new and os.path.exists(out)):
+                todo.setdefault(out, (who, text, out))
+    record(list(todo.values()), MARKS_DIR)
+    for who in keep:
         folder = os.path.join(LINES_DIR, who)
         for f in [] if only_new else os.listdir(folder):
-            if f.endswith(".mp3") and f[:-4] not in keep:
+            if f.endswith(".mp3") and f[:-4] not in keep[who]:
                 os.remove(os.path.join(folder, f))
                 print("removed", who, f)
-        print("ok", who, len(keep), flush=True)
+        print("ok", who, len(keep[who]), flush=True)
     voices = {w: sorted(f[:-4] for f in os.listdir(os.path.join(LINES_DIR, w)) if f.endswith(".mp3"))
               for w in sorted(os.listdir(LINES_DIR)) if os.path.isdir(os.path.join(LINES_DIR, w))}
-    man = {"format": "mp3", "slug": "LANGUAGE_HELL_ROMAJI.clipSlug(line)",
-           "source": "language-hell-ja-data.js" if os.path.exists(DATA_JA) else "sample lines",
-           "voices": voices}
-    with open(os.path.join(LINES_DIR, "manifest.json"), "w") as f:
-        json.dump(man, f, indent=1)
+    man = {"format": "mp3", "voice": jv.CREDIT, "slug": "LANGUAGE_HELL_ROMAJI.clipSlug(line)",
+           "source": "language-hell-ja-data.js", "voices": voices}
+    with open(os.path.join(LINES_DIR, "manifest.json"), "w", encoding="utf8") as f:
+        json.dump(man, f, ensure_ascii=False, indent=1)
         f.write("\n")
-    if bad:
-        print("silent per whisper:", bad)
-
-
-def check_baked(only, per):
-    """Whisper a few baked clips per voice; prints line -> heard for a human to compare."""
-    lines = ja_lines()
-    sl = slugs(sorted({x for v in lines.values() for x in v}))
-    for who in sorted(lines):
-        if only and who not in only:
-            continue
-        for text in lines[who][:per]:
-            f = os.path.join(LINES_DIR, who, sl[text] + ".mp3")
-            print(f"  {who:10s} {text}  ->  {js.hear(f) if os.path.exists(f) else 'MISSING'}", flush=True)
 
 
 WORDS_DIR = os.path.join(AUDIO, "kana-words")
@@ -766,13 +668,12 @@ def check_kana(only=None):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     check = "--check" in sys.argv
+    if args and args[0].startswith("record-"):  # a helper of record()
+        return record_step(args[0][7:], args[1], int(args[2]), int(args[3]))
     if args and args[0] == "check-kana":
         return check_kana(set(args[1:]))
     if args and args[0] == "kana-redo":
         return bake_kana(check, set(args[1:]))
-    if args and args[0] == "check":
-        per = int(next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--per=")), 2))
-        return check_baked(set(args[1:]), per)
     if args and args[0] == "words":
         return bake_words(only_new="--only-new" in sys.argv)
     if args and args[0] == "examples":
@@ -782,7 +683,7 @@ def main():
     if "kana" in modes:
         bake_kana(check)
     if "lines" in modes:
-        bake_lines(only, check, only_new="--only-new" in sys.argv)
+        bake_lines(only, only_new="--only-new" in sys.argv)
 
 
 if __name__ == "__main__":
