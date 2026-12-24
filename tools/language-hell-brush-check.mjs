@@ -64,7 +64,7 @@ for (const c of course) ok(Object.hasOwn(STROKES[0], c), `level 1 has no word wi
       words.add(x.w);
       (byR[x.r] = byR[x.r] || []).push(x);
       for (const c of B.kanjiOf(x.w)) { ok(YEAR[c], `${x.w}: ${c} is not a joyo kanji`); used.add(c); }
-      ok(B.kanjiOf(x.w).every((c) => YEAR[c] <= i + 1) || x.w === "名前", `${x.w}: a kanji of a later year than ${i + 1}`);
+      ok(B.kanjiOf(x.w).every((c) => YEAR[c] <= i + 1) || ["名前", "殺虫剤"].includes(x.w), `${x.w}: a kanji of a later year than ${i + 1}`);
     }
     const s = J.sets(i + 1);
     ok(s.flat().length === lv.length && s.flat().every((x, k) => x === lv[k]) && s.every((ws) => ws.length >= 6 && ws.length <= 10), `year ${i + 1}: its sets`);
@@ -72,6 +72,12 @@ for (const c of course) ok(Object.hasOwn(STROKES[0], c), `level 1 has no word wi
   const missing = Array.from(all).filter((c) => !used.has(c));
   ok(!missing.length, `no word for ${missing.join("")}`);
   for (const r in byR) ok(byR[r].length === 1 || byR[r].every((x) => x.jp), `joyo words read ${r}: ${byR[r].map((x) => x.w)} and no hint`);
+  // A second reading as right as the taught one is no miss, and the taught one stays right.
+  const K = window.LANGUAGE_HELL_KANA, row = (x) => [x.w, x.r, x.en, x.kr, [x.r], []];
+  for (const [w, r] of [["日本人", "にっぽんじん"], ["寂しい", "さみしい"], ["憧憬", "どうけい"], ["株式会社", "かぶしきかいしゃ"], ["魚", "うお"], ["言う", "ゆう"]]) {
+    ok(K.judgeKanji(row(J.BY[w]), r) === "other" && K.judgeKanji(row(J.BY[w]), J.BY[w].r) === "ok" && K.judgeKanji(row(J.BY[w]), K.wordRomaji(r)) === "other", `${w}: ${r} counts as a miss`);
+  }
+  for (const w in K.KANJI_OTHER) if (J.BY[w]) ok(K.KANJI_OTHER[w].every((r) => K.judgeKanji(row(J.BY[w]), J.BY[w].r) === "ok" && (r === J.BY[w].r || K.judgeKanji(row(J.BY[w]), r) !== "no")), `${w}: its readings ${K.KANJI_OTHER[w]}`);
   // Words that are the course's too: read the same in both (何 alone is なに; the course has it as なん, in 何ですか).
   for (const e of window.LANGUAGE_HELL_KANA.kanjiList()) if (J.BY[e[0]] && e[0] !== "何") ok([].concat(e[1], e[4]).includes(J.BY[e[0]].r), `${e[0]}: ${J.BY[e[0]].r} here, ${e[1]} in the course`);
 }

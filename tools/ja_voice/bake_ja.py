@@ -661,7 +661,15 @@ JOYO_ACCENT = {w: int(n) for n, ws in {
     "3": "百点 一回 花婿 誕生日 一万円 壱万円 卒業式 千円札 展覧会 陪審員 米俵",
     "4": "日本人",
 }.items() for w in ws.split()}
-JOYO_ONE = 0.24  # a word of one sound (木, 歯): its vowel this long (s), or it is gone before it is heard
+# A word said alone: VOICEVOX hurries its last sound (the う of 買う got 0.03 s, so it was "ka") and whispers whole
+# short words (口). Least length (s) of the last vowel, of one inside the word, and of a word of one sound (木, 歯).
+JOYO_LAST, JOYO_INNER, JOYO_ONE = 0.14, 0.055, 0.24
+# Air (s) before the word and how much longer its first consonant is: without them 車 was heard as "furuma".
+JOYO_LEAD, JOYO_ONSET = 0.12, 1.35
+JOYO_SHORT = 0.8  # the speed of a word of two sounds (会う, 北); the others have WORD_VV_SPEED
+JOYO_FALL = 0.5  # a word whose voice falls just before its last sound (声 = コ'エ) falls this far: less, and it creaks
+JOYO_LOW = 5.25  # no lower than this (log Hz, 190 Hz): under it her voice goes hoarse
+JOYO_SHAPE = 2  # change it when joyo_wave() changes: every clip is then made again
 
 
 def joyo_words():
@@ -689,6 +697,8 @@ def joyo_say(word, reading, style):
         k = v.create_audio_query(reading, style).kana  # it reads the kanji another way (米 as べい)
         if sounds(k) != sounds(reading) and word not in JOYO_ACCENT:
             raise SystemExit(f"voicevox misreads {word} ({reading}): {k}; add it to JOYO_ACCENT")
+    # A silent first き / く (北 = k'ta) is all but gone in a word said alone: both listeners heard "futa".
+    k = re.sub("^_(?=[キク])", "", k)
     if word not in JOYO_ACCENT:
         return k
     ms = re.findall("_?[ァ-ヴー][ァィゥェォャュョヮ]?", re.sub("['/]", "", k))
@@ -698,23 +708,78 @@ def joyo_say(word, reading, style):
     return "".join(ms[:n]) + "'" + "".join(ms[n:])
 
 
+def joyo_mend(word, k, ms):
+    """Mend the pitch where VOICEVOX leaves it near 0 (教師's し: 1 Hz, so whispered or gone), lets it sink until the
+    voice is hoarse (書く), or only half falls on the last sound (声). True when something was changed."""
+    good = [i for i, m in enumerate(ms) if m.pitch >= 4]
+    changed = False
+    for i, m in enumerate(ms):
+        last = i == len(ms) - 1
+        # The す of a verb may be silent (はなす = hanas), and so may a sound the notation marks (_); no other last one.
+        if last and word.endswith("す") and len(ms) > 2 or m.vowel == "cl" or m.vowel in "AIUEO" and not last:
+            continue
+        p = m.pitch
+        if p < 4:
+            near = min(good, key=lambda j: (abs(j - i), j)) if good else None
+            fell = last and "'" in k and not k.endswith("'")
+            p = ms[near].pitch - (JOYO_FALL if fell else 0.2 if last else 0) if good else 5.7
+        if last and i and ms[i - 1].pitch >= 4 and re.search("'[ァ-ヴ][ァィゥェォャュョヮ]?$", k):
+            p = min(p, ms[i - 1].pitch - JOYO_FALL)
+        p = max(p, JOYO_LOW)
+        if p != m.pitch:
+            m.vowel, m.pitch, changed = m.vowel.lower() if m.vowel != "N" else "N", p, True
+    return changed
+
+
+def joyo_note(word, k, style):
+    """What a clip was made from; a changed note makes it again."""
+    q = _voicevox(style).create_audio_query_from_kana(k, style)
+    return f"{k} {JOYO_SHAPE}" + (" mended" if joyo_mend(word, k, [m for p in q.accent_phrases for m in p.moras]) else "")
+
+
+def joyo_wave(word, k, style):
+    """The word spoken from its notation, its last sound long enough and voiced."""
+    def take(notation, one=0.0):
+        q = _voicevox(style).create_audio_query_from_kana(notation, style)
+        ms = [m for p in q.accent_phrases for m in p.moras]
+        q.speed_scale = JOYO_SHORT if len(ms) == 2 else WORD_VV_SPEED
+        q.pre_phoneme_length, q.post_phoneme_length = JOYO_LEAD, 0.12
+        if ms[0].consonant_length:
+            ms[0].consonant_length *= JOYO_ONSET
+        for m in ms[:-1]:
+            if m.pitch > 0:
+                m.vowel_length = max(m.vowel_length, JOYO_INNER)
+        last = ms[-1]
+        last.vowel_length = max(last.vowel_length, one or JOYO_LAST)
+        joyo_mend(word, k, ms)
+        return _vv_wave(q, style)
+    if len(re.sub("[_'ァィゥェォャュョヮ]", "", k)) > 1:
+        return take(k)
+    # One sound: held, then with its vowel as a second one (ユウ'); the first take that is one clean gesture.
+    one = re.sub("[_']", "", k)
+    first = None
+    for notation, sec in ((k, JOYO_ONE), (one + VOWEL_KANA[VOWEL_OF[one[-1]]] + "'", 0), (k, 0.32), (k, 0.18)):
+        x = take(notation, sec)
+        first = x if first is None else first
+        if _one_gesture(x) and _voiced_score(x, 0.2)[1]:
+            return x
+    print(f"  {word}: no clean take", flush=True)
+    return first
+
+
 def joyo_step(i, n):
     style, done, todo = int(KANA_VOICE[0].split(":")[1]), 0, joyo_words()[i::n]
     for word, reading in todo:
         k = joyo_say(word, reading, style)
+        made = joyo_note(word, k, style)
         path, note = os.path.join(JOYO_DIR, joyo_file(word)), os.path.join(JOYO_NOTES, joyo_file(word)[:-4])
-        if os.path.exists(path) and os.path.exists(note) and open(note, encoding="utf8").read() == k:
+        if os.path.exists(path) and os.path.exists(note) and open(note, encoding="utf8").read() == made:
             continue
-        q = _voicevox(style).create_audio_query_from_kana(k, style)
-        q.speed_scale, q.pre_phoneme_length, q.post_phoneme_length = WORD_VV_SPEED, 0.05, 0.12
-        ms = [m for p in q.accent_phrases for m in p.moras]
-        if len(ms) == 1:
-            ms[0].vowel_length = max(ms[0].vowel_length, JOYO_ONE)
-        x = _vv_wave(q, style)
+        x = joyo_wave(word, k, style)
         x = np.concatenate([np.zeros(int(0.04 * cv.SR), np.float32), x, np.zeros(int(0.06 * cv.SR), np.float32)])
         mp3(x, (0, len(x)), path, KANA_DB, "48k")
         with open(note, "w", encoding="utf8") as f:
-            f.write(k)
+            f.write(made)
         done += 1
         if done % 100 == 0:
             print(f"  {i}: {done}", flush=True)
@@ -736,7 +801,7 @@ def bake_joyo():
         if f.endswith(".mp3") and f not in want:
             os.remove(os.path.join(JOYO_DIR, f))
             print("removed", f)
-    out = {w: open(os.path.join(JOYO_NOTES, joyo_file(w)[:-4]), encoding="utf8").read() for w, _ in words}
+    out = {w: open(os.path.join(JOYO_NOTES, joyo_file(w)[:-4]), encoding="utf8").read().split()[0] for w, _ in words}
     with open(os.path.join(JOYO_DIR, "manifest.json"), "w", encoding="utf8") as f:
         json.dump({"format": "mp3", "voice": KANA_CREDIT, "file": "the word's code points in hex, joined by -",
                    "words": out}, f, ensure_ascii=False, indent=1)

@@ -596,9 +596,14 @@ if (DATA_JA && DATA_JA.talks) {
     for (const r of kj[4]) check(KANA.judgeKanji(kj, r) === "ok", `kanji ${kj[0]}: no sentence, listed ${r} should be ok`);
     check(KANA.judgeKanji(kj, "qqq") === "no" && KANA.judgeKanji(kj, "qqq", kj[1]) === "no", `kanji ${kj[0]}: qqq should be a miss`);
   }
+  // A word there is a course card or one of the joyo words (a file of its own, loaded late).
+  const joyo = {};
+  new Function("window", fs.readFileSync(path.join(JS, "language-hell-kanji-joyo.js"), "utf8"))(joyo);
+  const JOYO = joyo.LANGUAGE_HELL_KANJI_JOYO.BY;
   for (const [w, rs] of Object.entries(KANA.KANJI_OTHER)) {
-    check(kanji.some((kj) => kj[0] === w), `KANJI_OTHER: ${w} is not a kanji card`);
-    for (const r of rs) check(KANA.tokens(r).join("") === r && !(kanji.find((kj) => kj[0] === w) || [, , , , []])[4].includes(r), `KANJI_OTHER ${w}: ${r} untaught kana or already listed`);
+    const card = kanji.find((kj) => kj[0] === w), taught = card ? card[4] : JOYO[w] ? [JOYO[w].r] : [];
+    check(card || JOYO[w], `KANJI_OTHER: ${w} is neither a kanji card nor a joyo word`);
+    for (const r of rs) check(KANA.tokens(r).join("") === r && !taught.includes(r), `KANJI_OTHER ${w}: ${r} untaught kana or already listed`);
   }
   {
     const nana = kanji.find((kj) => kj[0] === "七");

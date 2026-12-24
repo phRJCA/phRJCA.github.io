@@ -507,6 +507,7 @@
 司会|しかい|host, MC|사회(자)|番組を進める人
 合唱|がっしょう|chorus|합창|みんなで歌う
 芸人|げいにん|entertainer, comedian|예능인, 개그맨
+灯台|とうだい|lighthouse|등대|海をてらす
 案内|あんない|showing around, guiding|안내
 散歩|さんぽ|a walk|산책
 順番|じゅんばん|order, turn|순서, 차례
@@ -605,7 +606,7 @@
 感謝|かんしゃ|gratitude|감사
 新幹線|しんかんせん|bullet train|신칸센
 虫眼鏡|むしめがね|magnifying glass|돋보기
-提灯|ちょうちん|paper lantern|초롱, 제등
+提案|ていあん|proposal|제안
 夢|ゆめ|dream|꿈
 桜|さくら|cherry blossom|벚꽃
 枝|えだ|branch|가지
@@ -715,7 +716,7 @@
 事故|じこ|accident|사고|車などの
 災害|さいがい|disaster|재해
 犯人|はんにん|culprit|범인
-殺人|さつじん|murder|살인
+殺虫剤|さっちゅうざい|insecticide|살충제
 移動|いどう|moving|이동|場所を変える
 往復|おうふく|round trip|왕복
 停止|ていし|stop|정지
@@ -1708,7 +1709,7 @@
 捻挫|ねんざ|sprain|염좌, 삠
 把握|はあく|grasp, understanding|파악
 制覇|せいは|conquest; winning it all|제패
-老婆|ろうば|old woman|노파
+老婆|ろうば|old woman (can sound rude)|노파 (낮추는 느낌)
 罵声|ばせい|abuse, jeers|욕설, 욕하는 소리
 媒体|ばいたい|medium, media|매체
 賠償|ばいしょう|compensation|배상

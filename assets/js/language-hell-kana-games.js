@@ -7697,7 +7697,8 @@
     els.say.textContent = t("kgBrushDone", { k: w.w, r: w.r });
     els.ask.classList.add("is-done");
     if (cls === "is-in") {
-      const row = kanjiRow(w.w), url = row && row[1] === w.r ? K().wordSoundUrl(w.r) : "";
+      const row = kanjiRow(w.w), J = window.LANGUAGE_HELL_KANJI_JOYO, jy = !row && J && Object.prototype.hasOwnProperty.call(J.BY, w.w) && J.BY[w.w];
+      const url = row && row[1] === w.r ? K().wordSoundUrl(w.r) : jy && jy.r === w.r && K() ? K().wordSoundUrl(w.w) : "";
       if (canHear() && baked(url) && host.playUrl) host.playUrl(url);
       else if (host && host.sfx) host.sfx("right");
       glyphUp(w.w);
