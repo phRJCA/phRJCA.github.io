@@ -621,7 +621,7 @@ if (DATA_JA && DATA_JA.talks) {
     if (!e || !e.ex) continue;
     const want = "/assets/audio/language-hell/kanji-ex/" + ROMAJI.clipSlug(e.ex.ja) + ".mp3";
     check(KANA.exampleUrl(e.ex) === want && /\/[a-z][a-z-]*\.mp3$/.test(want), `kanji ${e.word}: example clip url ${KANA.exampleUrl(e.ex)} (want ${want})`);
-    // ...and the clip is there (bake_ja.py examples --only-new bakes the missing ones).
+    // ...and the clip is there (Naoko says them: see the top of tools/ja_voice/bake_ja.py).
     check(fs.existsSync(path.join(ROOT, want)), `kanji ${e.word}: no example clip ${want}`);
   }
   // No kanji-ex clip is left over from an example that is gone.
@@ -631,7 +631,7 @@ if (DATA_JA && DATA_JA.talks) {
     if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (f.endsWith(".mp3")) check(used.has(f), `kanji-ex/${f}: no kanji example uses it`);
   }
   for (const [w] of KANA.WORDS) check(/^\/assets\/audio\/language-hell\/kana-words\/[a-z]+\.mp3$/.test(KANA.wordSoundUrl(w)), `kana word ${w}: bad sound url ${KANA.wordSoundUrl(w)}`);
-  // Every practice word has its clip (bake_ja.py words --only-new bakes the missing ones).
+  // Every practice word has its clip (Naoko says them: see the top of tools/ja_voice/bake_ja.py).
   for (const [w] of KANA.WORDS) check(fs.existsSync(path.join(ROOT, KANA.wordSoundUrl(w))), `kana word ${w}: no clip ${KANA.wordSoundUrl(w)}`);
   for (const set of KANA.LOOKALIKE) for (const c of set) check(!!KANA.UNITS[c], `kana look-alike ${c} is not taught`);
   // Checkpoint tests: each line is in its own script only and passes with its own romaji

@@ -34,6 +34,8 @@ usage (from the site checkout; lines, words and examples also run inside a sandb
                differently. Said from the written word, reading checked, accents corrected in JOYO_ACCENT.
                A run that was stopped goes on; a changed accent makes only that clip again. LH_JOBS processes
   examples     kanji example sentences (DATA_JA.kanji[].ex) -> kanji-ex/<slug>.mp3
+               The clips of words and examples are Naoko's (another voice model), not made here: both stop unless
+               --voicevox is given, which puts the kana voice back in their place
   kana-redo <slug ...>   re-bake only these kana clips (the rest and their manifest entries are kept)
   check-kana   whisper every kana clip and list the unclear ones (--check does the same for a kana bake)
 """
@@ -838,6 +840,9 @@ def main():
         return check_kana(set(args[1:]))
     if args and args[0] == "kana-redo":
         return bake_kana(check, set(args[1:]))
+    if args and args[0] in ("words", "examples") and "--voicevox" not in sys.argv:
+        raise SystemExit(f"{args[0]}: nothing done, these clips are Naoko's and this would replace them with VOICEVOX. How hers are made: "
+                         "rjca-games/English/_notes/VOICES.md, part 1b. To replace them all the same, add --voicevox")
     if args and args[0] == "words":
         return bake_words(only_new="--only-new" in sys.argv)
     if args and args[0] == "joyo-step":
